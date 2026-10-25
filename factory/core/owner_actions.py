@@ -74,8 +74,8 @@ def answer(con, pack, record, choice, writer, source, note="", request=None, exp
                       "interaction point", f"record {r['id']}", writer, source, request, record=r["id"], run=r["run"])
         b.update({"status": "applied", "answer": choice, "note": note, "decision": did})
         con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
-        # an "other ..." answer is a note for the owner's record, it has no effect on the project
-        effect = "" if choice.lower().startswith("other") else (pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") else "")
+        # the lab definition decides what an answer does: a free "other ..." note has no effect unless it clearly allows or stops
+        effect = pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") else ""
         db.event(con, "answer_applied", r["project"], record=r["id"], decision=did, effect=effect or "none", request=request)
         return {"status": APPLIED, "decision": did, "effect": effect}
     return _tx(con, go)

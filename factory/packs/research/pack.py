@@ -735,15 +735,26 @@ MAX_ROUNDS = 5   # lab head rounds per lab before the loop stops and asks the ow
 MAX_REVISE = 2   # REVISE verdicts per stage before the project waits for the owner
 
 
-def extensions(con, project, action, since_id=0):
-    """How many times the owner allowed more rounds for this limit (points after record since_id)."""
+def allowed_rounds(answer, default):
+    """'allow 5 more rounds' -> 5, 'allow more rounds' -> default, anything else -> 0 (also for 'other: allow ...')."""
+    import re as _re
+    a = str(answer).lower()
+    a = a[len("other:"):].strip() if a.startswith("other:") else a
+    if not a.startswith("allow"):
+        return 0
+    m = _re.search(r"allow\s+(\d+)", a)
+    return int(m.group(1)) if m else default
+
+
+def extensions(con, project, action, since_id=0, per=1):
+    """Rounds the owner allowed in addition for this limit (answered points after record since_id)."""
     n = 0
     for r in records(con, project, "interaction_point"):
         if r["id"] <= since_id:
             continue
         b = json.loads(r["body"])
-        if b.get("action") == action and b.get("status") == "applied" and str(b.get("answer", "")).startswith("allow"):
-            n += 1
+        if b.get("action") == action and b.get("status") == "applied":
+            n += allowed_rounds(b.get("answer", ""), per)
     return n
 
 
@@ -755,7 +766,7 @@ def revise_limit(con, proj, task, run_id):
     last_accept = max((i for i, v in enumerate(vs) if v == "ACCEPT"), default=-1)
     n = sum(1 for v in vs[last_accept + 1:] if v == "REVISE")   # count since the newest ACCEPT at this stage
     since = rows[last_accept]["id"] if last_accept >= 0 else 0   # owner extensions count for this cycle only
-    allowed = MAX_REVISE * (1 + extensions(con, proj["id"], f"revise_limit:{st}", since))
+    allowed = MAX_REVISE + extensions(con, proj["id"], f"revise_limit:{st}", since, per=MAX_REVISE)
     if n < allowed:
         return
     con.execute("UPDATE projects SET status='waiting' WHERE id=?", (proj["id"],))
@@ -805,11 +816,14 @@ def apply_answer(con, rec, body, choice):
     action = body.get("action", "")
     pid = rec["project"]
     if action.startswith("revise_limit:"):
-        if choice.startswith("allow"):
+        n = allowed_rounds(choice, MAX_REVISE)
+        if n:
             con.execute("UPDATE projects SET status='active' WHERE id=? AND status='waiting'", (pid,))
-            return "project active again"
-        con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
-        return "project stopped"
+            return f"project active again, {n} more REVISE rounds"
+        if choice.lower().removeprefix("other:").strip().startswith("stop"):
+            con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
+            return "project stopped"
+        return ""   # a free note: no effect
     if action.startswith("idle:"):
         if choice.startswith("queue"):
             st = con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()[0]
@@ -821,7 +835,7 @@ def apply_answer(con, rec, body, choice):
     if action.startswith("pick_candidate:"):
         return "the factory starts the confirmatory project at its next tick" if choice.startswith("pick") else "candidate stays exploratory"
     if action == "round_limit":
-        if choice.startswith("allow"):
+        if allowed_rounds(choice, MAX_ROUNDS):
             st = con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()[0]
             con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
                         (pid, "lab_head", st, "{}", f"lab_head run {rec['run']}", time.time()))
@@ -855,7 +869,7 @@ def plan_next(con, proj, task, run_id, out):
         steps = [t for t in steps if t in allowed]
     if status != "continue" or not steps:
         return
-    if rounds >= MAX_ROUNDS * (1 + extensions(con, proj["id"], "round_limit")):
+    if rounds >= MAX_ROUNDS + extensions(con, proj["id"], "round_limit", per=MAX_ROUNDS):
         con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                     (proj["id"], "interaction_point", task["stage"], json.dumps({"type": "decision", "blocking": False, "raised_by": "runner", "action": "round_limit",
                      "short": f"{proj['title']}: round limit reached ({rounds} lab head rounds)",
