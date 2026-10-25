@@ -1,0 +1,680 @@
+"""Data path: fetch by the runner (never by an agent), hash, split, views for the sandbox.
+
+Two runner steps around one agent step:
+1. `fetch`: download the listed files into a read-only store under the factory state (outside every
+   worktree), verify the host checksums, copy documentation into the worktree by an explicit rule,
+   and write the column names of every table (no values).
+2. The data engineer names the unit column, the outcome columns and the reference tables.
+3. `split`: assign every unit once for the whole dataset, exploration if sha256(seed:id) < ratio.
+   The seed belongs to host plus record, so a new version keeps old units in their parts.
+   The seed and the confirmation hashes stay with the runner, never in agent context.
+The confirmation part is never mounted before a freeze (Phase 6). Every fetch, split, mount and
+agent read of data docs is logged in data_access.
+"""
+import csv
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import tarfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from . import db
+
+DATA_ROOT = db.STATE / "data"
+USER_AGENT = "research-factory/0.2 (data fetch by the runner)"
+TABLE_EXT = (".tab", ".tsv", ".csv")
+ARCHIVE_EXT = (".zip", ".tar", ".tar.gz", ".tgz")
+SAFE_NAME = re.compile(r"[A-Za-z0-9._ -]+")
+SAFE_VERSION = re.compile(r"[0-9A-Za-z._-]+")
+
+
+class DataError(Exception):
+    """A fetch, licence, archive or split check failed. The task fails with class 'check'."""
+
+
+# ---------------- names, records, keys ----------------
+
+def safe_name(n):
+    if not isinstance(n, str) or not SAFE_NAME.fullmatch(n) or n.startswith(".") or n in (".", ".."):
+        raise DataError(f"unsafe file name from the host: {n!r}")
+    return n
+
+
+def safe_version(v):
+    v = str(v)
+    if not SAFE_VERSION.fullmatch(v) or v in (".", ".."):
+        raise DataError(f"unsafe version string from the host: {v!r}")
+    return v
+
+
+def norm_record(host, record):
+    r = str(record).strip().lower()
+    for p in ("https://doi.org/", "http://doi.org/", "doi:", "https://zenodo.org/records/", "zenodo."):
+        if r.startswith(p):
+            r = r[len(p):]
+    return r
+
+
+def vnorm(v):
+    """1, 1.0 and 1.0.0 are one version, 10.0 is another."""
+    return re.sub(r"(\.0+)+$", "", str(v).strip().lstrip("vV")) or "0"
+
+
+def store_key(host, record, version):
+    slug = re.sub(r"[^a-z0-9]+", "-", norm_record(host, record)).strip("-")
+    return f"{host}-{slug}-v{safe_version(version)}"
+
+
+def seed_key(host, record):
+    return f"{host}-" + re.sub(r"[^a-z0-9]+", "-", norm_record(host, record)).strip("-")
+
+
+# ---------------- network safety ----------------
+
+def base_url(host, default):
+    return os.environ.get(f"FACTORY_HOST_{host.upper()}", default)
+
+
+def is_loopback_base(base):
+    h = urllib.parse.urlsplit(base).hostname or ""
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return h == "localhost"
+
+
+def host_is_global(host):
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    return bool(infos) and all(ipaddress.ip_address(i[4][0].split("%")[0]).is_global for i in infos)
+
+
+class SafeRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allow_loopback):
+        self.allow_loopback = allow_loopback
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlsplit(newurl)
+        if u.scheme not in ("http", "https"):
+            raise DataError(f"redirect to a {u.scheme!r} URL refused")
+        h = u.hostname or ""
+        local_ok = False
+        if self.allow_loopback:
+            try:
+                local_ok = ipaddress.ip_address(h).is_loopback
+            except ValueError:
+                local_ok = h == "localhost"
+        if not local_ok and not host_is_global(h):
+            raise DataError(f"redirect to a local or private address refused: {h}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def opener(base):
+    """No file:, ftp: or data: handlers. Redirects only over http(s) to global addresses."""
+    o = urllib.request.OpenerDirector()
+    for h in (urllib.request.HTTPHandler(), urllib.request.HTTPSHandler(), urllib.request.HTTPDefaultErrorHandler(),
+              urllib.request.HTTPErrorProcessor(), SafeRedirect(is_loopback_base(base))):
+        o.add_handler(h)
+    return o
+
+
+def check_url(url, base):
+    u, b = urllib.parse.urlsplit(str(url)), urllib.parse.urlsplit(base)
+    if (u.scheme, u.hostname, u.port) != (b.scheme, b.hostname, b.port):
+        raise DataError(f"URL {str(url)[:120]!r} is not on the adapter's host {b.scheme}://{b.netloc}")
+    return url
+
+
+def get_json(url, base):
+    req = urllib.request.Request(check_url(url, base), headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    try:
+        with opener(base).open(req, timeout=60) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        raise DataError(f"host answered {e.code} for {url[:120]}")
+
+
+# ---------------- host adapters ----------------
+
+class Dataverse:
+    name = "dataverse"
+    default = "https://dataverse.harvard.edu"
+
+    def listing(self, record):
+        b = base_url(self.name, self.default)
+        d = get_json(f"{b}/api/datasets/:persistentId/?persistentId={urllib.parse.quote(record, safe=':/')}", b)["data"]
+        v = d["latestVersion"]
+        lic = v.get("license") or {}
+        files = []
+        for f in v["files"]:
+            df = f["dataFile"]
+            ck = df.get("checksum") or {}
+            entry = {"name": safe_name(df["filename"]), "size": df.get("filesize"), "restricted": bool(f.get("restricted")),
+                     "url": f"{b}/api/access/datafile/{int(df['id'])}", "checksum": (ck.get("type", "").lower(), ck.get("value"))}
+            if df.get("tabularData") and df.get("originalFileName"):
+                # the published checksum belongs to the original upload: verify that, keep the tab export for analysis
+                entry["original"] = {"name": safe_name(df["originalFileName"]), "size": df.get("originalFileSize"),
+                                     "url": f"{b}/api/access/datafile/{int(df['id'])}?format=original"}
+            files.append(entry)
+        licence = lic if isinstance(lic, str) else (lic.get("rightsIdentifier") or lic.get("name") or "")
+        return {"licence": licence or v.get("termsOfUse") or "",
+                "version": safe_version(f"{v.get('versionNumber')}.{v.get('versionMinorNumber')}"),
+                "release_date": (v.get("releaseTime") or v.get("publicationDate") or "")[:10], "files": files,
+                "landing": f"{b}/dataset.xhtml?persistentId={record}", "base": b}
+
+
+class Zenodo:
+    name = "zenodo"
+    default = "https://zenodo.org"
+
+    def listing(self, record):
+        b = base_url(self.name, self.default)
+        rid = norm_record(self.name, record)
+        if not rid.isdigit():
+            raise DataError(f"Zenodo record id {record!r} is not numeric")
+        d = get_json(f"{b}/api/records/{rid}", b)
+        lic = (d.get("metadata") or {}).get("license") or {}
+        files = []
+        for f in d.get("files", []):
+            algo, _, val = (f.get("checksum") or ":").partition(":")
+            files.append({"name": safe_name(f["key"]), "size": f.get("size"), "restricted": False,
+                          "url": check_url((f.get("links") or {}).get("self") or "", b), "checksum": (algo, val)})
+        return {"licence": lic.get("id", "") if isinstance(lic, dict) else str(lic),
+                "version": safe_version((d.get("metadata") or {}).get("version") or d.get("revision") or d.get("id")),
+                "release_date": ((d.get("metadata") or {}).get("publication_date") or "")[:10], "files": files,
+                "landing": f"{b}/records/{rid}", "base": b}
+
+
+ADAPTERS = {"dataverse": Dataverse(), "zenodo": Zenodo()}
+LICENCE_ALIASES = {"cc0": "CC0-1.0", "cc0 1.0": "CC0-1.0", "cc0-1.0": "CC0-1.0", "cc-zero": "CC0-1.0",
+                   "cc-by-4.0": "CC-BY-4.0", "cc by 4.0": "CC-BY-4.0", "cc-by": "CC-BY-4.0"}
+
+
+def norm_licence(s):
+    return LICENCE_ALIASES.get(str(s).strip().lower(), str(s).strip())
+
+
+# ---------------- download, checksum, archive safety ----------------
+
+def sha256(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def digest(p, algo):
+    try:
+        h = hashlib.new(algo)
+    except ValueError:
+        raise DataError(f"unknown checksum type {algo!r}")
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+class Budget:
+    """Running byte total for one dataset."""
+
+    def __init__(self, cap):
+        self.cap, self.used = cap, 0
+
+    def take(self, n, name):
+        self.used += n
+        if self.used > self.cap:
+            raise DataError(f"dataset is larger than the cap of {self.cap} bytes (at {name})")
+
+
+def download(url, dest, base, budget, expect_size=None, pause=2.0):
+    """One request every `pause` seconds (host rate limits). 4xx answers are DataError (no retry)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    check_url(url, base)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    time.sleep(pause)
+    part = dest.with_name(dest.name + ".part")
+    try:
+        with opener(base).open(req, timeout=120) as r, open(part, "wb") as f:
+            for b in iter(lambda: r.read(1 << 20), b""):
+                budget.take(len(b), dest.name)
+                f.write(b)
+    except urllib.error.HTTPError as e:
+        part.unlink(missing_ok=True)
+        if 400 <= e.code < 500:
+            raise DataError(f"host answered {e.code} for {dest.name}")
+        raise
+    except DataError:
+        part.unlink(missing_ok=True)
+        raise
+    if expect_size is not None and part.stat().st_size != expect_size:
+        raise DataError(f"{dest.name}: size {part.stat().st_size} differs from the listing {expect_size}")
+    part.rename(dest)
+    return dest
+
+
+def safe_extract(archive, dest, max_members=10000, max_total=2 * 1024 ** 3):
+    """Unpack into a new empty directory. Refuse absolute paths, '..', links, devices and size bombs."""
+    dest = Path(dest)
+    if dest.exists() and any(dest.iterdir()):
+        raise DataError(f"extract target {dest} is not empty")
+    dest.mkdir(parents=True, exist_ok=True)
+    name = str(archive).lower()
+
+    def check(n, size, is_link):
+        if n.startswith("/") or ".." in Path(n).parts or "\x00" in n:
+            raise DataError(f"archive member {n!r} leaves the target directory")
+        if is_link:
+            raise DataError(f"archive member {n!r} is a link")
+        return size
+
+    try:
+        if name.endswith(".zip"):
+            with zipfile.ZipFile(archive) as z:
+                infos = z.infolist()
+                if len(infos) > max_members:
+                    raise DataError(f"archive has {len(infos)} members (cap {max_members})")
+                total = sum(check(i.filename, i.file_size, (i.external_attr >> 16) & 0o170000 == 0o120000) for i in infos)
+                if total > max_total:
+                    raise DataError(f"archive unpacks to {total} bytes (cap {max_total})")
+                z.extractall(dest)
+        elif name.endswith(ARCHIVE_EXT):
+            with tarfile.open(archive) as t:
+                ms = t.getmembers()
+                if len(ms) > max_members:
+                    raise DataError(f"archive has {len(ms)} members (cap {max_members})")
+                for m in ms:
+                    if not (m.isfile() or m.isdir()):
+                        raise DataError(f"archive member {m.name!r} is a link or device")
+                total = sum(check(m.name, m.size, False) for m in ms)
+                if total > max_total:
+                    raise DataError(f"archive unpacks to {total} bytes (cap {max_total})")
+                t.extractall(dest, filter="data")
+        else:
+            raise DataError(f"{archive} is not a known archive type")
+    except (zipfile.BadZipFile, tarfile.TarError, OSError) as e:
+        raise DataError(f"archive {Path(archive).name} cannot be unpacked: {e}")
+    return dest
+
+
+def make_read_only(root):
+    for p in sorted(Path(root).rglob("*"), reverse=True):
+        p.chmod(0o444 if p.is_file() else 0o555)
+    Path(root).chmod(0o555)
+
+
+# ---------------- docs rule and column names ----------------
+
+def looks_like_table(path, lines=20):
+    """A sniff of the first lines: at least 5 lines with the same field count of 3 or more."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            head = [next(f, "") for _ in range(lines)]
+    except OSError:
+        return True
+    for delim in ("\t", ",", ";", "|"):
+        counts = [l.count(delim) + 1 for l in head if l.strip()]
+        for c in set(counts):
+            if c >= 3 and counts.count(c) >= 5:
+                return True
+    return False
+
+
+def doc_files(root, files):
+    """Files that may go into a worktree: not a listed table, not inside an archive, under 2 MB
+    (a PDF under 5 MB), and no table found by the sniff."""
+    out = []
+    for e in files:
+        n = e["name"]
+        p = Path(root) / "raw" / n
+        if n.lower().endswith(TABLE_EXT) or n.lower().endswith(ARCHIVE_EXT) or e.get("extracted") or not p.is_file():
+            continue
+        cap = 5_000_000 if n.lower().endswith(".pdf") else 2_000_000
+        if p.stat().st_size >= cap:
+            continue
+        if not n.lower().endswith(".pdf") and looks_like_table(p):
+            continue
+        out.append(n)
+    return out
+
+
+def read_table(path):
+    """Rows of a tab, tsv or csv file. Strict decoding (with a BOM allowed): a bad file is a DataError."""
+    delim = "," if str(path).lower().endswith(".csv") else "\t"
+    try:
+        with open(path, newline="", encoding="utf-8-sig", errors="strict") as f:
+            rows = list(csv.reader(f, delimiter=delim))
+    except (UnicodeDecodeError, csv.Error, OSError) as e:
+        raise DataError(f"table {Path(path).name} cannot be read: {e}")
+    if not rows:
+        raise DataError(f"table {Path(path).name} is empty")
+    return delim, rows
+
+
+def columns_of(path):
+    """Column names and a coarse type per column, without any value."""
+    _, rows = read_table(path)
+    header = [h.strip().strip('"') for h in rows[0]]
+    types = []
+    for i in range(len(header)):
+        vals = [r[i] for r in rows[1:201] if len(r) > i and r[i].strip()]
+        kind = "empty"
+        if vals:
+            try:
+                [float(v) for v in vals]
+                kind = "number"
+            except ValueError:
+                kind = "text"
+        types.append(kind)
+    return {"columns": header, "types": types, "rows": len(rows) - 1}
+
+
+# ---------------- step 1: fetch ----------------
+
+def store_dir(key):
+    return DATA_ROOT / "store" / key
+
+
+def fetch(spec, policy, wt):
+    """Fetch one dataset of a data plan into the read-only store. spec: {id, host, record, version, licence, files?}.
+    Returns the public record (no values, no seed)."""
+    host = spec["host"]
+    if host not in policy["hosts"] or host not in ADAPTERS:
+        raise DataError(f"host {host!r} is not on the allow list {sorted(policy['hosts'])}")
+    meta = ADAPTERS[host].listing(spec["record"])
+    lic = norm_licence(meta["licence"])
+    if lic not in policy["licences"]:
+        raise DataError(f"licence {meta['licence']!r} of {spec['record']} is unknown or not allowed (allowed: {sorted(policy['licences'])})")
+    if spec.get("licence") and norm_licence(spec["licence"]) != lic:
+        raise DataError(f"the plan says licence {spec['licence']!r}, the host says {meta['licence']!r}")
+    if spec.get("version") and vnorm(spec["version"]) != vnorm(meta["version"]):
+        raise DataError(f"the plan names version {spec['version']!r}, the host has {meta['version']!r}")
+    by_name = {}
+    for f in meta["files"]:
+        if f["name"] in by_name:
+            raise DataError(f"the host lists the file name {f['name']!r} twice")
+        by_name[f["name"]] = f
+    wanted = [f["name"] if isinstance(f, dict) else f for f in (spec.get("files") or [])] or \
+             [n for n, f in by_name.items() if not f["restricted"]]
+    missing = [n for n in wanted if n not in by_name]
+    if missing:
+        raise DataError(f"files not in the host listing: {missing[:5]}")
+    if any(by_name[n]["restricted"] for n in wanted):
+        raise DataError("restricted files need access rights: not fetched")
+    sizes = {n: (by_name[n].get("size") or 0) + ((by_name[n].get("original") or {}).get("size") or 0) for n in wanted}
+    if sum(sizes.values()) > policy["size_cap"]:
+        raise DataError(f"dataset size {sum(sizes.values())} bytes is over the cap {policy['size_cap']}: "
+                        + ", ".join(f"{n} {s}" for n, s in sorted(sizes.items(), key=lambda x: -x[1])[:10]))
+    key = store_key(host, spec["record"], meta["version"])
+    root = store_dir(key)
+    if (root / "catalogue.json").exists():   # fetched before: same files and, later, the same split for every project
+        rec = json.loads((root / "catalogue.json").read_text())
+        rec.update(reused=True, id=spec["id"])
+        write_worktree_files(rec, root, wt)
+        return rec
+    tmp = root.with_name(root.name + ".fetching")
+    shutil.rmtree(tmp, ignore_errors=True)
+    budget = Budget(policy["size_cap"])
+    files = []
+    base = meta["base"]
+    for n in wanted:
+        f = by_name[n]
+        entry = {"name": n, "size": f.get("size")}
+        algo, val = f["checksum"]
+        if f.get("original"):
+            o = f["original"]
+            p = download(o["url"], tmp / "raw" / "original" / o["name"], base, budget, o.get("size"))
+            entry["original"] = {"name": o["name"], "sha256": sha256(p)}
+            if algo and val and digest(p, algo) != val:
+                raise DataError(f"{o['name']}: {algo} differs from the host's checksum")
+            p = download(f["url"], tmp / "raw" / n, base, budget, f.get("size"))
+            entry["checksum_note"] = "host checksum verified on the original upload, this file is the host's archival export"
+        else:
+            p = download(f["url"], tmp / "raw" / n, base, budget, f.get("size"))
+            if algo and val and digest(p, algo) != val:
+                raise DataError(f"{n}: {algo} differs from the host's checksum")
+            if not (algo and val):
+                entry["checksum_note"] = "the host gives no checksum"
+        entry["sha256"] = sha256(p)
+        if n.lower().endswith(ARCHIVE_EXT):
+            d = safe_extract(p, tmp / "raw" / (n + ".d"))
+            entry["archive_members"] = sorted(str(x.relative_to(d)) for x in d.rglob("*") if x.is_file())[:200]
+        files.append(entry)
+    tables = {}
+    for e in files:
+        if e["name"].lower().endswith(TABLE_EXT):
+            tables[e["name"]] = columns_of(tmp / "raw" / e["name"])
+    rec = {"id": spec["id"], "key": key, "host": host, "record": spec["record"], "version": meta["version"], "licence": lic,
+           "licence_as_seen": meta["licence"], "release_date": meta["release_date"], "landing": meta["landing"],
+           "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "files": files, "tables": tables}
+    rec["docs"] = [{"name": n, "sha256": next(e["sha256"] for e in files if e["name"] == n)} for n in doc_files(tmp, files)]
+    (tmp / "catalogue.json").write_text(json.dumps(rec, indent=2))
+    tmp.rename(root)
+    make_read_only(root)
+    write_worktree_files(rec, root, wt)
+    return rec
+
+
+def write_worktree_files(rec, root, wt):
+    """Docs (untrusted text for the agents), column names per table, and the register row."""
+    docs = Path(wt) / "data" / "docs" / rec["id"]
+    docs.mkdir(parents=True, exist_ok=True)
+    for d in rec["docs"]:
+        (docs / d["name"]).write_bytes((Path(root) / "raw" / d["name"]).read_bytes())
+    cat = Path(wt) / "data" / "catalogue"
+    cat.mkdir(parents=True, exist_ok=True)
+    (cat / f"{rec['id']}.columns.json").write_text(json.dumps(rec["tables"], indent=2))
+    pub = {k: v for k, v in rec.items() if k not in ("tables",)}
+    (cat / f"{rec['id']}.json").write_text(json.dumps(pub, indent=2))
+    (cat / f"{rec['id']}.md").write_text(
+        f"# Data register row: {rec['id']}\n\n| Field | Value |\n|---|---|\n"
+        f"| Source | {rec['landing']} |\n| Record | {rec['record']} version {rec['version']} |\n"
+        f"| Licence (as seen at fetch) | {rec['licence_as_seen']} ({rec['licence']}) |\n"
+        f"| Commercial use | {'yes' if rec['licence'] in ('CC0-1.0', 'CC-BY-4.0') else 'check'} |\n"
+        f"| Access route | {rec['host']} API, fetched by the runner on {rec['fetched']} |\n"
+        f"| Files | {len(rec['files'])}, sha256 in the catalogue JSON |\n"
+        f"| Store key | {rec['key']} |\n")
+
+
+# ---------------- step 3: split ----------------
+
+def norm_unit(v):
+    s = str(v).strip().strip('"').strip()
+    if re.fullmatch(r"-?\d+\.0+", s):
+        s = s.split(".")[0]
+    return s
+
+
+def unit_seed(host, record):
+    """One seed per host plus record, created once, kept outside every worktree."""
+    p = DATA_ROOT / "seeds" / f"{seed_key(host, record)}.json"
+    if not p.exists():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps({"seed": secrets.token_hex(16), "created": time.time()}))
+        try:
+            os.link(tmp, p)   # atomic: the first writer wins
+        except FileExistsError:
+            pass
+        tmp.unlink(missing_ok=True)
+        p.chmod(0o444)
+    return json.loads(p.read_text())["seed"]
+
+
+def in_explore(seed, unit, ratio):
+    return int(hashlib.sha256(f"{seed}:{unit}".encode()).hexdigest(), 16) / 2 ** 256 < ratio
+
+
+def split(key, units, policy):
+    """Split every listed table of a fetched dataset by unit. units: {unit_column, outcome_columns, reference_tables}.
+    Returns (public, private). public holds counts and exploration hashes, private the seed and confirmation hashes."""
+    root = store_dir(key)
+    cat = json.loads((root / "catalogue.json").read_text())
+    ucol = units["unit_column"]
+    refs = set(units.get("reference_tables") or [])
+    meta_p = root / "split" / "meta.json"
+    if meta_p.exists():
+        meta = json.loads(meta_p.read_text())
+        if meta["unit_column"] != ucol:
+            raise DataError(f"dataset {key} is already split by {meta['unit_column']!r}, not {ucol!r}")
+        if sorted(refs) != meta["public"]["reference_tables"]:
+            raise DataError(f"dataset {key} is already split with reference tables {meta['public']['reference_tables']}")
+        public = dict(meta["public"], outcome_columns=units.get("outcome_columns") or [], reused=True)   # outcomes belong to the project
+        return public, meta["private"]
+    for e in cat["files"]:
+        for m in e.get("archive_members", []):
+            if m.lower().endswith(TABLE_EXT):
+                raise DataError(f"table {m} inside the archive {e['name']} cannot be split: list it as its own file")
+    seed = unit_seed(cat["host"], cat["record"])
+    ratio = float(policy["split_ratio"])
+    tables = [e["name"] for e in cat["files"] if e["name"].lower().endswith(TABLE_EXT)]
+    unknown = refs - set(tables)
+    if unknown:
+        raise DataError(f"reference tables not in the dataset: {sorted(unknown)}")
+    work = root.with_name(root.name + ".split")
+    shutil.rmtree(work, ignore_errors=True)
+    pub_tables, priv_tables, all_units = [], [], set()
+    for t in tables:
+        delim, rows = read_table(root / "raw" / t)
+        header = [h.strip().strip('"') for h in rows[0]]
+        ex_p, co_p = work / "explore" / t, work / "confirm" / t
+        ex_p.parent.mkdir(parents=True, exist_ok=True); co_p.parent.mkdir(parents=True, exist_ok=True)
+        if t in refs:
+            if ucol in header:
+                raise DataError(f"table {t} has the unit column {ucol!r}, so it holds person rows and cannot be a reference table")
+            shutil.copyfile(root / "raw" / t, ex_p); shutil.copyfile(root / "raw" / t, co_p)
+            pub_tables.append({"file": t, "reference": True, "rows": len(rows) - 1, "explore_sha256": sha256(ex_p)})
+            priv_tables.append({"file": t, "confirm_sha256": sha256(co_p)})
+            continue
+        if ucol not in header:
+            raise DataError(f"table {t} has no column {ucol!r}: name the right unit column, or mark the table as a reference table")
+        k = header.index(ucol)
+        n_ex = n_co = no_unit = short = 0
+        units_ex, units_co = set(), set()
+        with open(ex_p, "w", newline="") as fe, open(co_p, "w", newline="") as fc:
+            we, wc = csv.writer(fe, delimiter=delim), csv.writer(fc, delimiter=delim)
+            we.writerow(rows[0]); wc.writerow(rows[0])
+            for r in rows[1:]:
+                if len(r) < len(header):
+                    short += 1
+                u = norm_unit(r[k]) if len(r) > k else ""
+                if not u:
+                    no_unit += 1
+                    wc.writerow(r); n_co += 1   # rows without a unit go to confirmation and are counted
+                    continue
+                if in_explore(seed, u, ratio):
+                    we.writerow(r); n_ex += 1; units_ex.add(u)
+                else:
+                    wc.writerow(r); n_co += 1; units_co.add(u)
+        all_units |= units_ex | units_co
+        pub_tables.append({"file": t, "rows_explore": n_ex, "rows_confirm": n_co, "units_explore": len(units_ex),
+                           "units_confirm": len(units_co), "rows_without_unit": no_unit, "short_rows": short,
+                           "explore_sha256": sha256(ex_p)})
+        priv_tables.append({"file": t, "confirm_sha256": sha256(co_p)})
+    if len(all_units) < policy.get("min_units", 50):
+        raise DataError(f"only {len(all_units)} units in {ucol!r}: at least {policy.get('min_units', 50)} are needed for a split")
+    public = {"key": key, "unit_column": ucol, "ratio": ratio, "units": len(all_units), "tables": pub_tables,
+              "outcome_columns": units.get("outcome_columns") or [], "reference_tables": sorted(refs),
+              "rule": "every unit once for the whole dataset: exploration if sha256(seed:unit) < ratio"}
+    private = {"seed_key": seed_key(cat["host"], cat["record"]), "seed": seed, "tables": priv_tables}
+    (work / "meta.json").write_text(json.dumps({"unit_column": ucol, "public": public, "private": private}, indent=2))
+    os.chmod(root, 0o755)   # open the store for one rename, then everything is read-only again
+    try:
+        work.rename(root / "split")
+    finally:
+        make_read_only(root)
+    return public, private
+
+
+# ---------------- views for the sandbox and the access log ----------------
+
+def view(con, key, part, project, run, allow_confirm=False, withhold=()):
+    """Host directory of a data part for a read-only sandbox mount. Logged. The confirmation part
+    needs a freeze (Phase 6): without allow_confirm it is refused. `withhold` names columns the
+    view leaves out (for example the outcome columns before unblinding)."""
+    root = store_dir(key)
+    if not (root / "split").exists():
+        raise DataError(f"dataset {key} is not split yet")
+    if part == "confirm" and not allow_confirm:
+        log_access(con, key, project, run, "refused", part, str(root))
+        raise DataError("the confirmation part is not mounted before a freeze")
+    p = root / "split" / ("explore" if part == "explore" else "confirm")
+    if withhold:
+        p = withheld_copy(p, sorted(withhold), DATA_ROOT / "views")
+    log_access(con, key, project, run, "mount" + ("_withheld:" + ",".join(sorted(withhold)) if withhold else ""), part, str(p))
+    return p
+
+
+def withheld_copy(src, cols, views_root):
+    """A read-only copy of every table in src without the named columns. Cached by source and column list."""
+    key = hashlib.sha256(json.dumps([str(src), cols]).encode()).hexdigest()[:16]
+    dst = Path(views_root) / key
+    if dst.exists():
+        return dst
+    tmp = dst.with_name(key + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    for f in sorted(Path(src).iterdir()):
+        if not f.name.lower().endswith(TABLE_EXT):
+            continue
+        delim, rows = read_table(f)
+        keep = [i for i, h in enumerate(rows[0]) if h.strip().strip('"') not in cols]
+        with open(tmp / f.name, "w", newline="") as fo:
+            w = csv.writer(fo, delimiter=delim)
+            for row in rows:
+                w.writerow([row[i] for i in keep if i < len(row)])
+    tmp.rename(dst)
+    make_read_only(dst)
+    return dst
+
+
+def log_access(con, dataset, project, run, kind, part, path):
+    con.execute("INSERT INTO data_access(dataset, project, run, kind, part, path, created) VALUES(?,?,?,?,?,?,?)",
+                (dataset, project, run, kind, part, path, time.time()))
+
+
+def log_agent_reads(con, project, run, canary_path):
+    """Agent reads of data docs in the worktree count as data access (contamination log).
+    Searches over the whole worktree or data/ count too, and blocked WebFetch calls are logged."""
+    if not Path(canary_path).exists():
+        return 0
+    n = 0
+    for line in Path(canary_path).read_text().splitlines():
+        try:
+            c = json.loads(line)
+        except Exception:
+            continue
+        t = str(c.get("target") or "")
+        tool, blocked = c.get("tool"), c.get("decision") == "block"
+        if tool in ("Read", "Grep", "Glob") and (t.startswith("data/") or t in (".", "", "data") or (tool != "Read" and "data" in t)):
+            parts = t.split("/")
+            ds = parts[2] if len(parts) > 2 and parts[1] in ("docs", "catalogue") else None
+            if ds and parts[1] == "catalogue":
+                ds = re.sub(r"(\.columns)?\.(json|md)$", "", ds)
+            log_access(con, ds, project, run, "agent_read_blocked" if blocked else "agent_read", "docs", t)
+            n += 1
+        elif tool == "WebFetch" and blocked:
+            log_access(con, None, project, run, "web_blocked", "web", t[:300])
+            n += 1
+    return n
+
+
+def register_markdown(con):
+    L = ["| Store key | Record | Version | Licence | Fetched | Unit | Projects |", "|---|---|---|---|---|---|---|"]
+    for r in con.execute("SELECT * FROM datasets ORDER BY key"):
+        projects = ", ".join(sorted({x[0] for x in con.execute("SELECT DISTINCT project FROM data_access WHERE dataset=?", (r["key"],)) if x[0]}))
+        split = json.loads(r["split_public"] or "{}")
+        L.append(f"| {r['key']} | {r['record']} | {r['version']} | {r['licence']} | {r['fetched']} | {split.get('unit_column', 'not split')} | {projects} |")
+    return "\n".join(L)

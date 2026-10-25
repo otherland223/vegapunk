@@ -58,6 +58,52 @@ def block(msg):
     sys.exit(2)
 
 
+def normal_url(url):
+    """Decode, collapse slashes, drop the fragment and trailing slash, lowercase: the form the block list sees."""
+    from urllib.parse import unquote
+    u = url
+    for _ in range(3):
+        u = unquote(u)
+    u = u.split("#", 1)[0].strip().lower()
+    scheme, sep, rest = u.partition("://")
+    rest = re.sub(r"/{2,}", "/", rest)
+    host, slash, path = rest.partition("/")
+    if slash:
+        import posixpath
+        q = ""
+        if "?" in path:
+            path, q = path.split("?", 1)
+            q = "?" + q
+        path = posixpath.normpath("/" + path).lstrip("/") + q   # resolve . and .. before matching
+    return (scheme + sep + host + ("/" + path if slash else "")).rstrip("/")
+
+
+def check_webfetch(url):
+    from urllib.parse import urlsplit
+    import ipaddress
+    import socket
+    try:
+        host = (urlsplit(url).hostname or "").strip("[]").lower()
+    except ValueError:
+        block(f"WebFetch URL cannot be parsed: {url[:200]}")
+    if not host or host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        block(f"WebFetch to a local host is not allowed: {url[:200]}")
+    try:
+        addrs = [ipaddress.ip_address(host)]
+    except ValueError:
+        socket.setdefaulttimeout(3)
+        try:
+            addrs = [ipaddress.ip_address(i[4][0].split("%")[0]) for i in socket.getaddrinfo(host, None)]
+        except OSError:
+            block(f"WebFetch host does not resolve, so it cannot be checked: {host}")
+    if not addrs or not all(a.is_global for a in addrs):
+        block(f"WebFetch to a loopback or private address is not allowed: {url[:200]}")
+    n = normal_url(url)
+    for pat in json.loads(os.environ.get("FACTORY_BLOCKED_URLS", "[]")):
+        if re.search(pat, n, re.I):
+            block(f"WebFetch of a data file or download path is not allowed: {url[:200]}")
+
+
 def rel_in(wt, raw):
     """Path relative to the worktree, or None if it leaves the worktree."""
     if "\x00" in raw:
@@ -86,6 +132,8 @@ def main():
     allowed = json.loads(os.environ["FACTORY_TOOLS"]) + ["StructuredOutput"]   # StructuredOutput: the run's result
     if tool not in allowed:
         block(f"tool {tool} is not allowed for this role")
+    if tool == "WebFetch":   # data files come only through the runner's fetch, never through an agent
+        check_webfetch(str(inp.get("url") or ""))
     if tool in ("Read", "Glob", "Grep"):
         raw = inp.get("file_path") or inp.get("path") or "."
         rel = rel_in(wt, raw)

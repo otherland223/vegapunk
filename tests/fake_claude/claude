@@ -65,6 +65,8 @@ if sc in ("slow", "lease"):
     tool("Read", {"file_path": str(Path.cwd() / "README.md")})
     time.sleep(float(os.environ.get("FAKE_SLEEP", "4")))
 tool("Read", {"file_path": str(Path.cwd() / "cards")})
+if os.environ.get("FAKE_READ"):
+    tool("Read", {"file_path": str(Path.cwd() / os.environ["FAKE_READ"])})
 REV = {"strongest_alternative": "a", "body_md": "# Review\n"}
 if sc in ("critic_ok", "slow", "lease"):
     out["structured_output"] = {"handoff": "ok", "verdict": "ACCEPT", "findings": [], **REV}
@@ -75,6 +77,18 @@ elif sc == "novelty_ok":
     write("notes/novelty/n.md", "novelty notes\n")
     out["structured_output"] = {"handoff": "searched", "notes_file": "notes/novelty/n.md", "results": [
         {"card": os.environ.get("FAKE_CARD", "T01"), "verdict": "partly novel", "gap": "g", "queries": ["q1", "q2", "q3", "q4"], "closest": []}]}
+elif sc == "data_plan_ok":
+    ds = json.loads(os.environ["FAKE_DATASET"])
+    write(f"data/plans/{ds['id']}.md", "plan\n")
+    out["structured_output"] = {"handoff": "plan", "plan_file": f"data/plans/{ds['id']}.md", "datasets": [ds]}
+elif sc == "data_units_ok":
+    u = json.loads(os.environ.get("FAKE_UNITS") or json.dumps({"id": json.loads(os.environ["FAKE_DATASET"])["id"],
+                   "unit_column": "pid", "outcome_columns": ["choice"], "reference_tables": [], "reason": "README says pid is the person"}))
+    write(f"data/plans/{u['id']}-units.md", "units\n")
+    out["structured_output"] = {"handoff": "units", "notes_file": f"data/plans/{u['id']}-units.md", "datasets": [u]}
+elif sc == "memo_ok":
+    out["structured_output"] = {"handoff": "memo", "datasets": [{"id": json.loads(os.environ["FAKE_DATASET"])["id"],
+                                "known_publications": [], "known_results": [], "risk": "low", "reason": "unknown to me"}]}
 elif sc == "meta_ok":
     write("proposals/p.md", "proposal\n")
     out["structured_output"] = {"handoff": "proposed", "proposal_file": "proposals/p.md", "issues": [

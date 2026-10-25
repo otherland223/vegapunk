@@ -53,10 +53,9 @@ class P1(unittest.TestCase):
         adv = [json.loads(e["body"]) for e in self.con.execute("SELECT body FROM events WHERE project='labT-t01' AND kind='advanced'")]
         self.assertEqual([(a["frm"], a["to"]) for a in adv], [("0-question", "1-novelty"), ("1-novelty", "2-data")])
         types = [t["type"] for t in self.con.execute("SELECT type FROM tasks WHERE project='labT-t01' ORDER BY id")]
-        self.assertEqual(types, ["critic", "novelty", "critic"])
+        self.assertEqual(types[:3], ["critic", "novelty", "critic"])
+        self.assertEqual(types[3:6], ["data_plan", "fetch", "data_units"])   # the stage 2 plan (Phase 2) is queued
         self.assertTrue(self.con.execute("SELECT 1 FROM edges WHERE kind='spawned_from'").fetchone())
-        self.assertTrue(self.con.execute("SELECT 1 FROM events WHERE project='labT-t01' AND kind='stage_without_plan'").fetchone())
-        self.assertEqual(pack.state_line(self.con, p, {"ok": False}, None)[0], "todo")
         lifecycle.tick(self.con, pack)   # a second tick spawns nothing new and does not advance again
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM projects WHERE lab='labT'").fetchone()[0], 2)
         self.assertEqual(self.proj("labT-t01")["stage"], "2-data")

@@ -274,6 +274,8 @@ def classify(proc_rc, out, stderr):
     if out.get("api_error_status") or any(m in str(out.get("result", "")).lower() for m in ("usage limit",)):
         st_ = out.get("api_error_status")
         return "infra", (f"usage limit or rate limit (api {st_})" if str(st_) in ("429", "529") else f"api error {st_}")
+    if st == "error_check":   # a runner task refused its input (licence, checksum, archive): fixable, not infra
+        return "check", str(out.get("result", ""))[:500]
     if st in ("error_max_turns", "error_max_budget_usd") or "budget" in str(st):
         return "budget", st
     if st != "success" or out.get("is_error"):
@@ -295,8 +297,9 @@ def run_task(con, pack, task):
     base = git(repo, "rev-parse", "HEAD").stdout.strip()
     con.execute("INSERT INTO runs(id, task, role, started, branch, est_cost_usd, base_sha, code_sha) VALUES(?,?,?,?,?,?,?,?)",
                 (run_id, task["id"], tt["role"], time.time(), branch, tt.get("est_cost_usd"), base, code_sha()))
-    version = subprocess.run(["claude", "--version"], capture_output=True, text=True).stdout.strip()
-    if not version.startswith(CLAUDE_VERSION) and not os.environ.get("FACTORY_ALLOW_VERSION"):
+    runner_task = bool(tt.get("runner_task"))
+    version = "runner task" if runner_task else subprocess.run(["claude", "--version"], capture_output=True, text=True).stdout.strip()
+    if not runner_task and not version.startswith(CLAUDE_VERSION) and not os.environ.get("FACTORY_ALLOW_VERSION"):
         reason = f"POLICY Claude Code version {version!r} is not the pinned {CLAUDE_VERSION}; isolation must be re-tested first"
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
@@ -323,7 +326,7 @@ def run_task(con, pack, task):
     inp = json.loads(task["input"])
     built = pack.build_prompt(con, proj, task, inp)
     prompt, ctx_ids = built if isinstance(built, tuple) else (built, [])
-    (run_dir / "prompt.md").write_text(prompt)
+    (run_dir / "prompt.md").write_text(prompt)   # for a runner task: its JSON context
     import hashlib
     input_sha = hashlib.sha256(json.dumps([task["type"], task["stage"], inp, ctx_ids, base], sort_keys=True).encode()).hexdigest()[:16]
     con.execute("UPDATE runs SET prompt_sha=?, context_records=?, input_sha=? WHERE id=?",
@@ -347,7 +350,8 @@ def run_task(con, pack, task):
             env.pop(k)
     env.update(otel_env())
     env.update({"FACTORY_RUN_ID": run_id, "FACTORY_WORKTREE": str(wt), "FACTORY_CANARY": str(canary),
-                "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]), "FACTORY_TOOLS": json.dumps(tt["tools"]), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
+                "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]), "FACTORY_TOOLS": json.dumps(tt["tools"]),
+                "FACTORY_BLOCKED_URLS": json.dumps(getattr(pack, "BLOCKED_URLS", [])), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
                 **({"FACTORY_READ_SCOPE": json.dumps(pack.read_scope(task, inp))} if tt.get("read_scoped") else {}),
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
                 "OTEL_RESOURCE_ATTRIBUTES": f"factory.run={run_id},factory.project={proj['id']},"
@@ -358,6 +362,11 @@ def run_task(con, pack, task):
            *(["--max-budget-usd", str(tt["max_budget_usd"])] if RUN_BUDGETS else []), "--output-format", "stream-json", "--verbose",
            "--json-schema", json.dumps(schema), "--model", tt.get("model", "opus"),
            "--no-session-persistence"]
+    if runner_task:   # the runner's own code in a subprocess: no agent, no claude
+        cmd = ["/usr/bin/python3", "-I", "-c", f"import sys; sys.path.insert(0, {str(CORE.parent.parent)!r}); "
+               "from factory.core.runner_task import main; main()", task["type"], str(run_dir / "prompt.md"), getattr(pack, "NAME", "research")]
+        env = {k: v for k, v in env.items() if not k.startswith("OTEL_")}
+        env["FACTORY_STATE"] = str(db.STATE)   # the runner's own state, never a different one from the environment
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
                "dirty_override": bool(os.environ.get("FACTORY_ALLOW_DIRTY_TEST")),
@@ -463,6 +472,11 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
     stu = ((out or {}).get("usage") or {}).get("server_tool_use") or {}
     calls.update({f"server:{k}": v for k, v in stu.items() if v})
     con.execute("UPDATE runs SET tool_calls=? WHERE id=?", (json.dumps(calls), run_id))
+    try:
+        from . import data
+        data.log_agent_reads(con, proj["id"], run_id, canary)
+    except Exception as e:
+        db.event(con, "access_log_error", proj["id"], run=run_id, error=str(e)[:200])
     # post-run checks with check code from the factory repo, never from the branch
     if not fclass:
         problems = post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used=bool(tt["tools"]), frozen=frozen)

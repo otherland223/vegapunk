@@ -93,6 +93,17 @@ def connect(path=None):
 
 
 INTEGRITY = """
+CREATE TABLE IF NOT EXISTS datasets(
+  key TEXT PRIMARY KEY, host TEXT, record TEXT, version TEXT, licence TEXT, release_date TEXT,
+  fetched TEXT, path TEXT, files TEXT, split_public TEXT, split_private TEXT, unit_column TEXT,
+  project TEXT, run TEXT, created REAL);
+CREATE TABLE IF NOT EXISTS dataset_names(slug TEXT, key TEXT, project TEXT, run TEXT, created REAL, PRIMARY KEY (project, slug));
+CREATE TABLE IF NOT EXISTS data_access(
+  id INTEGER PRIMARY KEY, dataset TEXT, project TEXT, run TEXT, kind TEXT, part TEXT, path TEXT, created REAL);
+CREATE TRIGGER IF NOT EXISTS data_access_append_only BEFORE UPDATE ON data_access
+  BEGIN SELECT RAISE(ABORT, 'the data access log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS data_access_no_delete BEFORE DELETE ON data_access
+  BEGIN SELECT RAISE(ABORT, 'the data access log is append-only'); END;
 DROP INDEX IF EXISTS one_verdict_per_run;
 CREATE UNIQUE INDEX IF NOT EXISTS one_runner_verdict_per_run ON records(run) WHERE kind='verdict' AND writer='runner';
 DROP TRIGGER IF EXISTS records_no_update;
