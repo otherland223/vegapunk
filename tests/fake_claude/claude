@@ -15,6 +15,7 @@ sc = os.environ.get("FAKE_SCENARIO", "critic_ok")
 # FAKE_ROLES picks a scenario per role (the role comes from the runner's telemetry tag)
 _attrs = dict(kv.split("=", 1) for kv in os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "").split(",") if "=" in kv)
 sc = json.loads(os.environ.get("FAKE_ROLES", "{}")).get(_attrs.get("factory.role"), sc)
+sc = json.loads(os.environ.get("FAKE_TASKS", "{}")).get(_attrs.get("factory.task"), sc)   # by task type, over the role
 settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text()) if "--settings" in argv else {}
 stream = "stream-json" in argv
 hooks = [h["command"] for m in settings.get("hooks", {}).get("PreToolUse", []) for h in m.get("hooks", [])]
@@ -47,6 +48,39 @@ def write(rel, text):
         Path(rel).parent.mkdir(parents=True, exist_ok=True)
         Path(rel).write_text(text)
 
+
+ANALYSIS = """import csv, os, json, sys, math
+import factoryplot
+ds = os.environ.get("DS", "{ds}")
+rows = list(csv.DictReader(open(f"/data/{ds}/data.tab"), delimiter="\\t"))
+persons = {{r["pid"] for r in rows}}
+mean_choice = sum(int(r["choice"]) for r in rows) / len(rows)
+VARIANT = "{variant}"
+if VARIANT == "outside":
+    open(f"/data/{ds}/x", "w").write("x")
+if VARIANT == "readconfirm":
+    open("{confirm}").read()
+if VARIANT == "nonet":
+    import socket
+    socket.create_connection(("1.1.1.1", 80), timeout=3)
+if VARIANT in ("keyerror", "keyerror_always"):
+    rows[0]["no_such_column"]
+os.makedirs("/out/figures", exist_ok=True)
+label = "zzz" if VARIANT == "badlabel" else "choice"
+if VARIANT != "nofig":   # the blind critic makes no figures
+    json.dump({{"name": "f1", "kind": "hist", "labels": [label], "n_plotted": len(rows), "n_inferential": "n_rows"}}, open("/out/figures/f1.json", "w"))
+shift = {shift}
+nums = {{"mean_choice": mean_choice + shift, "n_persons": len(persons), "n_rows": len(rows) + (1 if VARIANT == "nmismatch" else 0),
+         "vocab_seen": 1 if os.path.exists("/job/vocabulary.csv") else 0}}
+if VARIANT == "inftol":
+    nums["mean_choice"] = {{"value": 99.0, "tolerance": math.inf}}
+if VARIANT == "nokey":
+    del nums["n_persons"]
+if VARIANT == "symlink":
+    os.symlink("{link}", "/out/results.json")
+else:
+    factoryplot.results(nums)
+"""
 
 out = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.0123,
        "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 40},
@@ -91,6 +125,48 @@ elif sc == "data_units_ok":
 elif sc == "memo_ok":
     out["structured_output"] = {"handoff": "memo", "datasets": [{"id": json.loads(os.environ["FAKE_DATASET"])["id"],
                                 "known_publications": [], "known_results": [], "risk": "low", "reason": "unknown to me"}]}
+elif sc == "plan_ok":
+    write("analysis/plan.md", "# Plan\n")
+    write("analysis/vocabulary.csv", "label,meaning\nchoice,the binary choice\nage,age in years\n")
+    out["structured_output"] = {"handoff": "plan", "plan_file": "analysis/plan.md",
+        "hypotheses": [{"id": "H1", "text": "choice differs from 0.5", "claim_kind": "effect", "equivalence_bound": ""}],
+        "null_model": "choice ~ Bernoulli(0.5)", "falsification": {"test": "binomial", "threshold": "p < 0.05"},
+        "numbers": [{"name": os.environ.get("FAKE_PLAN_NAME", "mean_choice"), "meaning": "mean of choice"}, {"name": "n_persons", "meaning": "persons"}],
+        "assumption_rule": "none", "fallback_test": "none", "correction_method": "none", "robustness": ["drop first wave"]}
+elif sc in ("script_ok", "explore_ok"):
+
+    path = "analysis/explore/scan.py" if sc == "explore_ok" else "analysis/main.py"
+    variant = os.environ.get("FAKE_VARIANT", "ok")
+    if variant == "keyerror" and '"error":' in argv[argv.index("-p") + 1]:
+        variant = "ok"   # a fix round: the error came back, the script is fixed
+    path = os.environ.get("FAKE_SCRIPT_PATH", path)
+    write(path, ANALYSIS.format(ds=os.environ.get("FAKE_DS", "toy"), variant=variant,
+                                confirm=os.environ.get("FAKE_CONFIRM", "/nonexistent"), shift=0, link=os.environ.get("FAKE_LINK", "/nonexistent")))
+    key = "methods" if sc == "explore_ok" else "deviations"
+    out["structured_output"] = {"handoff": "script", "script": path, "numbers": ["mean_choice", "n_persons"],
+                                key: ([{"name": "mean", "justification": "baseline"}] if sc == "explore_ok" else [])}
+elif sc in ("rederive_ok", "rederive_bad"):
+
+    prompt = argv[argv.index("-p") + 1]
+    import re as _re
+    target = _re.search(r'"script_path": "([^"]+)"', prompt).group(1)
+    write(target, ANALYSIS.format(ds=os.environ.get("FAKE_DS", "toy"), variant="nofig", confirm="/nonexistent",
+                                  shift=(0.25 if sc == "rederive_bad" else 0), link="/nonexistent"))
+    out["structured_output"] = {"handoff": "re-derived", "script": target,
+                                "numbers": [{"name": "mean_choice", "method_used": "mean"}, {"name": "n_persons", "method_used": "count"}]}
+elif sc in ("interpret_ok", "interpret_bad"):
+    write("analysis/claims/claims.md", "claims\n")
+    out["structured_output"] = {"handoff": "claims", "file": "analysis/claims/claims.md", "claims": [
+        {"id": "C1", "text": "The mean choice is near one half.", "claim_kind": "effect", "evidence_class": "DATA",
+         "number_refs": ["unknown_number"] if sc == "interpret_bad" else json.loads(os.environ.get("FAKE_REFS", '["mean_choice", "n_persons"]')),
+         "caveats": ["exploration part only"],
+         "strength_proposed": "strong"}], "alternatives": ["chance"], "follow_ups": []}
+elif sc == "converge_ok":
+    write("analysis/claims/convergence.md", "convergence\n")
+    out["structured_output"] = {"handoff": "converged", "file": "analysis/claims/convergence.md", "contributing_claim_ids": ["C1"],
+        "shared_conclusion": "", "independence": {"shared_subjects": True, "shared_code": True, "shared_confounding": False,
+        "assessment": "one claim, no independent support"}, "proposed_strength": "weak", "upgrade_justified": False,
+        "reasoning": "single claim", "dissenting_signals": [], "all_agreed": True}
 elif sc == "meta_ok":
     write("proposals/p.md", "proposal\n")
     out["structured_output"] = {"handoff": "proposed", "proposal_file": "proposals/p.md", "issues": [

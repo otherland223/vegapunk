@@ -167,9 +167,10 @@ class P2(unittest.TestCase):
         os.environ["FAKE_READ"] = "data/docs/toy/README.txt"
         runner.work(self.con, pack, 10, "d-main")
         p = self.con.execute("SELECT * FROM projects WHERE id='d-main'").fetchone()
-        self.assertEqual(p["stage"], "3-design")
+        adv = [json.loads(e["body"])["to"] for e in self.con.execute("SELECT body FROM events WHERE project='d-main' AND kind='advanced'")]
+        self.assertIn("3-design", adv)
         roles = [r["role"] for r in self.con.execute("SELECT u.role FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='d-main' ORDER BY u.started")]
-        self.assertEqual(roles, ["data_engineer", "runner", "data_engineer", "runner", "memorisation_checker", "critic"])
+        self.assertEqual(roles[:6], ["data_engineer", "runner", "data_engineer", "runner", "memorisation_checker", "critic"])
         fr = self.con.execute("SELECT u.* FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='d-main' AND t.type='fetch'").fetchone()
         self.assertEqual((fr["outcome"], fr["cost_usd"], json.loads(fr["tooling"])["claude_version"]), ("passed", 0.0, "runner task"))
         rec = json.loads(self.con.execute("SELECT body FROM records WHERE project='d-main' AND kind='dataset'").fetchone()["body"])
@@ -195,8 +196,6 @@ class P2(unittest.TestCase):
         acc = [r["kind"] for r in self.con.execute("SELECT kind FROM data_access WHERE project='d-main'")]
         for k in ("fetch", "split", "agent_read"):
             self.assertIn(k, acc)
-        self.assertEqual(pack.state_line(self.con, p, {"ok": False}, None)[0], "todo")
-        self.assertTrue(self.con.execute("SELECT 1 FROM events WHERE project='d-main' AND kind='stage_without_plan'").fetchone())
 
     def test_seed_and_confirm_hashes_never_reach_agents(self):
         self.project("d-seed")

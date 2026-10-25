@@ -617,6 +617,18 @@ def view(con, key, part, project, run, allow_confirm=False, withhold=()):
     return p
 
 
+def part_path(key, part, withhold=()):
+    """Host directory of a split part, without logging (the runner logs the mount when it ingests the run).
+    The confirmation part is never returned here: it needs a freeze (Phase 6)."""
+    root = store_dir(key)
+    if not (root / "split").exists():
+        raise DataError(f"dataset {key} is not split yet")
+    if part != "explore":
+        raise DataError("the confirmation part is not mounted before a freeze")
+    p = root / "split" / "explore"
+    return withheld_copy(p, sorted(withhold), DATA_ROOT / "views") if withhold else p
+
+
 def withheld_copy(src, cols, views_root):
     """A read-only copy of every table in src without the named columns. Cached by source and column list."""
     key = hashlib.sha256(json.dumps([str(src), cols]).encode()).hexdigest()[:16]

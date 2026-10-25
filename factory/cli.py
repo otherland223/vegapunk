@@ -88,6 +88,7 @@ def _main(argv=None):
     a = sub.add_parser("backup"); a.add_argument("--out", required=True)
     a = sub.add_parser("spawn"); a.add_argument("lab"); a.add_argument("card"); a.add_argument("--mode", default="exploratory", choices=["exploratory", "confirmatory"]); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
     sub.add_parser("tick")
+    a = sub.add_parser("reproduce"); a.add_argument("project")
     a = sub.add_parser("restore"); a.add_argument("src")
     args = ap.parse_args(argv)
     if from_web():
@@ -288,6 +289,15 @@ def dispatch(con, args):
             raise SystemExit(str(e))
         con.execute("COMMIT")
         print("spawned", pid)
+    elif args.cmd == "reproduce":
+        from .core import analysis
+        plan = con.execute("SELECT body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1",
+                           (args.project,)).fetchone()
+        ok, rows = analysis.reproduce(con, args.project, research.ANALYSIS_LOCK, research.plan_tolerances(plan))
+        for r in rows:
+            print(f"{'ok  ' if r['match'] else 'DIFF'} {r['run']} {r['name']}: registered {r.get('claimed')} again {r.get('derived')} {r.get('why', '')}")
+        print("all numbers reproduced" if ok else "NOT reproduced")
+        raise SystemExit(0 if ok else 1)
     elif args.cmd == "tick":
         runner.tick(con, research); print("ticked")
     elif args.cmd == "backup":

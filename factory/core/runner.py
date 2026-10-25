@@ -292,8 +292,9 @@ def classify(proc_rc, out, stderr):
     if out.get("api_error_status") or any(m in str(out.get("result", "")).lower() for m in ("usage limit",)):
         st_ = out.get("api_error_status")
         return "infra", (f"usage limit or rate limit (api {st_})" if str(st_) in ("429", "529") else f"api error {st_}")
-    if st == "error_check":   # a runner task refused its input (licence, checksum, archive): fixable, not infra
-        return "check", str(out.get("result", ""))[:500]
+    if st == "error_check":   # a runner task refused its input (licence, checksum, archive, script error): fixable, not infra
+        msg = str(out.get("result", ""))
+        return "check", (msg if len(msg) <= 2800 else msg[:400] + "\n[...]\n" + msg[-2400:])
     if st in ("error_max_turns", "error_max_budget_usd") or "budget" in str(st):
         return "budget", st
     if st != "success" or out.get("is_error"):
@@ -370,7 +371,7 @@ def run_task(con, pack, task):
                 **({"FACTORY_READ_SCOPE": json.dumps(pack.read_scope(task, inp))} if tt.get("read_scoped") else {}),
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
                 "OTEL_RESOURCE_ATTRIBUTES": f"factory.run={run_id},factory.project={proj['id']},"
-                                            f"factory.lab={proj['lab'] or ''},factory.stage={task['stage']},factory.role={tt['role']}"})
+                                            f"factory.lab={proj['lab'] or ''},factory.stage={task['stage']},factory.role={tt['role']},factory.task={task['type']}"})
     cmd = ["claude", "-p", prompt, "--restricted", "--tools", ",".join(tt["tools"]),
            "--settings", str(settings_file(run_dir, tt["tools"])), "--strict-mcp-config", "--permission-mode", "dontAsk",
            "--permission-prompts", "none", "--max-turns", str(tt["max_turns"]),
@@ -382,7 +383,7 @@ def run_task(con, pack, task):
                "from factory.core.runner_task import main; main()", task["type"], str(run_dir / "prompt.md"), getattr(pack, "NAME", "research")]
         env = {k: v for k, v in env.items() if not k.startswith("OTEL_")}
         env["FACTORY_STATE"] = str(db.STATE)   # the runner's own state, never a different one from the environment
-        env.update({k: v for k, v in os.environ.items() if k.startswith("FACTORY_HOST_")})   # data host overrides (tests)
+        env.update({k: v for k, v in os.environ.items() if k.startswith("FACTORY_HOST_") or k == "FACTORY_ANALYSIS_LOCK"})   # overrides (tests)
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
                "dirty_override": bool(os.environ.get("FACTORY_ALLOW_DIRTY_TEST")),
@@ -535,7 +536,16 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
                 pack.ingest(con, proj, task, run_id, structured)
                 con.execute("UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
                             "lease_token=NULL, lease_deadline=NULL WHERE id=?", (task["id"],))
-        if fclass:
+        handled = None
+        if fclass == "check" and hasattr(pack, "on_check_failure"):   # the lab definition may send the error back to the author
+            handled = pack.on_check_failure(con, proj, task, reason or "", run_id)
+        if handled == "requeued":
+            con.execute("UPDATE tasks SET status='failed', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
+                        "lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?", (f"check: {(reason or '')[:300]}", task["id"]))
+            db.event(con, "fix_loop", task["project"], task=task["id"], run=run_id)
+        elif fclass:
+            if handled == "hold":
+                con.execute("UPDATE tasks SET check_retries=2 WHERE id=?", (task["id"],))   # no unchanged retry: hold now
             settle_failure(con, task, fclass, reason, run_id)
         con.execute("UPDATE runs SET ended=? WHERE id=?", (time.time(), run_id))
         con.execute("COMMIT")

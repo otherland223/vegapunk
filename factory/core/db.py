@@ -95,6 +95,8 @@ def connect(path=None, readonly=False):
             if col not in have:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     con.executescript(INTEGRITY)
+    if "split_final_at" not in {r[1] for r in con.execute("PRAGMA table_info(datasets)")}:   # ledgers from before Phase 3
+        con.execute("ALTER TABLE datasets ADD COLUMN split_final_at REAL")
     return con
 
 
@@ -112,7 +114,12 @@ CREATE TRIGGER IF NOT EXISTS remarks_no_delete BEFORE DELETE ON remarks
 CREATE TABLE IF NOT EXISTS datasets(
   key TEXT PRIMARY KEY, host TEXT, record TEXT, version TEXT, licence TEXT, release_date TEXT,
   fetched TEXT, path TEXT, files TEXT, split_public TEXT, split_private TEXT, unit_column TEXT,
-  project TEXT, run TEXT, created REAL);
+  project TEXT, run TEXT, created REAL, split_final_at REAL);
+CREATE TABLE IF NOT EXISTS numbers(
+  id INTEGER PRIMARY KEY, project TEXT NOT NULL, run TEXT NOT NULL, name TEXT NOT NULL, value REAL NOT NULL, tolerance REAL,
+  script_sha TEXT, env_sha TEXT, inputs TEXT, created REAL NOT NULL);
+CREATE TRIGGER IF NOT EXISTS numbers_no_update BEFORE UPDATE ON numbers BEGIN SELECT RAISE(ABORT, 'the numbers registry is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS numbers_no_delete BEFORE DELETE ON numbers BEGIN SELECT RAISE(ABORT, 'the numbers registry is append-only'); END;
 CREATE TABLE IF NOT EXISTS dataset_names(slug TEXT, key TEXT, project TEXT, run TEXT, created REAL, PRIMARY KEY (project, slug));
 CREATE TABLE IF NOT EXISTS data_access(
   id INTEGER PRIMARY KEY, dataset TEXT, project TEXT, run TEXT, kind TEXT, part TEXT, path TEXT, created REAL);

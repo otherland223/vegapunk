@@ -1,0 +1,277 @@
+"""Analysis path (Phase 3): scripts written by agents, run by the runner in bubblewrap.
+
+The environment is a pinned venv built once from the lab definition's lock file and mounted read-only.
+Data parts are mounted read-only at /data/<dataset id>. A script writes only to /out: results.json
+with named numbers, tables and figures from the plotting helper. The runner copies /out into a
+read-only result store, hashes every file and registers every number with the hashes of its script,
+environment and inputs. `reproduce` runs the scripts again and compares the numbers.
+"""
+import fcntl
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from . import db
+
+ENV_ROOT = db.STATE / "env"
+RESULTS_ROOT = db.STATE / "results"
+HELPER_DIR = Path(__file__).resolve().parent / "sandbox_lib"
+BOOT = ("import sys; sys.path.insert(0, '/factorylib'); import runpy; "
+        "runpy.run_path('/job/script.py', run_name='__main__')")
+
+
+class AnalysisError(Exception):
+    """The script or its results failed a check. The task fails with class 'check'."""
+
+
+def sha_bytes(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def sha_file(p):
+    return sha_bytes(Path(p).read_bytes())
+
+
+# ---------------- pinned environment ----------------
+
+def ensure_env(lock):
+    """Build the venv for a lock file once (under a file lock), return its description."""
+    lock = Path(lock)
+    lsha = sha_file(lock)[:16]
+    root = ENV_ROOT / lsha
+    venv = root / "venv"
+    ok = root / "ready.json"
+    if ok.exists():
+        return json.loads(ok.read_text())
+    root.mkdir(parents=True, exist_ok=True)
+    with open(root / ".lock", "w") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        if ok.exists():
+            return json.loads(ok.read_text())
+        shutil.rmtree(venv, ignore_errors=True)
+        subprocess.run(["uv", "venv", "-q", "--python", "3.14", str(venv)], check=True, timeout=600)
+        subprocess.run(["uv", "pip", "install", "-q", "--require-hashes", "-r", str(lock)], check=True, timeout=1800,
+                       env=dict(os.environ, VIRTUAL_ENV=str(venv)))
+        py = subprocess.run([str(venv / "bin" / "python"), "-c", "import sys; print(sys.version.split()[0])"],
+                            capture_output=True, text=True).stdout.strip()
+        bw = subprocess.run(["bwrap", "--version"], capture_output=True, text=True).stdout.strip()
+        info = {"lock_sha": lsha, "venv": str(venv), "python": py, "bwrap": bw, "built": time.time()}
+        ok.write_text(json.dumps(info))
+        return info
+
+
+# ---------------- one sandboxed script run ----------------
+
+def user_processes():
+    """Processes and threads of this user now (RLIMIT_NPROC counts all of them, not only the sandbox's)."""
+    uid, n = os.getuid(), 0
+    for d in Path("/proc").iterdir():
+        if d.name.isdigit():
+            try:
+                if d.stat().st_uid == uid:
+                    n += sum(1 for _ in (d / "task").iterdir())
+            except OSError:
+                pass
+    return n
+
+
+def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb=8192):
+    """Run one script. mounts: {name: host dir} mounted read-only at /data/<name>. Returns the run report.
+    Limits: memory, 512 more processes than the user has now, 1 GB per written file, 1 GB /tmp, output to files."""
+    out_dir = Path(out_dir)
+    shutil.rmtree(out_dir, ignore_errors=True)
+    out_dir.mkdir(parents=True)
+    logs = out_dir.parent / (out_dir.name + ".logs")
+    shutil.rmtree(logs, ignore_errors=True)
+    logs.mkdir(parents=True)
+    venv = env_info["venv"]
+    cmd = ["bwrap", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+           "--symlink", "usr/bin", "/bin", "--proc", "/proc", "--dev", "/dev", "--size", str(1 << 30), "--tmpfs", "/tmp",
+           "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
+           "--setenv", "HOME", "/tmp", "--setenv", "MPLBACKEND", "Agg", "--setenv", "MPLCONFIGDIR", "/tmp/mpl",
+           "--ro-bind", venv, venv, "--ro-bind", str(HELPER_DIR), "/factorylib",
+           "--ro-bind", str(Path(script).resolve()), "/job/script.py", "--bind", str(out_dir.resolve()), "/out", "--chdir", "/job"]
+    if vocabulary and Path(vocabulary).exists():
+        cmd += ["--ro-bind", str(Path(vocabulary).resolve()), "/job/vocabulary.csv"]
+    for name, host in sorted(mounts.items()):
+        cmd += ["--ro-bind", str(Path(host).resolve()), f"/data/{name}"]
+    cmd += ["/usr/bin/prlimit", f"--as={mem_mb * 1024 * 1024}", f"--nproc={user_processes() + 512}", f"--fsize={1 << 30}",
+            "--", f"{venv}/bin/python", "-I", "-c", BOOT]
+    t0 = time.time()
+    with open(logs / "stdout.txt", "wb") as fo, open(logs / "stderr.txt", "wb") as fe:
+        try:
+            rc = subprocess.run(cmd, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, timeout=timeout).returncode
+        except subprocess.TimeoutExpired:
+            rc = -9
+    def tail(f, n=20000):
+        with open(f, "rb") as h:
+            h.seek(max(0, os.path.getsize(f) - n))
+            return h.read().decode("utf-8", "replace")
+    se = tail(logs / "stderr.txt") + (f"\ntimeout after {timeout} s" if rc == -9 else "")
+    rep = {"returncode": rc, "stdout": tail(logs / "stdout.txt"), "stderr": se, "seconds": round(time.time() - t0, 2)}
+    shutil.rmtree(logs, ignore_errors=True)
+    return rep
+
+
+MAX_OUT_FILES, MAX_OUT_BYTES = 2000, 500 * 1024 * 1024
+
+
+def check_out_tree(out_dir):
+    """/out may hold only regular files and directories, within the caps. Links, FIFOs, devices and sockets fail."""
+    import stat
+    n = total = 0
+    for root, dirs, files in os.walk(out_dir, followlinks=False):
+        for name in dirs + files:
+            p = os.path.join(root, name)
+            st = os.lstat(p)
+            if stat.S_ISLNK(st.st_mode):
+                raise AnalysisError(f"/out holds a link: {os.path.relpath(p, out_dir)}")
+            if not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode)):
+                raise AnalysisError(f"/out holds a file that is not a regular file: {os.path.relpath(p, out_dir)}")
+            if stat.S_ISREG(st.st_mode):
+                n += 1
+                total += st.st_size
+    if n > MAX_OUT_FILES or total > MAX_OUT_BYTES:
+        raise AnalysisError(f"/out is too large: {n} files, {total} bytes (caps {MAX_OUT_FILES} files, {MAX_OUT_BYTES} bytes)")
+
+
+NAME = __import__("re").compile(r"[A-Za-z0-9_.]{1,120}")
+
+
+def read_results(out_dir, vocabulary=None):
+    """Check /out and its results.json and figures. Returns (numbers, figures, files with hashes).
+    A tolerance written by the script is ignored: tolerances come from the plan."""
+    try:
+        return _read_results(Path(out_dir), vocabulary)
+    except AnalysisError:
+        raise
+    except (ValueError, TypeError, KeyError, AttributeError, OSError) as e:   # every parse problem is a check failure
+        raise AnalysisError(f"results cannot be read: {type(e).__name__}: {e}")
+
+
+def _read_results(out_dir, vocabulary):
+    check_out_tree(out_dir)
+    rf = out_dir / "results.json"
+    if not rf.exists():
+        raise AnalysisError("the script wrote no /out/results.json")
+    fd = os.open(rf, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd) as f:
+        try:
+            res = json.loads(f.read())
+        except json.JSONDecodeError as e:
+            raise AnalysisError(f"results.json is not JSON: {e}")
+    numbers = {}
+    for name, v in (res.get("numbers") or {}).items():
+        if not isinstance(name, str) or not NAME.fullmatch(name):
+            raise AnalysisError(f"number name {name!r} must be ASCII letters, digits, _ and .")
+        val = v.get("value") if isinstance(v, dict) else v
+        if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val):
+            raise AnalysisError(f"number {name} is not a finite number: {val!r}")
+        numbers[name] = {"value": float(val)}
+    if not numbers:
+        raise AnalysisError("results.json names no number")
+    vocab = set()
+    if vocabulary and Path(vocabulary).exists():
+        vocab = {l.split(",")[0].strip() for l in Path(vocabulary).read_text().splitlines()[1:] if l.strip()}
+    figures = []
+    fdir = out_dir / "figures"
+    pngs = {p.stem for p in fdir.glob("*.png")} if fdir.exists() else set()
+    metas = {p.stem for p in fdir.glob("*.json")} if fdir.exists() else set()
+    if pngs - metas:
+        raise AnalysisError(f"figures without the helper's facts (use factoryplot.figure): {sorted(pngs - metas)[:5]}")
+    for stem in sorted(metas):
+        m = json.loads((fdir / f"{stem}.json").read_text())
+        unknown = [l for l in m.get("labels", []) if l not in vocab]
+        if unknown:
+            raise AnalysisError(f"figure {stem}: labels not in the vocabulary file: {unknown[:5]}")
+        ref = m.get("n_inferential")
+        if not isinstance(ref, str) or ref not in numbers:
+            raise AnalysisError(f"figure {stem}: n_inferential must name a number in results.json, got {ref!r}")
+        if numbers[ref]["value"] != m.get("n_plotted"):
+            raise AnalysisError(f"figure {stem}: plotted n {m.get('n_plotted')} differs from the inferential n {numbers[ref]['value']} ({ref})")
+        figures.append(m)
+    files = {str(p.relative_to(out_dir)): sha_file(p) for p in sorted(out_dir.rglob("*")) if p.is_file()}
+    return numbers, figures, files
+
+
+def store(run_id, out_dir, script, vocabulary=None):
+    """Copy the outputs, the script and the vocabulary file into the read-only result store."""
+    dst = RESULTS_ROOT / run_id
+    if dst.exists():
+        raise AnalysisError(f"result store {dst} exists already")
+    check_out_tree(out_dir)
+    shutil.copytree(out_dir, dst / "out", symlinks=True)
+    shutil.copyfile(script, dst / "script.py")
+    if vocabulary and Path(vocabulary).exists():
+        shutil.copyfile(vocabulary, dst / "vocabulary.csv")
+    from .data import make_read_only
+    make_read_only(dst)
+    return dst
+
+
+def compare(claimed, derived, tolerances=None):
+    """Compare numbers by name. A match is within the plan's tolerance for that number (absolute, set before data),
+    else a relative 1e-9. Tolerances written by a script are never used."""
+    rows = []
+    tolerances = tolerances or {}
+    for name, c in sorted(claimed.items()):
+        d = derived.get(name)
+        if d is None:
+            rows.append({"name": name, "claimed": c["value"], "derived": None, "match": False, "why": "not derived"})
+            continue
+        tol = max(float(tolerances.get(name) or 0.0), 1e-9 * max(1.0, abs(c["value"])))
+        ok = abs(c["value"] - d["value"]) <= tol
+        rows.append({"name": name, "claimed": c["value"], "derived": d["value"], "tolerance": tol, "match": ok})
+    return rows
+
+
+def input_hashes(mounts):
+    """sha256 of every file mounted for a run, by mount and relative path."""
+    out = {}
+    for name, host in sorted(mounts.items()):
+        for p in sorted(Path(host).rglob("*")):
+            if p.is_file():
+                out[f"{name}/{p.relative_to(host)}"] = sha_file(p)
+    return out
+
+
+def reproduce(con, project, lock, tolerances=None):
+    """Run every registered analysis script of a project again from its stored copy, on the same data parts, and
+    compare each number with the registry, and the environment and input hashes with the run record.
+    Returns (all_match, rows)."""
+    import tempfile
+    from .data import part_path
+    env = ensure_env(lock)
+    rows, ok = [], True
+    for r in con.execute("SELECT run, body FROM records WHERE project=? AND kind='result' AND writer='runner' ORDER BY id", (project,)):
+        b = json.loads(r["body"])
+        script = Path(b["store"]) / "script.py"
+        if sha_file(script) != b["script_sha"]:
+            rows.append({"run": r["run"], "name": "*", "match": False, "why": "stored script differs from its hash"})
+            ok = False
+            continue
+        mounts = {m["id"]: str(part_path(m["key"], m["part"], m.get("withhold") or [])) for m in b["mounts"]}
+        for what, then, now in (("lock", b["env"].get("lock_sha"), env["lock_sha"]), ("python", b["env"].get("python"), env["python"]),
+                                ("inputs", b.get("input_hashes"), input_hashes(mounts))):
+            if then != now:
+                rows.append({"run": r["run"], "name": f"environment:{what}", "match": False, "why": f"{what} changed since the run"})
+                ok = False
+        vocab = Path(b["store"]) / "vocabulary.csv"
+        with tempfile.TemporaryDirectory(prefix="factory-repro-") as tmp:
+            rep = run(script, mounts, Path(tmp) / "out", env, vocabulary=vocab if vocab.exists() else None)
+            if rep["returncode"] != 0:
+                rows.append({"run": r["run"], "name": "*", "match": False, "why": f"exit {rep['returncode']}: {rep['stderr'][-300:]}"})
+                ok = False
+                continue
+            again, _, _ = read_results(Path(tmp) / "out", vocab if vocab.exists() else None)
+        registered = {x["name"]: {"value": x["value"]} for x in con.execute("SELECT name, value FROM numbers WHERE run=?", (r["run"],))}
+        for row in compare(registered, again, (tolerances or {})):
+            row["run"] = r["run"]
+            rows.append(row)
+            ok = ok and row["match"]
+    return ok and bool(rows), rows

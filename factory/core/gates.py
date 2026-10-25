@@ -39,6 +39,13 @@ def gate_status(con, pack, project_id):
         if x:
             last_input = max(last_input, x)
     for need in gate["needs"]:
+        if need.startswith("pass:"):   # the newest runner record of that kind at this stage must say all_pass
+            kind = need.split(":", 1)[1]
+            r = con.execute("SELECT body FROM records WHERE project=? AND stage=? AND kind=? AND writer='runner' ORDER BY id DESC LIMIT 1",
+                            (project_id, st, kind)).fetchone()
+            if not r or not json.loads(r["body"]).get("all_pass"):
+                missing.append(f"a passing {kind} (every key number matched)")
+            continue
         if need.startswith("verdict:"):
             want = need.split(":", 1)[1]
             if not verdict_ok(con, project_id, st, want, last_input):
@@ -48,6 +55,8 @@ def gate_status(con, pack, project_id):
                                "AND r.kind=? AND r.writer='runner' AND u.outcome='passed'", (project_id, st, need)).fetchall()
             if not rows:
                 missing.append(f"record '{need}' from a passed run")
+    if hasattr(pack, "gate_checks"):
+        missing += pack.gate_checks(con, project_id, st)
     if gate.get("owner"):
         v = con.execute("SELECT * FROM owner_verdicts WHERE project=? AND stage=? ORDER BY id DESC LIMIT 1",
                         (project_id, st)).fetchone()

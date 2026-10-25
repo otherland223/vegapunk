@@ -20,9 +20,9 @@ STAGES_BY_MODE = {
         "2-data": {"next": "3-design", "needs": ["dataset", "split", "verdict:ACCEPT"]},
         "3-design": {"next": "4-access", "needs": ["plan", "verdict:ACCEPT"]},
         "4-access": {"next": "5-analysis", "needs": ["access"]},
-        "5-analysis": {"next": "6-claims", "needs": ["result", "verdict:ACCEPT"]},
+        "5-analysis": {"next": "6-claims", "needs": ["result", "rederivation", "pass:rederivation", "verdict:ACCEPT"]},
         "6-claims": {"next": "7-verification", "needs": ["claim", "verdict:ACCEPT"]},
-        "7-verification": {"next": "8-writing", "needs": ["rederivation", "verdict:ACCEPT"]},
+        "7-verification": {"next": "8-writing", "needs": ["convergence", "verdict:ACCEPT"]},
         "8-writing": {"next": "9-paper-review", "needs": ["report"]},
         "9-paper-review": {"next": "reported", "needs": ["verdict:ACCEPT"]},
     },
@@ -32,9 +32,9 @@ STAGES_BY_MODE = {
         "2-data": {"next": "3-design", "needs": ["dataset", "split", "verdict:ACCEPT"]},
         "3-design": {"next": "4-access", "needs": ["verdict:ACCEPT"], "owner": True},
         "4-access": {"next": "5-analysis", "needs": ["access"]},
-        "5-analysis": {"next": "6-claims", "needs": ["result", "verdict:ACCEPT"]},
+        "5-analysis": {"next": "6-claims", "needs": ["result", "rederivation", "pass:rederivation", "verdict:ACCEPT"]},
         "6-claims": {"next": "7-verification", "needs": ["claim", "verdict:ACCEPT"]},
-        "7-verification": {"next": "8-writing", "needs": ["rederivation", "verdict:ACCEPT"]},
+        "7-verification": {"next": "8-writing", "needs": ["convergence", "verdict:ACCEPT"]},
         "8-writing": {"next": "9-paper-review", "needs": ["report"]},
         "9-paper-review": {"next": "10-release", "needs": ["verdict:ACCEPT"]},
         "10-release": {"next": "11-after", "needs": [], "owner": True},
@@ -49,8 +49,8 @@ def stages(mode):
 
 # Records that count as new input at a stage: a verdict must be newer than all of them.
 INPUT_KINDS_BY_STAGE = {"0-question": ("card",), "1-novelty": ("novelty",), "2-data": ("data_plan", "dataset", "data_units", "split", "memorisation"),
-                        "3-design": ("plan", "amendment"), "5-analysis": ("result",), "6-claims": ("claim",),
-                        "7-verification": ("rederivation", "interpretation", "convergence", "synthesis"),
+                        "3-design": ("plan", "amendment"), "4-access": ("access",), "5-analysis": ("result", "rederivation"), "6-claims": ("claim",),
+                        "7-verification": ("convergence",),
                         "8-writing": ("report",), "9-paper-review": ("report",)}
 
 
@@ -269,23 +269,294 @@ def split_task(ctx, wt):
         key = ctx["keys"].get(u["id"])
         if not key:
             raise data.DataError(f"dataset {u['id']!r} was not fetched in this project")
+        if key in ctx.get("final", []) and not (data.store_dir(key) / "split" / "meta.json").exists():
+            raise data.DataError(f"dataset {key} was accessed before: its split cannot be made again")
         public, private = data.split(key, u, ctx["policy"])
         out.append({"id": u["id"], "public": public, "private": private})
     return {"handoff": f"split {[d['id'] for d in out]}", "datasets": out}
 
 
-RUNNER_TASKS = {"fetch": fetch_task, "split": split_task}
+# ---- analysis path (Phase 3): the analyst writes, the runner runs in the sandbox, the critic re-derives blind ----
+import os as _os
+ANALYSIS_LOCK = Path(_os.environ.get("FACTORY_ANALYSIS_LOCK") or Path(__file__).resolve().parent / "envs" / "analysis" / "requirements.lock")
+NUMBER = {"type": "object", "properties": {"name": {"type": "string"}, "meaning": {"type": "string"},
+                                            "tolerance": {"type": "number"}}, "required": ["name", "meaning"]}
+TASK_TYPES["analysis_plan"] = {
+    "role": "analyst", "tools": ["Read", "Write", "Glob", "Grep"], "scope": ["analysis/plan.md", "analysis/vocabulary.csv"],
+    "max_turns": 30, "max_budget_usd": 5, "est_cost_usd": 1.0,
+    "schema": {"type": "object", "properties": {
+        "handoff": {"type": "string"}, "plan_file": {"type": "string"},
+        "hypotheses": {"type": "array", "items": {"type": "object", "properties": {
+            "id": {"type": "string"}, "text": {"type": "string"}, "claim_kind": {"type": "string", "enum": ["effect", "null"]},
+            "equivalence_bound": {"type": "string"}}, "required": ["id", "text", "claim_kind", "equivalence_bound"]}},
+        "null_model": {"type": "string"},
+        "falsification": {"type": "object", "properties": {"test": {"type": "string"}, "threshold": {"type": "string"}}, "required": ["test", "threshold"]},
+        "numbers": {"type": "array", "items": NUMBER},
+        "assumption_rule": {"type": "string"}, "fallback_test": {"type": "string"}, "correction_method": {"type": "string"},
+        "robustness": {"type": "array", "items": {"type": "string"}}},
+        "required": ["handoff", "plan_file", "hypotheses", "null_model", "falsification", "numbers", "assumption_rule",
+                     "fallback_test", "correction_method", "robustness"]}}
+TASK_TYPES["analysis_script"] = {
+    "role": "analyst", "tools": ["Read", "Write", "Edit", "Glob", "Grep"], "scope": ["analysis/*.py", "analysis/vocabulary.csv"],
+    "max_turns": 40, "max_budget_usd": 6, "est_cost_usd": 1.2,
+    "schema": {"type": "object", "properties": {
+        "handoff": {"type": "string"}, "script": {"type": "string"}, "numbers": {"type": "array", "items": {"type": "string"}},
+        "deviations": {"type": "array", "items": {"type": "object", "properties": {"from_plan": {"type": "string"}, "reason": {"type": "string"}},
+                                                  "required": ["from_plan", "reason"]}}},
+        "required": ["handoff", "script", "numbers", "deviations"]}}
+TASK_TYPES["explore_scan"] = {
+    "role": "explorer", "tools": ["Read", "Write", "Edit", "Glob", "Grep"], "scope": ["analysis/explore/*.py", "analysis/vocabulary.csv"],
+    "max_turns": 40, "max_budget_usd": 6, "est_cost_usd": 1.2,
+    "schema": {"type": "object", "properties": {
+        "handoff": {"type": "string"}, "script": {"type": "string"}, "numbers": {"type": "array", "items": {"type": "string"}},
+        "methods": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "justification": {"type": "string"}},
+                                               "required": ["name", "justification"]}}},
+        "required": ["handoff", "script", "numbers", "methods"]}}
+TASK_TYPES["critic_rederive"] = {
+    "role": "critic", "tools": ["Read", "Write"], "scope": ["reviews/*/rederive.py"], "read_scoped": True,
+    "max_turns": 30, "max_budget_usd": 5, "est_cost_usd": 1.0,
+    "schema": {"type": "object", "properties": {
+        "handoff": {"type": "string"}, "script": {"type": "string"},
+        "numbers": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "method_used": {"type": "string"}},
+                                               "required": ["name", "method_used"]}}},
+        "required": ["handoff", "script", "numbers"]}}
+for _t in ("access", "run_script", "run_rederive"):
+    TASK_TYPES[_t] = {"role": "runner", "runner_task": True, "tools": [], "scope": ["data/catalogue/*"] if _t == "access" else [],
+                      "max_turns": 0, "max_budget_usd": 0,
+                      "est_cost_usd": 0.0, "timeout_s": 3600,
+                      "schema": {"type": "object", "properties": {"handoff": {"type": "string"}}, "required": ["handoff"]}}
+CLAIM = {"type": "object", "properties": {
+    "id": {"type": "string"}, "text": {"type": "string"}, "claim_kind": {"type": "string", "enum": ["effect", "null"]},
+    "evidence_class": {"type": "string", "enum": ["DATA", "INFERENCE", "HYPOTHESIS"]},
+    "number_refs": {"type": "array", "items": {"type": "string"}}, "caveats": {"type": "array", "items": {"type": "string"}},
+    "strength_proposed": {"type": "string", "enum": ["weak", "moderate", "strong"]}},
+    "required": ["id", "text", "claim_kind", "evidence_class", "number_refs", "caveats", "strength_proposed"]}
+TASK_TYPES["interpret"] = {
+    "role": "interpreter", "tools": ["Read", "Write", "Glob", "Grep"], "scope": ["analysis/claims/*.md"],
+    "max_turns": 30, "max_budget_usd": 5, "est_cost_usd": 1.0,
+    "schema": {"type": "object", "properties": {
+        "handoff": {"type": "string"}, "file": {"type": "string"}, "claims": {"type": "array", "items": CLAIM},
+        "alternatives": {"type": "array", "items": {"type": "string"}}, "follow_ups": {"type": "array", "items": {"type": "string"}}},
+        "required": ["handoff", "file", "claims", "alternatives", "follow_ups"]}}
+TASK_TYPES["converge"] = {
+    "role": "convergence", "tools": ["Read", "Write", "Glob", "Grep"], "scope": ["analysis/claims/*.md"],
+    "max_turns": 25, "max_budget_usd": 4, "est_cost_usd": 0.8,
+    "schema": {"type": "object", "properties": {
+        "handoff": {"type": "string"}, "file": {"type": "string"}, "contributing_claim_ids": {"type": "array", "items": {"type": "string"}},
+        "shared_conclusion": {"type": "string"},
+        "independence": {"type": "object", "properties": {"shared_subjects": {"type": "boolean"}, "shared_code": {"type": "boolean"},
+                         "shared_confounding": {"type": "boolean"}, "assessment": {"type": "string"}},
+                         "required": ["shared_subjects", "shared_code", "shared_confounding", "assessment"]},
+        "proposed_strength": {"type": "string", "enum": ["weak", "moderate", "strong"]}, "upgrade_justified": {"type": "boolean"},
+        "reasoning": {"type": "string"},
+        "dissenting_signals": {"type": "array", "items": {"type": "object", "properties": {"claim_id": {"type": "string"}, "why": {"type": "string"}},
+                                                          "required": ["claim_id", "why"]}},
+        "all_agreed": {"type": "boolean"}},
+        "required": ["handoff", "file", "contributing_claim_ids", "shared_conclusion", "independence", "proposed_strength",
+                     "upgrade_justified", "reasoning", "dissenting_signals", "all_agreed"]}}
+STRENGTH = ["weak", "moderate", "strong"]
+
+
+def key_numbers(plan, res=None):
+    """The numbers the blind re-derivation must reproduce: every key number of the plan."""
+    return {n["name"] for n in json.loads(plan["body"]).get("numbers", [])} if plan else set()
+
+
+def plan_tolerances(plan):
+    return {n["name"]: n["tolerance"] for n in json.loads(plan["body"]).get("numbers", []) if "tolerance" in n} if plan else {}
+
+
+def newest_analysis_result(con, project):
+    for r in reversed(records(con, project, "result")):
+        if r["writer"] == "runner" and json.loads(r["body"]).get("source", "analysis") == "analysis":
+            return r
+    return None
+
+
+def matched_keys(con, project):
+    """(run, set of key numbers matched) of the newest re-derivation, if it checked the newest analysis result."""
+    res = newest_analysis_result(con, project)
+    reds = [r for r in records(con, project, "rederivation") if r["writer"] == "runner"]
+    if not res or not reds:
+        return None, set()
+    b = json.loads(reds[-1]["body"])
+    if b.get("result_run") != res["run"]:
+        return res["run"], set()
+    return res["run"], {x["name"] for x in b.get("comparison", []) if x.get("match")}
+
+
+FIX_ROUNDS = 2   # rounds per stage in which a failing script goes back to its author
+
+
+def on_check_failure(con, proj, task, reason, run_id):
+    """A sandbox script failed its check: queue one round for its author with the error (stderr tail, never
+    stdout), then the stage's remaining tasks again. After FIX_ROUNDS rounds the task holds."""
+    if task["type"] not in ("run_script", "run_rederive"):
+        return None
+    pid, st = proj["id"], task["stage"]
+    if task["type"] == "run_script":
+        src = con.execute("SELECT kind, body FROM records WHERE project=? AND kind IN ('analysis_script','explore_scan') AND writer='runner' "
+                          "ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        author = src["kind"] if src else "analysis_script"
+        tail = [task["type"]] + (["critic_rederive", "run_rederive", "critic"] if author == "analysis_script" else [])
+        inp = {"previous_script": json.loads(src["body"])["script"] if src else "", "error": reason[-2000:]}
+    else:
+        src = con.execute("SELECT body FROM records WHERE project=? AND kind='rederive_script' AND writer='runner' ORDER BY id DESC LIMIT 1",
+                          (pid,)).fetchone()
+        author, tail = "critic_rederive", ["run_rederive", "critic"]
+        prev = json.loads(src["body"])["script"] if src else ""
+        text = (Path(proj["repo"]) / prev).read_text()[:6000] if prev and (Path(proj["repo"]) / prev).is_file() else ""
+        inp = {"previous_script_text": text, "error": reason[-2000:]}   # its own earlier script, it cannot read the old path
+    rounds = con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND stage=? AND type=? AND created_by LIKE 'fix loop %'",
+                         (pid, st, author)).fetchone()[0]
+    if rounds >= FIX_ROUNDS:
+        return "hold"
+    inp["round"] = rounds + 1
+    con.execute("UPDATE tasks SET status='cancelled', note='replaced by a fix round' WHERE project=? AND stage=? AND id>? "
+                "AND status IN ('queued','ready')", (pid, st, task["id"]))
+    now = time.time()
+    for i, t in enumerate([author] + tail):
+        con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                    (pid, t, st, json.dumps(inp) if i == 0 else "{}", f"fix loop {run_id}", now + i * 0.001))
+    return "requeued"
+
+
+def gate_checks(con, project, stage):
+    """Lab definition checks on top of the stage table (gates.py calls this)."""
+    if stage == "5-analysis":
+        res = newest_analysis_result(con, project)
+        reds = [json.loads(r["body"]) for r in records(con, project, "rederivation") if r["writer"] == "runner" and r["stage"] == stage]
+        if res and (not reds or reds[-1].get("result_run") != res["run"]):
+            return ["a re-derivation of the newest analysis result (a newer script run needs a new blind critic)"]
+    return []
+
+
+def _grants(ctx):
+    from ...core import data
+    return {g["id"]: str(data.part_path(g["key"], "explore", g.get("withhold") or [])) for g in ctx["grants"]}
+
+
+def access_task(ctx, wt):
+    """Runner task: grant the exploration part of every split dataset (exploratory projects see outcomes there)."""
+    from ...core import data
+    grants = []
+    for d in ctx["splits"]:
+        data.part_path(d["key"], "explore")   # fails if not split
+        grants.append({"id": d["id"], "key": d["key"], "part": "explore", "withhold": []})
+    if not grants:
+        raise data.DataError("no split dataset in this project: nothing to grant")
+    facts = {}
+    for g in grants:   # per column facts from the exploration part only: no means, no cross-tabs
+        for t in sorted(data.part_path(g["key"], "explore").iterdir()):
+            if t.name.lower().endswith(data.TABLE_EXT):
+                f = column_facts(t)
+                out = Path(wt) / "data" / "catalogue" / f"{g['id']}.{t.stem}.facts.json"
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_text(json.dumps(f, indent=2))
+                facts[f"{g['id']}/{t.name}"] = str(out.relative_to(wt))
+    return {"handoff": f"granted the exploration part of {[g['id'] for g in grants]}", "grants": grants, "facts": facts}
+
+
+def column_facts(table):
+    """Missing count, distinct count, min and max of numbers, and levels with counts when there are 10 or fewer."""
+    from collections import Counter
+    from ...core import data
+    _, rows = data.read_table(table)
+    header = [h.strip().strip('"') for h in rows[0]]
+    out = {"rows": len(rows) - 1, "part": "exploration", "columns": {}}
+    for i, h in enumerate(header):
+        vals = [r[i].strip() for r in rows[1:] if len(r) > i]
+        present = [v for v in vals if v not in ("", "NA", "NaN", ".")]
+        col = {"missing": len(vals) - len(present), "distinct": len(set(present))}
+        try:
+            nums = [float(v) for v in present]
+            if nums:
+                col.update(min=min(nums), max=max(nums))
+        except ValueError:
+            pass
+        if col["distinct"] <= 10:
+            col["levels"] = dict(sorted(Counter(present).items()))
+        out["columns"][h] = col
+    return out
+
+
+def _run(ctx, wt, script_rel, vocabulary=True, required=()):
+    import os, posixpath
+    from ...core import analysis, data
+    if posixpath.normpath(script_rel) != script_rel or ".." in script_rel.split("/"):
+        raise data.DataError(f"script path {script_rel!r} is not normal")
+    script = Path(wt) / script_rel
+    if not script.is_file():
+        raise data.DataError(f"script {script_rel} is not in the project repo")
+    env = analysis.ensure_env(ANALYSIS_LOCK)
+    run_id = os.environ["FACTORY_RUN_ID"]
+    out = analysis.RESULTS_ROOT / "tmp" / run_id
+    mounts = _grants(ctx)
+    vocab = Path(wt) / "analysis" / "vocabulary.csv" if vocabulary else None   # the blind critic gets no vocabulary file
+    inputs = analysis.input_hashes(mounts)
+    try:
+        return _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required)
+    finally:
+        import shutil
+        shutil.rmtree(out, ignore_errors=True)   # a failed run leaves no temporary folder
+
+
+def _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required):
+    from ...core import analysis, data
+    rep = analysis.run(script, mounts, out, env, vocabulary=vocab)
+    if rep["returncode"] != 0:
+        raise data.DataError(f"script {script_rel} failed (exit {rep['returncode']}). Error output (last lines):\n{rep['stderr'][-2000:]}")
+    try:
+        numbers, figures, files = analysis.read_results(out, vocab)
+    except analysis.AnalysisError as e:
+        raise data.DataError(str(e))
+    missing = [n for n in required if n not in numbers]
+    if missing:
+        raise data.DataError(f"script {script_rel} wrote no value for the plan's key numbers {missing}")
+    dst = analysis.store(run_id, out, script, vocab)
+    return {"script": script_rel, "script_sha": analysis.sha_file(script), "env": {k: env[k] for k in ("lock_sha", "python", "bwrap")},
+            "input_hashes": inputs,
+            "mounts": [{"id": g["id"], "key": g["key"], "part": g["part"], "withhold": g.get("withhold") or []} for g in ctx["grants"]],
+            "numbers": numbers, "figures": figures, "files": files, "store": str(dst), "seconds": rep["seconds"],
+            "stdout_tail": rep["stdout"][-2000:]}
+
+
+def run_script_task(ctx, wt):
+    """Runner task: run the newest analysis or explorer script in the sandbox and register its numbers.
+    An analysis script must write every key number of the plan."""
+    r = _run(ctx, wt, ctx["script"], required=ctx.get("required", []) if ctx.get("source") == "analysis" else [])
+    r.update(source=ctx.get("source", "analysis"), handoff=f"ran {ctx['script']}: {len(r['numbers'])} numbers")
+    return r
+
+
+def run_rederive_task(ctx, wt):
+    """Runner task: run the critic's blind re-derivation script and compare it with the registered numbers."""
+    from ...core import analysis
+    r = _run(ctx, wt, ctx["script"], vocabulary=False)
+    rows = analysis.compare(ctx["claimed"], r["numbers"], ctx.get("tolerances") or {})
+    r.update(comparison=rows, all_pass=all(x["match"] for x in rows) and bool(rows), result_run=ctx["result_run"],
+             handoff=f"re-derived {sum(x['match'] for x in rows)} of {len(rows)} numbers")
+    return r
+
+
+RUNNER_TASKS = {"fetch": fetch_task, "split": split_task, "access": access_task, "run_script": run_script_task, "run_rederive": run_rederive_task}
 
 
 # Stage plans for projects (labs run the lab loop instead): the default tasks queued when a
 # project enters a stage, and the task types the lab head may add at that stage.
 # The research pack is the lab definition for all labs. Per-lab plans come with a second pack.
 STAGE_PLANS = {"0-question": ["critic"], "1-novelty": ["novelty", "critic"],
-               "2-data": ["data_plan", "fetch", "data_units", "split", "memorisation", "critic"]}
+               "2-data": ["data_plan", "fetch", "data_units", "split", "memorisation", "critic"],
+               "3-design": ["analysis_plan", "critic"], "4-access": ["access"],
+               "5-analysis": ["analysis_script", "run_script", "critic_rederive", "run_rederive", "critic"],
+               "6-claims": ["interpret", "critic"], "7-verification": ["converge", "critic"]}
 ALLOWED_TASKS = {"0-question": ["synthesize", "verify", "scout", "critic", "lab_head"],
                  "1-novelty": ["novelty", "verify", "scout", "critic", "lab_head"],
-                 "2-data": ["data_plan", "fetch", "data_units", "split", "memorisation", "verify", "critic", "lab_head"]}
-NOT_BUILT_FROM = 3          # stage index from which stages wait for later build phases
+                 "2-data": ["data_plan", "fetch", "data_units", "split", "memorisation", "verify", "critic", "lab_head"],
+                 "3-design": ["analysis_plan", "verify", "critic", "lab_head"], "4-access": ["access", "lab_head"],
+                 "5-analysis": ["analysis_script", "explore_scan", "run_script", "critic_rederive", "run_rederive", "critic", "lab_head"],
+                 "6-claims": ["interpret", "critic", "lab_head"], "7-verification": ["converge", "critic", "lab_head"]}
+NOT_BUILT_FROM = 8          # stage index from which stages wait for later build phases
 MAX_ACTIVE_PER_LAB = 2      # exploratory projects per lab at the same time (lab definition, owner may change)
 DROP_BEFORE = 4             # a project may be dropped only before stage 4; later it needs a report
 
@@ -322,7 +593,11 @@ def inp_artifact(task):
 
 
 def read_scope(task, inp):
-    """Files a read-scoped role may open: the artefact under review only."""
+    """Files a read-scoped role may open. Reviewers: the artefact under review only. The blind re-derivation:
+    the plan, the data documentation and column names, and its own script."""
+    if task["type"] == "critic_rederive":
+        return ["analysis/plan.md", "data/docs/**", "data/catalogue/*.columns.json", "data/catalogue/*.facts.json",
+                f"reviews/{task['id']}/rederive.py"]
     return [inp["artifact"]]
 
 
@@ -485,16 +760,37 @@ def build_prompt(con, proj, task, inp):
     ids = []
     if TASK_TYPES.get(tt, {}).get("runner_task"):   # runner tasks get a JSON context, no prompt text
         def newest(kind):
-            return con.execute("SELECT id, body FROM records WHERE project=? AND kind=? AND writer='runner' ORDER BY id DESC LIMIT 1",
+            return con.execute("SELECT id, body, run FROM records WHERE project=? AND kind=? AND writer='runner' ORDER BY id DESC LIMIT 1",
                                (proj["id"], kind)).fetchone()
         if tt == "fetch":
             plan = newest("data_plan")
             body = {"datasets": json.loads(plan["body"])["datasets"] if plan else [], "policy": DATA_POLICY}
             return json.dumps(body), [plan["id"]] if plan else []
+        if tt == "access":
+            splits = [{"id": json.loads(r["body"])["id"], "key": json.loads(r["body"])["key"]}
+                      for r in records(con, proj["id"], "split") if r["writer"] == "runner"]
+            return json.dumps({"splits": list({d["key"]: d for d in splits}.values())}), [r["id"] for r in records(con, proj["id"], "split")]
+        if tt in ("run_script", "run_rederive"):
+            acc = newest("access")
+            grants = json.loads(acc["body"])["grants"] if acc else []
+            plan = newest("plan")
+            if tt == "run_script":
+                src = con.execute("SELECT id, kind, body FROM records WHERE project=? AND kind IN ('analysis_script','explore_scan') AND writer='runner' "
+                                  "ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()
+                return json.dumps({"script": json.loads(src["body"])["script"] if src else "", "grants": grants,
+                                   "source": "explore" if src and src["kind"] == "explore_scan" else "analysis",
+                                   "required": sorted(key_numbers(plan))}), [x["id"] for x in (acc, src, plan) if x]
+            res, red = newest_analysis_result(con, proj["id"]), newest("rederive_script")
+            keys = key_numbers(plan)
+            claimed = {k: v for k, v in (json.loads(res["body"])["numbers"] if res else {}).items() if k in keys}
+            body = {"script": json.loads(red["body"])["script"] if red else "", "grants": grants, "claimed": claimed,
+                    "tolerances": plan_tolerances(plan), "result_run": res["run"] if res else None}
+            return json.dumps(body), [x["id"] for x in (acc, res, red) if x]
         if tt == "split":
             units = newest("data_units")
             keys = {r["slug"]: r["key"] for r in con.execute("SELECT slug, key FROM dataset_names WHERE project=?", (proj["id"],))}
-            body = {"units": json.loads(units["body"])["datasets"] if units else [], "keys": keys, "policy": DATA_POLICY}
+            final = [r["key"] for r in con.execute("SELECT key FROM datasets WHERE split_final_at IS NOT NULL")]
+            body = {"units": json.loads(units["body"])["datasets"] if units else [], "keys": keys, "policy": DATA_POLICY, "final": final}
             return json.dumps(body), [units["id"]] if units else []
     charter = records(con, proj["id"], "charter")
     charter_text = "(no charter)"
@@ -520,6 +816,19 @@ def build_prompt(con, proj, task, inp):
     prefix = (proj["lab"] or "X")[-1].upper()
     ctx = {"charter": charter_text, "lab": proj["lab"], "project": proj["id"], "stage": task["stage"],
            "card_id_prefix": prefix, "input": inp, "previous_handoffs": handoffs}
+    if tt == "critic_rederive":   # blind: the plan, the column names and the names of the key numbers, nothing else
+        plan = con.execute("SELECT id, body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1",
+                           (proj["id"],)).fetchone()
+        res = con.execute("SELECT id, body FROM records WHERE project=? AND kind='result' AND writer='runner' ORDER BY id DESC LIMIT 1",
+                          (proj["id"],)).fetchone()
+        acc = con.execute("SELECT body FROM records WHERE project=? AND kind='access' AND writer='runner' ORDER BY id DESC LIMIT 1",
+                          (proj["id"],)).fetchone()
+        ctx = {"project": proj["id"], "stage": task["stage"], "task_id": task["id"], "script_path": f"reviews/{task['id']}/rederive.py",
+               "plan": json.loads(plan["body"]) if plan else None, "number_names": sorted(key_numbers(plan, res)),
+               "mounts": [f"/data/{g['id']}" for g in json.loads(acc["body"])["grants"]] if acc else [], "readable": read_scope(task, inp),
+               "input": inp}
+        base = (PROMPTS / "common.md").read_text() + "\n\n" + (PROMPTS / "critic_rederive.md").read_text()
+        return base + "\n\n## Context (from the ledger)\n```json\n" + json.dumps(ctx, indent=2) + "\n```\n", [x["id"] for x in (plan, res) if x]
     if tt in ("panel_unprimed", "adjudicator"):
         pass   # these roles get nothing more from the ledger
     elif is_project(proj):
@@ -551,10 +860,23 @@ def build_prompt(con, proj, task, inp):
         if lv:
             ctx["last_critic_verdict"] = json.loads(lv["body"])
             ids.append(lv["id"])
-    if tt in ("memorisation", "critic", "data_units") and is_project(proj):
+    if tt in ("analysis_plan", "analysis_script", "explore_scan", "interpret", "converge", "critic") and is_project(proj) \
+            and stage_index(task["stage"]) >= 3:
+        for kind in ("split", "plan", "access", "result", "rederivation", "claim", "convergence"):
+            rows = [r for r in records(con, proj["id"], kind) if r["writer"] == "runner"]
+            if rows:
+                ctx[kind if kind != "claim" else "claims"] = [json.loads(r["body"]) for r in rows[-6:]] if kind == "claim" else json.loads(rows[-1]["body"])
+                ids += [r["id"] for r in rows[-6:]]
+        if "result" in ctx:   # the numbers, not the run's internals
+            ctx["result"] = {k: ctx["result"][k] for k in ("script", "numbers", "figures", "mounts", "source") if k in ctx["result"]}
+        if "rederivation" in ctx and tt in ("analysis_plan", "analysis_script", "explore_scan"):   # never the critic's values or script
+            ctx["rederivation"] = {"all_pass": ctx["rederivation"].get("all_pass"),
+                                   "comparison": [{"name": x["name"], "match": x["match"]} for x in ctx["rederivation"].get("comparison", [])]}
+    if tt in ("memorisation", "critic", "data_units", "analysis_plan") and is_project(proj):
         for kind in ("data_plan", "dataset", "data_units", "split", "memorisation"):
-            r = con.execute("SELECT id, body FROM records WHERE project=? AND kind=? AND stage=? ORDER BY id DESC LIMIT 1",
-                            (proj["id"], kind, task["stage"])).fetchone()
+            # at stage 2 this stage's records, later the newest of the project (the data records are from stage 2)
+            r = con.execute("SELECT id, body FROM records WHERE project=? AND kind=? AND (stage=? OR ?) ORDER BY id DESC LIMIT 1",
+                            (proj["id"], kind, task["stage"], stage_index(task["stage"]) > 2)).fetchone()
             if r:
                 b = json.loads(r["body"])
                 if kind == "dataset":
@@ -669,6 +991,52 @@ def check_output(con, proj, task, out, wt):
                 p.append(f"dataset {d['id']} was not fetched in this project")
             if not d["unit_column"]:
                 p.append(f"dataset {d['id']}: name the unit column (for example the person id)")
+    if tt == "analysis_plan":
+        if out.get("plan_file") != "analysis/plan.md" or "analysis/plan.md" not in changed:
+            p.append("the plan must be written by this run to analysis/plan.md")
+        if not out.get("numbers"):
+            p.append("the plan names no key number")
+        import math as _m, re as _re
+        for n in out.get("numbers", []):
+            if not _re.fullmatch(r"[A-Za-z0-9_.]{1,120}", n["name"]):
+                p.append(f"number name {n['name']!r} must be ASCII letters, digits, _ and .")
+            if "tolerance" in n and not (isinstance(n["tolerance"], (int, float)) and _m.isfinite(n["tolerance"]) and n["tolerance"] >= 0):
+                p.append(f"tolerance of {n['name']} must be a finite number of 0 or more")
+        for h in out.get("hypotheses", []):
+            if h["claim_kind"] == "null" and not h["equivalence_bound"].strip():
+                p.append(f"hypothesis {h['id']} is a null claim without an equivalence bound or MDE")
+    if tt in ("analysis_script", "explore_scan"):
+        import posixpath
+        sc = out.get("script", "")
+        want = "analysis/explore/" if tt == "explore_scan" else "analysis/"
+        if posixpath.normpath(sc) != sc or ".." in sc.split("/") or not sc.startswith(want) or not sc.endswith(".py") \
+                or sc not in changed and not (Path(wt) / sc).is_file():
+            p.append(f"script {sc!r} must be a .py file under {want} in the project repo")
+    if tt == "critic_rederive":
+        want = f"reviews/{task['id']}/rederive.py"
+        if out.get("script") != want or changed != [want]:
+            p.append(f"the re-derivation run must write exactly its own script {want}, it changed {changed[:5]}")
+    if tt == "interpret":
+        have = {r["name"] for r in con.execute("SELECT name FROM numbers WHERE project=?", (proj["id"],))}
+        import re as _re
+        for c in out.get("claims", []):
+            if not _re.fullmatch(r"C[0-9]{1,3}", c["id"]):
+                p.append(f"claim id {c['id']!r} must look like C1")
+            missing = [n for n in c["number_refs"] if n not in have]
+            if missing:
+                p.append(f"claim {c['id']} cites numbers that no script registered: {missing[:5]}")
+            if not c["number_refs"] and c["evidence_class"] == "DATA":
+                p.append(f"claim {c['id']} is DATA without a registered number")
+        if not out.get("claims"):
+            p.append("no claim")
+    if tt == "converge":
+        have = {json.loads(r["body"])["id"] for r in records(con, proj["id"], "claim") if r["writer"] == "runner"}
+        unknown = [c for c in out.get("contributing_claim_ids", []) if c not in have]
+        if unknown:
+            p.append(f"unknown claims {unknown}")
+        ind = out.get("independence") or {}
+        if out.get("upgrade_justified") and (ind.get("shared_subjects") or ind.get("shared_code")):
+            p.append("an upgrade needs independent support: the claims share subjects or code")
     if tt == "meta_audit":
         pf = out.get("proposal_file", "")
         if not pf.startswith("proposals/") or pf not in changed:
@@ -775,6 +1143,52 @@ def ingest(con, proj, task, run_id, out):
         for m in out["datasets"]:
             m["released_before_cutoff"] = bool(dates.get(m["id"])) and dates[m["id"]][:7] <= MODEL_CUTOFF
         rec("memorisation", {"datasets": out["datasets"], "model_cutoff": MODEL_CUTOFF})
+    if task["type"] == "access":
+        rec("access", {"grants": out["grants"]})
+        for g in out["grants"]:   # the split is final from the first access on
+            con.execute("UPDATE datasets SET split_final_at=COALESCE(split_final_at, ?) WHERE key=?", (now, g["key"]))
+        db.event(con, "split_final", pid, keys=[g["key"] for g in out["grants"]], run=run_id)
+    if task["type"] == "analysis_plan":
+        rec("plan", {k: out[k] for k in ("plan_file", "hypotheses", "null_model", "falsification", "numbers", "assumption_rule",
+                                         "fallback_test", "correction_method", "robustness")})
+    if task["type"] in ("analysis_script", "explore_scan"):
+        rec(task["type"], {k: out[k] for k in out if k != "handoff"})
+    if task["type"] == "critic_rederive":
+        rec("rederive_script", {"script": out["script"], "numbers": out["numbers"]})
+    if task["type"] in ("run_script", "run_rederive"):
+        from ...core import data as _data
+        body = {k: out[k] for k in ("script", "script_sha", "env", "input_hashes", "mounts", "numbers", "figures", "files", "store",
+                                    "seconds", "source") if k in out}
+        if task["type"] == "run_script":
+            rec("result", body)
+            plan = con.execute("SELECT body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+            tols = plan_tolerances(plan)
+            for name, v in out["numbers"].items():   # the numbers registry: every citable number with its origin
+                con.execute("INSERT INTO numbers(project, run, name, value, tolerance, script_sha, env_sha, inputs, created) VALUES(?,?,?,?,?,?,?,?,?)",
+                            (pid, run_id, name, v["value"], tols.get(name), out["script_sha"], out["env"]["lock_sha"],
+                             json.dumps(out["input_hashes"]), now))
+        else:
+            rec("rederivation", {**body, "comparison": out["comparison"], "all_pass": out["all_pass"], "result_run": out["result_run"]})
+        for m in out["mounts"]:
+            _data.log_access(con, m["key"], pid, run_id, "mount" + (f"_withheld:{','.join(m['withhold'])}" if m["withhold"] else ""), m["part"], m["key"])
+    if task["type"] == "interpret":
+        res_run, matched = matched_keys(con, pid)
+        results = [json.loads(r["body"]) | {"run": r["run"]} for r in records(con, pid, "result") if r["writer"] == "runner"]
+        for c in out["claims"]:
+            refs, not_rederived = [], []
+            for name in c["number_refs"]:   # resolve to run:name, the newest analysis result first, else an explorer result
+                src = next((x for x in reversed(results) if x.get("source", "analysis") == "analysis" and name in x["numbers"]), None) \
+                      or next((x for x in reversed(results) if name in x["numbers"]), None)
+                refs.append(f"{src['run']}:{name}" if src else name)
+                if not (src and src["run"] == res_run and name in matched):
+                    not_rederived.append(name)
+            cap = "weak" if not_rederived or not c["number_refs"] else "moderate"   # exploratory work never reaches "strong"
+            strength = STRENGTH[min(STRENGTH.index(c["strength_proposed"]), STRENGTH.index(cap))]
+            rec("claim", {**c, "number_refs": refs, "not_rederived": not_rederived, "strength": strength,
+                          "strength_rule": f"min(proposed, {cap}): exploratory, " + ("every cited number is a matched key number"
+                          if cap == "moderate" else "cites numbers that were not re-derived"), "file": out["file"]})
+    if task["type"] == "converge":
+        rec("convergence", {k: out[k] for k in out if k != "handoff"})
     if task["type"] == "meta_audit":
         rec("proposal", {k: out[k] for k in ("proposal_file", "issues", "changes", "not_recommended", "metrics")})
         if any(c["loosens"] for c in out["changes"]):
