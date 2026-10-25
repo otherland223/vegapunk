@@ -7,10 +7,13 @@ def cost_summary(rows):
     """Total cost, with runs of unknown cost counted and bounded by their budgets."""
     known = [r["cost_usd"] for r in rows if r["cost_usd"] is not None]
     unknown = [r for r in rows if r["cost_usd"] is None and r["ended"] is not None]
-    bound = sum((json.loads(r["tooling"] or "{}").get("max_budget_usd") or 0) for r in unknown)
+    budgets = [json.loads(r["tooling"] or "{}").get("max_budget_usd") for r in unknown]
     txt = f"{sum(known):.2f} USD at list price"
     if unknown:
-        txt += f", plus {len(unknown)} runs with unknown cost (at most {bound:.2f} USD by their budgets)"
+        if all(b is not None for b in budgets):
+            txt += f", plus {len(unknown)} runs with unknown cost (at most {sum(budgets):.2f} USD by their budgets)"
+        else:
+            txt += f", plus {len(unknown)} runs with unknown cost (no budget set, no upper bound)"
     return txt
 
 

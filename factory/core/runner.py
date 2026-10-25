@@ -24,6 +24,7 @@ WT_ROOT = db.STATE / "worktrees"
 RUNS_ROOT = db.STATE / "runs"
 LEASE_SECONDS = 300
 HEARTBEAT_SECONDS = 60
+RUN_BUDGETS = os.environ.get("FACTORY_RUN_BUDGETS", "off") == "on"  # off: measure real costs first (owner decision 2026-10-25)
 DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless set (owner decision 2026-10-25)
 CLAUDE_VERSION = "2.1.310"
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
@@ -272,14 +273,14 @@ def run_task(con, pack, task):
     cmd = ["claude", "-p", prompt, "--restricted", "--tools", ",".join(tt["tools"]),
            "--settings", str(settings_file(run_dir, tt["tools"])), "--strict-mcp-config", "--permission-mode", "dontAsk",
            "--permission-prompts", "none", "--max-turns", str(tt["max_turns"]),
-           "--max-budget-usd", str(tt["max_budget_usd"]), "--output-format", "json",
+           *(["--max-budget-usd", str(tt["max_budget_usd"])] if RUN_BUDGETS else []), "--output-format", "json",
            "--json-schema", json.dumps(schema), "--model", tt.get("model", "opus"),
            "--no-session-persistence"]
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
                "code": code_sha(), "frozen": sorted(frozen),
                "model_requested": tt.get("model", "opus"), "tools_allowed": tt["tools"], "max_turns": tt["max_turns"],
-               "max_budget_usd": tt["max_budget_usd"], "flags": [a for a in cmd if a.startswith("--")],
+               "max_budget_usd": tt["max_budget_usd"] if RUN_BUDGETS else None, "flags": [a for a in cmd if a.startswith("--")],
                "settings_sha": _h.sha256((run_dir / "settings.json").read_bytes()).hexdigest()[:16],
                "guard_sha": _h.sha256(GUARD.read_bytes()).hexdigest()[:16],
                "spawn_depth": 1, "write_scope": tt["scope"], "read_scoped": bool(tt.get("read_scoped")),
