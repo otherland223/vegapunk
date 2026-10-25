@@ -23,28 +23,41 @@ def gate_status(con, pack, project_id):
         return {"stage": st, "ok": False, "missing": [f"no gate defined for {st}"]}
     missing = []
     last_input = 0.0
+    for kind in getattr(pack, "INPUT_KINDS", ()):
+        x = con.execute("SELECT MAX(created) FROM records WHERE project=? AND stage=? AND kind=? AND writer='runner'",
+                        (project_id, st, kind)).fetchone()[0]
+        if x:
+            last_input = max(last_input, x)
     for need in gate["needs"]:
         if need.startswith("verdict:"):
             want = need.split(":", 1)[1]
-            rows = con.execute(
-                "SELECT r.* FROM records r JOIN runs u ON u.id=r.run WHERE r.project=? AND r.stage=? AND r.kind='verdict' "
-                "AND u.role IN ('critic','adjudicator') AND u.outcome='passed' AND u.merged=1 ORDER BY r.id DESC LIMIT 1", (project_id, st)).fetchall()
-            ok = rows and json.loads(rows[0]["body"])["verdict"] == want and rows[0]["created"] >= last_input
+            row = con.execute(
+                "SELECT r.created, u.id AS run, u.structured, u.result_sha FROM records r JOIN runs u ON u.id=r.run "
+                "WHERE r.project=? AND r.stage=? AND r.kind='verdict' AND r.writer='runner' "
+                "AND u.role IN ('critic','adjudicator') AND u.outcome='passed' AND u.merged=1 ORDER BY r.id DESC LIMIT 1",
+                (project_id, st)).fetchone()
+            ok = False
+            if row:
+                from .runner import RUNS_ROOT, sha_file
+                res = RUNS_ROOT / row["run"] / "result.json"
+                intact = res.exists() and row["result_sha"] and sha_file(res) == row["result_sha"]
+                verdict = (json.loads(row["structured"] or "null") or {}).get("verdict")
+                ok = bool(intact) and verdict == want and row["created"] >= last_input
             if not ok:
-                missing.append(f"critic verdict {want} (from a recorded critic run, newer than the inputs)")
+                missing.append(f"critic verdict {want} (from the run's own output, intact, newer than the inputs)")
         else:
             kind = need
             rows = con.execute("SELECT r.created FROM records r JOIN runs u ON u.id=r.run WHERE r.project=? AND r.stage=? "
-                               "AND r.kind=? AND u.outcome='passed'", (project_id, st, kind)).fetchall()
+                               "AND r.kind=? AND r.writer='runner' AND u.outcome='passed'", (project_id, st, kind)).fetchall()
             if not rows:
                 missing.append(f"record '{kind}' from a passed run")
             elif kind in getattr(pack, "INPUT_KINDS", ()):
                 last_input = max(x["created"] for x in rows)
     owner = gate.get("owner")
     if owner == "always" or (owner and owner == p["mode"]):
-        v = con.execute("SELECT * FROM owner_verdicts WHERE project=? AND stage=? AND verdict='approve' AND reviewed=1 "
-                        "ORDER BY id DESC LIMIT 1", (project_id, st)).fetchone()
-        if not v:
+        v = con.execute("SELECT * FROM owner_verdicts WHERE project=? AND stage=? ORDER BY id DESC LIMIT 1",
+                        (project_id, st)).fetchone()
+        if not v or v["verdict"] != "approve" or not v["reviewed"] or v["created"] < last_input:
             missing.append("owner verdict 'approve' (signed with `factory sign`)")
     return {"stage": st, "next": gate["next"], "ok": not missing, "missing": missing}
 

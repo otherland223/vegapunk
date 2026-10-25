@@ -28,7 +28,7 @@ STAGES = {
 
 NAME = "research"
 STAGE_LABELS = ["Question", "Novelty", "Data", "Design", "Access", "Analysis", "Claims", "Verify", "Write", "Review", "Release", "After"]
-INPUT_KINDS = ("card",)
+INPUT_KINDS = ("card", "amendment")
 BANNER = "All results exploratory until the red-team criteria pass"
 
 FORECAST = {"type": "object", "properties": {
@@ -264,8 +264,8 @@ def ingest(con, proj, task, run_id, out):
     pid, st = proj["id"], task["stage"]
 
     def rec(kind, body):
-        con.execute("INSERT INTO records(project, kind, stage, body, run, created) VALUES(?,?,?,?,?,?)",
-                    (pid, kind, st, json.dumps(body), run_id, now))
+        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                    (pid, kind, st, json.dumps(body), run_id, "runner", now))
     rec("handoff", {"role": task["type"], "run": run_id, "text": out.get("handoff", "")})
     if task["type"] == "scout":
         rec("scout", {k: out[k] for k in ("sources", "gaps", "datasets", "notes_file")})

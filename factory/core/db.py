@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS owner_verdicts(
   verdict TEXT NOT NULL, reviewed INTEGER NOT NULL, note TEXT, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, project TEXT, kind TEXT NOT NULL, body TEXT, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS frozen(
+  project TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, reason TEXT, writer TEXT, created REAL NOT NULL,
+  PRIMARY KEY(project, path));
 CREATE TRIGGER IF NOT EXISTS forecasts_no_update BEFORE UPDATE ON forecasts
   BEGIN SELECT RAISE(ABORT, 'forecasts are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS forecasts_no_delete BEFORE DELETE ON forecasts
@@ -74,10 +77,16 @@ def connect(path=None):
     for col in ("base_sha", "commit_sha", "code_sha", "prompt_sha", "context_records", "files_changed", "tooling", "tool_calls"):
         if col not in have:
             con.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
-    have = {r[1] for r in con.execute("PRAGMA table_info(tasks)")}
-    for col, typ in (("child_pid", "INTEGER"), ("child_pgid", "INTEGER"), ("infra_retries", "INTEGER")):
-        if col not in have:
-            con.execute(f"ALTER TABLE tasks ADD COLUMN {col} {typ}")
+    for table, cols in (("tasks", (("child_pid", "INTEGER"), ("child_pgid", "INTEGER"), ("infra_retries", "INTEGER"),
+                                   ("depends_on", "TEXT"), ("lease_token", "TEXT"), ("created_by", "TEXT"))),
+                        ("runs", (("pending_sha", "TEXT"), ("result_sha", "TEXT"))),
+                        ("records", (("writer", "TEXT"),)),
+                        ("decisions", (("writer", "TEXT"), ("task", "INTEGER"), ("record", "INTEGER"),
+                                       ("run", "TEXT"), ("source", "TEXT")))):
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col, typ in cols:
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     return con
 
 
@@ -89,3 +98,23 @@ def event(con, kind, project=None, **body):
 def j(row, key):
     v = row[key]
     return json.loads(v) if v else None
+
+
+def seg_match(rel, pat):
+    """Glob match by path segment: '*' and '?' never cross '/', '**' does."""
+    import re
+    rx, i = "", 0
+    while i < len(pat):
+        if pat.startswith("**", i):
+            rx += ".*"
+            i += 2
+        elif pat[i] == "*":
+            rx += "[^/]*"
+            i += 1
+        elif pat[i] == "?":
+            rx += "[^/]"
+            i += 1
+        else:
+            rx += re.escape(pat[i])
+            i += 1
+    return re.fullmatch(rx, rel) is not None

@@ -9,8 +9,9 @@ def text(con, project):
         L.append(f"\ntask {t['id']} {t['type']} [{t['status']}] stage {t['stage']}")
         for r in con.execute("SELECT * FROM runs WHERE task=? ORDER BY started", (t["id"],)).fetchall():
             tot += r["cost_usd"] or 0
+            cost = "unknown" if r["cost_usd"] is None else f"{r['cost_usd']:.3f}"
             tool = json.loads(r["tooling"]) if r["tooling"] else {}
-            L.append(f"  run {r['id']} {r['role']}: {r['outcome']} {r['failure_class'] or ''} cost {r['cost_usd'] or 0:.3f} USD, "
+            L.append(f"  run {r['id']} {r['role']}: {r['outcome']} {r['failure_class'] or ''} cost {cost} USD, "
                      f"turns {r['turns']}, model {r['model']}")
             L.append(f"    tooling: claude {tool.get('claude_version', '?')}, tools {tool.get('tools_allowed')}, settings {tool.get('settings_sha')}, "
                      f"guard {tool.get('guard_sha')}, code {r['code_sha']}, prompt {r['prompt_sha']}")
@@ -21,7 +22,7 @@ def text(con, project):
             if r["reason"]:
                 L.append(f"    reason: {r['reason']}")
     for d in con.execute("SELECT * FROM decisions WHERE project=? OR project IS NULL ORDER BY id", (project,)).fetchall():
-        L.append(f"\ndecision {d['id']}: {d['verbatim']} (scope {d['scope']}, affects {d['affects']})")
+        L.append(f"\ndecision {d['id']}: {d['verbatim']} (scope {d['scope']}, writer {d['writer']}, source {d['source']}, task {d['task']}, record {d['record']}, run {d['run']})")
     for v in con.execute("SELECT * FROM owner_verdicts WHERE project=? ORDER BY id", (project,)).fetchall():
         L.append(f"owner verdict {v['id']}: {v['stage']} {v['item']} {v['verdict']} reviewed={v['reviewed']}")
     L.append(f"\ntotal cost {tot:.2f} USD at list price")

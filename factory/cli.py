@@ -35,8 +35,8 @@ def cmd_project(con, pid, title, lab, stage, mode, charter=None, files=None):
     con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, created) VALUES(?,?,?,?,?,?,?,?)",
                 (pid, "research", lab, title, stage, mode, str(repo), time.time()))
     if charter:
-        con.execute("INSERT INTO records(project, kind, stage, body, created) VALUES(?,?,?,?,?)",
-                    (pid, "charter", stage, json.dumps({"text": charter}), time.time()))
+        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                    (pid, "charter", stage, json.dumps({"text": charter}), "cli", time.time()))
     db.event(con, "project_created", pid, stage=stage)
     return repo
 
@@ -46,7 +46,10 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("lab"); a.add_argument("id"); a.add_argument("--title", required=True); a.add_argument("--charter-file", required=True)
     a = sub.add_parser("adopt"); a.add_argument("id"); a.add_argument("--title", required=True); a.add_argument("--stage", required=True); a.add_argument("--file", action="append", default=[], help="rel=path")
-    a = sub.add_parser("enqueue"); a.add_argument("project"); a.add_argument("type"); a.add_argument("--input", default="{}")
+    a = sub.add_parser("enqueue"); a.add_argument("project"); a.add_argument("type"); a.add_argument("--input", default="{}"); a.add_argument("--after", default="", help="comma-separated task ids that must be done first")
+    a = sub.add_parser("decide"); a.add_argument("--project"); a.add_argument("--text", required=True); a.add_argument("--scope", default=""); a.add_argument("--task", type=int); a.add_argument("--record", type=int); a.add_argument("--run"); a.add_argument("--source", required=True); a.add_argument("--writer", required=True)
+    a = sub.add_parser("answer"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--note", default=""); a.add_argument("--source", default="dashboard"); a.add_argument("--writer", default="owner-via-dashboard, relayed by claude")
+    a = sub.add_parser("freeze"); a.add_argument("project"); a.add_argument("path"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("work"); a.add_argument("--max", type=int, default=1); a.add_argument("--project"); a.add_argument("--wait", action="store_true")
     a = sub.add_parser("work-parallel"); a.add_argument("--max", type=int, default=50)
     a = sub.add_parser("trace"); a.add_argument("project")
@@ -70,9 +73,34 @@ def main(argv=None):
         db.event(con, "adopted", args.id, stage=args.stage, files=list(files))
     elif args.cmd == "enqueue":
         p = con.execute("SELECT stage FROM projects WHERE id=?", (args.project,)).fetchone()
-        con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES(?,?,?,?,?)",
-                    (args.project, args.type, p["stage"], args.input, time.time()))
-        print("queued")
+        deps = [int(x) for x in args.after.split(",") if x.strip()]
+        con.execute("INSERT INTO tasks(project, type, stage, input, depends_on, created_by, created) VALUES(?,?,?,?,?,?,?)",
+                    (args.project, args.type, p["stage"], args.input, json.dumps(deps) if deps else None, "cli", time.time()))
+        print("queued", con.execute("SELECT last_insert_rowid()").fetchone()[0])
+    elif args.cmd == "decide":
+        con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, task, record, run, source, created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (args.project, args.text, args.scope, "", args.writer, args.task, args.record, args.run, args.source, time.time()))
+        print("decision", con.execute("SELECT last_insert_rowid()").fetchone()[0])
+    elif args.cmd == "answer":
+        r = con.execute("SELECT * FROM records WHERE id=? AND kind='interaction_point'", (args.record,)).fetchone()
+        if not r:
+            raise SystemExit("no such interaction point")
+        b = json.loads(r["body"])
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, record, run, source, created) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (r["project"], f"{b.get('short') or b['question'][:120]}: {args.choice}" + (f" ({args.note})" if args.note else ""),
+                     "interaction point", f"record {r['id']}", args.writer, r["id"], r["run"], args.source, time.time()))
+        did = con.execute("SELECT last_insert_rowid()").fetchone()[0]
+        b.update({"status": "applied", "answer": args.choice, "note": args.note, "decision": did})
+        con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
+        con.execute("COMMIT")
+        print("decision", did)
+    elif args.cmd == "freeze":
+        from .core.runner import sha_file
+        repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (args.project,)).fetchone()["repo"])
+        con.execute("INSERT OR REPLACE INTO frozen(project, path, sha256, reason, writer, created) VALUES(?,?,?,?,?,?)",
+                    (args.project, args.path, sha_file(repo / args.path), args.reason, args.writer, time.time()))
+        print("frozen", args.path)
     elif args.cmd == "work":
         for r in runner.work(con, research, args.max, args.project, args.wait):
             row = con.execute("SELECT outcome, failure_class, reason, cost_usd, turns FROM runs WHERE id=?", (r,)).fetchone()

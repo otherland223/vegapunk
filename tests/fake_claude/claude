@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Fake `claude` for end-to-end tests. Behaviour comes from FAKE_SCENARIO."""
+import json, os, sys, time
+from pathlib import Path
+if "--version" in sys.argv:
+    print(os.environ.get("FAKE_VERSION", "2.1.310 (Claude Code)")); sys.exit(0)
+sc = os.environ.get("FAKE_SCENARIO", "critic_ok")
+can = os.environ.get("FACTORY_CANARY")
+def tool(name, target=""):
+    if can:
+        with open(can, "a") as f: f.write(json.dumps({"t": time.time(), "tool": name, "target": target}) + "\n")
+out = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.0123,
+       "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 40},
+       "modelUsage": {"claude-opus-5-5": {}}, "session_id": "fake", "permission_denials": [], "subagent_stats": {"max_depth": 0}}
+if sc == "usage":
+    print("Error: usage limit reached", file=sys.stderr); sys.exit(1)
+if sc == "budget":
+    out["subtype"] = "error_max_turns"; out["is_error"] = True; print(json.dumps(out)); sys.exit(1)
+if sc == "slow":
+    time.sleep(float(os.environ.get("FAKE_SLEEP", "4")))
+tool("Read", "cards")
+if sc in ("critic_ok", "slow"):
+    out["structured_output"] = {"handoff": "ok", "verdict": "ACCEPT", "findings": []}
+elif sc == "missing":
+    pass
+elif sc == "frozen":
+    Path("docs").mkdir(exist_ok=True); Path("docs/FROZEN.md").write_text("changed by the agent\n"); tool("Write", "docs/FROZEN.md")
+    out["structured_output"] = {"handoff": "x", "file": "docs/NEW.md", "changes": [], "unresolved": []}
+elif sc == "synth_ok":
+    Path("cards").mkdir(exist_ok=True); Path("cards/T01.md").write_text("card\n"); tool("Write", "cards/T01.md")
+    card = {"id": "T01", "question": "q", "source": "s", "charter_fit": "c", "novelty": "n", "data": "d", "power": "p",
+            "cost": "c", "unblocks": "u", "tier": 1, "mode": "exploratory", "new_human_data": False}
+    out["structured_output"] = {"handoff": "made T01", "cards": [card], "forecasts": [
+        {"statement": "T01: novelty survives", "probability": 0.4, "resolution_rule": "r", "resolver": "panel", "deadline": "2027-01-01"}]}
+print(json.dumps(out))

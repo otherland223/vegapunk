@@ -126,8 +126,8 @@ class T(unittest.TestCase):
         # a card and shortlist from passed runs, so only the verdict is missing
         c.execute("INSERT INTO runs(id, task, role, started, outcome, merged) VALUES('ok-syn', 1000, 'synthesizer', 0, 'passed', 1)")
         c.execute("INSERT INTO runs(id, task, role, started, outcome, merged) VALUES('ok-head', 1000, 'lab_head', 0, 'passed', 1)")
-        c.execute("INSERT INTO records(project, kind, stage, body, run, created) VALUES(?,?,?,?,?,?)", (pid, "card", "0-question", json.dumps({"id": "A01"}), "ok-syn", now))
-        c.execute("INSERT INTO records(project, kind, stage, body, run, created) VALUES(?,?,?,?,?,?)", (pid, "shortlist", "0-question", json.dumps({"shortlist": []}), "ok-head", now))
+        c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)", (pid, "card", "0-question", json.dumps({"id": "A01"}), "ok-syn", "runner", now))
+        c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)", (pid, "shortlist", "0-question", json.dumps({"shortlist": []}), "ok-head", "runner", now))
         forged = [
             (None, None),                                  # verdict record with no run
             ("fake-run", None),                            # run id that does not exist
@@ -151,12 +151,23 @@ class T(unittest.TestCase):
         g = gates.gate_status(c, pack, pid)
         self.assertFalse(g["ok"]); self.assertTrue(any("critic verdict" in m for m in g["missing"]))
         # a real critic run counts
-        c.execute("INSERT INTO runs(id, task, role, started, outcome, merged) VALUES('real-crit', 1000, 'critic', 0, 'passed', 1)")
+        rd = runner.RUNS_ROOT / "real-crit"; rd.mkdir(parents=True, exist_ok=True)
+        (rd / "result.json").write_text('{"structured_output": {"verdict": "ACCEPT"}}')
+        c.execute("INSERT INTO runs(id, task, role, started, outcome, merged, structured, result_sha) VALUES('real-crit', 1000, 'critic', 0, 'passed', 1, ?, ?)",
+                  (json.dumps({"verdict": "ACCEPT"}), runner.sha_file(rd / "result.json")))
+        # a hand-written record (no runner writer) next to the real run does not count
         c.execute("INSERT INTO records(project, kind, stage, body, run, created) VALUES(?,?,?,?,?,?)",
                   (pid, "verdict", "0-question", json.dumps({"verdict": "ACCEPT"}), "real-crit", now + 2))
+        self.assertFalse(gates.gate_status(c, pack, pid)["ok"])
+        c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                  (pid, "verdict", "0-question", json.dumps({"verdict": "ACCEPT"}), "real-crit", "runner", now + 2))
         self.assertTrue(gates.gate_status(c, pack, pid)["ok"])
+        # tampering with the stored result file breaks the verdict
+        (rd / "result.json").write_text('{"structured_output": {"verdict": "ACCEPT"}} ')
+        self.assertFalse(gates.gate_status(c, pack, pid)["ok"])
+        (rd / "result.json").write_text('{"structured_output": {"verdict": "ACCEPT"}}')
         # a stale verdict (older than a new card) does not count
-        c.execute("INSERT INTO records(project, kind, stage, body, run, created) VALUES(?,?,?,?,?,?)", (pid, "card", "0-question", json.dumps({"id": "A02"}), "ok-syn", now + 3))
+        c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)", (pid, "card", "0-question", json.dumps({"id": "A02"}), "ok-syn", "runner", now + 3))
         self.assertFalse(gates.gate_status(c, pack, pid)["ok"])
 
     def test_advance_refused_inside_agent(self):
@@ -295,7 +306,7 @@ open('/out/r.json', 'w').write(json.dumps(r))
         runner.git(repo, "worktree", "add", "-q", "-b", "run/m", str(wt), base)
         (wt / "x.md").write_text("x")
         (repo / "other.md").write_text("o"); runner.git(repo, "add", "-A"); runner.git(repo, "commit", "-q", "-m", "moved")
-        self.assertFalse(runner.merge(repo, wt, "run/m", base, "m"))
+        self.assertFalse(runner.merge(repo, wt, "run/m", base, "m")[0])
         runner.cleanup_worktree(repo, "m", "run/m")
 
 

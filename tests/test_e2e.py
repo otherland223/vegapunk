@@ -1,0 +1,156 @@
+"""End-to-end runner tests with a fake `claude` on PATH (no cost, real runner, git and ledger)."""
+import json, os, subprocess, sys, tempfile, threading, time, unittest
+from pathlib import Path
+
+TMP = Path(tempfile.mkdtemp(prefix="factory-e2e-"))
+os.environ["FACTORY_STATE"] = str(TMP / "state")
+FAKE = Path(__file__).resolve().parent / "fake_claude"
+os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from factory.core import db, gates, runner  # noqa: E402
+from factory.packs.research import pack  # noqa: E402
+from factory import cli  # noqa: E402
+
+GUARD = runner.GUARD
+
+
+def guard(tool, inp, wt, scope=(), frozen=(), env_extra=None):
+    env = dict(os.environ, FACTORY_WORKTREE=str(wt), FACTORY_SCOPE=json.dumps(list(scope)), FACTORY_FROZEN=json.dumps(list(frozen)),
+               FACTORY_STOP=str(TMP / "nostop"), FACTORY_CANARY=str(TMP / "g.log"))
+    env.update(env_extra or {})
+    return subprocess.run([sys.executable, "-I", str(GUARD)], input=json.dumps({"tool_name": tool, "tool_input": inp}),
+                          capture_output=True, text=True, env=env).returncode
+
+
+class E2E(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.con = db.connect()
+
+    def project(self, pid, stage="0-question", mode="exploratory"):
+        cli.cmd_project(self.con, pid, pid, "t", stage, mode, "charter")
+        return Path(self.con.execute("SELECT repo FROM projects WHERE id=?", (pid,)).fetchone()["repo"])
+
+    def run_one(self, pid, ttype, scenario, inp="{}"):
+        os.environ["FAKE_SCENARIO"] = scenario
+        self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES(?,?,?,?,?)",
+                         (pid, ttype, self.con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()[0], inp, time.time()))
+        rid = runner.work(self.con, pack, 1, pid)[0]
+        return self.con.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+
+    def test_success_is_fully_traced(self):
+        repo = self.project("e-ok")
+        r = self.run_one("e-ok", "synthesize", "synth_ok")
+        self.assertEqual((r["outcome"], r["merged"]), ("passed", 1), r["reason"])
+        self.assertTrue(r["commit_sha"] and r["base_sha"] and r["code_sha"] and r["prompt_sha"] and r["result_sha"])
+        self.assertEqual(json.loads(r["files_changed"]), ["cards/T01.md"])
+        self.assertIn("Write", json.loads(r["tool_calls"]))
+        tool = json.loads(r["tooling"]); self.assertTrue(tool["claude_version"].startswith("2.1.310"))
+        self.assertAlmostEqual(r["cost_usd"], 0.0123)
+        self.assertTrue((repo / "cards/T01.md").exists())
+        self.assertEqual(runner.git(repo, "rev-parse", "HEAD").stdout.strip(), r["commit_sha"])
+        recs = self.con.execute("SELECT kind, writer FROM records WHERE run=?", (r["id"],)).fetchall()
+        self.assertTrue(recs and all(x["writer"] == "runner" for x in recs))
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM forecasts WHERE run=?", (r["id"],)).fetchone()[0], 1)
+
+    def test_frozen_file_never_reaches_main(self):
+        repo = self.project("e-frz")
+        (repo / "docs").mkdir(); (repo / "docs/FROZEN.md").write_text("frozen\n")
+        runner.git(repo, "add", "-A"); runner.git(repo, "commit", "-q", "-m", "frozen doc")
+        self.con.execute("INSERT INTO frozen(project, path, sha256, reason, writer, created) VALUES(?,?,?,?,?,?)",
+                         ("e-frz", "docs/FROZEN.md", runner.sha_file(repo / "docs/FROZEN.md"), "test", "test", 0))
+        r = self.run_one("e-frz", "amend", "frozen", json.dumps({"artifact": "docs/FROZEN.md", "new": "docs/NEW.md"}))
+        self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "policy"))
+        self.assertEqual((repo / "docs/FROZEN.md").read_text(), "frozen\n")
+        self.assertEqual(self.con.execute("SELECT status FROM tasks WHERE id=?", (r["task"],)).fetchone()[0], "quarantine")
+
+    def test_missing_output_fails_and_retries(self):
+        self.project("e-miss")
+        r = self.run_one("e-miss", "critic", "missing")
+        self.assertEqual((r["outcome"], r["failure_class"], r["merged"]), ("failed", "check", 0))
+
+    def test_usage_limit_pauses_without_retry_cost(self):
+        self.project("e-use")
+        r = self.run_one("e-use", "critic", "usage")
+        t = self.con.execute("SELECT * FROM tasks WHERE id=?", (r["task"],)).fetchone()
+        self.assertEqual((r["failure_class"], t["status"], t["check_retries"]), ("infra", "queued", 0))
+        self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='e-use'").fetchone()[0], "paused")
+        self.assertIsNone(r["cost_usd"])
+
+    def test_crash_inside_run_does_not_kill_worker(self):
+        self.project("e-crash")
+        orig = runner.post_run_checks
+        runner.post_run_checks = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("seeded crash"))
+        try:
+            r = self.run_one("e-crash", "critic", "critic_ok")
+        finally:
+            runner.post_run_checks = orig
+        self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "infra"))
+        self.assertIn("seeded crash", r["reason"])
+
+    def test_budget_class(self):
+        self.project("e-bud")
+        r = self.run_one("e-bud", "critic", "budget")
+        self.assertEqual(r["failure_class"], "budget")
+
+    def test_version_pin(self):
+        self.project("e-ver")
+        os.environ["FAKE_VERSION"] = "9.9.9 (Claude Code)"
+        try:
+            r = self.run_one("e-ver", "critic", "critic_ok")
+        finally:
+            os.environ.pop("FAKE_VERSION")
+        self.assertEqual(r["failure_class"], "policy")
+
+    def test_reap_during_live_run_is_harmless(self):
+        repo = self.project("e-live")
+        os.environ["FAKE_SCENARIO"] = "slow"; os.environ["FAKE_SLEEP"] = "4"
+        self.con.execute("INSERT INTO tasks(project, type, stage, created) VALUES('e-live','critic','0-question',?)", (time.time(),))
+        res = {}
+        th = threading.Thread(target=lambda: res.setdefault("rid", runner.work(db.connect(), pack, 1, "e-live")[0]))
+        th.start(); time.sleep(1.5)
+        other = db.connect()
+        for _ in range(5):
+            runner.reap(other); time.sleep(0.3)
+        th.join(30)
+        r = self.con.execute("SELECT * FROM runs WHERE id=?", (res["rid"],)).fetchone()
+        self.assertEqual((r["outcome"], r["merged"]), ("passed", 1), r["reason"])
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='e-live'").fetchone()[0], 1)
+
+    def test_strict_order_and_dependencies(self):
+        self.project("e-ord")
+        c = self.con
+        c.execute("INSERT INTO tasks(project, type, stage, created, status) VALUES('e-ord','critic','0-question',0,'hold')")
+        c.execute("INSERT INTO tasks(project, type, stage, created) VALUES('e-ord','critic','0-question',0)")
+        self.assertIsNone(runner.lease_next(c, "e-ord"))   # an earlier task on hold blocks the project
+        c.execute("UPDATE tasks SET status='done' WHERE project='e-ord' AND status='hold'")
+        t = runner.lease_next(c, "e-ord"); self.assertIsNotNone(t)
+        c.execute("UPDATE tasks SET status='done' WHERE id=?", (t["id"],))
+        c.execute("INSERT INTO tasks(project, type, stage, created, depends_on) VALUES('e-ord','critic','0-question',0, '[999999]')")
+        self.assertIsNone(runner.lease_next(c, "e-ord"))   # dependency not done
+
+    def test_owner_reject_revokes_approve(self):
+        self.project("e-own", "3-design", "confirmatory")
+        c = self.con
+        for v in ("approve", "reject"):
+            c.execute("INSERT INTO owner_verdicts(project, stage, item, verdict, reviewed, created) VALUES('e-own','3-design','x',?,1,?)", (v, time.time()))
+        g = gates.gate_status(c, pack, "e-own")
+        self.assertTrue(any("owner verdict" in m for m in g["missing"]))
+
+    def test_guard_fails_closed_and_matches_segments(self):
+        wt = TMP / "gwt"; wt.mkdir(exist_ok=True)
+        self.assertEqual(guard("Write", {"file_path": "docs/sub/x.md"}, wt, ["docs/*.md"]), 2)       # * does not cross /
+        self.assertEqual(guard("Write", {"file_path": "docs/x.md"}, wt, ["docs/*.md"]), 0)
+        self.assertEqual(guard("Write", {"file_path": "docs/CLAUDE.md"}, wt, ["docs/*.md"]), 2)
+        self.assertEqual(guard("Write", {"file_path": "docs/F.md"}, wt, ["docs/*.md"], ["docs/F.md"]), 2)
+        self.assertEqual(guard("Read", {"file_path": "/etc/hostname"}, wt), 2)                       # reads confined for all roles
+        self.assertEqual(guard("Write", {"file_path": "a\x00b"}, wt, ["*"]), 2)
+        env = dict(FACTORY_SCOPE="not json")
+        self.assertEqual(guard("Write", {"file_path": "x"}, wt, env_extra=env), 2)                   # bad config blocks
+        p = subprocess.run([sys.executable, "-I", str(GUARD)], input="{bad", capture_output=True, text=True,
+                           env=dict(os.environ, FACTORY_CANARY=str(TMP / "g2.log")))
+        self.assertEqual(p.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
