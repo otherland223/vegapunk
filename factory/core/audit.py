@@ -36,6 +36,19 @@ def run(con):
     for u in con.execute("SELECT u.*, p.repo FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE u.merged=1 AND u.commit_sha IS NOT NULL"):
         if git(u["repo"], "merge-base", "--is-ancestor", u["commit_sha"], "HEAD", check=False).returncode != 0:
             out.append(("main", f"run {u['id']}: recorded commit {u['commit_sha'][:10]} is not on main"))
+    for p in con.execute("SELECT * FROM projects").fetchall():
+        created = con.execute("SELECT body FROM events WHERE project=? AND kind='project_created' ORDER BY id LIMIT 1", (p["id"],)).fetchone()
+        stage = json.loads(created["body"]).get("stage") if created else None
+        for e in con.execute("SELECT body FROM events WHERE project=? AND kind='advanced' ORDER BY id", (p["id"],)):
+            stage = json.loads(e["body"]).get("to")
+        if stage and stage != p["stage"]:
+            out.append(("stage", f"project {p['id']} is at {p['stage']} but its events say {stage}: stage changed by hand"))
+        known = {r[0] for r in con.execute("SELECT u.commit_sha FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND u.commit_sha IS NOT NULL", (p["id"],))}
+        commits = git(p["repo"], "rev-list", "--first-parent", "HEAD", check=False).stdout.split()
+        for c in commits[:-1]:   # the last one is the project's init commit
+            if c not in known:
+                msg = git(p["repo"], "log", "-1", "--format=%s", c, check=False).stdout.strip()
+                out.append(("commit", f"project {p['id']}: commit {c[:10]} ({msg[:60]}) on main is explained by no merged run"))
     for u in con.execute("SELECT id FROM runs WHERE ended IS NOT NULL AND result_sha IS NULL"):
         n["legacy runs without result hash"] = n.get("legacy runs without result hash", 0) + 1
     for w in ("operator:claude", "cli"):

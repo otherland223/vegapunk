@@ -42,7 +42,18 @@ def protected(rel):
     return bool(re.fullmatch(r"claude.*\.md", name)) or name == "agents.md"
 
 
+LOG = {}
+
+
+def log(decision, why=""):
+    if LOG.get("path"):
+        with open(LOG["path"], "a") as f:
+            f.write(json.dumps({"t": time.time(), "tool": LOG.get("tool"), "target": LOG.get("target"),
+                                "decision": decision, "why": why[:200]}) + "\n")
+
+
 def block(msg):
+    log("block", msg)
     print(msg, file=sys.stderr)
     sys.exit(2)
 
@@ -64,8 +75,7 @@ def main():
     inp = data.get("tool_input") or {}
     detail = (inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or inp.get("url")
               or inp.get("query") or inp.get("pattern") or "")
-    with open(os.environ["FACTORY_CANARY"], "a") as f:
-        f.write(json.dumps({"t": time.time(), "tool": tool, "target": str(detail)[:300]}) + "\n")
+    LOG.update(path=os.environ["FACTORY_CANARY"], tool=tool, target=str(detail)[:300])
     if Path(os.environ["FACTORY_STOP"]).exists():
         block("factory STOP file present: all tool calls are blocked")
     wt = Path(os.environ["FACTORY_WORKTREE"]).resolve()
@@ -74,7 +84,7 @@ def main():
         rel = rel_in(wt, raw)
         if rel is None:
             block(f"read outside the worktree is not allowed: {raw}")
-        for key in ("pattern", "glob"):
+        for key in (("pattern",) if tool == "Glob" else ("glob",) if tool == "Grep" else ()):
             pat = str(inp.get(key) or "")
             if pat.startswith("/") or pat.startswith("~") or ".." in pat.split("/"):
                 block(f"{tool} {key} must stay inside the worktree: {pat}")
@@ -97,6 +107,7 @@ def main():
         scope = json.loads(os.environ["FACTORY_SCOPE"])
         if not any(seg_match(rel, pat) for pat in scope):
             block(f"{rel} is outside the write scope {scope}")
+    log("allow")
     sys.exit(0)
 
 
@@ -106,5 +117,9 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except BaseException as e:  # fail closed
+        try:
+            log("block", f"guard error: {type(e).__name__}: {e}")
+        except Exception:
+            pass
         print(f"guard error, blocking: {type(e).__name__}: {e}", file=sys.stderr)
         sys.exit(2)

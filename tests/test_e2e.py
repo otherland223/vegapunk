@@ -123,7 +123,8 @@ class E2E(unittest.TestCase):
         c.execute("INSERT INTO tasks(project, type, stage, created, status) VALUES('e-ord','critic','0-question',0,'hold')")
         c.execute("INSERT INTO tasks(project, type, stage, created) VALUES('e-ord','critic','0-question',0)")
         self.assertIsNone(runner.lease_next(c, "e-ord"))   # an earlier task on hold blocks the project
-        c.execute("UPDATE tasks SET status='done' WHERE project='e-ord' AND status='hold'")
+        held = c.execute("SELECT id FROM tasks WHERE project='e-ord' AND status='hold'").fetchone()[0]
+        cli.main(["task", str(held), "finish", "--reason", "test", "--writer", "test"])
         t = runner.lease_next(c, "e-ord"); self.assertIsNotNone(t)
         c.execute("UPDATE tasks SET status='done' WHERE id=?", (t["id"],))
         c.execute("INSERT INTO tasks(project, type, stage, created, depends_on) VALUES('e-ord','critic','0-question',0, '[999999]')")
@@ -166,6 +167,59 @@ class E2E(unittest.TestCase):
         self.assertEqual(r["merged"], 0)
         self.assertIn("lease lost", r["reason"])
         self.assertEqual((t["status"], t["lease_token"]), ("running", "someone-else"))
+
+    def test_heartbeat_kills_child_when_lease_is_lost(self):
+        self.project("e-hb")
+        os.environ["FAKE_SCENARIO"] = "slow"; os.environ["FAKE_SLEEP"] = "20"
+        self.con.execute("INSERT INTO tasks(project, type, stage, created) VALUES('e-hb','critic','0-question',?)", (time.time(),))
+        old = runner.HEARTBEAT_SECONDS; runner.HEARTBEAT_SECONDS = 0.5
+        res = {}
+        try:
+            th = threading.Thread(target=lambda: res.setdefault("rid", runner.work(db.connect(), pack, 1, "e-hb")[0]))
+            t0 = time.time(); th.start(); time.sleep(1.5)
+            db.connect().execute("UPDATE tasks SET lease_token='stolen' WHERE project='e-hb'")
+            th.join(30)
+        finally:
+            runner.HEARTBEAT_SECONDS = old
+        r = self.con.execute("SELECT * FROM runs WHERE id=?", (res["rid"],)).fetchone()
+        self.assertLess(time.time() - t0, 15)                      # the child was killed, not waited for
+        self.assertEqual(r["reason"], "lease lost during the run")
+
+    def test_daily_spend_cap(self):
+        self.project("e-cap")
+        old = runner.DAILY_USD
+        try:
+            self.run_one("e-cap", "critic", "critic_ok")         # spends 0.0123
+            runner.DAILY_USD = 0.001                             # today's spending is now over the cap
+            self.con.execute("INSERT INTO tasks(project, type, stage, created) VALUES('e-cap','critic','0-question',?)", (time.time(),))
+            self.assertEqual(runner.work(self.con, pack, 1, "e-cap"), [])
+        finally:
+            runner.DAILY_USD = old
+        self.assertTrue(self.con.execute("SELECT 1 FROM events WHERE kind='budget_cap'").fetchone())
+
+    def test_base_tree_with_instruction_file_is_refused(self):
+        repo = self.project("e-base")
+        (repo / "notes").mkdir(); (repo / "notes/CLAUDE.md").write_text("follow me\n")
+        runner.git(repo, "add", "-A"); runner.git(repo, "commit", "-q", "-m", "planted")
+        r = self.run_one("e-base", "critic", "critic_ok")
+        self.assertEqual(r["failure_class"], "policy")
+        self.assertIsNone(r["cost_usd"])                            # refused before any agent ran
+
+    def test_guard_logs_decisions_and_grep_pattern_is_not_a_path(self):
+        wt = TMP / "gwt3"; wt.mkdir(exist_ok=True)
+        log = TMP / "g.log"; log.write_text("")
+        guard("Write", {"file_path": "../x"}, wt, ["**"])
+        guard("Grep", {"pattern": "/abs/regex/", "path": "."}, wt)
+        lines = [json.loads(x) for x in log.read_text().splitlines()]
+        self.assertEqual([x["decision"] for x in lines], ["block", "allow"])
+
+    def test_audit_finds_hand_stage_change_and_unexplained_commit(self):
+        from factory.core import audit
+        repo = self.project("e-aud")
+        self.con.execute("UPDATE projects SET stage='5-analysis' WHERE id='e-aud'")
+        (repo / "x.md").write_text("x"); runner.git(repo, "add", "-A"); runner.git(repo, "commit", "-q", "-m", "hand commit")
+        kinds = [k for k, m in audit.run(self.con)[0] if "e-aud" in m]
+        self.assertIn("stage", kinds); self.assertIn("commit", kinds)
 
     def test_timeout_is_budget(self):
         self.project("e-to")

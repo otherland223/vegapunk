@@ -23,6 +23,8 @@ STOP = db.STATE / "STOP"
 WT_ROOT = db.STATE / "worktrees"
 RUNS_ROOT = db.STATE / "runs"
 LEASE_SECONDS = 300
+HEARTBEAT_SECONDS = 60
+DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "25"))
 CLAUDE_VERSION = "2.1.310"
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
 
@@ -65,6 +67,14 @@ def protected(rel):
     return bool(_re.fullmatch(r"claude.*\.md", name)) or name == "agents.md"
 
 
+def run_reached_main(repo, run):
+    """True if the run's own commit (its branch tip, if it differs from the base) is on main."""
+    tip = git(repo, "rev-parse", "--verify", "-q", run["branch"] or "none", check=False).stdout.strip() or run["pending_sha"]
+    if not tip or tip == run["base_sha"]:
+        return False
+    return git(repo, "merge-base", "--is-ancestor", tip, "HEAD", check=False).returncode == 0
+
+
 def frozen_paths(con, project):
     return {r["path"]: r["sha256"] for r in con.execute("SELECT path, sha256 FROM frozen WHERE project=?", (project,))}
 
@@ -97,43 +107,42 @@ def worker_alive(pid):
 
 
 def reap(con):
-    """Requeue tasks whose worker died or whose lease (kept fresh by heartbeats) expired.
-    Never touches a task whose worker is alive and whose lease is current."""
+    """Requeue tasks whose worker died or whose lease (renewed by heartbeats) expired.
+    The decision and the change happen under one write lock; processes are killed only after."""
     now = time.time()
-    for t in con.execute("SELECT * FROM tasks WHERE status='running'").fetchall():
-        alive = worker_alive(t["lease_pid"])
-        if alive and t["lease_deadline"] and t["lease_deadline"] > now:
-            continue
-        for pg in (t["child_pgid"], t["lease_pgid"]):
-            if pg and pg != os.getpgid(0):
-                try:
-                    os.killpg(pg, signal.SIGTERM)
-                except OSError:
-                    pass
+    for t0 in con.execute("SELECT id FROM tasks WHERE status='running'").fetchall():
         con.execute("BEGIN IMMEDIATE")
-        cur = con.execute("SELECT status, lease_pid FROM tasks WHERE id=?", (t["id"],)).fetchone()
-        if cur["status"] != "running" or cur["lease_pid"] != t["lease_pid"]:
+        t = con.execute("SELECT * FROM tasks WHERE id=?", (t0["id"],)).fetchone()
+        alive = worker_alive(t["lease_pid"])
+        if t["status"] != "running" or (alive and t["lease_deadline"] and t["lease_deadline"] > time.time()):
             con.execute("COMMIT")
             continue
         rows = con.execute("SELECT * FROM runs WHERE task=? AND ended IS NULL", (t["id"],)).fetchall()
         repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"])
-        orphan = [r for r in rows if r["pending_sha"] and git(repo, "merge-base", "--is-ancestor", r["pending_sha"], "HEAD", check=False).returncode == 0]
+        orphan = [r for r in rows if run_reached_main(repo, r)]
         n_inf = (t["infra_retries"] or 0) + 1
         new_status = "hold" if orphan or n_inf > 5 else "queued"
         con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, "
                     "lease_deadline=NULL, infra_retries=? WHERE id=?", (new_status, n_inf, t["id"]))
         if new_status == "hold":
-            why = (f"commit {orphan[0]['pending_sha'][:10]} reached main but its run was never recorded" if orphan
+            why = (f"the commit of run {orphan[0]['id']} reached main but the run was never recorded" if orphan
                    else f"reaped {n_inf} times")
             con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                         (t["project"], "interaction_point", t["stage"], json.dumps({"type": "conflict", "blocking": True,
                          "raised_by": "runner", "question": f"Task {t['id']} ({t['type']}) is on hold: {why}"}),
                          rows[0]["id"] if rows else None, "runner", now))
         for r in rows:
-            con.execute("UPDATE runs SET ended=?, outcome='failed', failure_class='infra', reason='reaped: worker gone or lease expired' WHERE id=?", (now, r["id"]))
+            con.execute("UPDATE runs SET ended=?, outcome=?, failure_class='infra', reason='reaped: worker gone or lease expired' WHERE id=?",
+                        (now, "merged_unrecorded" if r in orphan else "failed", r["id"]))
         con.execute("COMMIT")
+        for pg in (t["child_pgid"], t["lease_pgid"]):
+            if pg and pg != os.getpgid(0):
+                try:
+                    os.killpg(pg, signal.SIGTERM)
+                except OSError:
+                    pass
         for r in rows:
-            if r["branch"]:
+            if r["branch"] and r not in orphan:
                 cleanup_worktree(repo, r["id"], r["branch"])
         db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive)
     if WT_ROOT.exists():
@@ -173,8 +182,8 @@ def lease_next(con, project=None):
                                 deps).fetchone()[0] < len(deps):
             continue
         token = uuid.uuid4().hex
-        con.execute("UPDATE tasks SET status='running', lease_pid=?, lease_pgid=NULL, lease_token=?, lease_deadline=? WHERE id=?",
-                    (os.getpid(), token, time.time() + LEASE_SECONDS, t["id"]))
+        con.execute("UPDATE tasks SET status='running', lease_pid=?, lease_pgid=?, child_pid=NULL, child_pgid=NULL, lease_token=?, "
+                    "lease_deadline=? WHERE id=?", (os.getpid(), os.getpgid(0), token, time.time() + LEASE_SECONDS, t["id"]))
         con.execute("COMMIT")
         return con.execute("SELECT * FROM tasks WHERE id=?", (t["id"],)).fetchone()
     con.execute("COMMIT")
@@ -231,6 +240,14 @@ def run_task(con, pack, task):
         con.execute("COMMIT")
         return run_id
     frozen = frozen_paths(con, proj["id"])
+    bad = [f for f in git(repo, "ls-files").stdout.split("\n") if f and protected(f)]
+    if bad:
+        reason = f"POLICY the project tree holds instruction or config files that runs would load: {bad[:5]}"
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
+        settle_failure(con, task, "policy", reason, run_id)
+        con.execute("COMMIT")
+        return run_id
     git(repo, "worktree", "add", "-q", "-b", branch, str(wt), base)
     inp = json.loads(task["input"])
     built = pack.build_prompt(con, proj, task, inp)
@@ -277,7 +294,8 @@ def run_task(con, pack, task):
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             pass
-        if not con.execute("SELECT merged FROM runs WHERE id=?", (run_id,)).fetchone()[0]:
+        row = con.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        if not (row["merged"] or run_reached_main(repo, row)):
             cleanup_worktree(repo, run_id, branch)
         raise
 
@@ -309,7 +327,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
             cleanup_worktree(repo, run_id, branch)
             return run_id
         try:
-            proc.wait(timeout=max(0.2, min(60, deadline - time.time())))
+            proc.wait(timeout=max(0.2, min(HEARTBEAT_SECONDS, deadline - time.time())))
         except subprocess.TimeoutExpired:
             pass
     if timed_out:
@@ -347,9 +365,12 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
     if canary.exists():
         for line in canary.read_text().splitlines():
             try:
-                n = json.loads(line).get("tool") or "?"
+                c = json.loads(line)
             except Exception:
                 continue
+            n = c.get("tool") or "?"
+            if c.get("decision") == "block":
+                n = "blocked:" + n
             calls[n] = calls.get(n, 0) + 1
     stu = ((out or {}).get("usage") or {}).get("server_tool_use") or {}
     calls.update({f"server:{k}": v for k, v in stu.items() if v})
@@ -374,36 +395,29 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
     con.execute("UPDATE runs SET files_changed=? WHERE id=?", (json.dumps(files), run_id))
     if not fclass and STOP.exists():
         fclass, reason = "infra", "STOP file present: result not merged"
-    if not fclass:
-        cur = con.execute("SELECT lease_token FROM tasks WHERE id=?", (task["id"],)).fetchone()
-        if cur is None or cur["lease_token"] != task["lease_token"]:
-            db.event(con, "lease_lost", task["project"], task=task["id"], run=run_id)
-            con.execute("UPDATE runs SET outcome='failed', failure_class='infra', reason='lease lost to another worker', ended=? WHERE id=?",
-                        (time.time(), run_id))
-            cleanup_worktree(repo, run_id, branch)
-            return run_id
-        ok, why, pending = merge(repo, wt, branch, base, run_id, con)
-        if not ok:
-            fclass, reason = "check", why
-        else:
-            con.execute("UPDATE runs SET merged=1, commit_sha=? WHERE id=?", (pending, run_id))
     if fclass:
         con.execute("UPDATE runs SET outcome='failed', failure_class=?, reason=? WHERE id=?", (fclass, reason, run_id))
-    con.execute("BEGIN IMMEDIATE")
+    con.execute("BEGIN IMMEDIATE")   # one lock: lease check, merge and ledger write
     try:
         held = con.execute("SELECT 1 FROM tasks WHERE id=? AND lease_token=?", (task["id"], task["lease_token"])).fetchone()
         if not held:
-            con.execute("ROLLBACK")
-            db.event(con, "lease_lost", task["project"], task=task["id"], run=run_id, merged=not fclass)
-            if not fclass:
-                raise RuntimeError("lease lost after merge")
-            con.execute("UPDATE runs SET ended=? WHERE id=?", (time.time(), run_id))
+            con.execute("UPDATE runs SET outcome='failed', failure_class='infra', reason='lease lost before merge', ended=? WHERE id=?",
+                        (time.time(), run_id))
+            con.execute("COMMIT")
+            db.event(con, "lease_lost", task["project"], task=task["id"], run=run_id)
             cleanup_worktree(repo, run_id, branch)
             return run_id
         if not fclass:
-            pack.ingest(con, proj, task, run_id, structured)
-            con.execute("UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_deadline=NULL WHERE id=?", (task["id"],))
-        else:
+            ok, why, pending = merge(repo, wt, branch, base, run_id, con)
+            if not ok:
+                fclass, reason = "check", why
+                con.execute("UPDATE runs SET outcome='failed', failure_class='check', reason=? WHERE id=?", (reason, run_id))
+            else:
+                con.execute("UPDATE runs SET merged=1, commit_sha=? WHERE id=?", (pending, run_id))
+                pack.ingest(con, proj, task, run_id, structured)
+                con.execute("UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
+                            "lease_token=NULL, lease_deadline=NULL WHERE id=?", (task["id"],))
+        if fclass:
             settle_failure(con, task, fclass, reason, run_id)
         con.execute("UPDATE runs SET ended=? WHERE id=?", (time.time(), run_id))
         con.execute("COMMIT")
@@ -474,20 +488,20 @@ def settle_failure(con, task, fclass, reason, run_id=None):
         if "usage limit" in (reason or ""):
             con.execute("UPDATE projects SET status='paused' WHERE id=?", (pid,))
             db.event(con, "paused_usage_limit", pid, task=task["id"])
-        con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?", (status, reason, task["id"]))
+        con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?", (status, reason, task["id"]))
     elif fclass == "budget":
         n = task["budget_retries"] + 1
         status = "queued" if n <= 1 else "hold"
-        con.execute("UPDATE tasks SET status=?, budget_retries=?, lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?",
+        con.execute("UPDATE tasks SET status=?, budget_retries=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?",
                     (status, n, reason, task["id"]))
     elif fclass == "check":
         n = task["check_retries"] + 1
         status = "queued" if n <= 2 else "hold"
-        con.execute("UPDATE tasks SET status=?, check_retries=?, lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?",
+        con.execute("UPDATE tasks SET status=?, check_retries=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?",
                     (status, n, reason, task["id"]))
     else:
         status = "quarantine"
-        con.execute("UPDATE tasks SET status='quarantine', lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?",
+        con.execute("UPDATE tasks SET status='quarantine', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?",
                     (reason, task["id"]))
     if status in ("hold", "quarantine"):
         con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
@@ -497,11 +511,24 @@ def settle_failure(con, task, fclass, reason, run_id=None):
     db.event(con, f"task_{status}", pid, task=task["id"], reason=reason)
 
 
+def spent_today(con):
+    """Today's cost; runs with unknown cost count with their budget limit."""
+    start = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+    tot = 0.0
+    for r in con.execute("SELECT cost_usd, tooling FROM runs WHERE started>=?", (start,)):
+        tot += r["cost_usd"] if r["cost_usd"] is not None else (json.loads(r["tooling"] or "{}").get("max_budget_usd") or 0)
+    return tot
+
+
 def work(con, pack, max_tasks=1, project=None, wait=False):
     reap(con)
     done = []
     while len(done) < max_tasks:
         if STOP.exists():
+            break
+        spent = spent_today(con)
+        if spent >= DAILY_USD:
+            db.event(con, "budget_cap", project, spent=round(spent, 2), cap=DAILY_USD)
             break
         t = lease_next(con, project)
         if not t:
@@ -521,16 +548,15 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
                 pass
             reason = f"runner exception: {type(e).__name__}: {str(e)[:200]}"
             run = con.execute("SELECT * FROM runs WHERE id=?", (rid[0],)).fetchone() if rid else None
-            merged = bool(run and run["merged"])
-            if run and not merged and run["pending_sha"]:
-                repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"])
-                merged = git(repo, "merge-base", "--is-ancestor", run["pending_sha"], "HEAD", check=False).returncode == 0
+            repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"])
+            merged = bool(run and (run["merged"] or run_reached_main(repo, run)))
             if run:
-                con.execute("UPDATE runs SET outcome=?, failure_class='infra', reason=?, ended=? WHERE id=?",
-                            ("merged_unrecorded" if merged else "failed", reason, time.time(), run["id"]))
+                tip = git(repo, "rev-parse", "--verify", "-q", run["branch"] or "none", check=False).stdout.strip() or run["commit_sha"]
+                con.execute("UPDATE runs SET outcome=?, failure_class='infra', reason=?, ended=?, merged=?, commit_sha=? WHERE id=?",
+                            ("merged_unrecorded" if merged else "failed", reason, time.time(), int(merged),
+                             tip if merged else run["commit_sha"], run["id"]))
             cur_t = con.execute("SELECT * FROM tasks WHERE id=?", (t["id"],)).fetchone()
-            if merged:
-                con.execute("UPDATE tasks SET status='hold', lease_pid=NULL, lease_token=NULL, child_pid=NULL, child_pgid=NULL, note=? WHERE id=?", (reason, t["id"]))
+            if merged and fenced(con, t, "UPDATE tasks SET status='hold', lease_pid=NULL, lease_pgid=NULL, lease_token=NULL, child_pid=NULL, child_pgid=NULL, note=? WHERE 1=1", (reason,)):
                 con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                             (t["project"], "interaction_point", t["stage"], json.dumps({"type": "conflict", "blocking": True, "raised_by": "runner",
                              "question": f"Task {t['id']} ({t['type']}): its commit reached main but the ledger write failed ({reason}). Check and finish or revert."}),
