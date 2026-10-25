@@ -112,45 +112,54 @@ def reap(con):
     The decision and the change happen under one write lock; processes are killed only after."""
     now = time.time()
     for t0 in con.execute("SELECT id FROM tasks WHERE status='running'").fetchall():
-        con.execute("BEGIN IMMEDIATE")
-        t = con.execute("SELECT * FROM tasks WHERE id=?", (t0["id"],)).fetchone()
-        alive = worker_alive(t["lease_pid"])
-        if t["status"] != "running" or (alive and t["lease_deadline"] and t["lease_deadline"] > time.time()):
-            con.execute("COMMIT")
-            continue
-        rows = con.execute("SELECT * FROM runs WHERE task=? AND ended IS NULL", (t["id"],)).fetchall()
-        repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"])
-        orphan = [r for r in rows if run_reached_main(repo, r)]
-        n_inf = (t["infra_retries"] or 0) + 1
-        new_status = "hold" if orphan or n_inf > 5 else "queued"
-        con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, "
-                    "lease_deadline=NULL, infra_retries=? WHERE id=?", (new_status, n_inf, t["id"]))
-        if new_status == "hold":
-            why = (f"the commit of run {orphan[0]['id']} reached main but the run was never recorded" if orphan
-                   else f"reaped {n_inf} times")
-            con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                        (t["project"], "interaction_point", t["stage"], json.dumps({"type": "conflict", "blocking": True,
-                         "raised_by": "runner", "question": f"Task {t['id']} ({t['type']}) is on hold: {why}"}),
-                         rows[0]["id"] if rows else None, "runner", now))
-        for r in rows:
-            con.execute("UPDATE runs SET ended=?, outcome=?, failure_class='infra', reason='reaped: worker gone or lease expired' WHERE id=?",
-                        (now, "merged_unrecorded" if r in orphan else "failed", r["id"]))
-        con.execute("COMMIT")
-        for pg in (t["child_pgid"], t["lease_pgid"]):
-            if pg and pg != os.getpgid(0):
-                try:
-                    os.killpg(pg, signal.SIGTERM)
-                except OSError:
-                    pass
-        for r in rows:
-            if r["branch"] and r not in orphan:
-                cleanup_worktree(repo, r["id"], r["branch"])
-        db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive)
+        try:
+            _reap_one(con, t0["id"], now)
+        except Exception as e:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            db.event(con, "reap_error", None, task=t0["id"], error=f"{type(e).__name__}: {e}"[:300])
     if WT_ROOT.exists():
         for d in WT_ROOT.glob("*"):
             live = con.execute("SELECT 1 FROM runs u JOIN tasks t ON t.id=u.task WHERE u.id=? AND t.status='running'", (d.name,)).fetchone()
             if not live and time.time() - d.stat().st_mtime > 600:
                 shutil.rmtree(d, ignore_errors=True)
+
+
+def _reap_one(con, task_id, now):
+    con.execute("BEGIN IMMEDIATE")
+    t = con.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+    alive = worker_alive(t["lease_pid"])
+    if t["status"] != "running" or (alive and t["lease_deadline"] and t["lease_deadline"] > time.time()):
+        con.execute("COMMIT")
+        return
+    rows = con.execute("SELECT * FROM runs WHERE task=? AND ended IS NULL", (t["id"],)).fetchall()
+    repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"])
+    orphan = [r for r in rows if run_reached_main(repo, r)]
+    n_inf = (t["infra_retries"] or 0) + 1
+    new_status = "hold" if orphan or n_inf > 5 else "queued"
+    con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, "
+                "lease_deadline=NULL, infra_retries=? WHERE id=?", (new_status, n_inf, t["id"]))
+    if new_status == "hold":
+        why = (f"the commit of run {orphan[0]['id']} reached main but the run was never recorded" if orphan
+               else f"reaped {n_inf} times")
+        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                    (t["project"], "interaction_point", t["stage"], json.dumps({"type": "conflict", "blocking": True,
+                     "raised_by": "runner", "question": f"Task {t['id']} ({t['type']}) is on hold: {why}"}),
+                     rows[0]["id"] if rows else None, "runner", now))
+    for r in rows:
+        con.execute("UPDATE runs SET ended=?, outcome=?, failure_class='infra', reason='reaped: worker gone or lease expired' WHERE id=?",
+                    (now, "merged_unrecorded" if r in orphan else "failed", r["id"]))
+    con.execute("COMMIT")
+    for pg in (t["child_pgid"], t["lease_pgid"]):
+        if pg and pg != os.getpgid(0):
+            try:
+                os.killpg(pg, signal.SIGTERM)
+            except OSError:
+                pass
+    for r in rows:
+        if r["branch"] and r not in orphan:
+            cleanup_worktree(repo, r["id"], r["branch"])
+    db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive)
 
 
 def cleanup_worktree(repo, run_id, branch):
@@ -201,6 +210,59 @@ def settings_file(run_dir, tools):
     return p
 
 
+def parse_output(stdout):
+    """Result object and the token usage seen so far. Accepts one JSON object
+    (older output) or stream-json lines, where a killed run has no result line
+    but its assistant messages still carry usage."""
+    try:
+        o = json.loads(stdout)
+        if isinstance(o, dict) and o.get("type", "result") == "result":
+            return o, None
+    except Exception:
+        pass
+    out, seen = None, {}
+    for line in (stdout or "").splitlines():
+        try:
+            o = json.loads(line)
+        except Exception:
+            continue
+        if not isinstance(o, dict):
+            continue
+        if o.get("type") == "result":
+            out = o
+        elif o.get("type") == "assistant":
+            m = o.get("message") or {}
+            if m.get("usage"):
+                seen[m.get("id") or len(seen)] = m["usage"]
+    partial = {}
+    for u in seen.values():
+        for k, v in u.items():
+            if isinstance(v, (int, float)):
+                partial[k] = partial.get(k, 0) + v
+    return out, (partial or None)
+
+
+def save_output(con, run_id, run_dir, out_chunks, err_chunks):
+    """Keep what the agent printed, also for killed runs: result file, its hash, partial tokens."""
+    stdout, stderr = "".join(out_chunks), "".join(err_chunks)
+    (run_dir / "result.json").write_text(stdout or "")
+    (run_dir / "stderr.txt").write_text(stderr or "")
+    out, partial = parse_output(stdout)
+    h = sha_file(run_dir / "result.json")
+    if con.execute("SELECT ended FROM runs WHERE id=?", (run_id,)).fetchone()[0] is not None:
+        # the reaper ended this run while the worker still ran: the run row is frozen, keep the data in an event
+        db.event(con, "lease_lost", None, run=run_id, result_sha=h, partial_tokens=partial,
+                 cost_usd=(out or {}).get("total_cost_usd"))
+        return stdout, stderr, out
+    con.execute("UPDATE runs SET result_sha=?, partial_tokens=? WHERE id=?",
+                (h, json.dumps(partial) if partial else None, run_id))
+    return stdout, stderr, out
+
+
+def reaped(con, run_id):
+    return con.execute("SELECT ended FROM runs WHERE id=?", (run_id,)).fetchone()[0] is not None
+
+
 def classify(proc_rc, out, stderr):
     text = (stderr or "") + json.dumps(out or {})
     if out is None:
@@ -240,6 +302,13 @@ def run_task(con, pack, task):
         settle_failure(con, task, "policy", reason, run_id)
         con.execute("COMMIT")
         return run_id
+    if proj["mode"] == "confirmatory" and "+dirty" in code_sha() and not os.environ.get("FACTORY_ALLOW_DIRTY_TEST"):
+        reason = "POLICY the factory code has uncommitted changes: confirmatory runs need a committed factory version"
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
+        settle_failure(con, task, "policy", reason, run_id)
+        con.execute("COMMIT")
+        return run_id
     frozen = frozen_paths(con, proj["id"])
     bad = [f for f in git(repo, "ls-files").stdout.split("\n") if f and protected(f)]
     if bad:
@@ -255,8 +324,20 @@ def run_task(con, pack, task):
     prompt, ctx_ids = built if isinstance(built, tuple) else (built, [])
     (run_dir / "prompt.md").write_text(prompt)
     import hashlib
-    con.execute("UPDATE runs SET prompt_sha=?, context_records=? WHERE id=?",
-                (hashlib.sha256(prompt.encode()).hexdigest()[:16], json.dumps(ctx_ids), run_id))
+    input_sha = hashlib.sha256(json.dumps([task["type"], task["stage"], inp, ctx_ids, base], sort_keys=True).encode()).hexdigest()[:16]
+    con.execute("UPDATE runs SET prompt_sha=?, context_records=?, input_sha=? WHERE id=?",
+                (hashlib.sha256(prompt.encode()).hexdigest()[:16], json.dumps(ctx_ids), input_sha, run_id))
+    dup = con.execute("SELECT id FROM runs WHERE task=? AND input_sha=? AND outcome='passed' AND merged=1 AND id!=?",
+                      (task["id"], input_sha, run_id)).fetchone()
+    if dup:   # idempotent: the same task with the same inputs already has a merged result
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("UPDATE runs SET outcome='skipped', reason=?, ended=? WHERE id=?",
+                    (f"same task and inputs as merged run {dup['id']}", time.time(), run_id))
+        fenced(con, task, "UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, lease_token=NULL, lease_deadline=NULL "
+                          "WHERE status='running'", ())
+        con.execute("COMMIT")
+        cleanup_worktree(repo, run_id, branch)
+        return run_id
     schema = tt["schema"]
     canary = run_dir / "canary.log"
     env = dict(os.environ)
@@ -265,7 +346,7 @@ def run_task(con, pack, task):
             env.pop(k)
     env.update(otel_env())
     env.update({"FACTORY_RUN_ID": run_id, "FACTORY_WORKTREE": str(wt), "FACTORY_CANARY": str(canary),
-                "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
+                "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]), "FACTORY_TOOLS": json.dumps(tt["tools"]), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
                 **({"FACTORY_READ_SCOPE": json.dumps(pack.read_scope(task, inp))} if tt.get("read_scoped") else {}),
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
                 "OTEL_RESOURCE_ATTRIBUTES": f"factory.run={run_id},factory.project={proj['id']},"
@@ -273,11 +354,12 @@ def run_task(con, pack, task):
     cmd = ["claude", "-p", prompt, "--restricted", "--tools", ",".join(tt["tools"]),
            "--settings", str(settings_file(run_dir, tt["tools"])), "--strict-mcp-config", "--permission-mode", "dontAsk",
            "--permission-prompts", "none", "--max-turns", str(tt["max_turns"]),
-           *(["--max-budget-usd", str(tt["max_budget_usd"])] if RUN_BUDGETS else []), "--output-format", "json",
+           *(["--max-budget-usd", str(tt["max_budget_usd"])] if RUN_BUDGETS else []), "--output-format", "stream-json", "--verbose",
            "--json-schema", json.dumps(schema), "--model", tt.get("model", "opus"),
            "--no-session-persistence"]
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
+               "dirty_override": bool(os.environ.get("FACTORY_ALLOW_DIRTY_TEST")),
                "code": code_sha(), "frozen": sorted(frozen),
                "model_requested": tt.get("model", "opus"), "tools_allowed": tt["tools"], "max_turns": tt["max_turns"],
                "max_budget_usd": tt["max_budget_usd"] if RUN_BUDGETS else None, "flags": [a for a in cmd if a.startswith("--")],
@@ -322,9 +404,13 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
         if not fenced(con, task, "UPDATE tasks SET lease_deadline=? WHERE status='running'", (time.time() + LEASE_SECONDS,)):
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
-            con.execute("UPDATE runs SET outcome='failed', failure_class='infra', reason='lease lost during the run', ended=? WHERE id=?",
-                        (time.time(), run_id))
-            db.event(con, "lease_lost", task["project"], task=task["id"], run=run_id)
+            for x in th:
+                x.join(timeout=10)
+            save_output(con, run_id, run_dir, out_chunks, err_chunks)   # writes the lease_lost event if the reaper ended the run
+            if not reaped(con, run_id):
+                con.execute("UPDATE runs SET outcome='failed', failure_class='infra', reason='lease lost during the run', ended=? WHERE id=?",
+                            (time.time(), run_id))
+                db.event(con, "lease_lost", task["project"], task=task["id"], run=run_id)
             cleanup_worktree(repo, run_id, branch)
             return run_id
         try:
@@ -346,16 +432,16 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
             except OSError:
                 pass
             proc.wait()
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)   # children that ignore SIGINT and SIGTERM, or outlive a normal exit
+    except OSError:
+        pass
     for x in th:
         x.join(timeout=10)
-    stdout, stderr = "".join(out_chunks), "".join(err_chunks)
-    (run_dir / "result.json").write_text(stdout or "")
-    con.execute("UPDATE runs SET result_sha=? WHERE id=?", (sha_file(run_dir / "result.json"), run_id))
-    (run_dir / "stderr.txt").write_text(stderr or "")
-    try:
-        out = json.loads(stdout)
-    except Exception:
-        out = None
+    stdout, stderr, out = save_output(con, run_id, run_dir, out_chunks, err_chunks)
+    if reaped(con, run_id):
+        cleanup_worktree(repo, run_id, branch)
+        return run_id
     if timed_out:
         fclass, reason = "budget", f"timeout after {tt.get('timeout_s', 3000)} s"
     else:
@@ -409,7 +495,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
             cleanup_worktree(repo, run_id, branch)
             return run_id
         if not fclass:
-            ok, why, pending = merge(repo, wt, branch, base, run_id, con)
+            ok, why, pending = merge(repo, wt, branch, base, run_id, con, expected=files)
             if not ok:
                 fclass, reason = "check", why
                 con.execute("UPDATE runs SET outcome='failed', failure_class='check', reason=? WHERE id=?", (reason, run_id))
@@ -460,20 +546,24 @@ def post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used, froze
     return problems
 
 
-def merge(repo, wt, branch, base, run_id, con=None):
+def merge(repo, wt, branch, base, run_id, con=None, expected=None):
     """Commit the worktree, record the pending commit, then fast-forward main.
-    Returns (ok, reason, commit)."""
+    The commit must change exactly the recorded files. Returns (ok, reason, commit)."""
     git(wt, "add", "-A", check=False)
     if git(wt, "status", "--porcelain").stdout.strip():
         c = git(wt, "commit", "-q", "-m", f"run {run_id}", check=False)
         if c.returncode != 0:
             return False, f"commit failed: {c.stderr.strip()[:200]}", None
     pending = git(wt, "rev-parse", "HEAD").stdout.strip()
+    if expected is not None:
+        diff = sorted(f for f in git(wt, "diff", "--name-only", base, pending).stdout.split("\n") if f)
+        if diff != sorted(expected):
+            return False, f"commit changes {diff[:5]}, the run recorded {sorted(expected)[:5]}", None
     if git(repo, "rev-parse", "HEAD").stdout.strip() != base:
         return False, "main moved during the run: merge was not fast-forward", None
     if git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() == "HEAD":
         return False, "project repo is on a detached HEAD", None
-    if con is not None:
+    if con is not None and pending != base:
         con.execute("UPDATE runs SET pending_sha=? WHERE id=?", (pending, run_id))
     if git(repo, "merge", "--ff-only", "-q", branch, check=False).returncode != 0:
         return False, "fast-forward merge failed", None
@@ -516,8 +606,9 @@ def spent_today(con):
     """Today's cost; runs with unknown cost count with their budget limit."""
     start = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
     tot = 0.0
-    for r in con.execute("SELECT cost_usd, tooling FROM runs WHERE started>=?", (start,)):
-        tot += r["cost_usd"] if r["cost_usd"] is not None else (json.loads(r["tooling"] or "{}").get("max_budget_usd") or 0)
+    for r in con.execute("SELECT cost_usd, tooling, est_cost_usd FROM runs WHERE started>=?", (start,)):
+        tot += r["cost_usd"] if r["cost_usd"] is not None else (json.loads(r["tooling"] or "{}").get("max_budget_usd")
+                                                                 or r["est_cost_usd"] or 0)
     return tot
 
 
@@ -575,12 +666,13 @@ def work_parallel(pack, max_tasks=50):
     projects = [r[0] for r in con.execute("SELECT DISTINCT t.project FROM tasks t JOIN projects p ON p.id=t.project "
                                           "WHERE t.status IN ('queued','ready') AND p.status='active'")]
     procs = []
+    t0 = time.time()
     for p in projects:
         log = open(db.STATE / f"worker-{p}.log", "a")
         procs.append((p, subprocess.Popen(["/usr/bin/python3", "-I", "-c",
             f"import sys; sys.path.insert(0, {str(CORE.parent.parent)!r}); from factory.cli import main; main(['work', '--project', {p!r}, '--max', '{max_tasks}', '--wait'])"],
-            stdout=log, stderr=subprocess.STDOUT)))
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)))
         db.event(con, "worker_started", p, pid=procs[-1][1].pid)
     for p, pr in procs:
         pr.wait()
-    return projects
+    return con.execute("SELECT COUNT(*) FROM runs WHERE started>=?", (t0,)).fetchone()[0]

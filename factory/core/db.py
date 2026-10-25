@@ -79,7 +79,8 @@ def connect(path=None):
             con.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
     for table, cols in (("tasks", (("child_pid", "INTEGER"), ("child_pgid", "INTEGER"), ("infra_retries", "INTEGER"),
                                    ("depends_on", "TEXT"), ("lease_token", "TEXT"), ("created_by", "TEXT"))),
-                        ("runs", (("pending_sha", "TEXT"), ("result_sha", "TEXT"))),
+                        ("runs", (("pending_sha", "TEXT"), ("result_sha", "TEXT"), ("partial_tokens", "TEXT"), ("input_sha", "TEXT"))),
+                        ("projects", (("kind", "TEXT"), ("card", "TEXT"))),
                         ("records", (("writer", "TEXT"),)),
                         ("decisions", (("writer", "TEXT"), ("task", "INTEGER"), ("record", "INTEGER"),
                                        ("run", "TEXT"), ("source", "TEXT")))):
@@ -87,7 +88,25 @@ def connect(path=None):
         for col, typ in cols:
             if col not in have:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    con.executescript(INTEGRITY)
     return con
+
+
+INTEGRITY = """
+DROP INDEX IF EXISTS one_verdict_per_run;
+CREATE UNIQUE INDEX IF NOT EXISTS one_runner_verdict_per_run ON records(run) WHERE kind='verdict' AND writer='runner';
+DROP TRIGGER IF EXISTS records_no_update;
+CREATE TRIGGER IF NOT EXISTS records_body_only BEFORE UPDATE ON records
+  WHEN OLD.kind != 'interaction_point' OR NEW.kind IS NOT OLD.kind OR NEW.writer IS NOT OLD.writer OR NEW.run IS NOT OLD.run
+    OR NEW.stage IS NOT OLD.stage OR NEW.project IS NOT OLD.project OR NEW.created IS NOT OLD.created OR NEW.id IS NOT OLD.id
+  BEGIN SELECT RAISE(ABORT, 'records are append-only (an interaction point may change only its body)'); END;
+CREATE TRIGGER IF NOT EXISTS records_no_delete BEFORE DELETE ON records
+  BEGIN SELECT RAISE(ABORT, 'records are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS runs_finished_frozen BEFORE UPDATE ON runs WHEN OLD.ended IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'a finished run cannot change'); END;
+CREATE TRIGGER IF NOT EXISTS runs_no_delete BEFORE DELETE ON runs
+  BEGIN SELECT RAISE(ABORT, 'runs are append-only'); END;
+"""
 
 
 def event(con, kind, project=None, **body):

@@ -64,11 +64,14 @@ def main(argv=None):
     a = sub.add_parser("dashboard"); a.add_argument("--out", required=True); a.add_argument("--spec", default="./"); a.add_argument("--interactive", action="store_true")
     a = sub.add_parser("points"); a.add_argument("--out", required=True)
     sub.add_parser("stop"); sub.add_parser("resume"); sub.add_parser("reap")
+    a = sub.add_parser("backup"); a.add_argument("--out", required=True)
+    a = sub.add_parser("restore"); a.add_argument("src")
     args = ap.parse_args(argv)
     con = db.connect()
     if args.cmd == "lab":
         repo = cmd_project(con, args.id, args.title, args.id.split("-")[0], "0-question", "exploratory",
                            Path(args.charter_file).read_text())
+        con.execute("UPDATE projects SET kind='lab' WHERE id=?", (args.id,))
         print(repo)
     elif args.cmd == "adopt":
         files = dict(f.split("=", 1) for f in args.file)
@@ -96,8 +99,11 @@ def main(argv=None):
         did = con.execute("SELECT last_insert_rowid()").fetchone()[0]
         b.update({"status": "applied", "answer": args.choice, "note": args.note, "decision": did})
         con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
+        effect = research.apply_answer(con, r, b, args.choice) if hasattr(research, "apply_answer") else ""
+        if effect:
+            db.event(con, "answer_applied", r["project"], record=r["id"], decision=did, effect=effect)
         con.execute("COMMIT")
-        print("decision", did)
+        print("decision", did, effect)
     elif args.cmd == "task":
         t = con.execute("SELECT * FROM tasks WHERE id=?", (args.id,)).fetchone()
         if not t:
@@ -107,6 +113,8 @@ def main(argv=None):
         new = {"requeue": "queued", "cancel": "cancelled", "finish": "done"}[args.action]
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE tasks SET status=?, note=? WHERE id=?", (new, f"{args.action}: {args.reason}", args.id))
+        if args.action == "requeue":   # a requeue by the operator starts the retry counters again
+            con.execute("UPDATE tasks SET check_retries=0, budget_retries=0, infra_retries=0 WHERE id=?", (args.id,))
         con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, task, source, created) VALUES(?,?,?,?,?,?,?,?)",
                     (t["project"], f"task {args.id} {t['status']} -> {new}: {args.reason}", "task status", f"task {args.id}",
                      args.writer, args.id, "factory task", time.time()))
@@ -125,15 +133,14 @@ def main(argv=None):
     elif args.cmd == "work":
         for r in runner.work(con, research, args.max, args.project, args.wait):
             row = con.execute("SELECT outcome, failure_class, reason, cost_usd, turns FROM runs WHERE id=?", (r,)).fetchone()
-            print(r, dict(row))
+            print(r, dict(row) if row else None)
     elif args.cmd == "pilot":
         # keep one worker per project running while any work is queued (the lab head keeps adding rounds)
-        while True:
-            busy = runner.work_parallel(research, args.max)
-            if not busy:
+        while True:   # stop when a round starts no run (all waiting work is blocked or held)
+            if not runner.work_parallel(research, args.max):
                 break
     elif args.cmd == "work-parallel":
-        print(runner.work_parallel(research, args.max))
+        print(runner.work_parallel(research, args.max), "runs started")
     elif args.cmd == "trace":
         from .core import trace
         print(trace.text(con, args.project))
@@ -165,6 +172,13 @@ def main(argv=None):
         runner.STOP.unlink(missing_ok=True); con.execute("UPDATE projects SET status='active' WHERE status='paused'"); print("resumed")
     elif args.cmd == "reap":
         runner.reap(con); print("reaped")
+    elif args.cmd == "backup":
+        from .core import backup
+        print(backup.backup(con, args.out))
+    elif args.cmd == "restore":
+        from .core import backup
+        con.close()
+        print("restored into", backup.restore(args.src))
 
 
 if __name__ == "__main__":

@@ -76,9 +76,16 @@ def main():
     detail = (inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or inp.get("url")
               or inp.get("query") or inp.get("pattern") or "")
     LOG.update(path=os.environ["FACTORY_CANARY"], tool=tool, target=str(detail)[:300])
+    wt = Path(os.environ["FACTORY_WORKTREE"]).resolve()
+    if isinstance(detail, str) and os.path.isabs(detail):
+        rel = rel_in(wt, detail)
+        if rel is not None:
+            LOG["target"] = rel[:300]   # inside the worktree: log it relative
     if Path(os.environ["FACTORY_STOP"]).exists():
         block("factory STOP file present: all tool calls are blocked")
-    wt = Path(os.environ["FACTORY_WORKTREE"]).resolve()
+    allowed = json.loads(os.environ["FACTORY_TOOLS"]) + ["StructuredOutput"]   # StructuredOutput: the run's result
+    if tool not in allowed:
+        block(f"tool {tool} is not allowed for this role")
     if tool in ("Read", "Glob", "Grep"):
         raw = inp.get("file_path") or inp.get("path") or "."
         rel = rel_in(wt, raw)

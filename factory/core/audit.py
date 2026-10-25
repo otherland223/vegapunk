@@ -6,7 +6,7 @@ claims that its stored run output does not back.
 """
 import json
 
-from .runner import RUNS_ROOT, git, sha_file
+from .runner import RUNS_ROOT, git, parse_output, sha_file
 
 
 def run(con):
@@ -23,7 +23,7 @@ def run(con):
         if u["result_sha"] and sha_file(res) != u["result_sha"]:
             out.append(("tampered", f"run {u['id']}: result.json does not match its stored hash"))
         try:
-            file_v = (json.loads(res.read_text()).get("structured_output") or {}).get("verdict")
+            file_v = ((parse_output(res.read_text())[0] or {}).get("structured_output") or {}).get("verdict")
         except Exception:
             file_v = None
         col_v = (json.loads(u["structured"] or "null") or {}).get("verdict")

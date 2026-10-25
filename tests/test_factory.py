@@ -25,7 +25,7 @@ GUARD = runner.GUARD
 
 
 def guard(tool, inp, wt, scope, stop=None, canary=None):
-    env = dict(os.environ, FACTORY_WORKTREE=str(wt), FACTORY_SCOPE=json.dumps(scope),
+    env = dict(os.environ, FACTORY_TOOLS=json.dumps(["Read","Write","Edit","MultiEdit","NotebookEdit","Glob","Grep","WebSearch","WebFetch"]), FACTORY_WORKTREE=str(wt), FACTORY_SCOPE=json.dumps(scope),
                FACTORY_STOP=str(stop or TMP / "nostop"), FACTORY_CANARY=str(canary or TMP / "canary.log"))
     p = subprocess.run([sys.executable, "-I", str(GUARD)], input=json.dumps({"tool_name": tool, "tool_input": inp}),
                        capture_output=True, text=True, env=env)
@@ -149,12 +149,12 @@ class T(unittest.TestCase):
         for i in range(5):
             (repo / f"verdict{i}.json").write_text('{"verdict": "ACCEPT"}')
         g = gates.gate_status(c, pack, pid)
-        self.assertFalse(g["ok"]); self.assertTrue(any("critic verdict" in m for m in g["missing"]))
+        self.assertFalse(g["ok"]); self.assertTrue(any("reviewer verdict" in m for m in g["missing"]))
         # a real critic run counts
         rd = runner.RUNS_ROOT / "real-crit"; rd.mkdir(parents=True, exist_ok=True)
         (rd / "result.json").write_text('{"structured_output": {"verdict": "ACCEPT"}}')
-        c.execute("INSERT INTO runs(id, task, role, started, outcome, merged, structured, result_sha) VALUES('real-crit', 1000, 'critic', 0, 'passed', 1, ?, ?)",
-                  (json.dumps({"verdict": "ACCEPT"}), runner.sha_file(rd / "result.json")))
+        c.execute("INSERT INTO runs(id, task, role, started, outcome, merged, structured, result_sha) VALUES('real-crit', 1000, 'critic', ?, 'passed', 1, ?, ?)",
+                  (now + 0.5, json.dumps({"verdict": "ACCEPT"}), runner.sha_file(rd / "result.json")))
         # a hand-written record (no runner writer) next to the real run does not count
         c.execute("INSERT INTO records(project, kind, stage, body, run, created) VALUES(?,?,?,?,?,?)",
                   (pid, "verdict", "0-question", json.dumps({"verdict": "ACCEPT"}), "real-crit", now + 2))

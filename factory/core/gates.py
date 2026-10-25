@@ -18,12 +18,20 @@ def in_agent():
 def gate_status(con, pack, project_id):
     p = con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
     st = p["stage"]
-    gate = pack.STAGES.get(st)
+    if (p["kind"] or "project") == "lab":
+        return {"stage": st, "ok": False, "missing": ["a lab does not advance: its approved cards become projects"]}
+    mode = p["mode"]
+    for r in con.execute("SELECT body FROM records WHERE project=? AND kind='card' AND writer='runner'", (project_id,)):
+        if json.loads(r["body"]).get("mode") == "confirmatory":
+            mode = "confirmatory"   # once a card says confirmatory, the project keeps the confirmatory gates
+    table = pack.stages(mode) if hasattr(pack, "stages") else pack.STAGES
+    gate = table.get(st)
     if not gate:
-        return {"stage": st, "ok": False, "missing": [f"no gate defined for {st}"]}
+        return {"stage": st, "ok": False, "missing": [f"no gate defined for {st} in mode {p['mode']}"]}
     missing = []
+    kinds = getattr(pack, "INPUT_KINDS_BY_STAGE", {}).get(st, getattr(pack, "INPUT_KINDS", ()))
     last_input = 0.0
-    for kind in getattr(pack, "INPUT_KINDS", ()):
+    for kind in kinds:
         x = con.execute("SELECT MAX(created) FROM records WHERE project=? AND stage=? AND kind=? AND writer='runner'",
                         (project_id, st, kind)).fetchone()[0]
         if x:
@@ -31,35 +39,44 @@ def gate_status(con, pack, project_id):
     for need in gate["needs"]:
         if need.startswith("verdict:"):
             want = need.split(":", 1)[1]
-            row = con.execute(
-                "SELECT r.created, u.id AS run, u.structured, u.result_sha FROM records r JOIN runs u ON u.id=r.run "
-                "WHERE r.project=? AND r.stage=? AND r.kind='verdict' AND r.writer='runner' "
-                "AND u.role IN ('critic','adjudicator') AND u.outcome='passed' AND u.merged=1 ORDER BY r.id DESC LIMIT 1",
-                (project_id, st)).fetchone()
-            ok = False
-            if row:
-                from .runner import RUNS_ROOT, sha_file
-                res = RUNS_ROOT / row["run"] / "result.json"
-                intact = res.exists() and row["result_sha"] and sha_file(res) == row["result_sha"]
-                verdict = (json.loads(row["structured"] or "null") or {}).get("verdict")
-                ok = bool(intact) and verdict == want and row["created"] >= last_input
-            if not ok:
-                missing.append(f"critic verdict {want} (from the run's own output, intact, newer than the inputs)")
+            if not verdict_ok(con, project_id, st, want, last_input):
+                missing.append(f"reviewer verdict {want} (from the run's own result file, at this stage, started after the inputs)")
         else:
-            kind = need
             rows = con.execute("SELECT r.created FROM records r JOIN runs u ON u.id=r.run WHERE r.project=? AND r.stage=? "
-                               "AND r.kind=? AND r.writer='runner' AND u.outcome='passed'", (project_id, st, kind)).fetchall()
+                               "AND r.kind=? AND r.writer='runner' AND u.outcome='passed'", (project_id, st, need)).fetchall()
             if not rows:
-                missing.append(f"record '{kind}' from a passed run")
-            elif kind in getattr(pack, "INPUT_KINDS", ()):
-                last_input = max(x["created"] for x in rows)
-    owner = gate.get("owner")
-    if owner == "always" or (owner and owner == p["mode"]):
+                missing.append(f"record '{need}' from a passed run")
+    if gate.get("owner"):
         v = con.execute("SELECT * FROM owner_verdicts WHERE project=? AND stage=? ORDER BY id DESC LIMIT 1",
                         (project_id, st)).fetchone()
         if not v or v["verdict"] != "approve" or not v["reviewed"] or v["created"] < last_input:
             missing.append("owner verdict 'approve' (signed with `factory sign`)")
     return {"stage": st, "next": gate["next"], "ok": not missing, "missing": missing}
+
+
+def verdict_ok(con, project_id, stage, want, last_input):
+    """The newest reviewer verdict at this stage counts only if the run's hashed result file,
+    its runs column and its record all say the same, the run belongs to this stage, and it
+    started after the newest input."""
+    from .runner import RUNS_ROOT, sha_file
+    row = con.execute(
+        "SELECT r.body, u.id AS run, u.structured, u.result_sha, u.started, t.stage AS task_stage FROM records r "
+        "JOIN runs u ON u.id=r.run JOIN tasks t ON t.id=u.task WHERE r.project=? AND r.stage=? AND r.kind='verdict' "
+        "AND r.writer='runner' AND u.role IN ('critic','adjudicator') AND u.outcome='passed' AND u.merged=1 "
+        "ORDER BY r.id DESC LIMIT 1", (project_id, stage)).fetchone()
+    if not row or row["task_stage"] != stage or row["started"] < last_input:
+        return False
+    res = RUNS_ROOT / row["run"] / "result.json"
+    if not res.exists() or not row["result_sha"] or sha_file(res) != row["result_sha"]:
+        return False
+    try:
+        from .runner import parse_output
+        file_v = ((parse_output(res.read_text())[0] or {}).get("structured_output") or {}).get("verdict")
+    except Exception:
+        return False
+    col_v = (json.loads(row["structured"] or "null") or {}).get("verdict")
+    rec_v = json.loads(row["body"]).get("verdict")
+    return file_v == col_v == rec_v == want
 
 
 def advance(con, pack, project_id):
@@ -69,6 +86,8 @@ def advance(con, pack, project_id):
     if not g["ok"]:
         return g
     con.execute("UPDATE projects SET stage=? WHERE id=?", (g["next"], project_id))
+    if g["next"] == "reported":
+        con.execute("UPDATE projects SET status='reported' WHERE id=?", (project_id,))
     db.event(con, "advanced", project_id, frm=g["stage"], to=g["next"])
     return g
 

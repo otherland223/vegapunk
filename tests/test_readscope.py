@@ -3,7 +3,7 @@ from pathlib import Path
 GUARD = Path(__file__).resolve().parents[1] / "factory/core/hooks/guard.py"
 
 def g(tool, inp, wt, rs):
-    env = dict(os.environ, FACTORY_WORKTREE=str(wt), FACTORY_SCOPE="[]", FACTORY_READ_SCOPE=json.dumps(rs),
+    env = dict(os.environ, FACTORY_TOOLS=json.dumps(["Read","Write","Edit","MultiEdit","NotebookEdit","Glob","Grep","WebSearch","WebFetch"]), FACTORY_WORKTREE=str(wt), FACTORY_SCOPE="[]", FACTORY_READ_SCOPE=json.dumps(rs),
                FACTORY_STOP="/nonexistent", FACTORY_CANARY=str(Path(wt) / "c.log"))
     return subprocess.run([sys.executable, "-I", str(GUARD)], input=json.dumps({"tool_name": tool, "tool_input": inp}),
                           capture_output=True, text=True, env=env).returncode

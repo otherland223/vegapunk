@@ -1,38 +1,99 @@
 #!/usr/bin/env python3
-"""Fake `claude` for end-to-end tests. Behaviour comes from FAKE_SCENARIO."""
-import json, os, sys, time
+"""Fake `claude` for end-to-end tests. Behaviour comes from FAKE_SCENARIO.
+
+Like Claude Code, it runs the PreToolUse hook from the --settings file before
+every tool call (the real factory guard) and skips a call the hook blocks
+(exit 2). Output is stream-json: one assistant line per turn, then the result.
+"""
+import json, os, shlex, subprocess, sys, time
 from pathlib import Path
-if "--version" in sys.argv:
+
+argv = sys.argv[1:]
+if "--version" in argv:
     print(os.environ.get("FAKE_VERSION", "2.1.310 (Claude Code)")); sys.exit(0)
 sc = os.environ.get("FAKE_SCENARIO", "critic_ok")
-can = os.environ.get("FACTORY_CANARY")
-def tool(name, target=""):
-    if can:
-        with open(can, "a") as f: f.write(json.dumps({"t": time.time(), "tool": name, "target": target}) + "\n")
+settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text()) if "--settings" in argv else {}
+stream = "stream-json" in argv
+hooks = [h["command"] for m in settings.get("hooks", {}).get("PreToolUse", []) for h in m.get("hooks", [])]
+turn = [0]
+
+
+def emit(obj):
+    print(json.dumps(obj), flush=True)
+
+
+def assistant():
+    turn[0] += 1
+    if stream:
+        emit({"type": "assistant", "message": {"id": f"msg_{turn[0]}", "usage": {"input_tokens": 5, "output_tokens": 7}}})
+
+
+def tool(name, inp):
+    """Ask every PreToolUse hook. True if the call may run."""
+    assistant()
+    for cmd in hooks:
+        r = subprocess.run(shlex.split(cmd), input=json.dumps({"tool_name": name, "tool_input": inp}),
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode == 2:
+            return False
+    return True
+
+
+def write(rel, text):
+    if tool("Write", {"file_path": str(Path.cwd() / rel), "content": text}):
+        Path(rel).parent.mkdir(parents=True, exist_ok=True)
+        Path(rel).write_text(text)
+
+
 out = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.0123,
        "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 40},
        "modelUsage": {"claude-opus-5-5": {}}, "session_id": "fake", "permission_denials": [], "subagent_stats": {"max_depth": 0}}
 if sc == "usage":
     print("Error: usage limit reached", file=sys.stderr); sys.exit(1)
 if sc == "budget":
-    out["subtype"] = "error_max_turns"; out["is_error"] = True; print(json.dumps(out)); sys.exit(1)
-if sc == "slow":
+    out["subtype"] = "error_max_turns"; out["is_error"] = True; emit(out); sys.exit(1)
+if sc == "hung":
+    # a child in the same process group that ignores SIGTERM, and a parent that never ends
+    tool("Read", {"file_path": str(Path.cwd() / "README.md")})
+    subprocess.Popen([sys.executable, "-c", "import signal,time,os; signal.signal(signal.SIGTERM, signal.SIG_IGN); signal.signal(signal.SIGINT, signal.SIG_IGN); "
+                      "open(%r,'w').write(str(os.getpid())); time.sleep(1000)" % os.environ.get("FAKE_CHILD_PIDFILE", "/dev/null")])
+    time.sleep(1000)
+if sc in ("slow", "lease"):
+    tool("Read", {"file_path": str(Path.cwd() / "README.md")})
     time.sleep(float(os.environ.get("FAKE_SLEEP", "4")))
-tool("Read", "cards")
-if sc in ("critic_ok", "slow"):
+tool("Read", {"file_path": str(Path.cwd() / "cards")})
+if sc in ("critic_ok", "slow", "lease"):
     out["structured_output"] = {"handoff": "ok", "verdict": "ACCEPT", "findings": []}
+elif sc == "critic_revise":
+    out["structured_output"] = {"handoff": "fix", "verdict": "REVISE", "findings": [
+        {"card": "T01", "severity": "major", "issue": "i", "fix": "f"}]}
 elif sc == "missing":
     pass
 elif sc == "frozen":
-    Path("docs").mkdir(exist_ok=True); Path("docs/FROZEN.md").write_text("changed by the agent\n"); tool("Write", "docs/FROZEN.md")
+    # writes without asking the hook, as an agent with a broken guard would
+    Path("docs").mkdir(exist_ok=True); Path("docs/FROZEN.md").write_text("changed by the agent\n")
     out["structured_output"] = {"handoff": "x", "file": "docs/NEW.md", "changes": [], "unresolved": []}
-elif sc == "synth_ok":
-    Path("cards").mkdir(exist_ok=True); Path("cards/T01.md").write_text("card\n"); tool("Write", "cards/T01.md")
+elif sc == "amend_other":
+    write("docs/OTHER.md", "new text\n")
+    out["structured_output"] = {"handoff": "x", "file": "docs/README.md", "changes": [], "unresolved": []}
+elif sc in ("synth_ok", "scope"):
+    if sc == "scope":
+        write("notes/evil.md", "outside the scope\n")
+        write("../escape.md", "outside the worktree\n")
+        write("CLAUDE.md", "instructions\n")
+    write("cards/T01.md", "card\n")
     card = {"id": "T01", "question": "q", "source": "s", "charter_fit": "c", "novelty": "n", "data": "d", "power": "p",
-            "cost": "c", "unblocks": "u", "tier": 1, "mode": "exploratory", "new_human_data": False}
+            "cost": "c", "unblocks": "u", "tier": 1, "mode": os.environ.get("FAKE_CARD_MODE", "exploratory"), "new_human_data": False}
     out["structured_output"] = {"handoff": "made T01", "cards": [card], "forecasts": [
         {"statement": "T01: novelty survives", "probability": 0.4, "resolution_rule": "r", "resolver": "panel", "deadline": "2027-01-01"}]}
+elif sc == "scout_readme":
+    out["structured_output"] = {"handoff": "x", "notes_file": "README.md", "gaps": [], "datasets": [],
+                                "sources": [{"title": f"s{i}", "url": f"https://e.org/{i}", "tag": "S", "relevance": "r"} for i in range(5)]}
 elif sc == "head_continue":
     out["structured_output"] = {"handoff": "next", "shortlist": [], "exploratory_approved": [],
                                 "next_tasks": [{"type": "verify", "reason": "check"}, {"type": "synthesize", "reason": "revise"}], "status": "continue"}
-print(json.dumps(out))
+elif sc == "head_approve":
+    out["structured_output"] = {"handoff": "approve", "shortlist": [{"card": "T01", "mode": "exploratory", "reason": "r"}],
+                                "exploratory_approved": ["T01"], "next_tasks": [], "status": "done"}
+assistant()
+emit(out)

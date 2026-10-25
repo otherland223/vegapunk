@@ -15,7 +15,7 @@ GUARD = runner.GUARD
 
 
 def guard(tool, inp, wt, scope=(), frozen=(), env_extra=None):
-    env = dict(os.environ, FACTORY_WORKTREE=str(wt), FACTORY_SCOPE=json.dumps(list(scope)), FACTORY_FROZEN=json.dumps(list(frozen)),
+    env = dict(os.environ, FACTORY_TOOLS=json.dumps(["Read","Write","Edit","MultiEdit","NotebookEdit","Glob","Grep","WebSearch","WebFetch"]), FACTORY_WORKTREE=str(wt), FACTORY_SCOPE=json.dumps(list(scope)), FACTORY_FROZEN=json.dumps(list(frozen)),
                FACTORY_STOP=str(TMP / "nostop"), FACTORY_CANARY=str(TMP / "g.log"))
     env.update(env_extra or {})
     return subprocess.run([sys.executable, "-I", str(GUARD)], input=json.dumps({"tool_name": tool, "tool_input": inp}),
