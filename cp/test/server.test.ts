@@ -113,6 +113,14 @@ test("the spec page has its diagrams and no actions", async () => {
   assert.ok(!live.includes("data-action") && !live.includes("/api/"));
 });
 
+test("the IPv6 loopback listener answers too", async () => {
+  const r = await new Promise<number>((resolve, reject) => {
+    const q = httpRequest({ host: "::1", port: PORT, path: "/", headers: { Host: HOST } }, (res) => { res.resume(); resolve(res.statusCode!); });
+    q.on("error", reject); q.end();
+  });
+  assert.equal(r, 401);   // reachable, and the session check still applies
+});
+
 test("static path check", () => {
   for (const p of ["/static/../server.ts", "/static/a/../../x", "/static/x\u0000.js", "/static//etc/passwd"]) assert.equal(staticPath(p), null, p);
   assert.ok(staticPath("/static/app.js"));

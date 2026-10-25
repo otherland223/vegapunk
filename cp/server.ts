@@ -226,15 +226,19 @@ export function start(cfg: Config = loadConfig()) {
   }
 
   server.listen(cfg.port, "127.0.0.1");
+  // factory.localhost may resolve to ::1 only: listen on the IPv6 loopback too (still local-only)
+  const server6 = createServer((req, res) => server.emit("request", req, res));
+  server6.on("error", () => undefined);   // a machine without IPv6 keeps the IPv4 listener
+  server6.listen(cfg.port, "::1");
   poll();
   return {
     server, sessions, pages,
-    close: () => new Promise<void>((r) => { clearInterval(timer); clearInterval(catchUp); specWatch?.close(); for (const c of clients) c.end(); server.close(() => r()); db.close(); }),
+    close: () => new Promise<void>((r) => { clearInterval(timer); clearInterval(catchUp); specWatch?.close(); server6.close(); for (const c of clients) c.end(); server.close(() => r()); db.close(); }),
   };
 }
 
 if (import.meta.main) {   // also true when started through a symlinked path (~/work -> /srv/work)
   const cfg = loadConfig();
   start(cfg);
-  console.log(`factory control plane on http://${cfg.host}:${cfg.port} (bound to 127.0.0.1, state ${cfg.state})`);
+  console.log(`factory control plane on http://${cfg.host}:${cfg.port} (bound to 127.0.0.1 and ::1, state ${cfg.state})`);
 }
