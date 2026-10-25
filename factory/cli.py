@@ -54,6 +54,7 @@ def main(argv=None):
     a = sub.add_parser("freeze"); a.add_argument("project"); a.add_argument("path"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("work"); a.add_argument("--max", type=int, default=1); a.add_argument("--project"); a.add_argument("--wait", action="store_true")
     a = sub.add_parser("work-parallel"); a.add_argument("--max", type=int, default=50)
+    a = sub.add_parser("pilot"); a.add_argument("--max", type=int, default=50)
     a = sub.add_parser("trace"); a.add_argument("project")
     sub.add_parser("status")
     a = sub.add_parser("gate"); a.add_argument("project")
@@ -125,6 +126,12 @@ def main(argv=None):
         for r in runner.work(con, research, args.max, args.project, args.wait):
             row = con.execute("SELECT outcome, failure_class, reason, cost_usd, turns FROM runs WHERE id=?", (r,)).fetchone()
             print(r, dict(row))
+    elif args.cmd == "pilot":
+        # keep one worker per project running while any work is queued (the lab head keeps adding rounds)
+        while True:
+            busy = runner.work_parallel(research, args.max)
+            if not busy:
+                break
     elif args.cmd == "work-parallel":
         print(runner.work_parallel(research, args.max))
     elif args.cmd == "trace":

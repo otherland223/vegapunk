@@ -88,8 +88,12 @@ TASK_TYPES = {
             "shortlist": {"type": "array", "items": {"type": "object", "properties": {
                 "card": {"type": "string"}, "mode": {"type": "string", "enum": ["confirmatory", "exploratory"]},
                 "reason": {"type": "string"}}, "required": ["card", "mode", "reason"]}},
-            "exploratory_approved": {"type": "array", "items": {"type": "string"}}},
-            "required": ["handoff", "shortlist", "exploratory_approved"]}},
+            "exploratory_approved": {"type": "array", "items": {"type": "string"}},
+            "next_tasks": {"type": "array", "items": {"type": "object", "properties": {
+                "type": {"type": "string", "enum": ["scout", "verify", "novelty", "synthesize", "critic", "lab_head"]},
+                "reason": {"type": "string"}}, "required": ["type", "reason"]}},
+            "status": {"type": "string", "enum": ["continue", "waiting_for_owner", "done"]}},
+            "required": ["handoff", "shortlist", "exploratory_approved", "next_tasks", "status"]}},
     "verify": {
         "role": "verifier", "tools": ["WebSearch", "WebFetch", "Read", "Write", "Glob"],
         "scope": ["notes/verify/*.md"], "max_turns": 45, "max_budget_usd": 8, "est_cost_usd": 0.8, "timeout_s": 3000,
@@ -156,6 +160,34 @@ def inp_artifact(task):
 def read_scope(task, inp):
     """Files a read-scoped role may open: the artefact under review only."""
     return [inp["artifact"]]
+
+
+MAX_ROUNDS = 5   # lab head rounds per lab before the loop stops and asks the owner
+
+
+def plan_next(con, proj, task, run_id, out):
+    """The lab head plans the lab's next round. The runner queues it, traced to this run.
+    The loop ends when the lab head says so, or after MAX_ROUNDS lab head rounds."""
+    rounds = con.execute("SELECT COUNT(*) FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND t.type='lab_head' "
+                         "AND u.outcome='passed'", (proj["id"],)).fetchone()[0]
+    status = out.get("status", "")
+    steps = [x["type"] for x in out.get("next_tasks", [])][:6]
+    if status != "continue" or not steps:
+        return
+    if rounds >= MAX_ROUNDS:
+        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                    (proj["id"], "interaction_point", task["stage"], json.dumps({"type": "decision", "blocking": False, "raised_by": "runner",
+                     "short": f"{proj['title']}: round limit reached ({rounds} lab head rounds)",
+                     "question": f"The lab head wants to continue with {steps}. Allow more rounds?",
+                     "options": ["allow 5 more rounds", "stop here"], "default": "stop here"}), run_id, "runner", time.time()))
+        return
+    if steps[-1] != "lab_head":
+        steps.append("lab_head")   # every round ends with the lab head
+    if "synthesize" in steps and "critic" not in steps[steps.index("synthesize"):]:
+        steps.insert(steps.index("synthesize") + 1, "critic")   # new cards always get a critic
+    for t in steps:
+        con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                    (proj["id"], t, task["stage"], "{}", f"lab_head run {run_id}", time.time()))
 
 
 def records(con, project, kind):
@@ -300,7 +332,9 @@ def ingest(con, proj, task, run_id, out):
     if task["type"] == "adjudicator":
         rec("verdict", {"role": "adjudicator", "verdict": out["verdict"], "findings": out["findings"]})
     if task["type"] == "lab_head":
-        rec("shortlist", {"shortlist": out["shortlist"], "exploratory_approved": out["exploratory_approved"]})
+        rec("shortlist", {"shortlist": out["shortlist"], "exploratory_approved": out["exploratory_approved"],
+                          "next_tasks": out.get("next_tasks", []), "status": out.get("status", "")})
+        plan_next(con, proj, task, run_id, out)
     for f in out.get("forecasts", []):
         con.execute("INSERT INTO forecasts(project, run, statement, probability, resolution_rule, resolver, deadline, created) "
                     "VALUES(?,?,?,?,?,?,?,?)", (pid, run_id, f["statement"], f["probability"],

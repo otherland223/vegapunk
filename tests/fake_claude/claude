@@ -32,4 +32,7 @@ elif sc == "synth_ok":
             "cost": "c", "unblocks": "u", "tier": 1, "mode": "exploratory", "new_human_data": False}
     out["structured_output"] = {"handoff": "made T01", "cards": [card], "forecasts": [
         {"statement": "T01: novelty survives", "probability": 0.4, "resolution_rule": "r", "resolver": "panel", "deadline": "2027-01-01"}]}
+elif sc == "head_continue":
+    out["structured_output"] = {"handoff": "next", "shortlist": [], "exploratory_approved": [],
+                                "next_tasks": [{"type": "verify", "reason": "check"}, {"type": "synthesize", "reason": "revise"}], "status": "continue"}
 print(json.dumps(out))

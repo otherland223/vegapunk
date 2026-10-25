@@ -271,6 +271,13 @@ class E2E(unittest.TestCase):
         self.assertTrue(c2.execute("SELECT 1 FROM decisions WHERE task=?", (tid,)).fetchone())
         self.assertTrue(c2.execute("SELECT 1 FROM events WHERE kind='task_requeue'").fetchone())
 
+    def test_lab_head_plans_the_next_round(self):
+        self.project("e-loop")
+        r = self.run_one("e-loop", "lab_head", "head_continue")
+        queued = [x["type"] for x in self.con.execute("SELECT type FROM tasks WHERE project='e-loop' AND status IN ('queued','ready') ORDER BY id")]
+        self.assertEqual(queued, ["verify", "synthesize", "critic", "lab_head"])
+        self.assertTrue(all(x["created_by"] == f"lab_head run {r['id']}" for x in self.con.execute("SELECT created_by FROM tasks WHERE project='e-loop' AND status='queued'")))
+
     def test_guard_fails_closed_and_matches_segments(self):
         wt = TMP / "gwt"; wt.mkdir(exist_ok=True)
         self.assertEqual(guard("Write", {"file_path": "docs/sub/x.md"}, wt, ["docs/*.md"]), 2)       # * does not cross /
