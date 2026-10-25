@@ -65,7 +65,42 @@ def run(con):
     k = con.execute("SELECT COUNT(*) FROM records WHERE writer IS NULL").fetchone()[0]
     if k:
         out.append(("unattributed", f"{k} records have no writer"))
+    out += control_plane_findings(con)
     return out, n
+
+
+def control_plane_findings(con):
+    """Control-plane writes (D-019): each one has its line in the request journal, no web request names a
+    terminal-only action, and each answered point has a decision with its record id."""
+    from . import db
+    out = []
+    journal = db.STATE / "control" / "requests.jsonl"
+    lines = []
+    if journal.exists():
+        for l in journal.read_text().splitlines():
+            try:
+                lines.append(json.loads(l))
+            except Exception:
+                out.append(("journal", f"unreadable line in {journal.name}: {l[:80]}"))
+    ids = {x.get("request") for x in lines}
+    for d in con.execute("SELECT id, request FROM decisions WHERE source='control-plane'"):
+        if d["request"] not in ids:
+            out.append(("journal", f"decision {d['id']} from the control plane has no line in the request journal"))
+    from ..cli import WEB_ALLOWED
+    for x in lines:
+        argv = x.get("argv")
+        if argv is None:
+            continue   # result lines carry no argv
+        ok = len(argv) > 1 and argv[0] == "factory" and argv[1] in WEB_ALLOWED
+        if ok and argv[1] == "task":
+            ok = argv[-1] in ("requeue", "cancel")
+        if not ok:
+            out.append(("web-terminal-only", f"request {x.get('request')} asked for a command the web may not run: {argv[:4]}"))
+    for r in con.execute("SELECT id, body FROM records WHERE kind='interaction_point'"):
+        b = json.loads(r["body"])
+        if b.get("status") == "applied" and not con.execute("SELECT 1 FROM decisions WHERE record=?", (r["id"],)).fetchone():
+            out.append(("answer", f"interaction point {r['id']} is applied without a decision"))
+    return out
 
 
 def text(con):

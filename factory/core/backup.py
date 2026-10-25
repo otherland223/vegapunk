@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import db
 
-KEEP = ("runs", "projects")
+KEEP = ("runs", "projects", "control", "data")
 
 
 def backup(con, out):
@@ -30,6 +30,14 @@ def backup(con, out):
     return out
 
 
+def _writable_then_retry(func, path, exc):
+    import os
+    os.chmod(os.path.dirname(path), 0o755)
+    if os.path.isdir(path):
+        os.chmod(path, 0o755)
+    func(path)
+
+
 def restore(src, state=None):
     """Replace the state with a backup. Needs the STOP file and no running task. End idle workers
     first: their open connections would keep writing to the old ledger."""
@@ -49,7 +57,7 @@ def restore(src, state=None):
     shutil.copy2(src / "ledger.sqlite", state / "ledger.sqlite")
     for d in KEEP:
         if (state / d).exists():
-            shutil.rmtree(state / d)
+            shutil.rmtree(state / d, onexc=_writable_then_retry)   # the data store is read-only by design
         if (src / d).exists():
             shutil.copytree(src / d, state / d, symlinks=True)
     return state

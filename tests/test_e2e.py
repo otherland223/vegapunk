@@ -74,7 +74,7 @@ class E2E(unittest.TestCase):
         r = self.run_one("e-use", "critic", "usage")
         t = self.con.execute("SELECT * FROM tasks WHERE id=?", (r["task"],)).fetchone()
         self.assertEqual((r["failure_class"], t["status"], t["check_retries"]), ("infra", "queued", 0))
-        self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='e-use'").fetchone()[0], "paused")
+        self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='e-use'").fetchone()[0], "paused_limit")
         self.assertIsNone(r["cost_usd"])
 
     def test_crash_inside_run_does_not_kill_worker(self):

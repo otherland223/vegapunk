@@ -1,0 +1,75 @@
+{
+  "contract": 1,
+  "pack": "research",
+  "terms": {
+    "stage_labels": [
+      "Question",
+      "Novelty",
+      "Data",
+      "Design",
+      "Access",
+      "Analysis",
+      "Claims",
+      "Verify",
+      "Write",
+      "Review",
+      "Release",
+      "After"
+    ],
+    "banner": "All results exploratory until the red-team criteria pass"
+  },
+  "stages": {
+    "exploratory": [
+      "0-question",
+      "1-novelty",
+      "2-data",
+      "3-design",
+      "4-access",
+      "5-analysis",
+      "6-claims",
+      "7-verification",
+      "8-writing",
+      "9-paper-review"
+    ],
+    "confirmatory": [
+      "0-question",
+      "1-novelty",
+      "2-data",
+      "3-design",
+      "4-access",
+      "5-analysis",
+      "6-claims",
+      "7-verification",
+      "8-writing",
+      "9-paper-review",
+      "10-release"
+    ]
+  },
+  "projects": [
+    {
+      "id": "fx-lab",
+      "kind": "project",
+      "lab": "labF",
+      "title": "Fixture lab",
+      "mode": "exploratory",
+      "stage": "0-question",
+      "stage_label": "Question",
+      "status": "active",
+      "card": null,
+      "state_class": "bad",
+      "state_text": "Gate closed: record 'card' from a passed run; reviewer verdict ACCEPT (from the run's own result file, at this stage, started after the inputs)",
+      "gate": {
+        "ok": false,
+        "next": "1-novelty",
+        "missing": [
+          "record 'card' from a passed run",
+          "reviewer verdict ACCEPT (from the run's own result file, at this stage, started after the inputs)"
+        ]
+      },
+      "last_verdict": null,
+      "details": []
+    }
+  ],
+  "running": [],
+  "spend_today_usd": 0.0
+}

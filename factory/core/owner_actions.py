@@ -1,0 +1,187 @@
+"""The owner's reversible actions, shared by the terminal and the control plane (D-019).
+
+A web pick of a confirmatory candidate is the one D-019 exception to "confirmatory spawn is terminal-only":
+the new project's stage 0 checkpoint is signed in the terminal.
+
+Each action checks its request id first (a second call with the same id changes nothing), then
+writes its decision row and its event in one write transaction. Results are dicts with a status:
+applied, already, conflict or refused. Terminal-only actions (sign, confirmatory spawn, freeze,
+restore, lab, adopt, finish) are not here. The control plane sets FACTORY_CHANNEL=web.
+"""
+import hashlib
+import json
+import os
+import time
+
+from . import db
+
+APPLIED, ALREADY, CONFLICT, REFUSED = "applied", "already", "conflict", "refused"
+
+
+def from_web():
+    return os.environ.get("FACTORY_CHANNEL") == "web"
+
+
+def default_writer():
+    return "claude-session" if os.environ.get("CLAUDECODE") else "owner:cli"
+
+
+def body_sha(body):
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+def _seen(con, request):
+    if not request:
+        return None
+    r = con.execute("SELECT id FROM decisions WHERE request=?", (request,)).fetchone()
+    return r["id"] if r else None
+
+
+def _decide(con, project, verbatim, scope, affects, writer, source, request, task=None, record=None, run=None):
+    cur = con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, task, record, run, source, request, created) "
+                      "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                      (project, verbatim, scope, affects, writer, task, record, run, source, request, time.time()))
+    return cur.lastrowid
+
+
+def _tx(con, fn):
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        out = fn()
+        con.execute("COMMIT")
+        return out
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
+def answer(con, pack, record, choice, writer, source, note="", request=None, expect_body_sha=None):
+    def go():
+        if (d := _seen(con, request)):
+            return {"status": ALREADY, "decision": d}
+        r = con.execute("SELECT * FROM records WHERE id=? AND kind='interaction_point'", (record,)).fetchone()
+        if not r:
+            return {"status": REFUSED, "why": "no such interaction point"}
+        if expect_body_sha and body_sha(r["body"]) != expect_body_sha:
+            return {"status": CONFLICT, "why": "the point changed since you read it", "body": r["body"]}
+        b = json.loads(r["body"])
+        if b.get("status") == "applied":
+            return {"status": ALREADY, "decision": b.get("decision"), "why": "this point is already answered"}
+        opts = b.get("options") or []
+        if opts and choice not in opts and not choice.lower().startswith("other"):
+            return {"status": REFUSED, "why": f"choice must be one of {opts}"}
+        did = _decide(con, r["project"], f"{b.get('short') or b['question'][:120]}: {choice}" + (f" ({note})" if note else ""),
+                      "interaction point", f"record {r['id']}", writer, source, request, record=r["id"], run=r["run"])
+        b.update({"status": "applied", "answer": choice, "note": note, "decision": did})
+        con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
+        # an "other ..." answer is a note for the owner's record, it has no effect on the project
+        effect = "" if choice.lower().startswith("other") else (pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") else "")
+        db.event(con, "answer_applied", r["project"], record=r["id"], decision=did, effect=effect or "none", request=request)
+        return {"status": APPLIED, "decision": did, "effect": effect}
+    return _tx(con, go)
+
+
+def task(con, task_id, action, reason, writer, source, request=None):
+    if action == "finish" and from_web():
+        return {"status": REFUSED, "why": "finish is a terminal-only action"}
+
+    def go():
+        if (d := _seen(con, request)):
+            return {"status": ALREADY, "decision": d}
+        t = con.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if not t:
+            return {"status": REFUSED, "why": "no such task"}
+        if t["status"] == "running":
+            return {"status": REFUSED, "why": "task is running: stop its worker first"}
+        if from_web():   # a held task may have a commit on main: only the terminal requeues it
+            ok = {"requeue": ("failed", "quarantine"), "cancel": ("queued", "ready", "hold")}[action]
+            if t["status"] not in ok:
+                return {"status": REFUSED, "why": f"from the web, {action} works only on tasks that are {' or '.join(ok)}"}
+        new = {"requeue": "queued", "cancel": "cancelled", "finish": "done"}[action]
+        con.execute("UPDATE tasks SET status=?, note=? WHERE id=?", (new, f"{action}: {reason}", task_id))
+        if action == "requeue":   # a requeue by the owner starts the retry counters again
+            con.execute("UPDATE tasks SET check_retries=0, budget_retries=0, infra_retries=0 WHERE id=?", (task_id,))
+        did = _decide(con, t["project"], f"task {task_id} {t['status']} -> {new}: {reason}", "task status", f"task {task_id}",
+                      writer, source, request, task=task_id)
+        db.event(con, f"task_{action}", t["project"], task=task_id, frm=t["status"], to=new, writer=writer, reason=reason, request=request)
+        return {"status": APPLIED, "decision": did, "from": t["status"], "to": new}
+    return _tx(con, go)
+
+
+def stop(con, stop_file, reason, writer, source, request=None):
+    def go():
+        if (d := _seen(con, request)):
+            return {"status": ALREADY, "decision": d}
+        stop_file.write_text("stop\n")   # also written by the CLI before it opens the ledger
+        did = _decide(con, None, f"factory stopped: {reason}", "factory", "STOP file", writer, source, request)
+        db.event(con, "stopped", None, reason=reason, writer=writer, request=request)
+        return {"status": APPLIED, "decision": did}
+    return _tx(con, go)
+
+
+def resume(con, stop_file, reason, writer, source, request=None):
+    def go():
+        if (d := _seen(con, request)):
+            return {"status": ALREADY, "decision": d}
+        # only projects the factory paused for a usage limit: a project the owner paused stays paused
+        n = con.execute("UPDATE projects SET status='active' WHERE status='paused_limit'").rowcount
+        did = _decide(con, None, f"factory resumed ({n} limit-paused projects active again): {reason}", "factory", "STOP file", writer, source, request)
+        db.event(con, "resumed", None, reason=reason, writer=writer, projects=n, request=request)
+        return {"status": APPLIED, "decision": did, "projects": n}
+    res = _tx(con, go)
+    if res["status"] in (APPLIED, ALREADY):
+        stop_file.unlink(missing_ok=True)   # after the commit, so a failed record leaves the factory stopped
+    return res
+
+
+def project_status(con, project, action, reason, writer, source, request=None):
+    def go():
+        if (d := _seen(con, request)):
+            return {"status": ALREADY, "decision": d}
+        p = con.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
+        if not p:
+            return {"status": REFUSED, "why": "no such project"}
+        frm, to = ("active", "paused") if action == "pause" else ("paused", "active")
+        if p["status"] != frm:
+            return {"status": REFUSED, "why": f"project is {p['status']}, not {frm}"}
+        con.execute("UPDATE projects SET status=? WHERE id=?", (to, project))
+        did = _decide(con, project, f"project {project} {frm} -> {to}: {reason}", "project status", f"project {project}", writer, source, request)
+        db.event(con, f"project_{'paused' if action == 'pause' else 'resumed'}", project, reason=reason, writer=writer, request=request)
+        return {"status": APPLIED, "decision": did}
+    return _tx(con, go)
+
+
+def pilot_started(con, writer, source, request=None, pid=None):
+    def go():
+        if (d := _seen(con, request)):
+            return {"status": ALREADY, "decision": d}
+        did = _decide(con, None, "pilot started", "factory", "workers", writer, source, request)
+        db.event(con, "pilot_started", None, writer=writer, pid=pid, request=request)
+        return {"status": APPLIED, "decision": did}
+    return _tx(con, go)
+
+
+def remark_add(con, page, anchor, quote, body, writer, request=None):
+    def go():
+        if request:
+            r = con.execute("SELECT id FROM remarks WHERE request=?", (request,)).fetchone()
+            if r:
+                return {"status": ALREADY, "remark": r["id"]}
+        cur = con.execute("INSERT INTO remarks(page, anchor, quote, body, writer, request, created) VALUES(?,?,?,?,?,?,?)",
+                          (page, anchor, quote, body, writer, request, time.time()))
+        db.event(con, "remark_added", None, remark=cur.lastrowid, page=page, writer=writer, request=request)
+        return {"status": APPLIED, "remark": cur.lastrowid}
+    return _tx(con, go)
+
+
+def remark_resolve(con, remark, reply, writer, request=None):
+    def go():
+        r = con.execute("SELECT * FROM remarks WHERE id=?", (remark,)).fetchone()
+        if not r:
+            return {"status": REFUSED, "why": "no such remark"}
+        if r["status"] == "resolved":
+            return {"status": ALREADY, "remark": remark}
+        con.execute("UPDATE remarks SET status='resolved', reply=?, resolved=? WHERE id=?", (reply, time.time(), remark))
+        db.event(con, "remark_resolved", None, remark=remark, writer=writer, request=request)
+        return {"status": APPLIED, "remark": remark}
+    return _tx(con, go)

@@ -85,6 +85,24 @@ def sha_file(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+ENV_ALLOW = {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LANGUAGE", "TMPDIR", "TZ", "TERM", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+             "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN",
+             "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
+             "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"}
+ENV_ALLOW_PREFIX = ("LC_", "FAKE_")   # FAKE_ only steers the test double of claude. FACTORY_ values come from the runner itself
+
+
+def agent_env():
+    """The environment for agents and runner tasks: an allow list, never the whole parent environment
+    (which may hold tokens, the control plane's settings or session variables)."""
+    return {k: v for k, v in os.environ.items() if k in ENV_ALLOW or k.startswith(ENV_ALLOW_PREFIX)}
+
+
+def deny_paths():
+    """Paths no agent may touch, whatever its worktree: the control plane's journal and its token."""
+    return [str((db.STATE / "control").resolve()), str((Path.home() / ".config" / "factory-cp").resolve())]
+
+
 def otel_env():
     """--restricted ignores user settings, so pass the telemetry env explicitly."""
     try:
@@ -344,14 +362,11 @@ def run_task(con, pack, task):
         return run_id
     schema = tt["schema"]
     canary = run_dir / "canary.log"
-    env = dict(os.environ)
-    for k in list(env):
-        if k.startswith("CLAUDE_CODE_MESSAGING"):
-            env.pop(k)
+    env = agent_env()
     env.update(otel_env())
     env.update({"FACTORY_RUN_ID": run_id, "FACTORY_WORKTREE": str(wt), "FACTORY_CANARY": str(canary),
                 "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]), "FACTORY_TOOLS": json.dumps(tt["tools"]),
-                "FACTORY_BLOCKED_URLS": json.dumps(getattr(pack, "BLOCKED_URLS", [])), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
+                "FACTORY_BLOCKED_URLS": json.dumps(getattr(pack, "BLOCKED_URLS", [])), "FACTORY_DENY_PATHS": json.dumps(deny_paths()), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
                 **({"FACTORY_READ_SCOPE": json.dumps(pack.read_scope(task, inp))} if tt.get("read_scoped") else {}),
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
                 "OTEL_RESOURCE_ATTRIBUTES": f"factory.run={run_id},factory.project={proj['id']},"
@@ -367,6 +382,7 @@ def run_task(con, pack, task):
                "from factory.core.runner_task import main; main()", task["type"], str(run_dir / "prompt.md"), getattr(pack, "NAME", "research")]
         env = {k: v for k, v in env.items() if not k.startswith("OTEL_")}
         env["FACTORY_STATE"] = str(db.STATE)   # the runner's own state, never a different one from the environment
+        env.update({k: v for k, v in os.environ.items() if k.startswith("FACTORY_HOST_")})   # data host overrides (tests)
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
                "dirty_override": bool(os.environ.get("FACTORY_ALLOW_DIRTY_TEST")),
@@ -592,7 +608,7 @@ def settle_failure(con, task, fclass, reason, run_id=None):
         con.execute("UPDATE tasks SET infra_retries=? WHERE id=?", (n, task["id"]))
         status = "queued" if n <= 5 or "usage limit" in (reason or "") else "hold"
         if "usage limit" in (reason or ""):
-            con.execute("UPDATE projects SET status='paused' WHERE id=?", (pid,))
+            con.execute("UPDATE projects SET status='paused_limit' WHERE id=?", (pid,))
             db.event(con, "paused_usage_limit", pid, task=task["id"])
         con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?", (status, reason, task["id"]))
     elif fclass == "budget":
@@ -701,7 +717,7 @@ def work_parallel(pack, max_tasks=50):
     for p in projects:
         log = open(db.STATE / f"worker-{p}.log", "a")
         procs.append((p, subprocess.Popen(["/usr/bin/python3", "-I", "-c",
-            f"import sys; sys.path.insert(0, {str(CORE.parent.parent)!r}); from factory.cli import main; main(['work', '--project', {p!r}, '--max', '{max_tasks}', '--wait'])"],
+            f"import sys; sys.path.insert(0, {str(CORE.parent.parent)!r}); from factory.cli import main; raise SystemExit(main(['work', '--project', {p!r}, '--max', '{max_tasks}', '--wait']))"],
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)))
         db.event(con, "worker_started", p, pid=procs[-1][1].pid)
     for p, pr in procs:

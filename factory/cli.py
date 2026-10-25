@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -43,19 +44,36 @@ def cmd_project(con, pid, title, lab, stage, mode, charter=None, files=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="factory")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    """Command line entry. Called with an argv (tests, scripts) it returns the exit code instead of exiting."""
+    if argv is None:
+        return _main(None)
+    try:
+        return _main(argv) or 0
+    except SystemExit as e:
+        if isinstance(e.code, int):
+            return e.code
+        raise
+
+
+def _main(argv=None):
+    ap = WebParser(prog="factory")
+    sub = ap.add_subparsers(dest="cmd", required=True, parser_class=WebParser)
     a = sub.add_parser("lab"); a.add_argument("id"); a.add_argument("--title", required=True); a.add_argument("--charter-file", required=True)
     a = sub.add_parser("adopt"); a.add_argument("id"); a.add_argument("--title", required=True); a.add_argument("--stage", required=True); a.add_argument("--file", action="append", default=[], help="rel=path")
     a = sub.add_parser("enqueue"); a.add_argument("project"); a.add_argument("type"); a.add_argument("--input", default="{}"); a.add_argument("--after", default="", help="comma-separated task ids that must be done first")
     a = sub.add_parser("decide"); a.add_argument("--project"); a.add_argument("--text", required=True); a.add_argument("--scope", default=""); a.add_argument("--task", type=int); a.add_argument("--record", type=int); a.add_argument("--run"); a.add_argument("--source", required=True); a.add_argument("--writer", required=True)
-    a = sub.add_parser("answer"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--note", default=""); a.add_argument("--source", default="dashboard"); a.add_argument("--writer", default="owner-via-dashboard, relayed by claude")
-    a = sub.add_parser("task"); a.add_argument("id", type=int); a.add_argument("action", choices=["requeue", "cancel", "finish"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
+    a = sub.add_parser("answer"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--note", default=""); a.add_argument("--source", default="factory answer"); a.add_argument("--writer", required=True); a.add_argument("--expect-body-sha"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("task"); a.add_argument("id", type=int); a.add_argument("action", choices=["requeue", "cancel", "finish"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory task"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("project"); a.add_argument("id"); a.add_argument("action", choices=["pause", "resume"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory project"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("remark"); a.add_argument("action", choices=["add", "list", "resolve"]); a.add_argument("id", nargs="?", type=int)
+    a.add_argument("--page", default=""); a.add_argument("--anchor", default=""); a.add_argument("--quote", default=""); a.add_argument("--body", default=""); a.add_argument("--reply", default="")
+    a.add_argument("--writer", default=""); a.add_argument("--open", action="store_true"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("view"); a.add_argument("what", choices=["overview", "points", "project"]); a.add_argument("id", nargs="?"); a.add_argument("--json", action="store_true")
     sub.add_parser("audit")
     a = sub.add_parser("freeze"); a.add_argument("project"); a.add_argument("path"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("work"); a.add_argument("--max", type=int, default=1); a.add_argument("--project"); a.add_argument("--wait", action="store_true")
     a = sub.add_parser("work-parallel"); a.add_argument("--max", type=int, default=50)
-    a = sub.add_parser("pilot"); a.add_argument("--max", type=int, default=50)
+    a = sub.add_parser("pilot"); a.add_argument("--max", type=int, default=50); a.add_argument("--writer", default=""); a.add_argument("--source", default="factory pilot"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("trace"); a.add_argument("project")
     sub.add_parser("status")
     a = sub.add_parser("gate"); a.add_argument("project")
@@ -64,13 +82,82 @@ def main(argv=None):
     sub.add_parser("digest")
     a = sub.add_parser("dashboard"); a.add_argument("--out", required=True); a.add_argument("--spec", default="./"); a.add_argument("--interactive", action="store_true")
     a = sub.add_parser("points"); a.add_argument("--out", required=True)
-    sub.add_parser("stop"); sub.add_parser("resume"); sub.add_parser("reap")
+    for name in ("stop", "resume"):
+        a = sub.add_parser(name); a.add_argument("--reason", default="none given"); a.add_argument("--writer", default=""); a.add_argument("--source", default=f"factory {name}"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    sub.add_parser("reap")
     a = sub.add_parser("backup"); a.add_argument("--out", required=True)
     a = sub.add_parser("spawn"); a.add_argument("lab"); a.add_argument("card"); a.add_argument("--mode", default="exploratory", choices=["exploratory", "confirmatory"]); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
     sub.add_parser("tick")
     a = sub.add_parser("restore"); a.add_argument("src")
     args = ap.parse_args(argv)
+    if from_web():
+        why = web_refusal(args)
+        if why:
+            out(args, {"status": "refused", "why": why})
+        args.writer, args.source = "owner:web", "control-plane"   # attribution is forced, whatever the arguments say
+    if args.cmd == "stop":   # the STOP file first: stopping must work while the ledger is busy
+        runner.STOP.write_text("stop\n")
+    if args.cmd == "view":
+        from .core import views
+        con = db.connect(readonly=True)
+        print(json.dumps(views.build(con, research, args.what, args.id), indent=None if args.json else 2))
+        return
     con = db.connect()
+    try:
+        return dispatch(con, args)
+    except sqlite3.OperationalError as e:
+        if "locked" in str(e) or "busy" in str(e):
+            out(args, {"status": "busy", "why": str(e)})
+        raise
+
+
+# The only commands the control plane may run (D-019). Everything else is refused under FACTORY_CHANNEL=web.
+WEB_ALLOWED = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "view"}
+WEB_WRITES = {"answer", "task", "project", "stop", "resume", "pilot", "remark"}
+
+
+def web_refusal(args):
+    if args.cmd not in WEB_ALLOWED:
+        return f"`factory {args.cmd}` is not allowed from the control plane"
+    if args.cmd == "task" and args.action not in ("requeue", "cancel"):
+        return f"`factory task {args.action}` is a terminal-only action"
+    if args.cmd == "remark" and args.action == "resolve":
+        return "remarks are resolved from the terminal"
+    if args.cmd in WEB_WRITES and not (args.cmd == "remark" and args.action == "list") and not getattr(args, "request", None):
+        return "a write from the control plane needs --request"
+    return ""
+
+
+class WebParser(argparse.ArgumentParser):
+    """Under the web channel a usage error is a JSON refusal with exit 4, so it never looks like 'already' (2)."""
+
+    def error(self, message):
+        if from_web():
+            print(json.dumps({"status": "refused", "why": f"usage: {message}"}))
+            raise SystemExit(4)
+        super().error(message)
+EXIT = {"applied": 0, "already": 2, "conflict": 3, "refused": 4, "busy": 75}
+
+
+def from_web():
+    return os.environ.get("FACTORY_CHANNEL") == "web"
+
+
+def out(args, res):
+    """Print one result and exit with its code (applied 0, already 2, conflict 3, refused 4, busy 75)."""
+    if getattr(args, "json", False):
+        print(json.dumps(res))
+    else:
+        print(res.get("status"), {k: v for k, v in res.items() if k != "status"})
+    raise SystemExit(EXIT.get(res.get("status"), 1))
+
+
+def writer_of(args):
+    from .core import owner_actions
+    return getattr(args, "writer", "") or owner_actions.default_writer()
+
+
+def dispatch(con, args):
     if args.cmd == "lab":
         repo = cmd_project(con, args.id, args.title, args.id.split("-")[0], "0-question", "exploratory",
                            Path(args.charter_file).read_text())
@@ -91,39 +178,26 @@ def main(argv=None):
                     (args.project, args.text, args.scope, "", args.writer, args.task, args.record, args.run, args.source, time.time()))
         print("decision", con.execute("SELECT last_insert_rowid()").fetchone()[0])
     elif args.cmd == "answer":
-        r = con.execute("SELECT * FROM records WHERE id=? AND kind='interaction_point'", (args.record,)).fetchone()
-        if not r:
-            raise SystemExit("no such interaction point")
-        b = json.loads(r["body"])
-        con.execute("BEGIN IMMEDIATE")
-        con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, record, run, source, created) VALUES(?,?,?,?,?,?,?,?,?)",
-                    (r["project"], f"{b.get('short') or b['question'][:120]}: {args.choice}" + (f" ({args.note})" if args.note else ""),
-                     "interaction point", f"record {r['id']}", args.writer, r["id"], r["run"], args.source, time.time()))
-        did = con.execute("SELECT last_insert_rowid()").fetchone()[0]
-        b.update({"status": "applied", "answer": args.choice, "note": args.note, "decision": did})
-        con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
-        effect = research.apply_answer(con, r, b, args.choice) if hasattr(research, "apply_answer") else ""
-        if effect:
-            db.event(con, "answer_applied", r["project"], record=r["id"], decision=did, effect=effect)
-        con.execute("COMMIT")
-        print("decision", did, effect)
+        from .core import owner_actions
+        out(args, owner_actions.answer(con, research, args.record, args.choice, args.writer, args.source, args.note,
+                                       args.request, args.expect_body_sha))
     elif args.cmd == "task":
-        t = con.execute("SELECT * FROM tasks WHERE id=?", (args.id,)).fetchone()
-        if not t:
-            raise SystemExit("no such task")
-        if t["status"] == "running":
-            raise SystemExit("task is running: stop its worker first")
-        new = {"requeue": "queued", "cancel": "cancelled", "finish": "done"}[args.action]
-        con.execute("BEGIN IMMEDIATE")
-        con.execute("UPDATE tasks SET status=?, note=? WHERE id=?", (new, f"{args.action}: {args.reason}", args.id))
-        if args.action == "requeue":   # a requeue by the operator starts the retry counters again
-            con.execute("UPDATE tasks SET check_retries=0, budget_retries=0, infra_retries=0 WHERE id=?", (args.id,))
-        con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, task, source, created) VALUES(?,?,?,?,?,?,?,?)",
-                    (t["project"], f"task {args.id} {t['status']} -> {new}: {args.reason}", "task status", f"task {args.id}",
-                     args.writer, args.id, "factory task", time.time()))
-        db.event(con, f"task_{args.action}", t["project"], task=args.id, frm=t["status"], to=new, writer=args.writer, reason=args.reason)
-        con.execute("COMMIT")
-        print(f"task {args.id}: {t['status']} -> {new}")
+        from .core import owner_actions
+        out(args, owner_actions.task(con, args.id, args.action, args.reason, args.writer, args.source, args.request))
+    elif args.cmd == "project":
+        from .core import owner_actions
+        out(args, owner_actions.project_status(con, args.id, args.action, args.reason, args.writer, args.source, args.request))
+    elif args.cmd == "remark":
+        from .core import owner_actions
+        if args.action == "add":
+            if not (args.page and args.body):
+                out(args, {"status": "refused", "why": "a remark needs --page and --body"})
+            out(args, owner_actions.remark_add(con, args.page, args.anchor, args.quote, args.body, writer_of(args), args.request))
+        elif args.action == "resolve":
+            out(args, owner_actions.remark_resolve(con, args.id, args.reply, writer_of(args), args.request))
+        rows = [dict(r) for r in con.execute("SELECT * FROM remarks WHERE (? = 0 OR status='open') AND (? = '' OR page=?) ORDER BY id",
+                                             (int(args.open), args.page, args.page))]
+        print(json.dumps(rows) if args.json else "\n".join(f"{r['id']} [{r['status']}] {r['page']} {r['anchor']}: {r['body'][:100]}" for r in rows))
     elif args.cmd == "audit":
         from .core import audit, meta
         print(audit.text(con))
@@ -148,6 +222,18 @@ def main(argv=None):
             row = con.execute("SELECT outcome, failure_class, reason, cost_usd, turns FROM runs WHERE id=?", (r,)).fetchone()
             print(r, dict(row) if row else None)
     elif args.cmd == "pilot":
+        import fcntl
+        from .core import owner_actions
+        lock = open(db.STATE / "pilot.lock", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            out(args, {"status": "refused", "why": "a pilot is already running"})
+        res = owner_actions.pilot_started(con, writer_of(args), args.source, args.request, os.getpid())
+        if res["status"] == "already":
+            out(args, res)
+        os.environ.pop("FACTORY_CHANNEL", None)   # the workers are the factory, not the web: they may run `work`
+        print(json.dumps(res), flush=True)
         # keep one worker per project running while any work is queued (the lab head keeps adding rounds)
         while True:   # stop when a round starts no run (all waiting work is blocked or held)
             if not runner.work_parallel(research, args.max):
@@ -180,9 +266,11 @@ def main(argv=None):
         Path(args.out).write_text(json.dumps(dashboard.owner_points(con, research), indent=2))
         print(args.out)
     elif args.cmd == "stop":
-        runner.STOP.write_text("stop\n"); print("STOP set")
+        from .core import owner_actions
+        out(args, owner_actions.stop(con, runner.STOP, args.reason, writer_of(args), args.source, args.request))
     elif args.cmd == "resume":
-        runner.STOP.unlink(missing_ok=True); con.execute("UPDATE projects SET status='active' WHERE status='paused'"); print("resumed")
+        from .core import owner_actions
+        out(args, owner_actions.resume(con, runner.STOP, args.reason, writer_of(args), args.source, args.request))
     elif args.cmd == "reap":
         runner.reap(con); print("reaped")
     elif args.cmd == "spawn":
@@ -212,4 +300,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main(sys.argv[1:]))

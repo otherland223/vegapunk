@@ -228,7 +228,7 @@ open('/out/r.json', 'w').write(json.dumps(r))
         runner.settle_failure(c, t, fc, reason)
         t2 = c.execute("SELECT * FROM tasks WHERE id=?", (t["id"],)).fetchone()
         self.assertEqual((t2["status"], t2["check_retries"], t2["budget_retries"]), ("queued", 0, 0))
-        self.assertEqual(c.execute("SELECT status FROM projects WHERE id='t-ul'").fetchone()[0], "paused")
+        self.assertEqual(c.execute("SELECT status FROM projects WHERE id='t-ul'").fetchone()[0], "paused_limit")
         self.assertEqual(runner.classify(0, {"subtype": "error_max_turns"}, "")[0], "budget")
 
     def test_retry_classes(self):

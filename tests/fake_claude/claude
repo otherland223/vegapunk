@@ -51,6 +51,8 @@ def write(rel, text):
 out = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.0123,
        "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 40},
        "modelUsage": {"claude-opus-5-5": {}}, "session_id": "fake", "permission_denials": [], "subagent_stats": {"max_depth": 0}}
+if os.environ.get("FAKE_ENV_OUT"):   # record the names (not values) of the environment this run received
+    Path(os.environ["FAKE_ENV_OUT"]).write_text(json.dumps(sorted(os.environ)))
 if sc == "usage":
     print("Error: usage limit reached", file=sys.stderr); sys.exit(1)
 if sc == "budget":

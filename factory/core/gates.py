@@ -81,6 +81,11 @@ def verdict_ok(con, project_id, stage, want, last_input):
     return file_v == col_v == rec_v == want
 
 
+def from_web():
+    """True in a command started by the control plane (D-019): sign is refused there."""
+    return os.environ.get("FACTORY_CHANNEL") == "web"
+
+
 def advance(con, pack, project_id):
     if in_agent():
         raise SystemExit("advance refused: called from inside an agent run")
@@ -107,8 +112,8 @@ def advance(con, pack, project_id):
 
 def sign(con, project_id, stage, item, verdict, note=""):
     """Owner checkpoint. Needs an interactive terminal outside any Claude session."""
-    if os.environ.get("CLAUDECODE") or in_agent():
-        raise SystemExit("sign refused: run it yourself in a terminal, not from a Claude session")
+    if os.environ.get("CLAUDECODE") or in_agent() or from_web():
+        raise SystemExit("sign refused: run it yourself in a terminal, not from a Claude session or the control plane")
     try:
         tty = open("/dev/tty", "r+")
     except OSError:

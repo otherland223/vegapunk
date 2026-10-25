@@ -66,8 +66,14 @@ CREATE TRIGGER IF NOT EXISTS verdicts_no_delete BEFORE DELETE ON owner_verdicts
 """
 
 
-def connect(path=None):
+def connect(path=None, readonly=False):
+    """A ledger connection. readonly=True opens the file with mode=ro and runs no schema statement,
+    for readers such as `factory view` and the control plane."""
     p = Path(path or DB_PATH)
+    if readonly:
+        con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=30, isolation_level=None)
+        con.row_factory = sqlite3.Row
+        return con
     p.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(p, timeout=30, isolation_level=None)
     con.row_factory = sqlite3.Row
@@ -83,7 +89,7 @@ def connect(path=None):
                         ("projects", (("kind", "TEXT"), ("card", "TEXT"))),
                         ("records", (("writer", "TEXT"),)),
                         ("decisions", (("writer", "TEXT"), ("task", "INTEGER"), ("record", "INTEGER"),
-                                       ("run", "TEXT"), ("source", "TEXT")))):
+                                       ("run", "TEXT"), ("source", "TEXT"), ("request", "TEXT")))):
         have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         for col, typ in cols:
             if col not in have:
@@ -93,6 +99,16 @@ def connect(path=None):
 
 
 INTEGRITY = """
+CREATE UNIQUE INDEX IF NOT EXISTS one_decision_per_request ON decisions(request) WHERE request IS NOT NULL;
+CREATE TABLE IF NOT EXISTS remarks(
+  id INTEGER PRIMARY KEY, page TEXT NOT NULL, anchor TEXT, quote TEXT, body TEXT NOT NULL, writer TEXT NOT NULL,
+  request TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'open', reply TEXT, created REAL NOT NULL, resolved REAL);
+CREATE TRIGGER IF NOT EXISTS remarks_resolve_only BEFORE UPDATE ON remarks
+  WHEN NEW.page IS NOT OLD.page OR NEW.anchor IS NOT OLD.anchor OR NEW.quote IS NOT OLD.quote OR NEW.body IS NOT OLD.body
+    OR NEW.writer IS NOT OLD.writer OR NEW.request IS NOT OLD.request OR NEW.created IS NOT OLD.created OR NEW.id IS NOT OLD.id
+  BEGIN SELECT RAISE(ABORT, 'a remark may change only its status, reply and resolve time'); END;
+CREATE TRIGGER IF NOT EXISTS remarks_no_delete BEFORE DELETE ON remarks
+  BEGIN SELECT RAISE(ABORT, 'remarks are append-only'); END;
 CREATE TABLE IF NOT EXISTS datasets(
   key TEXT PRIMARY KEY, host TEXT, record TEXT, version TEXT, licence TEXT, release_date TEXT,
   fetched TEXT, path TEXT, files TEXT, split_public TEXT, split_private TEXT, unit_column TEXT,

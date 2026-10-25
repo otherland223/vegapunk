@@ -134,6 +134,13 @@ def main():
         block(f"tool {tool} is not allowed for this role")
     if tool == "WebFetch":   # data files come only through the runner's fetch, never through an agent
         check_webfetch(str(inp.get("url") or ""))
+    for key in ("file_path", "notebook_path", "path"):   # the control plane's journal and token, at any depth
+        raw = inp.get(key)
+        if raw:
+            target = str((wt / raw).resolve() if not os.path.isabs(raw) else Path(raw).resolve())
+            for d in json.loads(os.environ.get("FACTORY_DENY_PATHS", "[]")):
+                if target == d or target.startswith(d.rstrip("/") + "/"):
+                    block(f"{raw} is a denied path")
     if tool in ("Read", "Glob", "Grep"):
         raw = inp.get("file_path") or inp.get("path") or "."
         rel = rel_in(wt, raw)

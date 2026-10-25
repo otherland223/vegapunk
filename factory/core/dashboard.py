@@ -89,6 +89,14 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-
 """
 
 
+def open_point(con, project):
+    """The newest interaction point of a project that is not yet answered, or None."""
+    for r in con.execute("SELECT id, body FROM records WHERE project=? AND kind='interaction_point' ORDER BY id DESC", (project,)):
+        if json.loads(r["body"]).get("status") != "applied":
+            return r
+    return None
+
+
 def project_state(con, pack, p, tasks):
     g = gates.gate_status(con, pack, p["id"])
     v = con.execute("SELECT body FROM records WHERE project=? AND kind='verdict' ORDER BY id DESC LIMIT 1", (p["id"],)).fetchone()
@@ -100,7 +108,7 @@ def project_state(con, pack, p, tasks):
         return "run", f"Working: {run['type']} is {run['status']}" + (f", {len(active) - 1} more queued" if len(active) > 1 else ""), g, verdict
     if verdict and verdict["verdict"] == "REVISE":
         n = sum(1 for f in verdict.get("findings", []) if f.get("severity") in ("critical", "major"))
-        ip = con.execute("SELECT body FROM records WHERE project=? AND kind='interaction_point' ORDER BY id DESC LIMIT 1", (p["id"],)).fetchone()
+        ip = open_point(con, p["id"])
         tail = " Your decision is open (see Needs you)." if ip else ""
         return "bad", f"{verdict.get("role", "reviewer").capitalize()} says REVISE: {n} major findings.{tail}", g, verdict
     over = pack.state_line(con, p, g, verdict) if hasattr(pack, "state_line") else None
@@ -119,8 +127,7 @@ def owner_points(con, pack):
     pts = []
     for p in con.execute("SELECT * FROM projects ORDER BY created").fetchall():
         g = gates.gate_status(con, pack, p["id"])
-        if any("owner verdict" in m for m in g["missing"]) and not con.execute(
-                "SELECT 1 FROM records WHERE project=? AND kind='interaction_point'", (p["id"],)).fetchone():
+        if any("owner verdict" in m for m in g["missing"]) and not open_point(con, p["id"]):
             pts.append({"project": p["id"], "title": p["title"], "kind": "checkpoint", "short": f"Checkpoint at stage {g['stage']}",
                         "full": "Owner checkpoint. Sign it yourself in a terminal.", "options": [],
                         "command": f"factory sign {p['id']} {g['stage']} <item> approve"})
