@@ -1,0 +1,12 @@
+[Unit]
+Description=Research factory control plane (http://factory.localhost:7480, bound to 127.0.0.1)
+
+[Service]
+ExecStart=/usr/bin/node %h/work/factory/cp/server.ts
+Restart=on-failure
+# the pilot and its agents must survive a restart of the control plane
+KillMode=process
+Environment=FACTORY_CP_PORT=7480
+
+[Install]
+WantedBy=default.target

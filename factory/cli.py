@@ -67,7 +67,7 @@ def _main(argv=None):
     a = sub.add_parser("project"); a.add_argument("id"); a.add_argument("action", choices=["pause", "resume"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory project"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("remark"); a.add_argument("action", choices=["add", "list", "resolve"]); a.add_argument("id", nargs="?", type=int)
     a.add_argument("--page", default=""); a.add_argument("--anchor", default=""); a.add_argument("--quote", default=""); a.add_argument("--body", default=""); a.add_argument("--reply", default="")
-    a.add_argument("--writer", default=""); a.add_argument("--open", action="store_true"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a.add_argument("--writer", default=""); a.add_argument("--source", default="factory remark"); a.add_argument("--open", action="store_true"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("view"); a.add_argument("what", choices=["overview", "points", "project"]); a.add_argument("id", nargs="?"); a.add_argument("--json", action="store_true")
     sub.add_parser("audit")
     a = sub.add_parser("freeze"); a.add_argument("project"); a.add_argument("path"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
