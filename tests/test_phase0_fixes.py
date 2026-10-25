@@ -153,6 +153,7 @@ class Fixes(unittest.TestCase):
     # 9 M2: REVISE counts restart after an ACCEPT
     def test_m2_revise_count_since_accept(self):
         self.project("x-rev")
+        self.con.execute("UPDATE projects SET kind='lab' WHERE id='x-rev'")   # labs: no lab head task after a REVISE
         self.run_one("x-rev", "critic", "critic_revise")
         self.run_one("x-rev", "critic", "critic_ok")
         self.run_one("x-rev", "critic", "critic_revise")
@@ -163,6 +164,7 @@ class Fixes(unittest.TestCase):
     # fixcheck residual: an owner extension counts for one REVISE cycle only
     def test_revise_extension_resets_after_accept(self):
         self.project("x-ext")
+        self.con.execute("UPDATE projects SET kind='lab' WHERE id='x-ext'")   # labs: no lab head task after a REVISE
         for _ in range(2):
             self.run_one("x-ext", "critic", "critic_revise")
         ip = self.con.execute("SELECT id FROM records WHERE project='x-ext' AND kind='interaction_point'").fetchone()[0]

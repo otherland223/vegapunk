@@ -12,6 +12,9 @@ argv = sys.argv[1:]
 if "--version" in argv:
     print(os.environ.get("FAKE_VERSION", "2.1.310 (Claude Code)")); sys.exit(0)
 sc = os.environ.get("FAKE_SCENARIO", "critic_ok")
+# FAKE_ROLES picks a scenario per role (the role comes from the runner's telemetry tag)
+_attrs = dict(kv.split("=", 1) for kv in os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "").split(",") if "=" in kv)
+sc = json.loads(os.environ.get("FAKE_ROLES", "{}")).get(_attrs.get("factory.role"), sc)
 settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text()) if "--settings" in argv else {}
 stream = "stream-json" in argv
 hooks = [h["command"] for m in settings.get("hooks", {}).get("PreToolUse", []) for h in m.get("hooks", [])]
@@ -62,11 +65,22 @@ if sc in ("slow", "lease"):
     tool("Read", {"file_path": str(Path.cwd() / "README.md")})
     time.sleep(float(os.environ.get("FAKE_SLEEP", "4")))
 tool("Read", {"file_path": str(Path.cwd() / "cards")})
+REV = {"strongest_alternative": "a", "body_md": "# Review\n"}
 if sc in ("critic_ok", "slow", "lease"):
-    out["structured_output"] = {"handoff": "ok", "verdict": "ACCEPT", "findings": []}
-elif sc == "critic_revise":
-    out["structured_output"] = {"handoff": "fix", "verdict": "REVISE", "findings": [
-        {"card": "T01", "severity": "major", "issue": "i", "fix": "f"}]}
+    out["structured_output"] = {"handoff": "ok", "verdict": "ACCEPT", "findings": [], **REV}
+elif sc in ("critic_revise", "critic_reject"):
+    out["structured_output"] = {"handoff": "fix", "verdict": "REVISE" if sc == "critic_revise" else "REJECT", "findings": [
+        {"card": "T01", "severity": "major", "issue": "i", "fix": "f"}], **REV}
+elif sc == "novelty_ok":
+    write("notes/novelty/n.md", "novelty notes\n")
+    out["structured_output"] = {"handoff": "searched", "notes_file": "notes/novelty/n.md", "results": [
+        {"card": os.environ.get("FAKE_CARD", "T01"), "verdict": "partly novel", "gap": "g", "queries": ["q1", "q2", "q3", "q4"], "closest": []}]}
+elif sc == "meta_ok":
+    write("proposals/p.md", "proposal\n")
+    out["structured_output"] = {"handoff": "proposed", "proposal_file": "proposals/p.md", "issues": [
+        {"title": "t", "evidence_ids": ["1"], "root_cause": "r"}], "changes": [
+        {"role": "critic", "kind": "mechanism", "file": "critic.md", "current": "c", "proposed": "p",
+         "loosens": os.environ.get("FAKE_LOOSENS") == "1", "contract_test": "t"}], "not_recommended": [], "metrics": []}
 elif sc == "missing":
     pass
 elif sc == "frozen":
@@ -81,11 +95,12 @@ elif sc in ("synth_ok", "scope"):
         write("notes/evil.md", "outside the scope\n")
         write("../escape.md", "outside the worktree\n")
         write("CLAUDE.md", "instructions\n")
-    write("cards/T01.md", "card\n")
-    card = {"id": "T01", "question": "q", "source": "s", "charter_fit": "c", "novelty": "n", "data": "d", "power": "p",
+    cid = os.environ.get("FAKE_CARD_ID", "T01")
+    write(f"cards/{cid}.md", "card\n")
+    card = {"id": cid, "question": "q", "source": "s", "charter_fit": "c", "novelty": "n", "data": "d", "power": "p",
             "cost": "c", "unblocks": "u", "tier": 1, "mode": os.environ.get("FAKE_CARD_MODE", "exploratory"), "new_human_data": False}
     out["structured_output"] = {"handoff": "made T01", "cards": [card], "forecasts": [
-        {"statement": "T01: novelty survives", "probability": 0.4, "resolution_rule": "r", "resolver": "panel", "deadline": "2027-01-01"}]}
+        {"statement": f"{cid}: novelty survives", "probability": 0.4, "resolution_rule": "r", "resolver": "panel", "deadline": "2027-01-01"}]}
 elif sc == "scout_readme":
     out["structured_output"] = {"handoff": "x", "notes_file": "README.md", "gaps": [], "datasets": [],
                                 "sources": [{"title": f"s{i}", "url": f"https://e.org/{i}", "tag": "S", "relevance": "r"} for i in range(5)]}
@@ -93,7 +108,18 @@ elif sc == "head_continue":
     out["structured_output"] = {"handoff": "next", "shortlist": [], "exploratory_approved": [],
                                 "next_tasks": [{"type": "verify", "reason": "check"}, {"type": "synthesize", "reason": "revise"}], "status": "continue"}
 elif sc == "head_approve":
-    out["structured_output"] = {"handoff": "approve", "shortlist": [{"card": "T01", "mode": "exploratory", "reason": "r"}],
+    out["structured_output"] = {"handoff": "approve", "shortlist": [{"card": "T01", "mode": "exploratory", "reason": "r",
+                                "ready_for_owner": False, "open_conditions": []}],
                                 "exploratory_approved": ["T01"], "next_tasks": [], "status": "done"}
+elif sc in ("head_ready", "head_unready"):
+    out["structured_output"] = {"handoff": "candidate", "shortlist": [{"card": "T01", "mode": "confirmatory", "reason": "core question",
+                                "ready_for_owner": sc == "head_ready", "open_conditions": [] if sc == "head_ready" else ["read the thesis"]}],
+                                "exploratory_approved": [], "next_tasks": [], "status": "waiting_for_owner"}
+elif sc == "head_project":
+    out["structured_output"] = {"handoff": "plan", "shortlist": [], "exploratory_approved": [],
+                                "next_tasks": [{"type": "scout", "reason": "r"}, {"type": "analysis_script", "reason": "not allowed"},
+                                               {"type": "critic", "reason": "r"}], "status": "continue"}
+elif sc == "head_drop":
+    out["structured_output"] = {"handoff": "drop", "shortlist": [], "exploratory_approved": [], "next_tasks": [], "status": "drop"}
 assistant()
 emit(out)

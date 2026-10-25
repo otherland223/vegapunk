@@ -20,6 +20,8 @@ def gate_status(con, pack, project_id):
     st = p["stage"]
     if (p["kind"] or "project") == "lab":
         return {"stage": st, "ok": False, "missing": ["a lab does not advance: its approved cards become projects"]}
+    if (p["kind"] or "project") != "project":
+        return {"stage": st, "ok": False, "missing": [f"a {p['kind']} project has no stages"]}
     mode = p["mode"]
     for r in con.execute("SELECT body FROM records WHERE project=? AND kind='card' AND writer='runner'", (project_id,)):
         if json.loads(r["body"]).get("mode") == "confirmatory":
@@ -82,13 +84,24 @@ def verdict_ok(con, project_id, stage, want, last_input):
 def advance(con, pack, project_id):
     if in_agent():
         raise SystemExit("advance refused: called from inside an agent run")
-    g = gate_status(con, pack, project_id)
-    if not g["ok"]:
-        return g
-    con.execute("UPDATE projects SET stage=? WHERE id=?", (g["next"], project_id))
-    if g["next"] == "reported":
-        con.execute("UPDATE projects SET status='reported' WHERE id=?", (project_id,))
-    db.event(con, "advanced", project_id, frm=g["stage"], to=g["next"])
+    con.execute("BEGIN IMMEDIATE")   # same lock as the lifecycle step: no double advance
+    try:
+        g = gate_status(con, pack, project_id)
+        if not g["ok"]:
+            con.execute("COMMIT")
+            return g
+        con.execute("UPDATE projects SET stage=? WHERE id=?", (g["next"], project_id))
+        if g["next"] == "reported":
+            con.execute("UPDATE projects SET status='reported' WHERE id=?", (project_id,))
+        db.event(con, "advanced", project_id, frm=g["stage"], to=g["next"], by="advance")
+        p = con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
+        if g["next"] != "reported" and (p["kind"] or "project") == "project" and hasattr(pack, "stage_plan"):
+            from . import lifecycle
+            lifecycle.queue_plan(con, pack, project_id, g["next"], p["mode"])
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
     return g
 
 
@@ -105,6 +118,9 @@ def sign(con, project_id, stage, item, verdict, note=""):
     tty.flush()
     if tty.readline().strip() != project_id:
         raise SystemExit("not confirmed")
+    if verdict in ("reject", "veto", "correct"):
+        from . import meta
+        meta.trigger(con, "owner_correction", project_id, stage, None, item=item, verdict=verdict, note=note)
     con.execute("INSERT INTO owner_verdicts(project, stage, item, verdict, reviewed, note, created) VALUES(?,?,?,?,?,?,?)",
                 (project_id, stage, item, verdict, 1, note, time.time()))
     db.event(con, "owner_signed", project_id, stage=stage, item=item, verdict=verdict)

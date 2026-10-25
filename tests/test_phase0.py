@@ -277,6 +277,7 @@ class P0(unittest.TestCase):
     # ---------------- failure rules ----------------
     def test_revise_loop_stops_after_two_rounds(self):
         self.project("p-rev")
+        self.con.execute("UPDATE projects SET kind='lab' WHERE id='p-rev'")   # labs: no lab head task after a REVISE
         for _ in range(2):
             r, _ = self.run_one("p-rev", "critic", "critic_revise")
             self.assertEqual(r["outcome"], "passed", r["reason"])

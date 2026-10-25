@@ -1,0 +1,137 @@
+"""Project lifecycle: approved cards become projects, exploratory projects move through their gates.
+
+`tick` is safe to call from any worker at any time. Each decision and its change happen
+under one write lock, so parallel workers never spawn or advance twice. The lab definition
+(pack) says which cards are ready to spawn, the default tasks per stage and the active cap.
+"""
+import json
+import shutil
+import time
+from pathlib import Path
+
+from . import db, gates
+
+UNFINISHED = ("queued", "ready", "running", "hold", "quarantine")
+
+
+def tick(con, pack):
+    from .runner import STOP
+    if STOP.exists():
+        return
+    for lab in con.execute("SELECT * FROM projects WHERE kind='lab' AND status='active'").fetchall():
+        try:
+            spawn_ready(con, pack, lab)
+        except Exception as e:   # one broken lab does not stop the others
+            db.event(con, "tick_error", lab["id"], error=f"{type(e).__name__}: {e}"[:300])
+    for p in con.execute("SELECT * FROM projects WHERE kind='project' AND status='active' AND mode='exploratory'").fetchall():
+        try:
+            step(con, pack, p["id"])
+        except Exception as e:
+            db.event(con, "tick_error", p["id"], error=f"{type(e).__name__}: {e}"[:300])
+
+
+def spawn_ready(con, pack, lab):
+    for card, mode, reason, source in pack.spawn_candidates(con, lab):
+        pid = project_id(lab, card)
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            if con.execute("SELECT 1 FROM projects WHERE id=?", (pid,)).fetchone():
+                con.execute("COMMIT")
+                continue
+            # every project that is not finished holds a slot, also paused, waiting and parked ones
+            active = con.execute("SELECT COUNT(*) FROM projects WHERE lab=? AND kind='project' AND mode='exploratory' "
+                                 "AND status NOT IN ('dropped','stopped','reported')", (lab["lab"],)).fetchone()[0]
+            if mode == "exploratory" and active >= getattr(pack, "MAX_ACTIVE_PER_LAB", 1):
+                if not con.execute("SELECT 1 FROM events WHERE project=? AND kind='spawn_deferred_cap' AND body LIKE ?",
+                                   (lab["id"], f'%"card": "{card}"%')).fetchone():
+                    db.event(con, "spawn_deferred_cap", lab["id"], card=card, active=active, shortlist_record=source)
+                con.execute("COMMIT")
+                continue
+            spawn(con, pack, lab, card, mode, reason, source=source)
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            shutil.rmtree(db.STATE / "projects" / pid, ignore_errors=True)
+            raise
+
+
+def project_id(lab, card):
+    return f"{lab['lab']}-{card.lower()}"
+
+
+def spawn(con, pack, lab, card, mode, reason, writer="runner", source=None):
+    """Make a project from a lab card: own repo with the card file, charter from the lab plus the card,
+    the card record linked to its source, the first stage plan queued. Caller holds the write lock."""
+    from ..cli import new_repo
+    src = pack.card_record(con, lab["id"], card)
+    if not src:
+        raise ValueError(f"no runner card record {card} in {lab['id']}")
+    pid = project_id(lab, card)
+    repo = db.STATE / "projects" / pid
+    if con.execute("SELECT 1 FROM projects WHERE id=?", (pid,)).fetchone() or repo.exists():
+        raise ValueError(f"project {pid} or its repo already exists")
+    card_file = Path(lab["repo"]) / "cards" / f"{card}.md"
+    new_repo(repo, {f"cards/{card}.md": str(card_file)} if card_file.exists() else None)
+    now = time.time()
+    body = json.loads(src["body"])
+    con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, kind, card, created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (pid, lab["pack"], lab["lab"], f"{card}: {body.get('question', '')[:80]}", "0-question", mode, str(repo),
+                 "project", card, now))
+    lab_charter = con.execute("SELECT body FROM records WHERE project=? AND kind='charter' ORDER BY id DESC LIMIT 1", (lab["id"],)).fetchone()
+    charter = (json.loads(lab_charter["body"])["text"] if lab_charter else "") + f"\n\n## Project card {card}\n" + json.dumps(body, indent=2)
+    con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                (pid, "charter", "0-question", json.dumps({"text": charter, "from_lab": lab["id"], "card": card}), "runner", now))
+    cur = con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                      (pid, "card", "0-question", src["body"], src["run"], "runner", now))
+    con.execute("INSERT INTO edges(src, dst, kind) VALUES(?,?,?)", (src["id"], cur.lastrowid, "spawned_from"))
+    db.event(con, "spawned", pid, lab=lab["id"], card=card, mode=mode, reason=reason, source_record=src["id"], writer=writer,
+             shortlist_record=source, card_file_missing=not card_file.exists())
+    queue_plan(con, pack, pid, "0-question", mode, now + 0.001)
+    return pid
+
+
+def queue_plan(con, pack, pid, stage, mode, created=None):
+    plan = pack.stage_plan(stage, mode)
+    for t in plan:
+        con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                    (pid, t, stage, "{}", f"stage plan {stage}", created or time.time()))
+    if not plan:
+        db.event(con, "stage_without_plan", pid, stage=stage)
+    return plan
+
+
+def step(con, pack, pid):
+    """Advance an exploratory project whose stage work is finished and whose gate is open."""
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        p = con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
+        busy = con.execute(f"SELECT 1 FROM tasks WHERE project=? AND status IN ({','.join('?' * len(UNFINISHED))})",
+                           (pid, *UNFINISHED)).fetchone()
+        if p["status"] != "active" or busy:
+            con.execute("COMMIT")
+            return
+        g = gates.gate_status(con, pack, pid)
+        if g["ok"]:
+            con.execute("UPDATE projects SET stage=? WHERE id=?", (g["next"], pid))
+            if g["next"] == "reported":
+                con.execute("UPDATE projects SET status='reported' WHERE id=?", (pid,))
+            db.event(con, "advanced", pid, frm=g["stage"], to=g["next"], by="lifecycle")
+            if g["next"] != "reported":
+                queue_plan(con, pack, pid, g["next"], p["mode"])
+        elif not con.execute("SELECT 1 FROM events WHERE project=? AND kind='idle' AND body LIKE ?",
+                             (pid, f'%"stage": "{p["stage"]}"%')).fetchone():
+            # nothing queued and the gate is closed: say so once per stage, and ask the owner where the stage has a plan
+            db.event(con, "idle", pid, stage=p["stage"], missing=g["missing"])
+            if pack.stage_plan(p["stage"], p["mode"]):
+                con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                            (pid, "interaction_point", p["stage"], json.dumps({
+                                "type": "decision", "blocking": False, "raised_by": "runner", "action": f"idle:{p['stage']}",
+                                "short": f"{p['title']}: no work planned at {p['stage']}",
+                                "question": f"The gate is closed ({'; '.join(g['missing'])}) and no task is queued. "
+                                            "Queue one more lab head round, or stop the project?",
+                                "options": ["queue a lab head round", "stop the project"], "default": "queue a lab head round"}),
+                             "runner", time.time()))
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise

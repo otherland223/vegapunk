@@ -99,10 +99,10 @@ def project_state(con, pack, p, tasks):
         run = next((t for t in active if t["status"] == "running"), active[0])
         return "run", f"Working: {run['type']} is {run['status']}" + (f", {len(active) - 1} more queued" if len(active) > 1 else ""), g, verdict
     if verdict and verdict["verdict"] == "REVISE":
-        n = sum(1 for f in verdict["findings"] if f["severity"] in ("critical", "major"))
+        n = sum(1 for f in verdict.get("findings", []) if f.get("severity") in ("critical", "major"))
         ip = con.execute("SELECT body FROM records WHERE project=? AND kind='interaction_point' ORDER BY id DESC LIMIT 1", (p["id"],)).fetchone()
         tail = " Your decision is open (see Needs you)." if ip else ""
-        return "bad", f"{verdict['role'].capitalize()} says REVISE: {n} major findings.{tail}", g, verdict
+        return "bad", f"{verdict.get("role", "reviewer").capitalize()} says REVISE: {n} major findings.{tail}", g, verdict
     over = pack.state_line(con, p, g, verdict) if hasattr(pack, "state_line") else None
     if over:
         return over[0], over[1], g, verdict
@@ -265,8 +265,8 @@ def build(con, pack, spec_href="./", interactive=False):
         if not g["ok"] and g["missing"]:
             H.append("<details class='sub'><summary>What the gate still needs</summary><ul>" + "".join(f"<li>{E(m)}</li>" for m in g["missing"]) + "</ul></details>")
         if verdict:
-            maj = [f for f in verdict["findings"] if f["severity"] in ("critical", "major")]
-            H.append(f"<details class='sub'><summary>Last verdict: {verdict['verdict']} by the {E(verdict['role'])}, {len(maj)} major findings</summary><ul>"
+            maj = [f for f in verdict.get("findings", []) if f.get("severity") in ("critical", "major")]
+            H.append(f"<details class='sub'><summary>Last verdict: {verdict['verdict']} by the {E(verdict.get("role", "reviewer"))}, {len(maj)} major findings</summary><ul>"
                      + "".join(f"<li><b>{E(f.get('item') or f.get('card') or '')} {E(f['severity'])}</b>: {E(f['issue'])}<br><span class='mono'>fix: {E(f.get('fix', ''))}</span></li>" for f in maj) + "</ul></details>")
         for summ, inner in (pack.detail_sections(con, p) if hasattr(pack, "detail_sections") else []):
             H.append(f"<details class='sub'><summary>{E(summ)}</summary>{inner}</details>")

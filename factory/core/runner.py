@@ -183,7 +183,8 @@ def lease_next(con, project=None):
         "SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status IN ('queued','ready') "
         "AND p.status='active' AND (? IS NULL OR t.project=?) "
         "AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.id<t.id "
-        "                AND o.status IN ('running','queued','ready','hold','quarantine')) "
+        "                AND (o.status IN ('running','queued','ready') "
+        "                     OR (t.project != 'meta' AND o.status IN ('hold','quarantine')))) "
         "AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.status='running') "
         "ORDER BY t.id", (project, project)).fetchall()
     for t in cands:
@@ -599,7 +600,21 @@ def settle_failure(con, task, fclass, reason, run_id=None):
                     (pid, "interaction_point", task["stage"],
                      json.dumps({"type": "conflict", "blocking": True, "question": f"Task {task['id']} ({task['type']}) is on {status}: {reason}",
                                  "raised_by": "runner"}), run_id, "runner", time.time()))
+        if pid != "meta" and fclass != "infra":   # a held meta-audit does not audit itself, infra holds are about no role
+            from . import meta
+            meta.trigger(con, "task_hold", pid, task["stage"], run_id, task=task["id"], failure_class=fclass)
     db.event(con, f"task_{status}", pid, task=task["id"], reason=reason)
+
+
+def tick(con, pack):
+    """Project lifecycle step (spawn, advance). Its errors never stop a worker."""
+    try:
+        from . import lifecycle
+        lifecycle.tick(con, pack)
+    except Exception as e:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        db.event(con, "tick_error", None, error=f"{type(e).__name__}: {e}"[:300])
 
 
 def spent_today(con):
@@ -622,6 +637,7 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
         if spent >= DAILY_USD:
             db.event(con, "budget_cap", project, spent=round(spent, 2), cap=DAILY_USD)
             break
+        tick(con, pack)
         t = lease_next(con, project)
         if not t:
             busy = con.execute("SELECT 1 FROM tasks WHERE status='running' AND (? IS NULL OR project=?)", (project, project)).fetchone()
@@ -663,6 +679,7 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
 def work_parallel(pack, max_tasks=50):
     """One worker process per active project with waiting tasks."""
     con = db.connect()
+    tick(con, pack)
     projects = [r[0] for r in con.execute("SELECT DISTINCT t.project FROM tasks t JOIN projects p ON p.id=t.project "
                                           "WHERE t.status IN ('queued','ready') AND p.status='active'")]
     procs = []

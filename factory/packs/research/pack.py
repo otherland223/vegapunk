@@ -8,6 +8,8 @@ import json
 import time
 from pathlib import Path
 
+from ...core import db
+
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 
 # Stage tables per mode: stage -> gate to leave it. owner: True = owner checkpoint (signed owner verdict).
@@ -100,12 +102,14 @@ TASK_TYPES = {
         "role": "critic", "tools": ["Read", "Glob", "Grep"], "scope": [],
         "max_turns": 25, "max_budget_usd": 4, "est_cost_usd": 1.0,
         "schema": {"type": "object", "properties": {
-            "handoff": {"type": "string"}, "verdict": {"type": "string", "enum": ["ACCEPT", "REVISE"]},
+            "handoff": {"type": "string"}, "verdict": {"type": "string", "enum": ["ACCEPT", "REVISE", "REJECT"]},
             "findings": {"type": "array", "items": {"type": "object", "properties": {
                 "card": {"type": "string"}, "severity": {"type": "string", "enum": ["critical", "major", "minor"]},
                 "issue": {"type": "string"}, "fix": {"type": "string"}},
-                "required": ["card", "severity", "issue", "fix"]}}},
-            "required": ["handoff", "verdict", "findings"]}},
+                "required": ["card", "severity", "issue", "fix"]}},
+            "strongest_alternative": {"type": "string"},
+            "body_md": {"type": "string", "maxLength": 20000}},
+            "required": ["handoff", "verdict", "findings", "strongest_alternative", "body_md"]}},
     "lab_head": {
         "role": "lab_head", "tools": ["Read", "Glob", "Grep"], "scope": [],
         "max_turns": 15, "max_budget_usd": 3, "est_cost_usd": 0.8,
@@ -113,12 +117,14 @@ TASK_TYPES = {
             "handoff": {"type": "string"},
             "shortlist": {"type": "array", "items": {"type": "object", "properties": {
                 "card": {"type": "string"}, "mode": {"type": "string", "enum": ["confirmatory", "exploratory"]},
-                "reason": {"type": "string"}}, "required": ["card", "mode", "reason"]}},
+                "reason": {"type": "string"}, "ready_for_owner": {"type": "boolean"},
+                "open_conditions": {"type": "array", "items": {"type": "string"}}},
+                "required": ["card", "mode", "reason", "ready_for_owner", "open_conditions"]}},
             "exploratory_approved": {"type": "array", "items": {"type": "string"}},
             "next_tasks": {"type": "array", "items": {"type": "object", "properties": {
                 "type": {"type": "string", "enum": ["scout", "verify", "novelty", "synthesize", "critic", "lab_head"]},
                 "reason": {"type": "string"}}, "required": ["type", "reason"]}},
-            "status": {"type": "string", "enum": ["continue", "waiting_for_owner", "done"]}},
+            "status": {"type": "string", "enum": ["continue", "waiting_for_owner", "done", "drop"]}},
             "required": ["handoff", "shortlist", "exploratory_approved", "next_tasks", "status"]}},
     "verify": {
         "role": "verifier", "tools": ["WebSearch", "WebFetch", "Read", "Write", "Glob"],
@@ -169,6 +175,52 @@ TASK_TYPES = {
         "role": "adjudicator", "tools": ["Read"], "scope": [], "read_scoped": True,
         "max_turns": 20, "max_budget_usd": 5, "est_cost_usd": 1.0, "schema": None},
 }
+TASK_TYPES["meta_audit"] = {
+    "role": "meta_auditor", "tools": ["Read", "Write", "Glob", "Grep"], "scope": ["proposals/*.md"],
+    "max_turns": 25, "max_budget_usd": 4, "est_cost_usd": 1.0,
+    "schema": {"type": "object", "properties": {
+        "handoff": {"type": "string"}, "proposal_file": {"type": "string"},
+        "issues": {"type": "array", "items": {"type": "object", "properties": {
+            "title": {"type": "string"}, "evidence_ids": {"type": "array", "items": {"type": "string"}},
+            "root_cause": {"type": "string"}}, "required": ["title", "evidence_ids", "root_cause"]}},
+        "changes": {"type": "array", "items": {"type": "object", "properties": {
+            "role": {"type": "string"}, "kind": {"type": "string", "enum": ["mechanism", "prompt", "threshold", "gate"]},
+            "file": {"type": "string"}, "current": {"type": "string"}, "proposed": {"type": "string"},
+            "loosens": {"type": "boolean"}, "contract_test": {"type": "string"}},
+            "required": ["role", "kind", "file", "current", "proposed", "loosens", "contract_test"]}},
+        "not_recommended": {"type": "array", "items": {"type": "string"}},
+        "metrics": {"type": "array", "items": {"type": "string"}}},
+        "required": ["handoff", "proposal_file", "issues", "changes", "not_recommended", "metrics"]}}
+
+# Stage plans for projects (labs run the lab loop instead): the default tasks queued when a
+# project enters a stage, and the task types the lab head may add at that stage.
+# The research pack is the lab definition for all labs. Per-lab plans come with a second pack.
+STAGE_PLANS = {"0-question": ["critic"], "1-novelty": ["novelty", "critic"], "2-data": []}
+ALLOWED_TASKS = {"0-question": ["synthesize", "verify", "scout", "critic", "lab_head"],
+                 "1-novelty": ["novelty", "verify", "scout", "critic", "lab_head"],
+                 "2-data": ["verify", "critic", "lab_head"]}
+NOT_BUILT_FROM = 2          # stage index from which stages wait for later build phases
+MAX_ACTIVE_PER_LAB = 2      # exploratory projects per lab at the same time (lab definition, owner may change)
+DROP_BEFORE = 4             # a project may be dropped only before stage 4; later it needs a report
+
+
+def stage_plan(stage, mode):
+    return list(STAGE_PLANS.get(stage, []))
+
+
+def stage_index(stage):
+    head = str(stage).split("-")[0]
+    return int(head) if head.isdigit() else 99
+
+
+def is_project(proj):
+    return (proj["kind"] or "project") == "project"
+
+
+def project_cards(con, proj):
+    return [json.loads(r["body"])["id"] for r in records(con, proj["id"], "card") if r["writer"] == "runner"]
+
+
 REVIEW = {"type": "object", "properties": {
     "handoff": {"type": "string"}, "verdict": {"type": "string", "enum": ["ACCEPT", "REVISE"]},
     "findings": {"type": "array", "items": {"type": "object", "properties": {
@@ -216,6 +268,8 @@ def revise_limit(con, proj, task, run_id):
     if n < allowed:
         return
     con.execute("UPDATE projects SET status='waiting' WHERE id=?", (proj["id"],))
+    from ...core import meta
+    meta.trigger(con, "revise_loop", proj["id"], st, run_id)
     con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                 (proj["id"], "interaction_point", st, json.dumps({
                     "type": "decision", "blocking": True, "raised_by": "runner", "action": f"revise_limit:{st}",
@@ -223,6 +277,36 @@ def revise_limit(con, proj, task, run_id):
                     "question": f"The reviewers asked for revision {n} times at stage {st}. The project waits. Allow {MAX_REVISE} more rounds or stop?",
                     "options": [f"allow {MAX_REVISE} more rounds", "stop the project"], "default": "stop the project"}),
                  run_id, "runner", time.time()))
+
+
+def candidate_point(con, project, card):
+    for r in records(con, project, "interaction_point"):
+        if json.loads(r["body"]).get("action") == f"pick_candidate:{card}":
+            return r
+    return None
+
+
+def spawn_candidates(con, lab):
+    """Cards of a lab that should become projects, as (card_id, mode, reason), best first:
+    exploratory cards the lab head approved, and confirmatory candidates the owner picked."""
+    sl = con.execute("SELECT id, body FROM records WHERE project=? AND kind='shortlist' AND writer='runner' ORDER BY id DESC LIMIT 1",
+                     (lab["id"],)).fetchone()
+    out = []
+    if sl and json.loads(sl["body"]).get("approval") == "spawn":   # the newest shortlist only, written under the spawn meaning
+        b = json.loads(sl["body"])
+        for c in b["exploratory_approved"]:
+            if card_mode(con, lab["id"], c) == "exploratory":
+                out.append((c, "exploratory", "approved by the lab head", sl["id"]))
+    for r in records(con, lab["id"], "interaction_point"):
+        b = json.loads(r["body"])
+        if b.get("action", "").startswith("pick_candidate:") and b.get("status") == "applied" and str(b.get("answer", "")).startswith("pick"):
+            out.append((b["action"].split(":", 1)[1], "confirmatory", f"picked by the owner (decision {b.get('decision')})", r["id"]))
+    return out
+
+
+def card_record(con, project, card_id):
+    rows = [r for r in records(con, project, "card") if r["writer"] == "runner" and json.loads(r["body"]).get("id") == card_id]
+    return rows[-1] if rows else None
 
 
 def apply_answer(con, rec, body, choice):
@@ -235,6 +319,16 @@ def apply_answer(con, rec, body, choice):
             return "project active again"
         con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
         return "project stopped"
+    if action.startswith("idle:"):
+        if choice.startswith("queue"):
+            st = con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()[0]
+            con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                        (pid, "lab_head", st, json.dumps({"after": "idle"}), f"owner answer record {rec['id']}", time.time()))
+            return "lab head round queued"
+        con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
+        return "project stopped"
+    if action.startswith("pick_candidate:"):
+        return "the factory starts the confirmatory project at its next tick" if choice.startswith("pick") else "candidate stays exploratory"
     if action == "round_limit":
         if choice.startswith("allow"):
             st = con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()[0]
@@ -253,6 +347,21 @@ def plan_next(con, proj, task, run_id, out):
                          (proj["id"],)).fetchone()[0]
     status = out.get("status", "")
     steps = [x["type"] for x in out.get("next_tasks", [])][:6]
+    if is_project(proj):
+        if status == "drop":
+            con.execute("UPDATE projects SET status='dropped' WHERE id=?", (proj["id"],))
+            db.event(con, "dropped", proj["id"], run=run_id, stage=task["stage"])
+            con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                        (proj["id"], "interaction_point", task["stage"], json.dumps({
+                            "type": "information", "blocking": False, "raised_by": "lab_head", "action": "dropped",
+                            "short": f"{proj['title']}: dropped by the lab head after a REJECT",
+                            "question": f"The lab head dropped this project at {task['stage']}: {out.get('handoff', '')[:600]}",
+                            "options": ["ok", "reopen (write a note)"], "default": "ok"}), run_id, "runner", time.time()))
+            return
+        allowed = ALLOWED_TASKS.get(task["stage"], [])
+        if any(t not in allowed for t in steps):
+            db.event(con, "tasks_filtered", proj["id"], run=run_id, dropped=[t for t in steps if t not in allowed])
+        steps = [t for t in steps if t in allowed]
     if status != "continue" or not steps:
         return
     if rounds >= MAX_ROUNDS * (1 + extensions(con, proj["id"], "round_limit")):
@@ -312,6 +421,31 @@ def build_prompt(con, proj, task, inp):
     prefix = (proj["lab"] or "X")[-1].upper()
     ctx = {"charter": charter_text, "lab": proj["lab"], "project": proj["id"], "stage": task["stage"],
            "card_id_prefix": prefix, "input": inp, "previous_handoffs": handoffs}
+    if tt in ("panel_unprimed", "adjudicator"):
+        pass   # these roles get nothing more from the ledger
+    elif is_project(proj):
+        ctx["context"] = "project"
+        ctx["allowed_tasks"] = ALLOWED_TASKS.get(task["stage"], [])
+        for cid in project_cards(con, proj):
+            cr = card_record(con, proj["id"], cid)
+            ctx.setdefault("cards", []).append(json.loads(cr["body"]))
+            ids.append(cr["id"])
+        nv = con.execute("SELECT id, body FROM records WHERE project=? AND kind='novelty' ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()
+        if nv and tt in ("critic", "lab_head"):
+            ctx["novelty"] = json.loads(nv["body"])
+            ids.append(nv["id"])
+    else:
+        ctx["context"] = (proj["kind"] or "lab")
+    if tt == "meta_audit":
+        ctx["event"] = inp
+        rows = con.execute("SELECT id, kind, stage, body FROM records WHERE project=? ORDER BY id DESC LIMIT 15",
+                           (inp.get("project"),)).fetchall()
+        ctx["event_records"] = [{"id": r["id"], "kind": r["kind"], "stage": r["stage"], "body": json.loads(r["body"])} for r in rows]
+        ids += [r["id"] for r in rows]
+        ctx["event_runs"] = [dict(r) for r in con.execute(
+            "SELECT u.id, u.role, u.outcome, u.failure_class, u.reason, u.cost_usd, u.turns FROM runs u JOIN tasks t ON t.id=u.task "
+            "WHERE t.project=? ORDER BY u.started DESC LIMIT 20", (inp.get("project"),))]
+        ctx["role_definitions"] = {f.stem: f.read_text() for f in sorted(PROMPTS.glob("*.md"))}
     if tt in ("synthesize", "lab_head", "verify", "novelty", "amend"):
         lv = con.execute("SELECT id, body FROM records WHERE project=? AND kind='verdict' AND stage=? ORDER BY id DESC LIMIT 1",
                          (proj["id"], task["stage"])).fetchone()
@@ -354,6 +488,8 @@ def check_output(con, proj, task, out, wt):
             p.append("novelty notes file missing")
         sl = con.execute("SELECT body FROM records WHERE project=? AND kind='shortlist' ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()
         want = {x["card"] for x in json.loads(sl["body"])["shortlist"]} if sl else set()
+        if is_project(proj):
+            want = set(project_cards(con, proj))
         got = {r["card"] for r in out.get("results", [])}
         if want - got:
             p.append(f"novelty results missing for {sorted(want - got)}")
@@ -380,6 +516,12 @@ def check_output(con, proj, task, out, wt):
         if not cards:
             p.append("no question cards")
         ids = {c["id"] for c in cards}
+        import re as _re
+        for cid in ids:
+            if not _re.fullmatch(r"[A-Z][0-9]{2,}", cid):
+                p.append(f"card id {cid!r} must look like A01 (a capital letter and at least two digits)")
+        if is_project(proj) and proj["card"] and not ids <= set(project_cards(con, proj)):
+            p.append(f"in a project, synthesize revises the project card {project_cards(con, proj)} and adds no new card")
         fc_text = " ".join(f["statement"] for f in out.get("forecasts", []))
         for c in cards:
             if c.get("new_human_data"):
@@ -392,6 +534,18 @@ def check_output(con, proj, task, out, wt):
         for f in out.get("forecasts", []):
             if not 0 <= f["probability"] <= 1:
                 p.append("forecast probability out of range")
+    if tt == "meta_audit":
+        pf = out.get("proposal_file", "")
+        if not pf.startswith("proposals/") or pf not in changed:
+            p.append(f"proposal file {pf} must be written by this run under proposals/")
+    if tt == "lab_head" and out.get("status") == "drop":
+        idx = stage_index(task["stage"])
+        if not is_project(proj):
+            p.append("only a project can be dropped, not a lab")
+        elif json.loads(task["input"] or "{}").get("after") != "REJECT":
+            p.append("POLICY a project can be dropped only after a critic REJECT")
+        elif idx >= DROP_BEFORE:
+            p.append(f"POLICY a project after stage {DROP_BEFORE - 1} cannot be dropped without a report or a null report")
     if tt == "lab_head":
         cards = {json.loads(r["body"])["id"] for r in records(con, proj["id"], "card")}
         for s in out.get("shortlist", []):
@@ -427,9 +581,16 @@ def ingest(con, proj, task, run_id, out):
     if task["type"] == "verify":
         rec("verify", {"checks": out["checks"], "notes_file": out["notes_file"]})
     if task["type"] == "critic":
-        rec("verdict", {"role": "critic", "verdict": out["verdict"], "findings": out["findings"]})
+        rec("verdict", {"role": "critic", "verdict": out["verdict"], "findings": out["findings"],
+                        "strongest_alternative": out.get("strongest_alternative", ""), "body_md": out.get("body_md", "")})
         if out["verdict"] == "REVISE":
             revise_limit(con, proj, task, run_id)
+        if out["verdict"] in ("REVISE", "REJECT") and is_project(proj):
+            queued = con.execute("SELECT 1 FROM tasks WHERE project=? AND type='lab_head' AND status IN ('queued','ready')",
+                                 (pid,)).fetchone()
+            if not queued:
+                con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                            (pid, "lab_head", st, json.dumps({"after": out["verdict"]}), f"critic run {run_id}", now))
     if task["type"] in ("panel_primed", "panel_unprimed"):
         rec("review", {"role": task["type"], "verdict": out["verdict"], "findings": out["findings"]})
     if task["type"] == "adjudicator":
@@ -438,8 +599,29 @@ def ingest(con, proj, task, run_id, out):
             revise_limit(con, proj, task, run_id)
     if task["type"] == "lab_head":
         rec("shortlist", {"shortlist": out["shortlist"], "exploratory_approved": out["exploratory_approved"],
-                          "next_tasks": out.get("next_tasks", []), "status": out.get("status", "")})
+                          "next_tasks": out.get("next_tasks", []), "status": out.get("status", ""),
+                          "approval": "spawn"})   # approved cards become projects (older shortlists meant "explore further")
         plan_next(con, proj, task, run_id, out)
+        for s_ in out["shortlist"]:
+            if (not is_project(proj) and card_mode(con, pid, s_["card"]) == "confirmatory" and s_.get("ready_for_owner")
+                    and not candidate_point(con, pid, s_["card"])):
+                con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                            (pid, "interaction_point", st, json.dumps({
+                                "type": "decision", "blocking": False, "raised_by": "lab_head", "action": f"pick_candidate:{s_['card']}",
+                                "short": f"{proj['title']}: confirmatory candidate {s_['card']} is ready",
+                                "question": f"The lab head marks {s_['card']} ready for a confirmatory project. {s_['reason']} "
+                                            "Pick it to start a confirmatory project (you sign its stage 0 checkpoint later), or reject it.",
+                                "options": ["pick: start a confirmatory project", "reject", "not now"], "default": "not now"}),
+                             run_id, "runner", now))
+    if task["type"] == "meta_audit":
+        rec("proposal", {k: out[k] for k in ("proposal_file", "issues", "changes", "not_recommended", "metrics")})
+        if any(c["loosens"] for c in out["changes"]):
+            con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                        (pid, "interaction_point", st, json.dumps({
+                            "type": "decision", "blocking": False, "raised_by": "meta_auditor",
+                            "short": "A meta-audit proposal would loosen a check",
+                            "question": f"Proposal {out['proposal_file']} loosens a critic, gate or threshold. Only you can accept that.",
+                            "options": ["accept (then a contract test must pass)", "reject"], "default": "reject"}), run_id, "runner", now))
     for f in out.get("forecasts", []):
         con.execute("INSERT INTO forecasts(project, run, statement, probability, resolution_rule, resolver, deadline, created) "
                     "VALUES(?,?,?,?,?,?,?,?)", (pid, run_id, f["statement"], f["probability"],
@@ -456,14 +638,14 @@ def owner_items(con, proj):
     out = []
     sl = con.execute("SELECT body FROM records WHERE project=? AND kind='shortlist' ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()
     if sl:
-        for s in json.loads(sl["body"])["shortlist"]:
-            if card_mode(con, proj["id"], s["card"]) == "confirmatory" or s["mode"] == "confirmatory":
-                out.append((f"Pick or reject confirmatory candidate {s['card']}", s["reason"] + " Default: no action, it stays exploratory."))
+        pass   # confirmatory candidates reach the owner as interaction points, and only when the lab head marks them ready
     return out
 
 
 def state_line(con, proj, gate, verdict):
     """Optional override of the one-line state, as (class, text), or None."""
+    if is_project(proj) and stage_index(proj["stage"]) >= NOT_BUILT_FROM and not STAGE_PLANS.get(proj["stage"]):
+        return "todo", f"Reached {proj['stage']}. The factory cannot run this stage yet (later build phase)."
     if proj["lab"] and proj["stage"] == "0-question" and gate["ok"]:
         return "ok", "Exploration done: the critic accepted, the shortlist is ready. Next: you pick the confirmatory candidate; approved exploratory questions can start as projects."
     return None
@@ -475,13 +657,17 @@ def detail_sections(con, proj):
     sl = con.execute("SELECT body FROM records WHERE project=? AND kind='shortlist' ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()
     cards = {json.loads(r["body"])["id"]: json.loads(r["body"]) for r in con.execute("SELECT body FROM records WHERE project=? AND kind='card'", (proj["id"],))}
     nov = con.execute("SELECT body FROM records WHERE project=? AND kind='novelty' ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()
-    nov = {r["card"]: r for r in json.loads(nov["body"])["results"]} if nov else {}
+    nov = {r.get("card"): r for r in json.loads(nov["body"]).get("results", [])} if nov else {}
     if sl:
         b = json.loads(sl["body"])
         inner = []
         for s in b["shortlist"]:
             c = cards.get(s["card"], {})
-            tag = "confirmatory candidate, you decide" if s["mode"] == "confirmatory" else ("exploratory, approved" if s["card"] in b["exploratory_approved"] else "exploratory")
+            if card_mode(con, proj["id"], s["card"]) == "confirmatory" or s["mode"] == "confirmatory":
+                tag = ("confirmatory candidate, ready for you" if s.get("ready_for_owner")
+                       else "confirmatory candidate, in preparation: " + "; ".join(s.get("open_conditions") or ["conditions not stated"]))
+            else:
+                tag = "exploratory, approved" if s["card"] in b["exploratory_approved"] else "exploratory"
             n = nov.get(s["card"])
             ntxt = f"<p><b>Novelty search.</b> {_E(n['verdict'])}: {_E(n['gap'])}</p>" if n else f"<p><b>Novelty.</b> {_E(c.get('novelty', ''))}</p>"
             inner.append(f"<details class='sub'><summary>{_E(s['card'])}: {_E(tag)}</summary><p><b>Question.</b> {_E(c.get('question', ''))}</p>"

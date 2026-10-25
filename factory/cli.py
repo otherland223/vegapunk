@@ -1,6 +1,7 @@
 """factory CLI: init, lab, adopt, enqueue, work, status, advance, sign, digest, stop, resume."""
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,8 @@ def main(argv=None):
     a = sub.add_parser("points"); a.add_argument("--out", required=True)
     sub.add_parser("stop"); sub.add_parser("resume"); sub.add_parser("reap")
     a = sub.add_parser("backup"); a.add_argument("--out", required=True)
+    a = sub.add_parser("spawn"); a.add_argument("lab"); a.add_argument("card"); a.add_argument("--mode", default="exploratory", choices=["exploratory", "confirmatory"]); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
+    sub.add_parser("tick")
     a = sub.add_parser("restore"); a.add_argument("src")
     args = ap.parse_args(argv)
     con = db.connect()
@@ -122,8 +125,18 @@ def main(argv=None):
         con.execute("COMMIT")
         print(f"task {args.id}: {t['status']} -> {new}")
     elif args.cmd == "audit":
-        from .core import audit
+        from .core import audit, meta
         print(audit.text(con))
+        by_kind = {}
+        for kind, msg in audit.run(con)[0]:
+            by_kind.setdefault(kind, []).append(msg)
+        import hashlib
+        for kind, msgs in by_kind.items():   # one meta-audit per finding kind, only when its findings changed
+            h = hashlib.sha256(json.dumps(sorted(msgs)).encode()).hexdigest()[:16]
+            seen = con.execute("SELECT 1 FROM tasks WHERE project='meta' AND type='meta_audit' AND input LIKE ? AND input LIKE ?",
+                               (f'%"stage": "{kind}"%', f'%"findings_sha": "{h}"%')).fetchone()
+            if not seen:
+                meta.trigger(con, "audit_finding", None, kind, findings=msgs[:20], findings_sha=h)
     elif args.cmd == "freeze":
         from .core.runner import sha_file
         repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (args.project,)).fetchone()["repo"])
@@ -172,6 +185,23 @@ def main(argv=None):
         runner.STOP.unlink(missing_ok=True); con.execute("UPDATE projects SET status='active' WHERE status='paused'"); print("resumed")
     elif args.cmd == "reap":
         runner.reap(con); print("reaped")
+    elif args.cmd == "spawn":
+        from .core import lifecycle
+        lab = con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (args.lab,)).fetchone()
+        if not lab:
+            raise SystemExit("no such lab")
+        if args.mode == "confirmatory" and (gates.in_agent() or os.environ.get("CLAUDECODE")):
+            raise SystemExit("a confirmatory project starts only from the owner's pick or the owner's own shell")
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            pid = lifecycle.spawn(con, research, lab, args.card, args.mode, args.reason, args.writer)
+        except ValueError as e:
+            con.execute("ROLLBACK")
+            raise SystemExit(str(e))
+        con.execute("COMMIT")
+        print("spawned", pid)
+    elif args.cmd == "tick":
+        runner.tick(con, research); print("ticked")
     elif args.cmd == "backup":
         from .core import backup
         print(backup.backup(con, args.out))
