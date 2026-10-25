@@ -8,6 +8,7 @@ environment and inputs, claims with their strength, deviations, attempt counts a
 import hashlib
 import json
 import re
+import unicodedata
 
 MARK = re.compile(r"\{\{(num|claim|cite):([A-Za-z0-9_.:\-]+)\}\}")
 REQUIRED = ("Summary", "Question", "Data", "Method", "Results", "Limitations", "Discussion")
@@ -31,57 +32,120 @@ def sections(text):
     return {k: "\n".join(v).strip() for k, v in out.items()}
 
 
-def sentences(text):
-    flat = re.sub(r"\s+", " ", MARK.sub(lambda m: f"\u0000{m.group(0)}\u0000", text)).strip()
-    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z\u0000\[(])", flat)
-    return [p.replace("\u0000", "") for p in parts if p.strip()]
+def structure_problems(text):
+    """One '# Title' as the first non-empty line, then the seven '##' sections, exact, once each, in order.
+    No other heading, no setext rule lines, no text between the title and Summary."""
+    problems, seen, title_seen = [], [], False
+    lines = text.splitlines()
+    first = next((i for i, l in enumerate(lines) if l.strip()), None)
+    for i, line in enumerate(lines):
+        st = line.strip()
+        if re.fullmatch(r"(-{3,}|={3,}|\*{3,}|_{3,})", st):
+            problems.append(f"line {i + 1}: rule lines and setext headings are not allowed")
+        if st.startswith("#"):
+            m1 = re.fullmatch(r"#\s+(.+)", st)
+            m2 = re.fullmatch(r"##\s+(.+)", st)
+            if i == first and m1 and not st.startswith("##"):
+                title_seen = True
+            elif m2 and m2.group(1).strip() in REQUIRED:
+                seen.append(m2.group(1).strip())
+            else:
+                problems.append(f"line {i + 1}: heading {st[:60]!r} is not allowed (only one title and the seven sections)")
+        elif st and not seen and i != first:
+            problems.append(f"line {i + 1}: text before '## Summary' is not allowed")
+    if not title_seen:
+        problems.append("the draft must start with one '# Title' line")
+    if seen != list(REQUIRED):
+        problems.append(f"sections must be exactly {list(REQUIRED)} in this order, found {seen}")
+    return problems
 
 
 def fmt(v):
+    """Numbers in prose: integers as they are, others with 4 significant digits (the appendix keeps the full value)."""
     if float(v).is_integer() and abs(v) < 1e12:
         return str(int(v))
     return f"{v:.4g}"
 
 
+def has_digit(text):
+    return any(unicodedata.numeric(ch, None) is not None for ch in text)
+
+
+def fragments(text):
+    """Sentences and clauses: split at sentence ends and semicolons whatever follows, and at blank lines."""
+    out = []
+    for para in re.split(r"\n\s*\n", text):
+        flat = re.sub(r"\s+", " ", para).strip()
+        out += [f.strip() for f in re.split(r"(?<=[.!?;])\s+", flat) if f.strip()]
+    return out
+
+
+STRENGTH_WORDS = re.compile(r"\b(proves?|proven|proof|demonstrates?|confirms?|confirmed|establish(es|ed))\b|\bshows that\b", re.I)
+CHECK_DIGITS = ("Summary", "Method", "Results", "Limitations", "Discussion")
+
+
 def build(draft, numbers, claims, sources):
-    """numbers: {"run:name": value} and {"name": (run, value)} for the newest analysis run. claims: {id: record body}.
-    sources: {id: {"title", "url", "quote"}} verified ones only. Returns (rendered text, used, problems)."""
-    problems = []
+    """numbers: {"run:name": value} and {"name": (run, value)} for the newest analysis run. claims: {id: record body}
+    of the current claims, with number_refs as run:name. sources: verified sources only. Returns (text, used, problems)."""
+    problems = structure_problems(draft)
     secs = sections(draft)
-    for s in REQUIRED:
-        if not secs.get(s):
-            problems.append(f"section '## {s}' is missing or empty")
-    for s in NO_TYPED_NUMBERS:
-        bare = MARK.sub("", secs.get(s, ""))
-        bare = re.sub(r"\[[A-Za-z]+[0-9]+\]", "", bare)
-        hit = re.search(r"[0-9]", bare)
+    title = next((l.strip()[1:].strip() for l in draft.splitlines() if l.strip()), "")
+    if "](" in draft or re.search(r"https?:|www\.", draft, re.I):
+        problems.append("links and URLs are not allowed: cite verified sources with {{cite:...}}")
+    if re.search(r"[{}]", MARK.sub("", draft)):
+        problems.append("a brace is left after the markers (an unclosed or unknown marker)")
+    for i, line in enumerate(draft.splitlines()):
+        if line.strip().startswith("|"):
+            problems.append(f"line {i + 1}: tables are not allowed in the draft (the runner adds the tables)")
+    for name, body in [("title", title)] + [(s, secs.get(s, "")) for s in CHECK_DIGITS]:
+        if has_digit(MARK.sub("", body)):
+            problems.append(f"'{name}' has a typed number (write constants in words, data numbers as {{{{num:...}}}})")
+    for s in ("Summary", "Results"):
+        for line in secs.get(s, "").splitlines():
+            if re.match(r"^\s*([-*+]|\(?[a-z0-9]+[.)])\s", line, re.I):
+                problems.append(f"'{s}' has a list line: write sentences with claim markers")
+    for s in ("Summary", "Results", "Discussion"):
+        hit = STRENGTH_WORDS.search(MARK.sub("", secs.get(s, "")))
         if hit:
-            ctx = bare[max(0, hit.start() - 40): hit.end() + 40].replace("\n", " ")
-            problems.append(f"section '{s}' has a typed number (use {{{{num:...}}}}): ...{ctx}...")
-    for s in CLAIM_SENTENCES:
-        for sent in sentences(secs.get(s, "")):
-            if len(sent) > 25 and "{{claim:" not in sent:
-                problems.append(f"a sentence in '{s}' has no claim marker: {sent[:120]}")
+            problems.append(f"'{s}' uses the strength word {hit.group(0)!r}: exploratory claims are weak or moderate")
+
+    def resolve(ref):
+        if ref.count(":") == 1:
+            return ref if ref in numbers else None
+        v = numbers.get(ref)
+        return f"{v[0]}:{ref}" if isinstance(v, (tuple, list)) else None
+
+    refs_of = {cid: set(c.get("number_refs", [])) for cid, c in claims.items()}
+    all_refs = set().union(*refs_of.values()) if refs_of else set()
+    for s in ("Summary", "Results"):
+        for frag in fragments(secs.get(s, "")):
+            marked = re.findall(r"\{\{claim:([A-Za-z0-9_.\-]+)\}\}", frag)
+            if len(MARK.sub("", frag).strip()) > 8 and not marked:
+                problems.append(f"a sentence in '{s}' has no claim marker: {frag[:120]}")
+            tied = set().union(*(refs_of.get(c, set()) for c in marked)) if marked else set()
+            for m in re.finditer(r"\{\{num:([A-Za-z0-9_.:\-]+)\}\}", frag):
+                key = resolve(m.group(1))
+                if key and key not in tied:
+                    problems.append(f"number {m.group(1)} in '{s}' is not cited by a claim marked in the same sentence")
+    for cid in claims:
+        if f"{{{{claim:{cid}}}}}" not in secs.get("Results", ""):
+            problems.append(f"claim {cid} does not appear in Results")
     used = {"numbers": {}, "claims": [], "sources": []}
 
     def repl(m):
         kind, ref = m.group(1), m.group(2)
         if kind == "num":
-            if ref.count(":") == 1:
-                if ref not in numbers:
-                    problems.append(f"number {ref} is not registered")
-                    return m.group(0)
-                used["numbers"][ref] = numbers[ref]
-                return fmt(numbers[ref])
-            if ref not in numbers or not isinstance(numbers[ref], tuple):
-                problems.append(f"number {ref} is not registered in the newest analysis run")
+            key = resolve(ref)
+            if not key:
+                problems.append(f"number {ref} is not registered")
                 return m.group(0)
-            run, val = numbers[ref]
-            used["numbers"][f"{run}:{ref}"] = val
-            return fmt(val)
+            if key not in all_refs:
+                problems.append(f"number {ref} is cited by no current claim")
+            used["numbers"][key] = numbers[key]
+            return fmt(numbers[key])
         if kind == "claim":
             if ref not in claims:
-                problems.append(f"claim {ref} does not exist")
+                problems.append(f"claim {ref} does not exist or is no longer current")
                 return m.group(0)
             if ref not in used["claims"]:
                 used["claims"].append(ref)
@@ -94,19 +158,16 @@ def build(draft, numbers, claims, sources):
         return f"[{ref}]"
 
     rendered = MARK.sub(repl, draft)
-    leftover = re.search(r"\{\{[^}]*\}\}", MARK.sub("", draft))
-    if leftover:
-        problems.append(f"unknown marker {leftover.group(0)}")
     return rendered, used, problems
 
 
-def appendix(used, claims, sources, registry, deviations, attempts, limitations, data_rows, env):
-    L = ["", "---", "", "## Appendix: provenance (generated by the runner)", ""]
+def appendix(used, claims, sources, registry, deviations, attempts, limitations, data_rows, env, costs=None, decisions=None, denominator=None):
+    L = ["", "<!-- the runner appends everything below -->", "", "## Appendix: provenance (generated by the runner)", ""]
     L += ["### Numbers", "", "| Number | Value | Run | Script sha256 | Environment | Inputs sha256 |", "|---|---|---|---|---|---|"]
     for key, val in sorted(used["numbers"].items()):
         run, name = key.split(":", 1)
         r = registry.get(key, {})
-        L.append(f"| {name} | {fmt(val)} | {run} | {str(r.get('script_sha', ''))[:16]} | {r.get('env_sha', '')} | "
+        L.append(f"| {name} | {val!r} | {run} | {str(r.get('script_sha', ''))[:16]} | {r.get('env_sha', '')} | "
                  f"{hashlib.sha256(json.dumps(r.get('inputs'), sort_keys=True).encode()).hexdigest()[:16]} |")
     L += ["", "### Claims", "", "| Claim | Strength | Rule | Numbers | Not re-derived |", "|---|---|---|---|---|"]
     for cid in used["claims"]:
@@ -124,4 +185,10 @@ def appendix(used, claims, sources, registry, deviations, attempts, limitations,
     L += ["", "### Limitations found by the factory", ""] + [f"- {x}" for x in limitations]
     L += ["", "### Data", ""] + [f"- {x}" for x in data_rows]
     L += ["", "### Environment", "", f"- {env}", ""]
+    if denominator:
+        L += ["### Denominator", ""] + [f"- {k}: {v}" for k, v in denominator.items()] + [""]
+    if costs:
+        L += ["### Cost (USD at list price)", ""] + [f"- {k}: {v}" for k, v in costs.items()] + [""]
+    if decisions:
+        L += ["### Owner and builder decisions on this project", ""] + [f"- decision {d['id']}: {d['text']}" for d in decisions] + [""]
     return "\n".join(L)
