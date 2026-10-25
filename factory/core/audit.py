@@ -48,7 +48,12 @@ def run(con):
         for c in commits[:-1]:   # the last one is the project's init commit
             if c not in known:
                 msg = git(p["repo"], "log", "-1", "--format=%s", c, check=False).stdout.strip()
-                out.append(("commit", f"project {p['id']}: commit {c[:10]} ({msg[:60]}) on main is explained by no merged run"))
+                rid = msg[4:] if msg.startswith("run ") else None
+                u = con.execute("SELECT merged, commit_sha FROM runs WHERE id=?", (rid,)).fetchone() if rid else None
+                if u and u["merged"] and not u["commit_sha"]:
+                    out.append(("legacy-link", f"project {p['id']}: commit {c[:10]} belongs to merged run {rid}, which has no commit hash recorded"))
+                else:
+                    out.append(("commit", f"project {p['id']}: commit {c[:10]} ({msg[:60]}) on main is explained by no merged run"))
     for u in con.execute("SELECT id FROM runs WHERE ended IS NOT NULL AND result_sha IS NULL"):
         n["legacy runs without result hash"] = n.get("legacy runs without result hash", 0) + 1
     for w in ("operator:claude", "cli"):
