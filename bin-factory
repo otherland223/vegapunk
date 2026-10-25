@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/python3 -I -c "import sys; sys.path.insert(0, '/home/owner/work/factory'); from factory.cli import main; main(sys.argv[1:])" "$@"

@@ -1,0 +1,116 @@
+"""factory CLI: init, lab, adopt, enqueue, work, status, advance, sign, digest, stop, resume."""
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from .core import db, gates, runner
+from .packs.research import pack as research
+
+PACKS = {"research": research}
+
+
+def new_repo(path: Path, files=None):
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+    for k, v in [("user.name", "Owner"), ("user.email", "owner@example.org")]:
+        subprocess.run(["git", "-C", str(path), "config", k, v], check=True)
+    (path / "README.md").write_text(f"Factory project repo: {path.name}\n")
+    for rel, src in (files or {}).items():
+        dst = path / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    subprocess.run(["git", "-C", str(path), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(path), "commit", "-q", "-m", "init"], check=True)
+
+
+def cmd_project(con, pid, title, lab, stage, mode, charter=None, files=None):
+    repo = db.STATE / "projects" / pid
+    if con.execute("SELECT 1 FROM projects WHERE id=?", (pid,)).fetchone():
+        raise SystemExit(f"project {pid} exists")
+    new_repo(repo, files)
+    con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, created) VALUES(?,?,?,?,?,?,?,?)",
+                (pid, "research", lab, title, stage, mode, str(repo), time.time()))
+    if charter:
+        con.execute("INSERT INTO records(project, kind, stage, body, created) VALUES(?,?,?,?,?)",
+                    (pid, "charter", stage, json.dumps({"text": charter}), time.time()))
+    db.event(con, "project_created", pid, stage=stage)
+    return repo
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="factory")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("lab"); a.add_argument("id"); a.add_argument("--title", required=True); a.add_argument("--charter-file", required=True)
+    a = sub.add_parser("adopt"); a.add_argument("id"); a.add_argument("--title", required=True); a.add_argument("--stage", required=True); a.add_argument("--file", action="append", default=[], help="rel=path")
+    a = sub.add_parser("enqueue"); a.add_argument("project"); a.add_argument("type"); a.add_argument("--input", default="{}")
+    a = sub.add_parser("work"); a.add_argument("--max", type=int, default=1); a.add_argument("--project"); a.add_argument("--wait", action="store_true")
+    a = sub.add_parser("work-parallel"); a.add_argument("--max", type=int, default=50)
+    a = sub.add_parser("trace"); a.add_argument("project")
+    sub.add_parser("status")
+    a = sub.add_parser("gate"); a.add_argument("project")
+    a = sub.add_parser("advance"); a.add_argument("project")
+    a = sub.add_parser("sign"); a.add_argument("project"); a.add_argument("stage"); a.add_argument("item"); a.add_argument("verdict", choices=["approve", "reject", "veto", "correct"]); a.add_argument("--note", default="")
+    sub.add_parser("digest")
+    a = sub.add_parser("dashboard"); a.add_argument("--out", required=True); a.add_argument("--spec", default="./"); a.add_argument("--interactive", action="store_true")
+    a = sub.add_parser("points"); a.add_argument("--out", required=True)
+    sub.add_parser("stop"); sub.add_parser("resume"); sub.add_parser("reap")
+    args = ap.parse_args(argv)
+    con = db.connect()
+    if args.cmd == "lab":
+        repo = cmd_project(con, args.id, args.title, args.id.split("-")[0], "0-question", "exploratory",
+                           Path(args.charter_file).read_text())
+        print(repo)
+    elif args.cmd == "adopt":
+        files = dict(f.split("=", 1) for f in args.file)
+        print(cmd_project(con, args.id, args.title, None, args.stage, "confirmatory", None, files))
+        db.event(con, "adopted", args.id, stage=args.stage, files=list(files))
+    elif args.cmd == "enqueue":
+        p = con.execute("SELECT stage FROM projects WHERE id=?", (args.project,)).fetchone()
+        con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES(?,?,?,?,?)",
+                    (args.project, args.type, p["stage"], args.input, time.time()))
+        print("queued")
+    elif args.cmd == "work":
+        for r in runner.work(con, research, args.max, args.project, args.wait):
+            row = con.execute("SELECT outcome, failure_class, reason, cost_usd, turns FROM runs WHERE id=?", (r,)).fetchone()
+            print(r, dict(row))
+    elif args.cmd == "work-parallel":
+        print(runner.work_parallel(research, args.max))
+    elif args.cmd == "trace":
+        from .core import trace
+        print(trace.text(con, args.project))
+    elif args.cmd == "status":
+        for p in con.execute("SELECT * FROM projects"):
+            print(dict(p))
+        for t in con.execute("SELECT id, project, type, stage, status, check_retries, budget_retries, note FROM tasks ORDER BY id"):
+            print(" ", dict(t))
+    elif args.cmd == "gate":
+        print(json.dumps(gates.gate_status(con, research, args.project), indent=2))
+    elif args.cmd == "advance":
+        print(json.dumps(gates.advance(con, research, args.project), indent=2))
+    elif args.cmd == "sign":
+        gates.sign(con, args.project, args.stage, args.item, args.verdict, args.note)
+    elif args.cmd == "digest":
+        from .core import digest
+        print(digest.write(con, research))
+    elif args.cmd == "dashboard":
+        from .core import dashboard
+        Path(args.out).write_text(dashboard.build(con, research, args.spec, args.interactive))
+        print(args.out)
+    elif args.cmd == "points":
+        from .core import dashboard
+        Path(args.out).write_text(json.dumps(dashboard.owner_points(con, research), indent=2))
+        print(args.out)
+    elif args.cmd == "stop":
+        runner.STOP.write_text("stop\n"); print("STOP set")
+    elif args.cmd == "resume":
+        runner.STOP.unlink(missing_ok=True); con.execute("UPDATE projects SET status='active' WHERE status='paused'"); print("resumed")
+    elif args.cmd == "reap":
+        runner.reap(con); print("reaped")
+
+
+if __name__ == "__main__":
+    main()

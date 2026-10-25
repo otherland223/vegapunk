@@ -1,0 +1,347 @@
+"""The runner: the only process that takes leases and writes the ledger and git.
+
+One task -> one run -> one deliverable. The agent works in its own worktree
+under `claude -p --restricted`, with settings and hooks from outside the
+worktree, and returns its results as structured output. The runner checks the
+run, merges a passed result with fast-forward only, and records cost and
+outcome.
+"""
+import fnmatch
+import json
+import os
+import shutil
+import signal
+import subprocess
+import time
+import uuid
+from pathlib import Path
+
+from . import db
+
+CORE = Path(__file__).resolve().parent
+GUARD = CORE / "hooks" / "guard.py"
+STOP = db.STATE / "STOP"
+WT_ROOT = db.STATE / "worktrees"
+RUNS_ROOT = db.STATE / "runs"
+LEASE_SECONDS = 3600
+CLAUDE_VERSION = "2.1.310"
+USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
+
+
+def git(repo, *args, check=True):
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check)
+
+
+def code_sha():
+    """Hash of the factory code and prompts this run executes with."""
+    import hashlib
+    h = hashlib.sha256()
+    root = CORE.parent
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and p.suffix in (".py", ".md", ".json") and "__pycache__" not in p.parts:
+            h.update(p.relative_to(root).as_posix().encode()); h.update(p.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def otel_env():
+    """--restricted ignores user settings, so pass the telemetry env explicitly."""
+    try:
+        env = json.loads((Path.home() / ".claude/settings.json").read_text()).get("env", {})
+    except Exception:
+        env = {}
+    return {k: v for k, v in env.items() if k.startswith(("OTEL_", "CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED"))}
+
+
+def reap(con):
+    """Release leases of runs whose process is gone or whose deadline passed."""
+    now = time.time()
+    for t in con.execute("SELECT * FROM tasks WHERE status='running'").fetchall():
+        alive = False
+        if t["lease_pid"]:
+            try:
+                os.kill(t["lease_pid"], 0)
+                alive = True
+            except OSError:
+                alive = False
+        if alive and t["lease_deadline"] and t["lease_deadline"] > now:
+            continue
+        if alive and t["lease_pgid"]:
+            try:
+                os.killpg(t["lease_pgid"], signal.SIGTERM)
+            except OSError:
+                pass
+        con.execute("UPDATE tasks SET status='queued', lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL WHERE id=?", (t["id"],))
+        for r in con.execute("SELECT * FROM runs WHERE task=? AND ended IS NULL", (t["id"],)).fetchall():
+            con.execute("UPDATE runs SET ended=?, outcome='failed', failure_class='infra', reason='reaped' WHERE id=?", (now, r["id"]))
+            if r["branch"]:
+                cleanup_worktree(Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"]), r["id"], r["branch"])
+        db.event(con, "reaped", t["project"], task=t["id"])
+    for d in WT_ROOT.glob("*") if WT_ROOT.exists() else []:
+        if not con.execute("SELECT 1 FROM runs WHERE id=? AND ended IS NULL", (d.name,)).fetchone():
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def cleanup_worktree(repo, run_id, branch):
+    wt = WT_ROOT / run_id
+    git(repo, "worktree", "remove", "--force", str(wt), check=False)
+    shutil.rmtree(wt, ignore_errors=True)
+    git(repo, "worktree", "prune", check=False)
+    git(repo, "branch", "-D", branch, check=False)
+
+
+LEASABLE = ("queued", "ready")
+
+
+def lease_next(con, project=None):
+    """Lease the oldest waiting task of a project that has no running task.
+    Projects run in parallel; the tasks of one project run strictly in order."""
+    con.execute("BEGIN IMMEDIATE")
+    t = con.execute("SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status IN ('queued','ready') "
+                    "AND p.status='active' AND (? IS NULL OR t.project=?) "
+                    "AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.status='running') "
+                    "AND t.id=(SELECT MIN(o.id) FROM tasks o WHERE o.project=t.project AND o.status IN ('queued','ready')) "
+                    "ORDER BY t.id LIMIT 1", (project, project)).fetchone()
+    if not t:
+        con.execute("COMMIT")
+        return None
+    con.execute("UPDATE tasks SET status='running', lease_pid=?, lease_deadline=? WHERE id=?",
+                (os.getpid(), time.time() + LEASE_SECONDS, t["id"]))
+    con.execute("COMMIT")
+    return con.execute("SELECT * FROM tasks WHERE id=?", (t["id"],)).fetchone()
+
+
+def settings_file(run_dir, tools):
+    # The guard hook enforces paths and scope; the allow list only names the role's tools.
+    s = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+        {"type": "command", "command": f"/usr/bin/python3 -I {GUARD}", "timeout": 10}]}]},
+        "permissions": {"defaultMode": "dontAsk", "allow": list(tools)}}
+    p = run_dir / "settings.json"
+    p.write_text(json.dumps(s))
+    return p
+
+
+def classify(proc_rc, out, stderr):
+    text = (stderr or "") + json.dumps(out or {})
+    if out is None:
+        if any(m in text.lower() for m in USAGE_LIMIT_MARKERS):
+            return "infra", "usage limit or overload"
+        return "infra", f"no JSON result (exit {proc_rc})"
+    st = out.get("subtype")
+    if out.get("api_error_status") or any(m in str(out.get("result", "")).lower() for m in ("usage limit",)):
+        return "infra", f"api error {out.get('api_error_status')}"
+    if st in ("error_max_turns", "error_max_budget_usd") or "budget" in str(st):
+        return "budget", st
+    if st != "success" or out.get("is_error"):
+        return "infra", f"run error {st}"
+    return None, None
+
+
+def run_task(con, pack, task):
+    """Run one leased task end to end. Returns the run row id."""
+    proj = con.execute("SELECT * FROM projects WHERE id=?", (task["project"],)).fetchone()
+    tt = pack.TASK_TYPES[task["type"]]
+    repo = Path(proj["repo"])
+    run_id = f"r{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    branch = f"run/{run_id}"
+    run_dir = RUNS_ROOT / run_id
+    run_dir.mkdir(parents=True)
+    wt = WT_ROOT / run_id
+    WT_ROOT.mkdir(parents=True, exist_ok=True)
+    base = git(repo, "rev-parse", "HEAD").stdout.strip()
+    con.execute("INSERT INTO runs(id, task, role, started, branch, est_cost_usd, base_sha, code_sha) VALUES(?,?,?,?,?,?,?,?)",
+                (run_id, task["id"], tt["role"], time.time(), branch, tt.get("est_cost_usd"), base, code_sha()))
+    git(repo, "worktree", "add", "-q", "-b", branch, str(wt), base)
+    inp = json.loads(task["input"])
+    built = pack.build_prompt(con, proj, task, inp)
+    prompt, ctx_ids = built if isinstance(built, tuple) else (built, [])
+    (run_dir / "prompt.md").write_text(prompt)
+    import hashlib
+    con.execute("UPDATE runs SET prompt_sha=?, context_records=? WHERE id=?",
+                (hashlib.sha256(prompt.encode()).hexdigest()[:16], json.dumps(ctx_ids), run_id))
+    schema = tt["schema"]
+    canary = run_dir / "canary.log"
+    env = dict(os.environ)
+    for k in list(env):
+        if k.startswith("CLAUDE_CODE_MESSAGING"):
+            env.pop(k)
+    env.update(otel_env())
+    env.update({"FACTORY_RUN_ID": run_id, "FACTORY_WORKTREE": str(wt), "FACTORY_CANARY": str(canary),
+                "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]),
+                **({"FACTORY_READ_SCOPE": json.dumps(pack.read_scope(task, inp))} if tt.get("read_scoped") else {}),
+                "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1",
+                "OTEL_RESOURCE_ATTRIBUTES": f"factory.run={run_id},factory.project={proj['id']},"
+                                            f"factory.lab={proj['lab'] or ''},factory.stage={task['stage']},factory.role={tt['role']}"})
+    cmd = ["claude", "-p", prompt, "--restricted", "--tools", ",".join(tt["tools"]),
+           "--settings", str(settings_file(run_dir, tt["tools"])), "--strict-mcp-config", "--permission-mode", "dontAsk",
+           "--permission-prompts", "none", "--max-turns", str(tt["max_turns"]),
+           "--max-budget-usd", str(tt["max_budget_usd"]), "--output-format", "json",
+           "--json-schema", json.dumps(schema), "--model", tt.get("model", "opus"),
+           "--no-session-persistence"]
+    import hashlib as _h
+    tooling = {"claude_version": subprocess.run(["claude", "--version"], capture_output=True, text=True).stdout.strip(),
+               "model_requested": tt.get("model", "opus"), "tools_allowed": tt["tools"], "max_turns": tt["max_turns"],
+               "max_budget_usd": tt["max_budget_usd"], "flags": [a for a in cmd if a.startswith("--")],
+               "settings_sha": _h.sha256((run_dir / "settings.json").read_bytes()).hexdigest()[:16],
+               "guard_sha": _h.sha256(GUARD.read_bytes()).hexdigest()[:16],
+               "spawn_depth": 1, "write_scope": tt["scope"], "read_scoped": bool(tt.get("read_scoped")),
+               "task_type": task["type"], "pack": getattr(pack, "NAME", "")}
+    con.execute("UPDATE runs SET tooling=? WHERE id=?", (json.dumps(tooling), run_id))
+    proc = subprocess.Popen(cmd, cwd=wt, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            stdin=subprocess.DEVNULL, text=True, start_new_session=True)
+    con.execute("UPDATE tasks SET lease_pid=?, lease_pgid=? WHERE id=?", (proc.pid, os.getpgid(proc.pid), task["id"]))
+    try:
+        stdout, stderr = proc.communicate(timeout=tt.get("timeout_s", 3000))
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGINT)
+        time.sleep(5)
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except OSError:
+            pass
+        stdout, stderr = proc.communicate()
+    (run_dir / "result.json").write_text(stdout or "")
+    (run_dir / "stderr.txt").write_text(stderr or "")
+    try:
+        out = json.loads(stdout)
+    except Exception:
+        out = None
+    fclass, reason = classify(proc.returncode, out, stderr)
+    structured = (out or {}).get("structured_output")
+    canary_ok = canary.exists() and canary.stat().st_size > 0
+    calls = {}
+    if canary.exists():
+        for line in canary.read_text().splitlines():
+            try:
+                n = json.loads(line).get("tool") or "?"
+            except Exception:
+                continue
+            calls[n] = calls.get(n, 0) + 1
+    stu = ((out or {}).get("usage") or {}).get("server_tool_use") or {}
+    calls.update({f"server:{k}": v for k, v in stu.items() if v})
+    con.execute("UPDATE runs SET tool_calls=? WHERE id=?", (json.dumps(calls), run_id))
+    # post-run checks with check code from the factory repo, never from the branch
+    if not fclass:
+        problems = post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used=bool(tt["tools"]))
+        problems += pack.check_output(con, proj, task, structured, wt)
+        if problems:
+            fclass, reason = ("policy" if any(p.startswith("POLICY") for p in problems) else "check"), "; ".join(problems)
+    usage = (out or {}).get("usage") or {}
+    models = list(((out or {}).get("modelUsage") or {}).keys())
+    sub = (out or {}).get("subagent_stats") or {}
+    con.execute("UPDATE runs SET ended=?, model=?, cost_usd=?, tokens=?, turns=?, session_id=?, "
+                "subagent_max_depth=?, denials=?, canary_ok=?, structured=?, outcome=?, failure_class=?, reason=? WHERE id=?",
+                (time.time(), ",".join(models), (out or {}).get("total_cost_usd"), json.dumps(usage),
+                 (out or {}).get("num_turns"), (out or {}).get("session_id"), sub.get("max_depth"),
+                 json.dumps((out or {}).get("permission_denials")), int(canary_ok), json.dumps(structured),
+                 "passed" if not fclass else "failed", fclass, reason, run_id))
+    git(wt, "add", "-A", check=False)
+    files = [f for f in git(wt, "diff", "--cached", "--name-only", base).stdout.split("\n") if f]
+    con.execute("UPDATE runs SET files_changed=? WHERE id=?", (json.dumps(files), run_id))
+    if not fclass:
+        merged = merge(repo, wt, branch, base, run_id)
+        if not merged:
+            fclass, reason = "check", "merge was not fast-forward"
+            con.execute("UPDATE runs SET outcome='failed', failure_class='check', reason=? WHERE id=?", (reason, run_id))
+    if not fclass:
+        con.execute("UPDATE runs SET merged=1, commit_sha=? WHERE id=?", (git(repo, "rev-parse", "HEAD").stdout.strip(), run_id))
+        pack.ingest(con, proj, task, run_id, structured)
+        con.execute("UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL WHERE id=?", (task["id"],))
+    else:
+        settle_failure(con, task, fclass, reason)
+    cleanup_worktree(repo, run_id, branch)
+    return run_id
+
+
+def post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used):
+    problems = []
+    if tools_used and not canary_ok:
+        problems.append("POLICY canary hook did not fire: settings or hooks did not load")
+    if structured is None:
+        problems.append("structured output missing")
+    else:
+        for key in tt["schema"].get("required", []):
+            if key not in structured:
+                problems.append(f"structured output lacks {key}")
+    git(wt, "add", "-A", check=False)
+    changed = [c for c in git(wt, "diff", "--cached", "--name-only", base).stdout.split("\n") if c]
+    for c in changed:
+        if c.split("/")[0] in (".claude", ".git") or c.startswith(".mcp") or c == "CLAUDE.md":
+            problems.append(f"POLICY change to protected path {c}")
+        elif not any(fnmatch.fnmatch(c, pat) for pat in tt["scope"]):
+            problems.append(f"POLICY change outside write scope: {c}")
+    return problems
+
+
+def merge(repo, wt, branch, base, run_id):
+    if git(wt, "status", "--porcelain").stdout.strip():
+        git(wt, "commit", "-q", "-m", f"run {run_id}", check=False)
+    if git(repo, "rev-parse", "HEAD").stdout.strip() != base:
+        return False
+    head_branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    return git(repo, "merge", "--ff-only", "-q", branch, check=False).returncode == 0 and head_branch != "HEAD"
+
+
+def settle_failure(con, task, fclass, reason):
+    pid = task["project"]
+    if fclass == "infra":
+        status = "queued"
+        if "usage limit" in (reason or ""):
+            con.execute("UPDATE projects SET status='paused' WHERE id=?", (pid,))
+            db.event(con, "paused_usage_limit", pid, task=task["id"])
+        con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL WHERE id=?", (status, task["id"]))
+        return
+    if fclass == "budget":
+        n = task["budget_retries"] + 1
+        status = "queued" if n <= 1 else "hold"
+        con.execute("UPDATE tasks SET status=?, budget_retries=?, lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?",
+                    (status, n, reason, task["id"]))
+    elif fclass == "check":
+        n = task["check_retries"] + 1
+        status = "queued" if n <= 2 else "hold"
+        con.execute("UPDATE tasks SET status=?, check_retries=?, lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?",
+                    (status, n, reason, task["id"]))
+    else:
+        status = "quarantine"
+        con.execute("UPDATE tasks SET status='quarantine', lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?",
+                    (reason, task["id"]))
+    if status in ("hold", "quarantine"):
+        con.execute("INSERT INTO records(project, kind, stage, body, created) VALUES(?,?,?,?,?)",
+                    (pid, "interaction_point", task["stage"],
+                     json.dumps({"type": "conflict", "blocking": True, "question": f"Task {task['id']} ({task['type']}) is on {status}: {reason}",
+                                 "raised_by": "runner"}), time.time()))
+    db.event(con, f"task_{status}", pid, task=task["id"], reason=reason)
+
+
+def work(con, pack, max_tasks=1, project=None, wait=False):
+    reap(con)
+    done = []
+    while len(done) < max_tasks:
+        if STOP.exists():
+            break
+        t = lease_next(con, project)
+        if not t:
+            busy = con.execute("SELECT 1 FROM tasks WHERE status='running' AND (? IS NULL OR project=?)", (project, project)).fetchone()
+            waiting = con.execute("SELECT 1 FROM tasks WHERE status IN ('queued','ready') AND (? IS NULL OR project=?)", (project, project)).fetchone()
+            if wait and busy and waiting:
+                time.sleep(15)
+                continue
+            break
+        done.append(run_task(con, pack, t))
+    return done
+
+
+def work_parallel(pack, max_tasks=50):
+    """One worker process per active project with waiting tasks."""
+    con = db.connect()
+    projects = [r[0] for r in con.execute("SELECT DISTINCT t.project FROM tasks t JOIN projects p ON p.id=t.project "
+                                          "WHERE t.status IN ('queued','ready') AND p.status='active'")]
+    procs = []
+    for p in projects:
+        log = open(db.STATE / f"worker-{p}.log", "a")
+        procs.append((p, subprocess.Popen(["/usr/bin/python3", "-I", "-c",
+            f"import sys; sys.path.insert(0, {str(CORE.parent.parent)!r}); from factory.cli import main; main(['work', '--project', {p!r}, '--max', '{max_tasks}', '--wait'])"],
+            stdout=log, stderr=subprocess.STDOUT)))
+        db.event(con, "worker_started", p, pid=procs[-1][1].pid)
+    for p, pr in procs:
+        pr.wait()
+    return projects

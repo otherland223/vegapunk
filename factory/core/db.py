@@ -1,0 +1,87 @@
+"""Ledger: one SQLite file, written only by the runner and the owner CLI.
+
+Core tables know tasks, runs, records, edges, decisions, forecasts and owner
+verdicts. They do not know claims, datasets or papers; a pack adds its own
+tables through PACK_SCHEMA.
+"""
+import json
+import os
+import sqlite3
+import time
+from pathlib import Path
+
+STATE = Path(os.environ.get("FACTORY_STATE", Path.home() / ".local/share/factory"))
+DB_PATH = STATE / "ledger.sqlite"
+
+SCHEMA = """
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS projects(
+  id TEXT PRIMARY KEY, pack TEXT NOT NULL, lab TEXT, title TEXT NOT NULL,
+  stage TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+  mode TEXT NOT NULL DEFAULT 'exploratory', repo TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS tasks(
+  id INTEGER PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+  type TEXT NOT NULL, stage TEXT NOT NULL, input TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'queued', check_retries INTEGER NOT NULL DEFAULT 0,
+  budget_retries INTEGER NOT NULL DEFAULT 0, lease_pid INTEGER, lease_pgid INTEGER,
+  lease_deadline REAL, created REAL NOT NULL, note TEXT);
+CREATE TABLE IF NOT EXISTS runs(
+  id TEXT PRIMARY KEY, task INTEGER NOT NULL REFERENCES tasks(id), role TEXT NOT NULL,
+  started REAL NOT NULL, ended REAL, outcome TEXT, failure_class TEXT,
+  model TEXT, cost_usd REAL, tokens TEXT, turns INTEGER, session_id TEXT,
+  subagent_max_depth INTEGER, denials TEXT, canary_ok INTEGER, branch TEXT,
+  merged INTEGER DEFAULT 0, structured TEXT, reason TEXT, est_cost_usd REAL);
+CREATE TABLE IF NOT EXISTS records(
+  id INTEGER PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT NULL, stage TEXT,
+  body TEXT NOT NULL, run TEXT REFERENCES runs(id), created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS edges(
+  src INTEGER NOT NULL, dst INTEGER NOT NULL, kind TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS decisions(
+  id INTEGER PRIMARY KEY, project TEXT, verbatim TEXT NOT NULL, scope TEXT,
+  affects TEXT, still_holds INTEGER DEFAULT 1, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS forecasts(
+  id INTEGER PRIMARY KEY, project TEXT NOT NULL, run TEXT REFERENCES runs(id),
+  statement TEXT NOT NULL, probability REAL NOT NULL CHECK(probability>=0 AND probability<=1),
+  resolution_rule TEXT NOT NULL, resolver TEXT NOT NULL, deadline TEXT NOT NULL,
+  created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS forecast_resolutions(
+  forecast INTEGER NOT NULL REFERENCES forecasts(id), outcome INTEGER NOT NULL,
+  resolver TEXT NOT NULL, note TEXT, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS owner_verdicts(
+  id INTEGER PRIMARY KEY, project TEXT NOT NULL, stage TEXT NOT NULL, item TEXT NOT NULL,
+  verdict TEXT NOT NULL, reviewed INTEGER NOT NULL, note TEXT, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS events(
+  id INTEGER PRIMARY KEY, project TEXT, kind TEXT NOT NULL, body TEXT, created REAL NOT NULL);
+CREATE TRIGGER IF NOT EXISTS forecasts_no_update BEFORE UPDATE ON forecasts
+  BEGIN SELECT RAISE(ABORT, 'forecasts are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS forecasts_no_delete BEFORE DELETE ON forecasts
+  BEGIN SELECT RAISE(ABORT, 'forecasts are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS verdicts_no_update BEFORE UPDATE ON owner_verdicts
+  BEGIN SELECT RAISE(ABORT, 'owner verdicts are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS verdicts_no_delete BEFORE DELETE ON owner_verdicts
+  BEGIN SELECT RAISE(ABORT, 'owner verdicts are append-only'); END;
+"""
+
+
+def connect(path=None):
+    p = Path(path or DB_PATH)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(p, timeout=30, isolation_level=None)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    con.executescript(SCHEMA)
+    have = {r[1] for r in con.execute("PRAGMA table_info(runs)")}
+    for col in ("base_sha", "commit_sha", "code_sha", "prompt_sha", "context_records", "files_changed", "tooling", "tool_calls"):
+        if col not in have:
+            con.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
+    return con
+
+
+def event(con, kind, project=None, **body):
+    con.execute("INSERT INTO events(project, kind, body, created) VALUES(?,?,?,?)",
+                (project, kind, json.dumps(body), time.time()))
+
+
+def j(row, key):
+    v = row[key]
+    return json.loads(v) if v else None
