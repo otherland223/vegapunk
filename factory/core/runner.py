@@ -24,7 +24,7 @@ WT_ROOT = db.STATE / "worktrees"
 RUNS_ROOT = db.STATE / "runs"
 LEASE_SECONDS = 300
 HEARTBEAT_SECONDS = 60
-DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "25"))
+DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless set (owner decision 2026-10-25)
 CLAUDE_VERSION = "2.1.310"
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
 
