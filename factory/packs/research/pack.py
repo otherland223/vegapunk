@@ -168,8 +168,9 @@ MAX_ROUNDS = 5   # lab head rounds per lab before the loop stops and asks the ow
 def plan_next(con, proj, task, run_id, out):
     """The lab head plans the lab's next round. The runner queues it, traced to this run.
     The loop ends when the lab head says so, or after MAX_ROUNDS lab head rounds."""
-    rounds = con.execute("SELECT COUNT(*) FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND t.type='lab_head' "
-                         "AND u.outcome='passed'", (proj["id"],)).fetchone()[0]
+    # count only rounds the loop itself planned (tasks created by a lab head run)
+    rounds = con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND type='lab_head' AND created_by LIKE 'lab_head run %'",
+                         (proj["id"],)).fetchone()[0]
     status = out.get("status", "")
     steps = [x["type"] for x in out.get("next_tasks", [])][:6]
     if status != "continue" or not steps:
