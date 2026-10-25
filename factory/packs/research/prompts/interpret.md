@@ -29,7 +29,7 @@ Each claim has:
   - **DATA**: a measured value with its n and test. It must cite registered numbers.
   - **INFERENCE**: a conclusion supported by the numbers. Cite the numbers it rests on.
   - **HYPOTHESIS**: a mechanism, a reading beyond the numbers, or anything from background knowledge. Background knowledge (including "it is known that") is HYPOTHESIS and tagged [unverified]. Never name authors, years or papers you have not been given.
-- `number_refs`: the exact names of the registered numbers the claim rests on, spelled as in the result. A name that no script registered fails the run.
+- `number_refs`: the exact names of the registered numbers the claim rests on, spelled as in the result: the estimate, its interval, the test and the n. The report may only cite numbers that a claim lists here. A name that no script registered fails the run.
 - `caveats`: assumptions that failed and the fallback used, deviations from the plan, dataset caveats, confounders not tested, re-derivation mismatches.
 - `strength_proposed`: `weak`, `moderate` or `strong`.
 

@@ -11,7 +11,7 @@ Synthesis is not a summary of the single projects. Each project already has its 
 
 ## What you get
 
-The context holds `reported_projects`: for each reported project of the lab its id, title, its claim records (id, text, `claim_kind`, evidence class, caveats, `number_refs`, `strength`) and the path of its report. You may read the reports, the claims files and the lab charter (question, confounders, domain). Read every report before you write.
+The context holds `reported_projects`: for each reported project of the lab its id, title, its claim records (id, text, `claim_kind`, evidence class, caveats, `number_refs`, `strength`) and the text of its report in `report_text`. Read every report text before you write. You may also read the lab charter (question, confounders, domain).
 
 ## What you write
 

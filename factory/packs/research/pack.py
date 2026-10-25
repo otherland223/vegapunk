@@ -396,6 +396,8 @@ def on_check_failure(con, proj, task, reason, run_id):
     if task["type"] not in ("run_script", "run_rederive", "build_report"):
         return None
     pid, st = proj["id"], task["stage"]
+    if task["type"] == "build_report" and "confirmatory reports are built in Phase 6" in reason:
+        return None   # no writer round can fix this: the task holds
     if task["type"] == "build_report":
         author, tail, inp = "write_report", ["build_report"], {"build_problems": reason[-2800:]}
     elif task["type"] == "run_script":

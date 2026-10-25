@@ -23,7 +23,7 @@ class ReportError(Exception):
 def sections(text):
     out, cur = {}, None
     for line in text.splitlines():
-        m = re.match(r"^##\s+(.+?)\s*$", line)
+        m = re.match(r"^\s*##\s+(.+?)\s*$", line)   # the same heading reading as structure_problems
         if m:
             cur = m.group(1).strip()
             out[cur] = []
@@ -42,6 +42,8 @@ def structure_problems(text):
         st = line.strip()
         if re.fullmatch(r"(-{3,}|={3,}|\*{3,}|_{3,})", st):
             problems.append(f"line {i + 1}: rule lines and setext headings are not allowed")
+        if st.startswith("#") and line[:1].isspace():
+            problems.append(f"line {i + 1}: indented headings are not allowed")
         if st.startswith("#"):
             m1 = re.fullmatch(r"#\s+(.+)", st)
             m2 = re.fullmatch(r"##\s+(.+)", st)
@@ -80,7 +82,7 @@ def fragments(text):
     return out
 
 
-STRENGTH_WORDS = re.compile(r"\b(proves?|proven|proof|demonstrates?|confirms?|confirmed|establish(es|ed))\b|\bshows that\b", re.I)
+STRENGTH_WORDS = re.compile(r"\b(proves?|proven|proof|demonstrates?|confirms?|confirmed|establish(es|ed)?)\b|\bshows that\b", re.I)
 CHECK_DIGITS = ("Summary", "Method", "Results", "Limitations", "Discussion")
 
 
@@ -94,10 +96,16 @@ def build(draft, numbers, claims, sources):
         problems.append("links and URLs are not allowed: cite verified sources with {{cite:...}}")
     if re.search(r"[{}]", MARK.sub("", draft)):
         problems.append("a brace is left after the markers (an unclosed or unknown marker)")
+    if re.search(r"&#?\w+;", draft):
+        problems.append("HTML entities are not allowed: write the character or the word")
+    if re.search(r"\[[A-Za-z0-9_.:\-]+\]", MARK.sub("", draft)):
+        problems.append("a typed [id] is not allowed: the runner writes [ID] from the markers")
     for i, line in enumerate(draft.splitlines()):
-        if line.strip().startswith("|"):
+        if line.strip().startswith("|") or line.count("|") >= 2:
             problems.append(f"line {i + 1}: tables are not allowed in the draft (the runner adds the tables)")
     for name, body in [("title", title)] + [(s, secs.get(s, "")) for s in CHECK_DIGITS]:
+        if any(unicodedata.category(ch).startswith("L") and ord(ch) > 0xFF for ch in MARK.sub("", body)):
+            problems.append(f"'{name}' has letters outside Latin-1 (they can hide digits): write plain Latin letters")
         if has_digit(MARK.sub("", body)):
             problems.append(f"'{name}' has a typed number (write constants in words, data numbers as {{{{num:...}}}})")
     for s in ("Summary", "Results"):

@@ -96,9 +96,13 @@ class P5(unittest.TestCase):
                               "superscript": base + "².", "half": base + " near ½.", "typed id": base + " as [S9] says.",
                               "link": base + " [x](https://e.org).", "url": base + " see www.e.org.",
                               "list": "- " + base + ".", "table": "| a | b |\n" + base + ".", "strength": base + " and proves it.",
-                              "semicolon": base + "; this part has no marker.", "lower start": base + ". then an unmarked clause follows here."}.items():
+                              "semicolon": base + "; this part has no marker.", "cyrillic": base + " near О.ЗЗ.", "entity": base + " near &half;.",
+                              "pipe table": "a | b | c\n" + base + ".", "establish": base + " and these establish it.", "lower start": base + ". then an unmarked clause follows here."}.items():
             self.assertTrue(self.problems(self.draft(results)), name)
         self.assertTrue(self.problems(self.draft(base + ".", method="p = 0.001 was the threshold.")), "method digits")
+        indented = self.draft(base + ".").replace("## Summary\nIt was found {{claim:C1}}.", "  ## Summary\nThe drug cured 93 of 100 patients.")
+        self.assertTrue(any("indented" in p for p in self.problems(indented)), "indented heading")
+        self.assertTrue(any("typed number" in p for p in self.problems(indented)), "indented heading hides the summary")
         self.assertEqual(self.problems(self.draft(base + ".").replace("exploratory\n", "an exploratory, not a confirmatory, result.\n")), [])
 
     def test_numbers_are_tied_to_claims(self):

@@ -43,7 +43,8 @@ The draft has exactly these level-2 headings, with exactly these names, in this 
 
 ## Rules the runner checks
 
-- In Summary, Results and Discussion no digit may be typed outside a marker. Small counts that are not data may be words ("two factors"). Any number from the data is a `{{num:...}}` marker. Watch for hidden digits: years, names with digits, typed claim ids.
+- The draft starts with one `# Title` line. Then come the seven sections as `##` headings, in this order, nothing else.
+- In the title, Summary, Method, Results, Limitations and Discussion no digit may be typed outside a marker. Small counts that are not data may be words ("two factors"). Any number from the data is a `{{num:...}}` marker. Watch for hidden digits: years, names with digits, typed claim ids.
 - In Summary and Results, every sentence longer than a short phrase needs at least one `{{claim:...}}` marker. Write these two sections as prose, without subheadings, lists or tables. Put the marker before the full stop.
 
 ## Strength
