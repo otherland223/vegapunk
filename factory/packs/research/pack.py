@@ -5,6 +5,7 @@ the adoption of an existing project at stage 3. Later stages are declared
 so that `factory advance` knows the gates, but have no task types yet.
 """
 import json
+import os
 import time
 from pathlib import Path
 
@@ -215,6 +216,7 @@ TASK_TYPES["data_plan"] = {
             "record": {"type": "string"}, "url": {"type": "string"}, "version": {"type": "string"},
             "licence": {"type": "string"}, "licence_quote": {"type": "string"}, "tag": {"type": "string", "enum": ["V", "S", "unverified"]},
             "commercial_use": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}},
+            "ddi": {"type": "boolean"},
             "memorisation_risk": {"type": "string"}, "new_human_data": {"type": "boolean"}},
             "required": ["id", "host", "record", "url", "version", "licence", "licence_quote", "tag", "commercial_use", "files",
                          "memorisation_risk", "new_human_data"]}}},
@@ -433,7 +435,7 @@ def gate_checks(con, project, stage):
 
 def _grants(ctx):
     from ...core import data
-    return {g["id"]: str(data.part_path(g["key"], "explore", g.get("withhold") or [])) for g in ctx["grants"]}
+    return {g["id"]: str(data.part_path(g["key"], "explore", g.get("withhold") or [], g.get("pilot_units"))) for g in ctx["grants"]}
 
 
 def access_task(ctx, wt):
@@ -442,12 +444,13 @@ def access_task(ctx, wt):
     grants = []
     for d in ctx["splits"]:
         data.part_path(d["key"], "explore")   # fails if not split
-        grants.append({"id": d["id"], "key": d["key"], "part": "explore", "withhold": []})
+        grants.append({"id": d["id"], "key": d["key"], "part": "explore", "withhold": [],
+                       **({"pilot_units": ctx["pilot_units"]} if ctx.get("pilot_units") else {})})
     if not grants:
         raise data.DataError("no split dataset in this project: nothing to grant")
     facts = {}
     for g in grants:   # per column facts from the exploration part only: no means, no cross-tabs
-        for t in sorted(data.part_path(g["key"], "explore").iterdir()):
+        for t in sorted(data.part_path(g["key"], "explore", [], g.get("pilot_units")).iterdir()):
             if t.name.lower().endswith(data.TABLE_EXT):
                 f = column_facts(t)
                 out = Path(wt) / "data" / "catalogue" / f"{g['id']}.{t.stem}.facts.json"
@@ -769,7 +772,9 @@ def build_prompt(con, proj, task, inp):
         if tt == "access":
             splits = [{"id": json.loads(r["body"])["id"], "key": json.loads(r["body"])["key"]}
                       for r in records(con, proj["id"], "split") if r["writer"] == "runner"]
-            return json.dumps({"splits": list({d["key"]: d for d in splits}.values())}), [r["id"] for r in records(con, proj["id"], "split")]
+            pilot = int(os.environ.get("FACTORY_PILOT_UNITS") or 0) or None   # a thin pilot run uses a fixed subsample
+            return json.dumps({"splits": list({d["key"]: d for d in splits}.values()), "pilot_units": pilot}), \
+                [r["id"] for r in records(con, proj["id"], "split")]
         if tt in ("run_script", "run_rederive"):
             acc = newest("access")
             grants = json.loads(acc["body"])["grants"] if acc else []

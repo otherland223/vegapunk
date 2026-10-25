@@ -174,6 +174,17 @@ class Dataverse:
                 "release_date": (v.get("releaseTime") or v.get("publicationDate") or "")[:10], "files": files,
                 "landing": f"{b}/dataset.xhtml?persistentId={record}", "base": b}
 
+    def ddi(self, record, budget):
+        b = base_url(self.name, self.default)
+        url = f"{b}/api/datasets/export?exporter=ddi&persistentId={urllib.parse.quote(record, safe=':/')}"
+        req = urllib.request.Request(check_url(url, b), headers={"User-Agent": USER_AGENT})
+        with opener(b).open(req, timeout=120) as r:
+            body = r.read(20 * 1024 * 1024 + 1)
+        if len(body) > 20 * 1024 * 1024:
+            raise DataError("the DDI export is larger than 20 MB")
+        budget.take(len(body), "codebook-ddi.xml")
+        return body
+
 
 class Zenodo:
     name = "zenodo"
@@ -332,6 +343,24 @@ def looks_like_table(path, lines=20):
     return False
 
 
+DDI_STAT_TAGS = {"sumStat", "catStat", "valrng", "invalrng", "stdCatgry"}
+
+
+def strip_ddi_stats(xml_bytes):
+    """Remove every statistic from a DDI codebook (sumStat, catStat, value ranges): they describe the full sample,
+    the confirmation part included. Variable names, labels, questions and category labels stay."""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError as e:
+        raise DataError(f"the DDI export is not XML: {e}")
+    for parent in root.iter():
+        for child in list(parent):
+            if child.tag.rsplit("}", 1)[-1] in DDI_STAT_TAGS:
+                parent.remove(child)
+    return ET.tostring(root, encoding="utf-8")
+
+
 def doc_files(root, files):
     """Files that may go into a worktree: not a listed table, not inside an archive, under 2 MB
     (a PDF under 5 MB), and no table found by the sniff."""
@@ -460,6 +489,11 @@ def fetch(spec, policy, wt):
            "licence_as_seen": meta["licence"], "release_date": meta["release_date"], "landing": meta["landing"],
            "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "files": files, "tables": tables}
     rec["docs"] = [{"name": n, "sha256": next(e["sha256"] for e in files if e["name"] == n)} for n in doc_files(tmp, files)]
+    if spec.get("ddi") and hasattr(ADAPTERS[host], "ddi"):   # the codebook as a document, without any full-sample statistic
+        xml = strip_ddi_stats(ADAPTERS[host].ddi(spec["record"], budget))
+        (tmp / "raw" / "codebook-ddi.xml").write_bytes(xml)
+        rec["docs"].append({"name": "codebook-ddi.xml", "sha256": sha256(tmp / "raw" / "codebook-ddi.xml"),
+                            "note": "DDI export of the host, summary statistics and category counts removed"})
     (tmp / "catalogue.json").write_text(json.dumps(rec, indent=2))
     tmp.rename(root)
     make_read_only(root)
@@ -617,16 +651,66 @@ def view(con, key, part, project, run, allow_confirm=False, withhold=()):
     return p
 
 
-def part_path(key, part, withhold=()):
+def part_path(key, part, withhold=(), pilot_units=None):
     """Host directory of a split part, without logging (the runner logs the mount when it ingests the run).
-    The confirmation part is never returned here: it needs a freeze (Phase 6)."""
+    The confirmation part is never returned here: it needs a freeze (Phase 6). pilot_units limits the
+    exploration part to that many units, chosen by a seeded hash rank (the same units every time)."""
     root = store_dir(key)
     if not (root / "split").exists():
         raise DataError(f"dataset {key} is not split yet")
     if part != "explore":
         raise DataError("the confirmation part is not mounted before a freeze")
     p = root / "split" / "explore"
+    if pilot_units:
+        p = pilot_copy(key, p, int(pilot_units))
     return withheld_copy(p, sorted(withhold), DATA_ROOT / "views") if withhold else p
+
+
+def pilot_units_of(key, n):
+    """The n exploration units with the lowest sha256(seed:pilot:unit)."""
+    root = store_dir(key)
+    meta = json.loads((root / "split" / "meta.json").read_text())
+    seed, ucol = meta["private"]["seed"], meta["unit_column"]
+    units = set()
+    for f in sorted((root / "split" / "explore").iterdir()):
+        if f.name.lower().endswith(TABLE_EXT) and f.name not in meta["public"].get("reference_tables", []):
+            _, rows = read_table(f)
+            header = [h.strip().strip('"') for h in rows[0]]
+            if ucol in header:
+                k = header.index(ucol)
+                units |= {norm_unit(r[k]) for r in rows[1:] if len(r) > k and norm_unit(r[k])}
+    ranked = sorted(units, key=lambda u: hashlib.sha256(f"{seed}:pilot:{u}".encode()).hexdigest())
+    return ucol, ranked[:n], meta["public"].get("reference_tables", [])
+
+
+def pilot_copy(key, src, n):
+    ucol, keep, refs = pilot_units_of(key, n)
+    tag = hashlib.sha256(json.dumps([key, n]).encode()).hexdigest()[:16]
+    dst = DATA_ROOT / "views" / f"pilot-{tag}"
+    if dst.exists():
+        return dst
+    tmp = dst.with_name(dst.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    keep = set(keep)
+    for f in sorted(Path(src).iterdir()):
+        if not f.name.lower().endswith(TABLE_EXT):
+            continue
+        if f.name in refs:
+            shutil.copyfile(f, tmp / f.name)
+            continue
+        delim, rows = read_table(f)
+        header = [h.strip().strip('"') for h in rows[0]]
+        k = header.index(ucol) if ucol in header else None
+        with open(tmp / f.name, "w", newline="") as fo:
+            w = csv.writer(fo, delimiter=delim)
+            w.writerow(rows[0])
+            for r in rows[1:]:
+                if k is not None and len(r) > k and norm_unit(r[k]) in keep:
+                    w.writerow(r)
+    tmp.rename(dst)
+    make_read_only(dst)
+    return dst
 
 
 def withheld_copy(src, cols, views_root):

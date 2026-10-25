@@ -89,6 +89,7 @@ def _main(argv=None):
     a = sub.add_parser("spawn"); a.add_argument("lab"); a.add_argument("card"); a.add_argument("--mode", default="exploratory", choices=["exploratory", "confirmatory"]); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
     sub.add_parser("tick")
     a = sub.add_parser("reproduce"); a.add_argument("project")
+    sub.add_parser("env")
     a = sub.add_parser("restore"); a.add_argument("src")
     args = ap.parse_args(argv)
     if from_web():
@@ -235,6 +236,8 @@ def dispatch(con, args):
             out(args, res)
         os.environ.pop("FACTORY_CHANNEL", None)   # the workers are the factory, not the web: they may run `work`
         print(json.dumps(res), flush=True)
+        from .core import analysis
+        analysis.ensure_env(research.ANALYSIS_LOCK)   # the pinned environment exists before the first task is leased
         # keep one worker per project running while any work is queued (the lab head keeps adding rounds)
         while True:   # stop when a round starts no run (all waiting work is blocked or held)
             if not runner.work_parallel(research, args.max):
@@ -289,6 +292,9 @@ def dispatch(con, args):
             raise SystemExit(str(e))
         con.execute("COMMIT")
         print("spawned", pid)
+    elif args.cmd == "env":
+        from .core import analysis
+        print(json.dumps(analysis.ensure_env(research.ANALYSIS_LOCK)))
     elif args.cmd == "reproduce":
         from .core import analysis
         plan = con.execute("SELECT body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1",
