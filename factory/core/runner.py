@@ -52,33 +52,55 @@ def otel_env():
     return {k: v for k, v in env.items() if k.startswith(("OTEL_", "CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED"))}
 
 
+def worker_alive(pid):
+    """True if pid is a live factory worker (guards against reused pids)."""
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:
+        return "factory" in Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="ignore")
+    except OSError:
+        return False
+
+
 def reap(con):
-    """Release leases of runs whose process is gone or whose deadline passed."""
+    """Requeue tasks whose worker died or whose lease (kept fresh by heartbeats) expired.
+    Never touches a task whose worker is alive and whose lease is current."""
     now = time.time()
     for t in con.execute("SELECT * FROM tasks WHERE status='running'").fetchall():
-        alive = False
-        if t["lease_pid"]:
-            try:
-                os.kill(t["lease_pid"], 0)
-                alive = True
-            except OSError:
-                alive = False
+        alive = worker_alive(t["lease_pid"])
         if alive and t["lease_deadline"] and t["lease_deadline"] > now:
             continue
-        if alive and t["lease_pgid"]:
-            try:
-                os.killpg(t["lease_pgid"], signal.SIGTERM)
-            except OSError:
-                pass
-        con.execute("UPDATE tasks SET status='queued', lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL WHERE id=?", (t["id"],))
-        for r in con.execute("SELECT * FROM runs WHERE task=? AND ended IS NULL", (t["id"],)).fetchall():
-            con.execute("UPDATE runs SET ended=?, outcome='failed', failure_class='infra', reason='reaped' WHERE id=?", (now, r["id"]))
+        for pg in (t["child_pgid"], t["lease_pgid"]):
+            if pg and pg != os.getpgid(0):
+                try:
+                    os.killpg(pg, signal.SIGTERM)
+                except OSError:
+                    pass
+        con.execute("BEGIN IMMEDIATE")
+        cur = con.execute("SELECT status, lease_pid FROM tasks WHERE id=?", (t["id"],)).fetchone()
+        if cur["status"] != "running" or cur["lease_pid"] != t["lease_pid"]:
+            con.execute("COMMIT")
+            continue
+        con.execute("UPDATE tasks SET status='queued', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
+                    "lease_deadline=NULL, infra_retries=COALESCE(infra_retries,0)+1 WHERE id=?", (t["id"],))
+        rows = con.execute("SELECT * FROM runs WHERE task=? AND ended IS NULL", (t["id"],)).fetchall()
+        for r in rows:
+            con.execute("UPDATE runs SET ended=?, outcome='failed', failure_class='infra', reason='reaped: worker gone or lease expired' WHERE id=?", (now, r["id"]))
+        con.execute("COMMIT")
+        repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"])
+        for r in rows:
             if r["branch"]:
-                cleanup_worktree(Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"]), r["id"], r["branch"])
-        db.event(con, "reaped", t["project"], task=t["id"])
-    for d in WT_ROOT.glob("*") if WT_ROOT.exists() else []:
-        if not con.execute("SELECT 1 FROM runs WHERE id=? AND ended IS NULL", (d.name,)).fetchone():
-            shutil.rmtree(d, ignore_errors=True)
+                cleanup_worktree(repo, r["id"], r["branch"])
+        db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive)
+    if WT_ROOT.exists():
+        for d in WT_ROOT.glob("*"):
+            live = con.execute("SELECT 1 FROM runs u JOIN tasks t ON t.id=u.task WHERE u.id=? AND t.status='running'", (d.name,)).fetchone()
+            if not live and time.time() - d.stat().st_mtime > 600:
+                shutil.rmtree(d, ignore_errors=True)
 
 
 def cleanup_worktree(repo, run_id, branch):
@@ -104,7 +126,7 @@ def lease_next(con, project=None):
     if not t:
         con.execute("COMMIT")
         return None
-    con.execute("UPDATE tasks SET status='running', lease_pid=?, lease_deadline=? WHERE id=?",
+    con.execute("UPDATE tasks SET status='running', lease_pid=?, lease_pgid=NULL, lease_deadline=? WHERE id=?",
                 (os.getpid(), time.time() + LEASE_SECONDS, t["id"]))
     con.execute("COMMIT")
     return con.execute("SELECT * FROM tasks WHERE id=?", (t["id"],)).fetchone()
@@ -188,17 +210,38 @@ def run_task(con, pack, task):
     con.execute("UPDATE runs SET tooling=? WHERE id=?", (json.dumps(tooling), run_id))
     proc = subprocess.Popen(cmd, cwd=wt, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             stdin=subprocess.DEVNULL, text=True, start_new_session=True)
-    con.execute("UPDATE tasks SET lease_pid=?, lease_pgid=? WHERE id=?", (proc.pid, os.getpgid(proc.pid), task["id"]))
-    try:
-        stdout, stderr = proc.communicate(timeout=tt.get("timeout_s", 3000))
-    except subprocess.TimeoutExpired:
+    con.execute("UPDATE tasks SET child_pid=?, child_pgid=? WHERE id=?", (proc.pid, os.getpgid(proc.pid), task["id"]))
+    deadline = time.time() + tt.get("timeout_s", 3000)
+    out_chunks, err_chunks = [], []
+    import threading
+    def _drain(stream, sink):
+        for line in iter(stream.readline, ""):
+            sink.append(line)
+    th = [threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True),
+          threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)]
+    for x in th:
+        x.start()
+    timed_out = False
+    while proc.poll() is None:
+        if time.time() > deadline:
+            timed_out = True
+            break
+        con.execute("UPDATE tasks SET lease_deadline=? WHERE id=?", (time.time() + LEASE_SECONDS, task["id"]))
+        try:
+            proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            pass
+    if timed_out:
         os.killpg(proc.pid, signal.SIGINT)
         time.sleep(5)
         try:
             os.killpg(proc.pid, signal.SIGTERM)
         except OSError:
             pass
-        stdout, stderr = proc.communicate()
+        proc.wait()
+    for x in th:
+        x.join(timeout=10)
+    stdout, stderr = "".join(out_chunks), "".join(err_chunks)
     (run_dir / "result.json").write_text(stdout or "")
     (run_dir / "stderr.txt").write_text(stderr or "")
     try:
@@ -228,9 +271,9 @@ def run_task(con, pack, task):
     usage = (out or {}).get("usage") or {}
     models = list(((out or {}).get("modelUsage") or {}).keys())
     sub = (out or {}).get("subagent_stats") or {}
-    con.execute("UPDATE runs SET ended=?, model=?, cost_usd=?, tokens=?, turns=?, session_id=?, "
+    con.execute("UPDATE runs SET model=?, cost_usd=?, tokens=?, turns=?, session_id=?, "
                 "subagent_max_depth=?, denials=?, canary_ok=?, structured=?, outcome=?, failure_class=?, reason=? WHERE id=?",
-                (time.time(), ",".join(models), (out or {}).get("total_cost_usd"), json.dumps(usage),
+                (",".join(models), (out or {}).get("total_cost_usd"), json.dumps(usage),
                  (out or {}).get("num_turns"), (out or {}).get("session_id"), sub.get("max_depth"),
                  json.dumps((out or {}).get("permission_denials")), int(canary_ok), json.dumps(structured),
                  "passed" if not fclass else "failed", fclass, reason, run_id))
@@ -242,13 +285,25 @@ def run_task(con, pack, task):
         if not merged:
             fclass, reason = "check", "merge was not fast-forward"
             con.execute("UPDATE runs SET outcome='failed', failure_class='check', reason=? WHERE id=?", (reason, run_id))
-    if not fclass:
-        con.execute("UPDATE runs SET merged=1, commit_sha=? WHERE id=?", (git(repo, "rev-parse", "HEAD").stdout.strip(), run_id))
-        pack.ingest(con, proj, task, run_id, structured)
-        con.execute("UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL WHERE id=?", (task["id"],))
-    else:
-        settle_failure(con, task, fclass, reason)
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if not fclass:
+            con.execute("UPDATE runs SET merged=1, commit_sha=? WHERE id=?", (git(repo, "rev-parse", "HEAD").stdout.strip(), run_id))
+            pack.ingest(con, proj, task, run_id, structured)
+            con.execute("UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_deadline=NULL WHERE id=?", (task["id"],))
+        else:
+            settle_failure(con, task, fclass, reason)
+        con.execute("UPDATE runs SET ended=? WHERE id=?", (time.time(), run_id))
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
     cleanup_worktree(repo, run_id, branch)
+    try:
+        from . import langfuse_sync
+        langfuse_sync.push(con, run_id)
+    except Exception:
+        pass
     return run_id
 
 
@@ -284,13 +339,14 @@ def merge(repo, wt, branch, base, run_id):
 def settle_failure(con, task, fclass, reason):
     pid = task["project"]
     if fclass == "infra":
-        status = "queued"
+        n = (task["infra_retries"] if "infra_retries" in task.keys() and task["infra_retries"] else 0) + 1
+        con.execute("UPDATE tasks SET infra_retries=? WHERE id=?", (n, task["id"]))
+        status = "queued" if n <= 5 or "usage limit" in (reason or "") else "hold"
         if "usage limit" in (reason or ""):
             con.execute("UPDATE projects SET status='paused' WHERE id=?", (pid,))
             db.event(con, "paused_usage_limit", pid, task=task["id"])
-        con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL WHERE id=?", (status, task["id"]))
-        return
-    if fclass == "budget":
+        con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?", (status, reason, task["id"]))
+    elif fclass == "budget":
         n = task["budget_retries"] + 1
         status = "queued" if n <= 1 else "hold"
         con.execute("UPDATE tasks SET status=?, budget_retries=?, lease_pid=NULL, lease_pgid=NULL, lease_deadline=NULL, note=? WHERE id=?",

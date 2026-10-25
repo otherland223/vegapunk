@@ -155,11 +155,14 @@ SCRIPT = r"""
     var started=false;
     function render(){
       if(!started) return;
-      var open=Object.values(points).filter(function(p){return p.status!=='applied';});
+      var all=Object.values(points);
+      var open=all.filter(function(p){return p.status!=='applied' && !answers[p.id];});
+      var pending=all.filter(function(p){return p.status!=='applied' && answers[p.id];});
+      var done=all.filter(function(p){return p.status==='applied';});
       box.innerHTML='';
       var h=el('h2',null,'Needs you ('+open.length+')'); box.appendChild(h);
       var note=el('div',{'class':'mono'},'Live. Your answers are saved under your account. Claude applies them to the ledger and marks them applied. Checkpoints are signed only in a terminal.'); box.appendChild(note);
-      if(!open.length){box.appendChild(el('div',{'class':'mono'},'Nothing.'));return;}
+      if(!open.length){box.appendChild(el('div',{'class':'mono'},'Nothing open.'));}
       open.sort(function(a,b){return (a.kind==='checkpoint')-(b.kind==='checkpoint');});
       open.forEach(function(p){
         var d=el('details'); var s=el('summary'); var b=el('b',null,p.title+': '); s.appendChild(b); s.appendChild(document.createTextNode(p.short));
@@ -189,6 +192,10 @@ SCRIPT = r"""
         } else { d.appendChild(el('p',{'class':'mono'},'Only the owner can answer.')); }
         box.appendChild(d);
       });
+      if(pending.length){var ph=el('h3',{'style':'margin:12px 0 4px'},'Answered, Claude applies it next ('+pending.length+')');box.appendChild(ph);
+        pending.forEach(function(p){var a=answers[p.id];box.appendChild(el('div',null,p.title+': '+p.short+' \u2192 '+a.choice+(a.note?' ('+a.note+')':'')));});}
+      if(done.length){var dd=el('details',{'style':'margin-top:10px'});dd.appendChild(el('summary',null,'Applied ('+done.length+')'));
+        done.forEach(function(p){var a=answers[p.id];dd.appendChild(el('div',{'class':'mono'},p.title+': '+p.short+(a?' \u2192 '+a.choice:'')+(p.applied_note?' \u2014 '+p.applied_note:'')));});box.appendChild(dd);}
     }
     started=true;
     db.collection('points').onSnapshot(function(q){points={};q.docs.forEach(function(doc){points[doc.id]=doc.data();});render();},function(){});

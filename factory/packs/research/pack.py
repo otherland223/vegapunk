@@ -118,6 +118,17 @@ TASK_TYPES = {
                     "required": ["title", "url", "tag", "quote", "how_close"]}}},
                 "required": ["card", "verdict", "gap", "queries", "closest"]}}},
             "required": ["handoff", "notes_file", "results"]}},
+    "amend": {
+        "role": "designer", "tools": ["Read", "Write", "Edit", "Glob", "Grep"], "scope": ["docs/*.md"],
+        "max_turns": 40, "max_budget_usd": 8, "est_cost_usd": 1.0,
+        "schema": {"type": "object", "properties": {
+            "handoff": {"type": "string"}, "file": {"type": "string"},
+            "changes": {"type": "array", "items": {"type": "object", "properties": {
+                "finding": {"type": "string"}, "change": {"type": "string"}, "where": {"type": "string"}},
+                "required": ["finding", "change", "where"]}},
+            "unresolved": {"type": "array", "items": {"type": "object", "properties": {
+                "finding": {"type": "string"}, "why": {"type": "string"}}, "required": ["finding", "why"]}}},
+            "required": ["handoff", "file", "changes", "unresolved"]}},
     "panel_primed": {
         "role": "reviewer_primed", "tools": ["Read", "Glob", "Grep"], "scope": [],
         "max_turns": 30, "max_budget_usd": 6, "est_cost_usd": 1.5, "schema": None},
@@ -136,6 +147,10 @@ REVIEW = {"type": "object", "properties": {
     "required": ["handoff", "verdict", "findings"]}
 for _k in ("panel_primed", "panel_unprimed", "adjudicator"):
     TASK_TYPES[_k]["schema"] = REVIEW
+
+
+def inp_artifact(task):
+    return json.loads(task["input"]).get("artifact", "")
 
 
 def read_scope(task, inp):
@@ -165,7 +180,7 @@ def build_prompt(con, proj, task, inp):
     prefix = (proj["lab"] or "X")[-1].upper()
     ctx = {"charter": charter_text, "lab": proj["lab"], "project": proj["id"], "stage": task["stage"],
            "card_id_prefix": prefix, "input": inp, "previous_handoffs": handoffs}
-    if last_verdict and tt in ("synthesize", "lab_head", "verify", "novelty") and tt != "panel_unprimed":
+    if last_verdict and tt in ("synthesize", "lab_head", "verify", "novelty", "amend") and tt != "panel_unprimed":
         ctx["last_critic_verdict"] = json.loads(last_verdict["body"])
     ids = [r["id"] for r in records(con, proj["id"], "handoff")][-6:] + ([charter[-1]["id"]] if charter else [])
     lv = con.execute("SELECT id FROM records WHERE project=? AND kind IN ('verdict','shortlist') ORDER BY id DESC LIMIT 2", (proj["id"],)).fetchall()
@@ -205,6 +220,12 @@ def check_output(con, proj, task, out, wt):
             for c in r["closest"]:
                 if c["tag"] == "V" and len(c["quote"]) < 10:
                     p.append(f"{r['card']}: closest work tagged V without a quote")
+    if tt == "amend":
+        f = out.get("file", "")
+        if f == inp_artifact(task):
+            p.append("POLICY the frozen artefact must not be changed; write a new file")
+        if not (Path(wt) / f).is_file():
+            p.append(f"amended file {f} missing")
     if tt == "verify":
         for c in out.get("checks", []):
             if c["tag"] == "V" and c["result"] == "could not verify":
@@ -253,6 +274,8 @@ def ingest(con, proj, task, run_id, out):
             rec("card", c)
     if task["type"] == "novelty":
         rec("novelty", {"results": out["results"], "notes_file": out["notes_file"]})
+    if task["type"] == "amend":
+        rec("amendment", {"file": out["file"], "changes": out["changes"], "unresolved": out["unresolved"]})
     if task["type"] == "verify":
         rec("verify", {"checks": out["checks"], "notes_file": out["notes_file"]})
     if task["type"] == "critic":

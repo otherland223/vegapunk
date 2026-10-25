@@ -257,6 +257,37 @@ open('/out/r.json', 'w').write(json.dumps(r))
             self.assertEqual(c.execute("SELECT failure_class FROM runs WHERE id=?", (rid,)).fetchone()[0], "infra")
         self.assertNotIn("run/crash", runner.git(repo, "branch").stdout)
 
+    def test_reaper_spares_live_worker(self):
+        c = self.con
+        cli.cmd_project(c, "t-live", "live", "t", "0-question", "exploratory", "charter")
+        repo = Path(c.execute("SELECT repo FROM projects WHERE id='t-live'").fetchone()["repo"])
+        # this test process plays the live worker: its cmdline contains "factory"
+        c.execute("INSERT INTO tasks(project, type, stage, created, status, lease_pid, lease_deadline) "
+                  "VALUES('t-live','critic','0-question',0,'running',?,?)", (os.getpid(), time.time() + 600))
+        tid = c.execute("SELECT id FROM tasks ORDER BY id DESC LIMIT 1").fetchone()[0]
+        base = runner.git(repo, "rev-parse", "HEAD").stdout.strip()
+        runner.WT_ROOT.mkdir(parents=True, exist_ok=True)
+        runner.git(repo, "worktree", "add", "-q", "-b", "run/live1", str(runner.WT_ROOT / "live1"), base)
+        c.execute("INSERT INTO runs(id, task, role, started, branch, ended) VALUES('live1',?,?,?,?,?)", (tid, "critic", 0, "run/live1", time.time()))
+        for _ in range(3):
+            runner.reap(c)   # several workers starting at once
+        t = c.execute("SELECT status, lease_pid FROM tasks WHERE id=?", (tid,)).fetchone()
+        self.assertEqual((t["status"], t["lease_pid"]), ("running", os.getpid()))
+        self.assertTrue((runner.WT_ROOT / "live1").exists())
+        # an expired lease of a dead worker is reaped
+        c.execute("UPDATE tasks SET lease_pid=999999, lease_deadline=? WHERE id=?", (time.time() - 1, tid))
+        runner.reap(c)
+        self.assertEqual(c.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "queued")
+
+    def test_infra_retry_cap(self):
+        c = self.con
+        cli.cmd_project(c, "t-inf", "inf", "t", "0-question", "exploratory", "charter")
+        c.execute("INSERT INTO tasks(project, type, stage, created) VALUES('t-inf','critic','0-question',0)")
+        tid = c.execute("SELECT id FROM tasks ORDER BY id DESC LIMIT 1").fetchone()[0]
+        for _ in range(6):
+            runner.settle_failure(c, c.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone(), "infra", "crash")
+        self.assertEqual(c.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "hold")
+
     def test_c15_no_merge_after_moved_base(self):
         repo = self.repo
         base = runner.git(repo, "rev-parse", "HEAD").stdout.strip()

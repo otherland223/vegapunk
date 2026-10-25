@@ -74,6 +74,10 @@ def connect(path=None):
     for col in ("base_sha", "commit_sha", "code_sha", "prompt_sha", "context_records", "files_changed", "tooling", "tool_calls"):
         if col not in have:
             con.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
+    have = {r[1] for r in con.execute("PRAGMA table_info(tasks)")}
+    for col, typ in (("child_pid", "INTEGER"), ("child_pgid", "INTEGER"), ("infra_retries", "INTEGER")):
+        if col not in have:
+            con.execute(f"ALTER TABLE tasks ADD COLUMN {col} {typ}")
     return con
 
 
