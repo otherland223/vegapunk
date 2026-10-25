@@ -29,6 +29,9 @@ def write(con, pack):
     for r in con.execute("SELECT role, COUNT(*) n, SUM(outcome='passed') ok, SUM(outcome='failed') bad, ROUND(SUM(cost_usd),2) c, "
                          "ROUND(SUM(est_cost_usd),2) e, ROUND(AVG(turns),1) t FROM runs GROUP BY role"):
         L.append(f"| {r['role']} | {r['n']} | {r['ok']} | {r['bad']} | {r['c']} | {r['e']} | {r['t']} |")
+    unk = con.execute("SELECT COUNT(*) FROM runs WHERE cost_usd IS NULL AND ended IS NOT NULL").fetchone()[0]
+    if unk:
+        L += ["", f"{unk} runs have unknown cost and are not in the cost column."]
     L += ["", f"Forecasts recorded: {con.execute('SELECT COUNT(*) FROM forecasts').fetchone()[0]}, resolved: "
           f"{con.execute('SELECT COUNT(*) FROM forecast_resolutions').fetchone()[0]}.", "",
           "All results are exploratory until the red-team criteria pass."]

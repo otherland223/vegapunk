@@ -163,28 +163,39 @@ def records(con, project, kind):
 
 
 def build_prompt(con, proj, task, inp):
+    """Prompt for one run, plus the exact ids of the ledger records it contains."""
     tt = task["type"]
+    ids = []
     charter = records(con, proj["id"], "charter")
-    charter_text = json.loads(charter[-1]["body"])["text"] if charter else "(no charter)"
-    handoffs = [json.loads(r["body"]) for r in records(con, proj["id"], "handoff")][-6:]
-    sl = con.execute("SELECT body FROM records WHERE project=? AND kind='shortlist' ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()
-    if sl and tt in ("novelty", "critic", "lab_head"):
-        handoffs = handoffs + [{"role": "lab_head shortlist", "shortlist": json.loads(sl["body"])["shortlist"]}]
-    if tt == "panel_unprimed":
-        handoffs, charter_text = [], "(withheld: unprimed review)"
+    charter_text = "(no charter)"
+    if charter and tt != "panel_unprimed":
+        charter_text = json.loads(charter[-1]["body"])["text"]
+        ids.append(charter[-1]["id"])
+    elif tt == "panel_unprimed":
+        charter_text = "(withheld: unprimed review)"
+    handoffs = []
     if tt == "adjudicator":
-        handoffs = [json.loads(r["body"]) for r in records(con, proj["id"], "review") if r["stage"] == task["stage"]][-2:]
+        rows = [r for r in records(con, proj["id"], "review") if r["stage"] == task["stage"]][-2:]
+        handoffs = [json.loads(r["body"]) for r in rows]
+        ids += [r["id"] for r in rows]
+    elif tt != "panel_unprimed":
+        rows = records(con, proj["id"], "handoff")[-6:]
+        handoffs = [json.loads(r["body"]) for r in rows]
+        ids += [r["id"] for r in rows]
+        sl = con.execute("SELECT id, body FROM records WHERE project=? AND kind='shortlist' ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()
+        if sl and tt in ("novelty", "critic", "lab_head"):
+            handoffs = handoffs + [{"role": "lab_head shortlist", "shortlist": json.loads(sl["body"])["shortlist"]}]
+            ids.append(sl["id"])
     base = (PROMPTS / "common.md").read_text() + "\n\n" + (PROMPTS / f"{tt}.md").read_text()
-    last_verdict = con.execute("SELECT body FROM records WHERE project=? AND kind='verdict' AND stage=? ORDER BY id DESC LIMIT 1",
-                               (proj["id"], task["stage"])).fetchone()
     prefix = (proj["lab"] or "X")[-1].upper()
     ctx = {"charter": charter_text, "lab": proj["lab"], "project": proj["id"], "stage": task["stage"],
            "card_id_prefix": prefix, "input": inp, "previous_handoffs": handoffs}
-    if last_verdict and tt in ("synthesize", "lab_head", "verify", "novelty", "amend") and tt != "panel_unprimed":
-        ctx["last_critic_verdict"] = json.loads(last_verdict["body"])
-    ids = [r["id"] for r in records(con, proj["id"], "handoff")][-6:] + ([charter[-1]["id"]] if charter else [])
-    lv = con.execute("SELECT id FROM records WHERE project=? AND kind IN ('verdict','shortlist') ORDER BY id DESC LIMIT 2", (proj["id"],)).fetchall()
-    ids += [r["id"] for r in lv]
+    if tt in ("synthesize", "lab_head", "verify", "novelty", "amend"):
+        lv = con.execute("SELECT id, body FROM records WHERE project=? AND kind='verdict' AND stage=? ORDER BY id DESC LIMIT 1",
+                         (proj["id"], task["stage"])).fetchone()
+        if lv:
+            ctx["last_critic_verdict"] = json.loads(lv["body"])
+            ids.append(lv["id"])
     return base + "\n\n## Context (from the ledger)\n```json\n" + json.dumps(ctx, indent=2) + "\n```\n", ids
 
 
@@ -263,9 +274,13 @@ def ingest(con, proj, task, run_id, out):
     now = time.time()
     pid, st = proj["id"], task["stage"]
 
+    ctx_ids = json.loads(con.execute("SELECT context_records FROM runs WHERE id=?", (run_id,)).fetchone()[0] or "[]")
+
     def rec(kind, body):
-        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                    (pid, kind, st, json.dumps(body), run_id, "runner", now))
+        cur = con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                          (pid, kind, st, json.dumps(body), run_id, "runner", now))
+        for src in ctx_ids:
+            con.execute("INSERT INTO edges(src, dst, kind) VALUES(?,?,?)", (src, cur.lastrowid, "context_of"))
     rec("handoff", {"role": task["type"], "run": run_id, "text": out.get("handoff", "")})
     if task["type"] == "scout":
         rec("scout", {k: out[k] for k in ("sources", "gaps", "datasets", "notes_file")})

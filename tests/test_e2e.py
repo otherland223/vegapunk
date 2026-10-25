@@ -137,6 +137,86 @@ class E2E(unittest.TestCase):
         g = gates.gate_status(c, pack, "e-own")
         self.assertTrue(any("owner verdict" in m for m in g["missing"]))
 
+    def test_crash_after_merge_holds_instead_of_requeue(self):
+        repo = self.project("e-cam")
+        orig = pack.ingest
+        pack.ingest = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("seeded ledger failure"))
+        try:
+            r = self.run_one("e-cam", "synthesize", "synth_ok")
+        finally:
+            pack.ingest = orig
+        t = self.con.execute("SELECT status FROM tasks WHERE id=?", (r["task"],)).fetchone()[0]
+        self.assertEqual((r["merged"], r["outcome"], t), (1, "merged_unrecorded", "hold"))
+        self.assertTrue((repo / "cards/T01.md").exists())
+        self.assertTrue(self.con.execute("SELECT 1 FROM records WHERE project='e-cam' AND kind='interaction_point'").fetchone())
+
+    def test_lost_lease_kills_child_and_changes_nothing(self):
+        self.project("e-lease")
+        os.environ["FAKE_SCENARIO"] = "slow"; os.environ["FAKE_SLEEP"] = "8"
+        self.con.execute("INSERT INTO tasks(project, type, stage, created) VALUES('e-lease','critic','0-question',?)", (time.time(),))
+        old = runner.LEASE_SECONDS
+        res = {}
+        th = threading.Thread(target=lambda: res.setdefault("rid", runner.work(db.connect(), pack, 1, "e-lease")[0]))
+        th.start(); time.sleep(1.5)
+        other = db.connect()
+        other.execute("UPDATE tasks SET lease_token='someone-else' WHERE project='e-lease'")
+        th.join(90)
+        r = self.con.execute("SELECT * FROM runs WHERE id=?", (res["rid"],)).fetchone()
+        t = self.con.execute("SELECT * FROM tasks WHERE project='e-lease'").fetchone()
+        self.assertEqual(r["merged"], 0)
+        self.assertIn("lease lost", r["reason"])
+        self.assertEqual((t["status"], t["lease_token"]), ("running", "someone-else"))
+
+    def test_timeout_is_budget(self):
+        self.project("e-to")
+        os.environ["FAKE_SLEEP"] = "6"
+        old = pack.TASK_TYPES["critic"].get("timeout_s")
+        pack.TASK_TYPES["critic"]["timeout_s"] = 1
+        try:
+            r = self.run_one("e-to", "critic", "slow")
+        finally:
+            pack.TASK_TYPES["critic"].pop("timeout_s") if old is None else pack.TASK_TYPES["critic"].__setitem__("timeout_s", old)
+        self.assertEqual(r["failure_class"], "budget")
+        self.assertIn("timeout", r["reason"])
+
+    def test_nested_instruction_files_and_glob_escape(self):
+        wt = TMP / "gwt2"; wt.mkdir(exist_ok=True)
+        for f in ("notes/scout/CLAUDE.local.md", "notes/AGENTS.md", "notes/.mcp.json", "notes/.claude/settings.json", "a/claude.md"):
+            self.assertEqual(guard("Write", {"file_path": f}, wt, ["**"]), 2, f)
+        self.assertEqual(guard("Glob", {"pattern": "/etc/*"}, wt), 2)
+        self.assertEqual(guard("Glob", {"pattern": "../*"}, wt), 2)
+        self.assertEqual(guard("Grep", {"pattern": "x", "glob": "/home/**"}, wt), 2)
+        self.assertEqual(guard("Glob", {"pattern": "cards/*.md"}, wt), 0)
+        self.assertTrue(runner.protected("notes/scout/CLAUDE.local.md"))
+
+    def test_trace_context_unknown_cost_and_audit(self):
+        from factory.core import trace, audit
+        self.project("e-tr")
+        self.run_one("e-tr", "synthesize", "synth_ok")
+        r = self.run_one("e-tr", "panel_unprimed", "critic_ok", json.dumps({"artifact": "cards/T01.md"}))
+        self.assertEqual(json.loads(r["context_records"]), [])          # unprimed gets nothing from the ledger
+        self.run_one("e-tr", "critic", "usage")                          # no cost
+        self.con.execute("UPDATE projects SET status='active' WHERE id='e-tr'")
+        txt = trace.text(self.con, "e-tr")
+        self.assertIn("runs with unknown cost", txt)
+        self.assertIn("-> forecast", txt)
+        self.assertIn("- Write: cards/T01.md", txt)
+        # a forged verdict row shows up in the audit
+        self.con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES('e-tr','verdict','0-question',?,?,?,?)",
+                         (json.dumps({"verdict": "REVISE"}), r["id"], "runner", time.time()))
+        kinds = [k for k, _ in audit.run(self.con)[0]]
+        self.assertIn("mismatch", kinds)
+
+    def test_task_command_writes_decision_and_event(self):
+        self.project("e-cmd")
+        self.con.execute("INSERT INTO tasks(project, type, stage, created, status) VALUES('e-cmd','critic','0-question',0,'hold')")
+        tid = self.con.execute("SELECT id FROM tasks ORDER BY id DESC LIMIT 1").fetchone()[0]
+        cli.main(["task", str(tid), "requeue", "--reason", "test", "--writer", "test"])
+        c2 = db.connect()
+        self.assertEqual(c2.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "queued")
+        self.assertTrue(c2.execute("SELECT 1 FROM decisions WHERE task=?", (tid,)).fetchone())
+        self.assertTrue(c2.execute("SELECT 1 FROM events WHERE kind='task_requeue'").fetchone())
+
     def test_guard_fails_closed_and_matches_segments(self):
         wt = TMP / "gwt"; wt.mkdir(exist_ok=True)
         self.assertEqual(guard("Write", {"file_path": "docs/sub/x.md"}, wt, ["docs/*.md"]), 2)       # * does not cross /

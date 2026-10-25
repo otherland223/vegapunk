@@ -49,6 +49,8 @@ def main(argv=None):
     a = sub.add_parser("enqueue"); a.add_argument("project"); a.add_argument("type"); a.add_argument("--input", default="{}"); a.add_argument("--after", default="", help="comma-separated task ids that must be done first")
     a = sub.add_parser("decide"); a.add_argument("--project"); a.add_argument("--text", required=True); a.add_argument("--scope", default=""); a.add_argument("--task", type=int); a.add_argument("--record", type=int); a.add_argument("--run"); a.add_argument("--source", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("answer"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--note", default=""); a.add_argument("--source", default="dashboard"); a.add_argument("--writer", default="owner-via-dashboard, relayed by claude")
+    a = sub.add_parser("task"); a.add_argument("id", type=int); a.add_argument("action", choices=["requeue", "cancel", "finish"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
+    sub.add_parser("audit")
     a = sub.add_parser("freeze"); a.add_argument("project"); a.add_argument("path"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("work"); a.add_argument("--max", type=int, default=1); a.add_argument("--project"); a.add_argument("--wait", action="store_true")
     a = sub.add_parser("work-parallel"); a.add_argument("--max", type=int, default=50)
@@ -95,6 +97,24 @@ def main(argv=None):
         con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
         con.execute("COMMIT")
         print("decision", did)
+    elif args.cmd == "task":
+        t = con.execute("SELECT * FROM tasks WHERE id=?", (args.id,)).fetchone()
+        if not t:
+            raise SystemExit("no such task")
+        if t["status"] == "running":
+            raise SystemExit("task is running: stop its worker first")
+        new = {"requeue": "queued", "cancel": "cancelled", "finish": "done"}[args.action]
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("UPDATE tasks SET status=?, note=? WHERE id=?", (new, f"{args.action}: {args.reason}", args.id))
+        con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, task, source, created) VALUES(?,?,?,?,?,?,?,?)",
+                    (t["project"], f"task {args.id} {t['status']} -> {new}: {args.reason}", "task status", f"task {args.id}",
+                     args.writer, args.id, "factory task", time.time()))
+        db.event(con, f"task_{args.action}", t["project"], task=args.id, frm=t["status"], to=new, writer=args.writer, reason=args.reason)
+        con.execute("COMMIT")
+        print(f"task {args.id}: {t['status']} -> {new}")
+    elif args.cmd == "audit":
+        from .core import audit
+        print(audit.text(con))
     elif args.cmd == "freeze":
         from .core.runner import sha_file
         repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (args.project,)).fetchone()["repo"])

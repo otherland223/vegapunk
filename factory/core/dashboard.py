@@ -212,6 +212,7 @@ def build(con, pack, spec_href="./", interactive=False):
     runs = con.execute("SELECT * FROM runs ORDER BY started DESC").fetchall()
     tasks = con.execute("SELECT * FROM tasks ORDER BY id DESC").fetchall()
     cost = sum(r["cost_usd"] or 0 for r in runs)
+    n_unknown = sum(1 for r in runs if r["cost_usd"] is None and r["ended"] is not None)
     n_fc = con.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0]
     stage_keys = list(pack.STAGES.keys()) + [v["next"] for v in pack.STAGES.values() if v["next"] not in pack.STAGES]
     labels = getattr(pack, "STAGE_LABELS", stage_keys)
@@ -237,7 +238,8 @@ def build(con, pack, spec_href="./", interactive=False):
          "<div><h1>Where we are</h1><div class='kpi'>"
          f"<span><b>{len(projects)}</b> projects</span><span><b>{len(runs)}</b> agent runs</span>"
          f"<span><b>{sum(1 for r in runs if r['outcome'] == 'failed')}</b> failed</span><span><b>{cost:.2f}</b> USD at list price</span>"
-         f"<span><b>{n_fc}</b> forecasts</span><span>{E(getattr(pack, 'BANNER', ''))}</span></div></div>"]
+         + (f"<span><b>{n_unknown}</b> runs with unknown cost</span>" if n_unknown else "")
+         + f"<span><b>{n_fc}</b> forecasts</span><span>{E(getattr(pack, 'BANNER', ''))}</span></div></div>"]
 
     H.append(f"<section class='need' id='need'><h2>Needs you ({len(queue)})</h2>")
     if not queue:

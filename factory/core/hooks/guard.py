@@ -34,6 +34,14 @@ def seg_match(rel, pat):
     return re.fullmatch(rx, rel) is not None
 
 
+def protected(rel):
+    parts = rel.split("/")
+    if any(p in (".claude", ".git") or p.startswith(".mcp") for p in parts):
+        return True
+    name = parts[-1].lower()
+    return bool(re.fullmatch(r"claude.*\.md", name)) or name == "agents.md"
+
+
 def block(msg):
     print(msg, file=sys.stderr)
     sys.exit(2)
@@ -66,6 +74,10 @@ def main():
         rel = rel_in(wt, raw)
         if rel is None:
             block(f"read outside the worktree is not allowed: {raw}")
+        for key in ("pattern", "glob"):
+            pat = str(inp.get(key) or "")
+            if pat.startswith("/") or pat.startswith("~") or ".." in pat.split("/"):
+                block(f"{tool} {key} must stay inside the worktree: {pat}")
         rs = os.environ.get("FACTORY_READ_SCOPE")
         if rs:
             pats = json.loads(rs)
@@ -78,9 +90,8 @@ def main():
         rel = rel_in(wt, raw)
         if rel is None:
             block(f"write outside the worktree is not allowed: {raw}")
-        parts = rel.split("/")
-        if parts[0] in (".claude", ".git") or parts[0].startswith(".mcp") or parts[-1] == "CLAUDE.md":
-            block(f"write to {rel} is not allowed")
+        if protected(rel):
+            block(f"write to {rel} is not allowed (instruction or config file)")
         if rel in json.loads(os.environ.get("FACTORY_FROZEN", "[]")):
             block(f"{rel} is frozen and must not change")
         scope = json.loads(os.environ["FACTORY_SCOPE"])

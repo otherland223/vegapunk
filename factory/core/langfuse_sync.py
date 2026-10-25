@@ -43,7 +43,8 @@ def span_for(con, run_id):
                  "input": usage.get("input_tokens", 0), "output": usage.get("output_tokens", 0),
                  "cache_read_input_tokens": usage.get("cache_read_input_tokens", 0),
                  "cache_creation_input_tokens": usage.get("cache_creation_input_tokens", 0)}),
-             _attr("langfuse.observation.cost_details", {"total": r["cost_usd"] or 0}),
+             *([_attr("langfuse.observation.cost_details", {"total": r["cost_usd"]})] if r["cost_usd"] is not None else
+               [_attr("langfuse.observation.metadata.cost", "unknown")]),
              _attr("langfuse.observation.level", "ERROR" if r["outcome"] == "failed" else "DEFAULT")]
     if r["reason"]:
         attrs.append(_attr("langfuse.observation.status_message", r["reason"]))
