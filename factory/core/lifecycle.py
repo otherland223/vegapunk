@@ -92,9 +92,10 @@ def spawn(con, pack, lab, card, mode, reason, writer="runner", source=None):
 
 def queue_plan(con, pack, pid, stage, mode, created=None):
     plan = pack.stage_plan(stage, mode)
-    for t in plan:
+    for i, t in enumerate(plan):
+        inp = pack.stage_input(stage, t) if hasattr(pack, "stage_input") else {}
         con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
-                    (pid, t, stage, "{}", f"stage plan {stage}", created or time.time()))
+                    (pid, t, stage, json.dumps(inp), f"stage plan {stage}", (created or time.time()) + i * 0.0001))
     if not plan:
         db.event(con, "stage_without_plan", pid, stage=stage)
     return plan
@@ -115,6 +116,8 @@ def step(con, pack, pid):
             con.execute("UPDATE projects SET stage=? WHERE id=?", (g["next"], pid))
             if g["next"] == "reported":
                 con.execute("UPDATE projects SET status='reported' WHERE id=?", (pid,))
+                if hasattr(pack, "on_reported"):
+                    pack.on_reported(con, p)
             db.event(con, "advanced", pid, frm=g["stage"], to=g["next"], by="lifecycle")
             if g["next"] != "reported":
                 queue_plan(con, pack, pid, g["next"], p["mode"])

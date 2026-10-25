@@ -542,7 +542,125 @@ def run_rederive_task(ctx, wt):
     return r
 
 
-RUNNER_TASKS = {"fetch": fetch_task, "split": split_task, "access": access_task, "run_script": run_script_task, "run_rederive": run_rederive_task}
+# ---- writing, review, release, after (Phase 5) ----
+TASK_TYPES["write_report"] = {
+    "role": "writer", "tools": ["Read", "Write", "Edit", "Glob", "Grep"], "scope": ["analysis/report.md"],
+    "max_turns": 30, "max_budget_usd": 5, "est_cost_usd": 1.0,
+    "schema": {"type": "object", "properties": {"handoff": {"type": "string"}, "draft": {"type": "string"},
+               "open_points": {"type": "array", "items": {"type": "string"}}}, "required": ["handoff", "draft", "open_points"]}}
+TASK_TYPES["synthesize_line"] = {
+    "role": "synthesis", "tools": ["Read", "Write", "Glob", "Grep"], "scope": ["lines/*.md"],
+    "max_turns": 30, "max_budget_usd": 5, "est_cost_usd": 1.0,
+    "schema": {"type": "object", "properties": {
+        "handoff": {"type": "string"}, "file": {"type": "string"}, "projects": {"type": "array", "items": {"type": "string"}},
+        "premises": {"type": "array", "items": {"type": "object", "properties": {"claim": {"type": "string"}, "text": {"type": "string"}},
+                                                "required": ["claim", "text"]}},
+        "narrative": {"type": "string"},
+        "emergent_conclusions": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"},
+                                 "test_route": {"type": "string", "enum": ["holdout", "independent_dataset", "forecast_event"]}},
+                                 "required": ["text", "test_route"]}},
+        "remaining_gaps": {"type": "array", "items": {"type": "string"}},
+        "proposed_follow_up": {"type": "array", "items": {"type": "string"}, "maxItems": 3}},
+        "required": ["handoff", "file", "projects", "premises", "narrative", "emergent_conclusions", "remaining_gaps", "proposed_follow_up"]}}
+for _t in ("build_report", "after"):
+    TASK_TYPES[_t] = {"role": "runner", "runner_task": True, "tools": [], "scope": ["report/*"] if _t == "build_report" else [],
+                      "max_turns": 0, "max_budget_usd": 0, "est_cost_usd": 0.0, "timeout_s": 600,
+                      "schema": {"type": "object", "properties": {"handoff": {"type": "string"}}, "required": ["handoff"]}}
+REPORT_DRAFT, REPORT_OUT = "analysis/report.md", "report/report.md"
+
+
+def verified_sources(con, project):
+    """Sources that a verifier fetched with a quote (tag V, confirmed), numbered S1, S2, ... in record order."""
+    out, seen = {}, set()
+    for r in records(con, project, "verify"):
+        if r["writer"] != "runner":
+            continue
+        for c in json.loads(r["body"]).get("checks", []):
+            if c.get("tag") == "V" and c.get("result") == "confirmed" and len(c.get("quote", "")) >= 10 and c["url"] not in seen:
+                seen.add(c["url"])
+                out[f"S{len(out) + 1}"] = {"item": c["item"], "url": c["url"], "quote": c["quote"]}
+    return out
+
+
+def report_context(con, proj):
+    pid = proj["id"]
+    res = newest_analysis_result(con, pid)
+    numbers, registry = {}, {}
+    for x in con.execute("SELECT * FROM numbers WHERE project=? ORDER BY id", (pid,)):
+        numbers[f"{x['run']}:{x['name']}"] = x["value"]
+        registry[f"{x['run']}:{x['name']}"] = {"script_sha": x["script_sha"], "env_sha": x["env_sha"], "inputs": json.loads(x["inputs"] or "null")}
+    if res:
+        for name, v in json.loads(res["body"])["numbers"].items():
+            numbers[name] = [res["run"], v["value"]]
+    claims = {json.loads(r["body"])["id"]: json.loads(r["body"]) for r in records(con, pid, "claim") if r["writer"] == "runner"}
+    deviations = [d for r in records(con, pid, "analysis_script") if r["writer"] == "runner" for d in json.loads(r["body"]).get("deviations", [])]
+    attempts = {}
+    for row in con.execute("SELECT t.type, u.outcome, COUNT(*) n FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? "
+                           "AND t.type IN ('analysis_script','run_script','critic_rederive','run_rederive','interpret','converge','critic') "
+                           "GROUP BY t.type, u.outcome", (pid,)):
+        attempts[f"{row['type']} runs {row['outcome']}"] = row["n"]
+    attempts["fix rounds"] = con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND created_by LIKE 'fix loop %'", (pid,)).fetchone()[0]
+    reds = [json.loads(r["body"]) for r in records(con, pid, "rederivation") if r["writer"] == "runner"]
+    attempts["re-derivations (passed of all)"] = f"{sum(1 for r in reds if r.get('all_pass'))} of {len(reds)}"
+    limits = ["Exploratory work on the exploration part of the data only. No claim here is confirmatory."]
+    acc = [json.loads(r["body"]) for r in records(con, pid, "access") if r["writer"] == "runner"]
+    for g in (acc[-1]["grants"] if acc else []):
+        if g.get("pilot_units"):
+            limits.append(f"Thin pilot run: only {g['pilot_units']} units of the exploration part of {g['id']} were used.")
+    for c in claims.values():
+        limits += [f"{c['id']}: {x}" for x in c.get("caveats", [])]
+        if c.get("not_rederived"):
+            limits.append(f"{c['id']} cites numbers that were not re-derived: {', '.join(c['not_rederived'])}")
+    for r in records(con, pid, "verdict"):
+        if r["writer"] == "runner" and stage_index(r["stage"]) in (5, 6, 7):
+            b = json.loads(r["body"])
+            limits += [f"critic at {r['stage']}: {f['issue']}" for f in b.get("findings", []) if f.get("severity") in ("critical", "major")]
+    for r in records(con, pid, "memorisation"):
+        for m in json.loads(r["body"]).get("datasets", []):
+            if m.get("risk") in ("medium", "high"):
+                limits.append(f"memorisation risk {m['risk']} for {m['id']}: {m.get('reason', '')}")
+    data_rows = [f"{b['id']}: {b.get('record')} version {b.get('version')}, licence {b.get('licence')}, store key {b.get('key')}"
+                 for b in (json.loads(r["body"]) for r in records(con, pid, "dataset") if r["writer"] == "runner")]
+    env = json.loads(res["body"]).get("env") if res else {}
+    return {"draft": REPORT_DRAFT, "numbers": numbers, "registry": registry, "claims": claims, "sources": verified_sources(con, pid),
+            "deviations": deviations, "attempts": attempts, "limitations": limits, "data": data_rows, "env": env}
+
+
+def on_reported(con, proj):
+    """A reported project ends a step of its research line: the lab's synthesis runs over its reported projects."""
+    lab = con.execute("SELECT id FROM projects WHERE lab=? AND kind='lab'", (proj["lab"],)).fetchone()
+    if lab:
+        con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                    (lab["id"], "synthesize_line", "0-question", json.dumps({"reported": proj["id"]}), f"reported {proj['id']}", time.time()))
+
+
+def build_report_task(ctx, wt):
+    """Runner task: fill the writer's markers from the ledger, check the rules, write report/report.md with provenance."""
+    from ...core import data, report
+    src = Path(wt) / ctx["draft"]
+    if not src.is_file():
+        raise data.DataError(f"the draft {ctx['draft']} is missing")
+    numbers = {k: (tuple(v) if isinstance(v, list) else v) for k, v in ctx["numbers"].items()}
+    rendered, used, problems = report.build(src.read_text(), numbers, ctx["claims"], ctx["sources"])
+    if problems:
+        raise data.DataError("the report draft fails its rules:\n- " + "\n- ".join(problems[:40]))
+    text = rendered + report.appendix(used, ctx["claims"], ctx["sources"], ctx["registry"], ctx["deviations"], ctx["attempts"],
+                                      ctx["limitations"], ctx["data"], ctx["env"])
+    out = Path(wt) / REPORT_OUT
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text)
+    import hashlib
+    return {"handoff": f"report built: {len(used['numbers'])} numbers, {len(used['claims'])} claims, {len(used['sources'])} sources",
+            "path": REPORT_OUT, "sha256": hashlib.sha256(text.encode()).hexdigest(), "used": used}
+
+
+def after_task(ctx, wt):
+    """Runner task (stage 11, stub): list what must be checked again later. Re-verification itself runs in Phase 7."""
+    return {"handoff": f"{len(ctx['sources'])} sources to re-verify later", "sources": ctx["sources"], "reverify_by": ctx["reverify_by"]}
+
+
+RUNNER_TASKS = {"fetch": fetch_task, "split": split_task, "access": access_task, "run_script": run_script_task,
+                "run_rederive": run_rederive_task, "build_report": build_report_task, "after": after_task}
 
 
 # Stage plans for projects (labs run the lab loop instead): the default tasks queued when a
@@ -552,14 +670,23 @@ STAGE_PLANS = {"0-question": ["critic"], "1-novelty": ["novelty", "critic"],
                "2-data": ["data_plan", "fetch", "data_units", "split", "memorisation", "critic"],
                "3-design": ["analysis_plan", "critic"], "4-access": ["access"],
                "5-analysis": ["analysis_script", "run_script", "critic_rederive", "run_rederive", "critic"],
-               "6-claims": ["interpret", "critic"], "7-verification": ["converge", "critic"]}
+               "6-claims": ["interpret", "critic"], "7-verification": ["converge", "critic"],
+               "8-writing": ["write_report", "build_report"], "9-paper-review": ["panel_primed", "panel_unprimed", "adjudicator"],
+               "11-after": ["after"]}
+STAGE_INPUTS = {"9-paper-review": {"artifact": "report/report.md"}}
+
+
+def stage_input(stage, task_type):
+    return dict(STAGE_INPUTS.get(stage, {}))
 ALLOWED_TASKS = {"0-question": ["synthesize", "verify", "scout", "critic", "lab_head"],
                  "1-novelty": ["novelty", "verify", "scout", "critic", "lab_head"],
                  "2-data": ["data_plan", "fetch", "data_units", "split", "memorisation", "verify", "critic", "lab_head"],
                  "3-design": ["analysis_plan", "verify", "critic", "lab_head"], "4-access": ["access", "lab_head"],
                  "5-analysis": ["analysis_script", "explore_scan", "run_script", "critic_rederive", "run_rederive", "critic", "lab_head"],
-                 "6-claims": ["interpret", "critic", "lab_head"], "7-verification": ["converge", "critic", "lab_head"]}
-NOT_BUILT_FROM = 8          # stage index from which stages wait for later build phases
+                 "6-claims": ["interpret", "critic", "lab_head"], "7-verification": ["converge", "critic", "lab_head"],
+                 "8-writing": ["write_report", "build_report", "lab_head"],
+                 "9-paper-review": ["panel_primed", "panel_unprimed", "adjudicator", "lab_head"], "11-after": ["after"]}
+NOT_BUILT_FROM = 12         # stage index from which stages wait for later build phases (none since Phase 5)
 MAX_ACTIVE_PER_LAB = 2      # exploratory projects per lab at the same time (lab definition, owner may change)
 DROP_BEFORE = 4             # a project may be dropped only before stage 4; later it needs a report
 
@@ -791,6 +918,12 @@ def build_prompt(con, proj, task, inp):
             body = {"script": json.loads(red["body"])["script"] if red else "", "grants": grants, "claimed": claimed,
                     "tolerances": plan_tolerances(plan), "result_run": res["run"] if res else None}
             return json.dumps(body), [x["id"] for x in (acc, res, red) if x]
+        if tt == "build_report":
+            ctx = report_context(con, proj)
+            return json.dumps(ctx), [r["id"] for r in records(con, proj["id"], "claim")][-20:]
+        if tt == "after":
+            srcs = verified_sources(con, proj["id"])
+            return json.dumps({"sources": srcs, "reverify_by": time.strftime("%Y-%m-%d", time.gmtime(time.time() + 180 * 86400))}), []
         if tt == "split":
             units = newest("data_units")
             keys = {r["slug"]: r["key"] for r in con.execute("SELECT slug, key FROM dataset_names WHERE project=?", (proj["id"],))}
@@ -877,6 +1010,15 @@ def build_prompt(con, proj, task, inp):
         if "rederivation" in ctx and tt in ("analysis_plan", "analysis_script", "explore_scan"):   # never the critic's values or script
             ctx["rederivation"] = {"all_pass": ctx["rederivation"].get("all_pass"),
                                    "comparison": [{"name": x["name"], "match": x["match"]} for x in ctx["rederivation"].get("comparison", [])]}
+    if tt == "write_report":
+        rc = report_context(con, proj)
+        ctx.update(numbers={k: v for k, v in rc["numbers"].items() if ":" not in k}, claims=rc["claims"], sources=rc["sources"],
+                   limitations=rc["limitations"], deviations=rc["deviations"], draft_path=REPORT_DRAFT)
+    if tt == "synthesize_line":
+        reported = [p for p in con.execute("SELECT * FROM projects WHERE lab=? AND kind='project' AND status='reported'", (proj["lab"],))]
+        ctx["reported_projects"] = [{"id": p["id"], "title": p["title"],
+                                     "claims": [json.loads(r["body"]) for r in records(con, p["id"], "claim") if r["writer"] == "runner"],
+                                     "report": REPORT_OUT} for p in reported]
     if tt in ("memorisation", "critic", "data_units", "analysis_plan") and is_project(proj):
         for kind in ("data_plan", "dataset", "data_units", "split", "memorisation"):
             # at stage 2 this stage's records, later the newest of the project (the data records are from stage 2)
@@ -1042,6 +1184,14 @@ def check_output(con, proj, task, out, wt):
         ind = out.get("independence") or {}
         if out.get("upgrade_justified") and (ind.get("shared_subjects") or ind.get("shared_code")):
             p.append("an upgrade needs independent support: the claims share subjects or code")
+    if tt == "write_report" and (out.get("draft") != REPORT_DRAFT or REPORT_DRAFT not in changed):
+        p.append(f"the draft must be written by this run to {REPORT_DRAFT}")
+    if tt == "synthesize_line":
+        if not str(out.get("file", "")).startswith("lines/") or out.get("file") not in changed:
+            p.append("the line synthesis must be written by this run under lines/")
+        for e in out.get("emergent_conclusions", []):
+            if e.get("test_route") not in ("holdout", "independent_dataset", "forecast_event"):
+                p.append("an emergent conclusion needs a test route: holdout, independent_dataset or forecast_event")
     if tt == "meta_audit":
         pf = out.get("proposal_file", "")
         if not pf.startswith("proposals/") or pf not in changed:
@@ -1194,6 +1344,23 @@ def ingest(con, proj, task, run_id, out):
                           if cap == "moderate" else "cites numbers that were not re-derived"), "file": out["file"]})
     if task["type"] == "converge":
         rec("convergence", {k: out[k] for k in out if k != "handoff"})
+    if task["type"] == "write_report":
+        rec("report_draft", {"draft": out["draft"], "open_points": out["open_points"]})
+    if task["type"] == "build_report":
+        rec("report", {k: out[k] for k in ("path", "sha256", "used")})
+    if task["type"] == "after":
+        rec("after", {"sources": out["sources"], "reverify_by": out["reverify_by"]})
+    if task["type"] == "synthesize_line":
+        rec("line_synthesis", {k: out[k] for k in out if k != "handoff"} | {"evidence_class": "INFERENCE"})
+    if task["type"] == "adjudicator" and st == "9-paper-review" and out["verdict"] == "REVISE" and is_project(proj) \
+            and con.execute("SELECT status FROM projects WHERE id=?", (pid,)).fetchone()[0] == "active":
+        # the paper review sends the report back to writing with its findings
+        con.execute("UPDATE projects SET stage='8-writing' WHERE id=?", (pid,))
+        db.event(con, "advanced", pid, frm=st, to="8-writing", by="paper review REVISE", run=run_id)
+        for i, t in enumerate(("write_report", "build_report")):
+            con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                        (pid, t, "8-writing", json.dumps({"review_findings": out["findings"]}) if i == 0 else "{}",
+                         f"adjudicator run {run_id}", now + i * 0.001))
     if task["type"] == "meta_audit":
         rec("proposal", {k: out[k] for k in ("proposal_file", "issues", "changes", "not_recommended", "metrics")})
         if any(c["loosens"] for c in out["changes"]):
