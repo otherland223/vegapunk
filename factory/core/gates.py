@@ -107,6 +107,8 @@ def advance(con, pack, project_id):
         con.execute("UPDATE projects SET stage=? WHERE id=?", (g["next"], project_id))
         if g["next"] == "reported":
             con.execute("UPDATE projects SET status='reported' WHERE id=?", (project_id,))
+            if hasattr(pack, "on_reported"):
+                pack.on_reported(con, con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone())
         db.event(con, "advanced", project_id, frm=g["stage"], to=g["next"], by="advance")
         p = con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
         if g["next"] != "reported" and (p["kind"] or "project") == "project" and hasattr(pack, "stage_plan"):

@@ -81,3 +81,7 @@ If the context holds `review_findings`, this is a revision after the paper revie
 - `handoff`: two or three lines for the next run.
 - `draft`: exactly `analysis/report.md`. The file must be written by this run.
 - `open_points`: what you could not resolve, one plain sentence each, including review findings not changed, with the reason. Empty list if none.
+
+## Build problems and review findings
+
+If `input.build_problems` is set, the runner refused your last draft. It lists each broken rule. Fix every one and write the draft again. If `input.review_findings` is set, the paper review asked for changes: answer each finding in the draft or in `open_points`. Besides `{{num:NAME}}` you may use `{{num:RUN:NAME}}` for a number a claim cites from an older run. Every number must be cited by a claim, and in Summary and Results by a claim marked in the same sentence. Every claim must appear in Results. No list lines in Summary and Results, no tables, no links or URLs, no extra headings, no typed digits in the title, Summary, Method, Results, Limitations and Discussion, and no strength words such as proves, demonstrates, confirms, establishes or shows that.

@@ -52,29 +52,78 @@ class P5(unittest.TestCase):
         self.assertEqual(self.proj(pid)["stage"], "8-writing")
 
     # ---------- the rule engine ----------
-    def draft(self, results):
-        return ("## Summary\nIt was found {{claim:C1}}.\n\n## Question\nq\n\n## Data\nd\n\n## Method\nm\n\n## Results\n" + results +
-                "\n\n## Limitations\nl\n\n## Discussion\nexploratory\n")
+    def draft(self, results, summary="It was found {{claim:C1}}.", method="m", head="# Report\n\n", extra=""):
+        return (head + "## Summary\n" + summary + "\n\n## Question\nq 2024\n\n## Data\nversion 1.0\n\n## Method\n" + method +
+                "\n\n## Results\n" + results + "\n\n## Limitations\nl\n\n## Discussion\nexploratory\n" + extra)
+
+    NUMS = {"mean_choice": ("r1", 0.5), "r1:mean_choice": 0.5, "r1:other": 2.0, "r0:mean_choice": 0.4}
+    CLAIMS = {"C1": {"id": "C1", "strength": "moderate", "number_refs": ["r1:mean_choice"]}}
+    SOURCES = {"S1": {"item": "a paper", "url": "https://doi.org/x", "quote": "a fetched quote"}}
+
+    def problems(self, text, claims=None):
+        return report.build(text, self.NUMS, claims or self.CLAIMS, self.SOURCES)[2]
 
     def test_rules(self):
-        nums = {"mean_choice": ("r1", 0.5), "r1:mean_choice": 0.5}
-        claims = {"C1": {"id": "C1", "strength": "moderate"}}
-        sources = {"S1": {"item": "a paper", "url": "https://doi.org/x", "quote": "a fetched quote"}}
         ok = self.draft("The mean was {{num:mean_choice}} {{claim:C1}} as in {{cite:S1}}.")
-        text, used, problems = report.build(ok, nums, claims, sources)
+        text, used, problems = report.build(ok, self.NUMS, self.CLAIMS, self.SOURCES)
         self.assertEqual(problems, [])
         self.assertIn("0.5", text); self.assertIn("[C1]", text); self.assertIn("[S1]", text)
         self.assertEqual(used["numbers"], {"r1:mean_choice": 0.5})
-        for bad, why in (("The mean was 0.5 {{claim:C1}}.", "typed number"),
-                         ("The mean was {{num:mean_choice}} {{claim:C1}}. This sentence has no claim marker in it at all.", "no claim marker"),
-                         ("The mean was {{num:other}} {{claim:C1}}.", "not registered"),
-                         ("The mean was {{num:mean_choice}} {{claim:C9}}.", "does not exist"),
-                         ("Earlier work agrees {{cite:S7}} {{claim:C1}}.", "not a verified source"),
-                         ("The mean was {{num:mean_choice}} {{claim:C1}} {{fig:x}}.", "unknown marker")):
-            _, _, problems = report.build(self.draft(bad), nums, claims, sources)
-            self.assertTrue(any(why in p for p in problems), (bad, problems))
-        _, _, problems = report.build("## Summary\nx {{claim:C1}}\n", nums, claims, sources)
-        self.assertTrue(any("'## Results' is missing" in p for p in problems))
+        bad = {"typed number": self.draft("The mean was 0.5 {{claim:C1}}."),
+               "no claim marker": self.draft("The mean was {{num:mean_choice}} {{claim:C1}}. This sentence has no claim marker at all."),
+               "not registered": self.draft("The mean was {{num:nope}} {{claim:C1}}."),
+               "does not exist": self.draft("The mean was {{num:mean_choice}} {{claim:C1}} and {{claim:C9}}."),
+               "not a verified source": self.draft("Earlier work agrees {{cite:S7}} {{claim:C1}}."),
+               "brace is left": self.draft("The mean was {{num:mean_choice}} {{claim:C1}} {{cite:S9}."),
+               "unknown marker": self.draft("The mean was {{num:mean_choice}} {{claim:C1}} {{fig:x}}.")}
+        for why, d in bad.items():
+            self.assertTrue(any(why in p for p in self.problems(d)), (why, self.problems(d)))
+
+    def test_structure_bypasses_fail(self):
+        good = "The mean was {{num:mean_choice}} {{claim:C1}}."
+        cases = {"extra section": self.draft(good, extra="\n## Additional results\nThe mean was 0.7.\n"),
+                 "second results": self.draft(good).replace("## Question", "## Results\nThe mean was 0.9.\n\n## Question"),
+                 "text before summary": self.draft(good, head="# Report\n\nThe mean was 0.8.\n\n"),
+                 "subheading": self.draft(good, extra="\n### Note\nx\n"),
+                 "setext": self.draft(good, extra="\nFake\n---\n"),
+                 "no title": self.draft(good, head="")}
+        for name, d in cases.items():
+            self.assertTrue(self.problems(d), name)
+
+    def test_digit_link_list_table_and_strength_bypasses_fail(self):
+        base = "The mean was {{num:mean_choice}} {{claim:C1}}"
+        for name, results in {"full-width": base + " out of １０.", "arabic-indic": base + " of ١٢.",
+                              "superscript": base + "².", "half": base + " near ½.", "typed id": base + " as [S9] says.",
+                              "link": base + " [x](https://e.org).", "url": base + " see www.e.org.",
+                              "list": "- " + base + ".", "table": "| a | b |\n" + base + ".", "strength": base + " and proves it.",
+                              "semicolon": base + "; this part has no marker.", "lower start": base + ". then an unmarked clause follows here."}.items():
+            self.assertTrue(self.problems(self.draft(results)), name)
+        self.assertTrue(self.problems(self.draft(base + ".", method="p = 0.001 was the threshold.")), "method digits")
+        self.assertEqual(self.problems(self.draft(base + ".").replace("exploratory\n", "an exploratory, not a confirmatory, result.\n")), [])
+
+    def test_numbers_are_tied_to_claims(self):
+        other = self.draft("The mean was {{num:r1:other}} {{claim:C1}}.")
+        self.assertTrue(any("cited by no current claim" in p or "not cited by a claim" in p for p in self.problems(other)))
+        two = {"C1": self.CLAIMS["C1"], "C2": {"id": "C2", "strength": "weak", "number_refs": ["r1:other"]}}
+        self.assertTrue(any("C2 does not appear in Results" in p for p in self.problems(self.draft("The mean was {{num:mean_choice}} {{claim:C1}}."), two)))
+        cross = self.draft("The mean was {{num:r1:other}} {{claim:C1}}. The other was {{num:mean_choice}} {{claim:C2}}.")
+        self.assertTrue(any("same sentence" in p for p in self.problems(cross, two)))
+
+    def test_verified_sources_and_current_claims(self):
+        cli.cmd_project(self.con, "r-src", "r-src", "labR", "8-writing", "exploratory", "charter")
+        self.con.execute("INSERT INTO tasks(project, type, stage, input, status, created) VALUES('r-src','verify','8-writing','{}','done',0)")
+        tid = self.con.execute("SELECT last_insert_rowid()").fetchone()[0]
+        for rid in ("vr1", "vr2"):
+            self.con.execute("INSERT INTO runs(id, task, role, started, outcome, merged) VALUES(?,?,?,?,?,?)", (rid, tid, "verifier", 0, "passed", 1))
+        good = {"card": "x", "item": "a", "result": "confirmed", "tag": "V", "url": "https://a.org", "quote": "a long enough quote"}
+        later = dict(good, url="https://b.org")
+        self.con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES('r-src','verify','8-writing',?, 'vr1','runner',1)",
+                         (json.dumps({"checks": [good, later]}),))
+        self.assertEqual(len(pack.verified_sources(self.con, "r-src")), 2)
+        refuted = dict(later, result="refuted", tag="S")
+        self.con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES('r-src','verify','8-writing',?, 'vr2','runner',2)",
+                         (json.dumps({"checks": [refuted]}),))
+        self.assertEqual([s["url"] for s in pack.verified_sources(self.con, "r-src").values()], ["https://a.org"])
 
     # ---------- the stages ----------
     def test_stage_8_to_reported_with_a_line_synthesis(self):
@@ -127,6 +176,74 @@ class P5(unittest.TestCase):
         self.assertEqual(self.proj("r-rev")["stage"], "8-writing")
         t = self.con.execute("SELECT input FROM tasks WHERE project='r-rev' AND type='write_report' AND created_by LIKE 'adjudicator run %'").fetchone()
         self.assertEqual(json.loads(t["input"])["review_findings"][0]["issue"], "the summary overstates")
+
+    def test_bad_draft_goes_back_to_the_writer(self):
+        os.environ["FAKE_REPORT"] = "typed_once"
+        self.to_stage8("r-fixloop")
+        for _ in range(8):
+            if self.proj("r-fixloop")["stage"] != "8-writing":
+                break
+            runner.work(self.con, pack, 1, "r-fixloop")
+        self.assertEqual(self.proj("r-fixloop")["stage"], "9-paper-review")
+        inp = json.loads(self.con.execute("SELECT input FROM tasks WHERE project='r-fixloop' AND type='write_report' AND created_by LIKE 'fix loop%'").fetchone()[0])
+        self.assertIn("typed number", inp["build_problems"])
+
+    def test_revise_round_runs_to_accept(self):
+        self.to_stage8("r-round")
+        os.environ["FAKE_TASKS"] = json.dumps({**ALL, "adjudicator": "adj_revise"})
+        for _ in range(5):
+            if self.con.execute("SELECT 1 FROM tasks WHERE project='r-round' AND created_by LIKE 'adjudicator run %'").fetchone():
+                break
+            runner.work(self.con, pack, 1, "r-round")
+        os.environ["FAKE_TASKS"] = json.dumps(ALL)
+        for _ in range(8):
+            if self.proj("r-round")["status"] == "reported":
+                break
+            runner.work(self.con, pack, 1, "r-round")
+        self.assertEqual(self.proj("r-round")["status"], "reported")
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM records WHERE project='r-round' AND kind='report'").fetchone()[0], 2)
+
+    def test_owner_allow_at_the_review_limit_sends_back(self):
+        self.to_stage8("r-lim")
+        os.environ["FAKE_TASKS"] = json.dumps({**ALL, "adjudicator": "adj_revise"})
+        for _ in range(16):
+            if self.proj("r-lim")["status"] == "waiting":
+                break
+            runner.work(self.con, pack, 1, "r-lim")
+        self.assertEqual((self.proj("r-lim")["status"], self.proj("r-lim")["stage"]), ("waiting", "9-paper-review"))
+        ip = [r for r in self.con.execute("SELECT * FROM records WHERE project='r-lim' AND kind='interaction_point'")
+              if json.loads(r["body"]).get("action") == "revise_limit:9-paper-review"][0]
+        cli.main(["answer", str(ip["id"]), "allow 2 more rounds", "--writer", "test"])
+        p = self.proj("r-lim")
+        self.assertEqual((p["status"], p["stage"]), ("active", "8-writing"))
+        t = self.con.execute("SELECT input FROM tasks WHERE project='r-lim' AND type='write_report' AND status='queued'").fetchone()
+        self.assertTrue(json.loads(t["input"])["review_findings"])
+
+    def test_gate_8_needs_a_report_of_the_newest_draft(self):
+        self.to_stage8("r-g8")
+        rec = lambda kind, w="runner": self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) "
+                                                         "VALUES('r-g8', ?, '8-writing', '{}', ?, 0)", (kind, w))
+        rec("report_draft")
+        self.assertTrue(any("newest draft" in m for m in pack.gate_checks(self.con, "r-g8", "8-writing")))
+        rec("report"); self.assertEqual(pack.gate_checks(self.con, "r-g8", "8-writing"), [])
+        rec("report_draft"); self.assertTrue(pack.gate_checks(self.con, "r-g8", "8-writing"))
+
+    def test_manual_advance_to_reported_queues_the_line_synthesis(self):
+        cli.cmd_project(self.con, "labM5-lab", "labM5", "labM5", "0-question", "exploratory", "charter")
+        self.con.execute("UPDATE projects SET kind='lab' WHERE id='labM5-lab'")
+        cli.cmd_project(self.con, "r-man", "r-man", "labM5", "9-paper-review", "exploratory", "charter")
+        self.con.execute("UPDATE projects SET kind='project' WHERE id='r-man'")
+        orig = gates.gate_status
+        gates.gate_status = lambda con, pk, pid: {"ok": True, "stage": "9-paper-review", "next": "reported", "missing": []}
+        try:
+            gates.advance(self.con, pack, "r-man")
+        finally:
+            gates.gate_status = orig
+        self.assertTrue(self.con.execute("SELECT 1 FROM tasks WHERE project='labM5-lab' AND type='synthesize_line'").fetchone())
+
+    def test_confirmatory_report_is_refused(self):
+        with self.assertRaises(Exception):
+            pack.build_report_task({"mode": "confirmatory", "draft": "analysis/report.md"}, TMP)
 
     def test_confirmatory_stage_11_after(self):
         os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # confirmatory runs refuse uncommitted factory code (the test tree is dirty)

@@ -169,6 +169,10 @@ elif sc == "converge_ok":
         "reasoning": "single claim", "dissenting_signals": [], "all_agreed": True}
 elif sc == "report_ok":
     v = os.environ.get("FAKE_REPORT", "ok")
+    if v == "typed_once" and '"build_problems"' in argv[argv.index("-p") + 1]:
+        v = "ok"   # the build problems came back, the writer fixes the draft
+    if v == "typed_once":
+        v = "typed"
     results = "The mean choice in the pilot was {{num:mean_choice}} across {{num:n_persons}} persons {{claim:C1}}."
     if v == "typed":
         results = "The mean choice was 0.5 across persons {{claim:C1}}."
@@ -181,14 +185,15 @@ elif sc == "report_ok":
     write("analysis/report.md", "# Report\n\n## Summary\nThe exploratory pilot found a mean choice near one half {{claim:C1}}.\n\n"
           "## Question\nDoes choice differ from one half?\n\n## Data\nThe exploration part of the toy data.\n\n"
           "## Method\nA mean with a blind re-derivation.\n\n## Results\n" + results + "\n\n## Limitations\nA pilot on part of the data.\n\n"
-          "## Discussion\nThe result is exploratory and needs confirmation.\n")
+          "## Discussion\nThe result is exploratory and needs confirmation.\n" +
+          ("The review findings were addressed.\n" if '"review_findings"' in argv[argv.index("-p") + 1] else ""))
     out["structured_output"] = {"handoff": "draft", "draft": "analysis/report.md", "open_points": []}
 elif sc == "adj_revise":
     out["structured_output"] = {"handoff": "revise", "verdict": "REVISE", "findings": [
         {"severity": "major", "issue": "the summary overstates", "evidence": "Summary", "fix": "soften"}]}
 elif sc == "line_ok":
     write("lines/main.md", "line\n")
-    out["structured_output"] = {"handoff": "line", "file": "lines/main.md", "projects": ["x"], "premises": [{"claim": "x:C1", "text": "t"}],
+    out["structured_output"] = {"handoff": "line", "file": "lines/main.md", "projects": ["x"], "premises": [{"claim": os.environ.get("FAKE_PREMISE", "r-full:C1"), "text": "t"}],
         "narrative": "n", "emergent_conclusions": [{"text": "maybe", "test_route": "holdout"}], "remaining_gaps": [], "proposed_follow_up": []}
 elif sc == "meta_ok":
     write("proposals/p.md", "proposal\n")
