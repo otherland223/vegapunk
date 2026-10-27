@@ -1,4 +1,4 @@
-"""factory CLI: init, lab, adopt, enqueue, work, status, advance, sign, digest, stop, resume."""
+"""factory CLI: init, lab, adopt, enqueue, work, status, advance, sign, digest, oversee, resolve, stop, resume."""
 import argparse
 import json
 import os
@@ -80,6 +80,9 @@ def _main(argv=None):
     a = sub.add_parser("advance"); a.add_argument("project")
     a = sub.add_parser("sign"); a.add_argument("project"); a.add_argument("stage"); a.add_argument("item"); a.add_argument("verdict", choices=["approve", "reject", "veto", "correct"]); a.add_argument("--note", default="")
     sub.add_parser("digest")
+    sub.add_parser("oversee")
+    a = sub.add_parser("budget"); a.add_argument("project"); a.add_argument("--sandbox-hours", type=float, required=True); a.add_argument("--source", required=True); a.add_argument("--writer", default="")
+    a = sub.add_parser("resolve"); a.add_argument("forecast", type=int); a.add_argument("outcome", choices=["0", "1", "void"]); a.add_argument("--source", required=True); a.add_argument("--correct")
     a = sub.add_parser("dashboard"); a.add_argument("--out", required=True); a.add_argument("--spec", default="./"); a.add_argument("--interactive", action="store_true")
     a = sub.add_parser("points"); a.add_argument("--out", required=True)
     for name in ("stop", "resume"):
@@ -90,7 +93,8 @@ def _main(argv=None):
     sub.add_parser("tick")
     a = sub.add_parser("reproduce"); a.add_argument("project")
     sub.add_parser("env")
-    a = sub.add_parser("restore"); a.add_argument("src")
+    a = sub.add_parser("restore"); a.add_argument("src"); a.add_argument("--past-confirm-mount", action="store_true")
+    sub.add_parser("keysetup")
     args = ap.parse_args(argv)
     if from_web():
         why = web_refusal(args)
@@ -99,6 +103,9 @@ def _main(argv=None):
         args.writer, args.source = "owner:web", "control-plane"   # attribution is forced, whatever the arguments say
     if args.cmd == "stop":   # the STOP file first: stopping must work while the ledger is busy
         runner.STOP.write_text("stop\n")
+    if args.cmd == "oversee":   # before db.connect: with no ledger at FACTORY_STATE it creates nothing
+        from .core import oversight
+        return oversight.oversee(research)
     if args.cmd == "view":
         from .core import views
         con = db.connect(readonly=True)
@@ -166,6 +173,11 @@ def dispatch(con, args):
         con.execute("UPDATE projects SET kind='lab' WHERE id=?", (args.id,))
         print(repo)
     elif args.cmd == "adopt":
+        if gates.in_agent() or os.environ.get("CLAUDECODE"):
+            raise SystemExit("adopt refused: a confirmatory project is adopted only from the owner's own terminal")
+        if research.stage_index(args.stage) > research.stage_index(research.PREREG_STAGE):
+            raise SystemExit(f"adopt refused: a confirmatory project is adopted at {research.PREREG_STAGE} or earlier, "
+                             "so its pre-registration is signed before any access")
         files = dict(f.split("=", 1) for f in args.file)
         print(cmd_project(con, args.id, args.title, None, args.stage, "confirmatory", None, files))
         db.event(con, "adopted", args.id, stage=args.stage, files=list(files))
@@ -201,24 +213,11 @@ def dispatch(con, args):
                                              (int(args.open), args.page, args.page))]
         print(json.dumps(rows) if args.json else "\n".join(f"{r['id']} [{r['status']}] {r['page']} {r['anchor']}: {r['body'][:100]}" for r in rows))
     elif args.cmd == "audit":
-        from .core import audit, meta
+        from .core import audit
         print(audit.text(con))
-        by_kind = {}
-        for kind, msg in audit.run(con)[0]:
-            by_kind.setdefault(kind, []).append(msg)
-        import hashlib
-        for kind, msgs in by_kind.items():   # one meta-audit per finding kind, only when its findings changed
-            h = hashlib.sha256(json.dumps(sorted(msgs)).encode()).hexdigest()[:16]
-            seen = con.execute("SELECT 1 FROM tasks WHERE project='meta' AND type='meta_audit' AND input LIKE ? AND input LIKE ?",
-                               (f'%"stage": "{kind}"%', f'%"findings_sha": "{h}"%')).fetchone()
-            if not seen:
-                meta.trigger(con, "audit_finding", None, kind, findings=msgs[:20], findings_sha=h)
+        audit.trigger_meta(con, audit.run(con)[0])
     elif args.cmd == "freeze":
-        from .core.runner import sha_file
-        repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (args.project,)).fetchone()["repo"])
-        con.execute("INSERT OR REPLACE INTO frozen(project, path, sha256, reason, writer, created) VALUES(?,?,?,?,?,?)",
-                    (args.project, args.path, sha_file(repo / args.path), args.reason, args.writer, time.time()))
-        print("frozen", args.path)
+        print("frozen", args.path, "version", freeze(con, args.project, args.path, args.reason, args.writer))
     elif args.cmd == "work":
         for r in runner.work(con, research, args.max, args.project, args.wait):
             row = con.execute("SELECT outcome, failure_class, reason, cost_usd, turns FROM runs WHERE id=?", (r,)).fetchone()
@@ -257,10 +256,33 @@ def dispatch(con, args):
     elif args.cmd == "advance":
         print(json.dumps(gates.advance(con, research, args.project), indent=2))
     elif args.cmd == "sign":
-        gates.sign(con, args.project, args.stage, args.item, args.verdict, args.note)
+        gates.sign(con, args.project, args.stage, args.item, args.verdict, args.note, pack=research)
+    elif args.cmd == "keysetup":
+        from .core import owner
+        print(owner.keysetup_text())
     elif args.cmd == "digest":
         from .core import digest
         print(digest.write(con, research))
+    elif args.cmd == "budget":   # the owner's compute budget for one project's sandbox runs (local CPU time, no tokens)
+        if gates.in_agent():
+            raise SystemExit("budget refused: an owner setting, not for an agent")
+        if not 0.1 <= args.sandbox_hours <= 48:
+            raise SystemExit("budget refused: sandbox hours must lie between 0.1 and 48")
+        if not con.execute("SELECT 1 FROM projects WHERE id=?", (args.project,)).fetchone():
+            raise SystemExit(f"no project {args.project}")
+        p_ = con.execute("SELECT stage FROM projects WHERE id=?", (args.project,)).fetchone()
+        if gates.effective_mode(con, args.project) == "confirmatory" and (int(p_["stage"].split("-")[0]) > 3 if p_["stage"][0].isdigit() else True):
+            raise SystemExit("budget refused: the budget of a confirmatory project is signed at stage 3 and cannot change later")
+        w = writer_of(args)   # like answers: the owner in a terminal, or relayed from the chat with --writer
+        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?, 'compute_budget', "
+                    "(SELECT stage FROM projects WHERE id=?), ?, ?, ?)",
+                    (args.project, args.project, json.dumps({"sandbox_seconds": int(args.sandbox_hours * 3600), "source": args.source}), w, time.time()))
+        con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, source, created) VALUES(?,?,?,?,?,?,?)",
+                    (args.project, f"compute budget: one sandbox run may take {args.sandbox_hours:g} h", "compute", "", w, args.source, time.time()))
+        print("budget", args.project, int(args.sandbox_hours * 3600), "s")
+    elif args.cmd == "resolve":
+        from .core import forecasts
+        out(args, forecasts.resolve(con, args.forecast, args.outcome, args.source, args.correct))
     elif args.cmd == "dashboard":
         from .core import dashboard
         Path(args.out).write_text(dashboard.build(con, research, args.spec, args.interactive))
@@ -299,7 +321,8 @@ def dispatch(con, args):
         from .core import analysis
         plan = con.execute("SELECT body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1",
                            (args.project,)).fetchone()
-        ok, rows = analysis.reproduce(con, args.project, research.ANALYSIS_LOCK, research.plan_tolerances(plan))
+        ok, rows = analysis.reproduce(con, args.project, research.ANALYSIS_LOCK, research.plan_tolerances(plan),
+                                timeout=research.sandbox_seconds(con, args.project))   # the project's budget (D-024, K5)
         for r in rows:
             print(f"{'ok  ' if r['match'] else 'DIFF'} {r['run']} {r['name']}: registered {r.get('claimed')} again {r.get('derived')} {r.get('why', '')}")
         print("all numbers reproduced" if ok else "NOT reproduced")
@@ -312,7 +335,45 @@ def dispatch(con, args):
     elif args.cmd == "restore":
         from .core import backup
         con.close()
-        print("restored into", backup.restore(args.src))
+        if args.past_confirm_mount and (gates.in_agent() or os.environ.get("CLAUDECODE")):
+            raise SystemExit("--past-confirm-mount is for the owner's own terminal")
+        print("restored into", backup.restore(args.src, past_confirm_mount=args.past_confirm_mount))
+
+
+def freeze(con, project, path, reason, writer):
+    """Freeze one file of an exploratory or adopted project at its version on main (6.2): a new version row in
+    `freezes` (append-only), a decision and an event; `frozen` keeps the newest version for the guard. No unfreeze.
+    In a confirmatory project the signed statement is the freeze, so this command refuses there."""
+    import hashlib
+    if gates.in_agent() or os.environ.get("CLAUDECODE"):
+        raise SystemExit("freeze refused: run it yourself in a terminal, not from an agent or a Claude session")
+    if gates.effective_mode(con, project) == "confirmatory":
+        raise SystemExit("freeze refused: in a confirmatory project the signed stage 3 statement is the freeze (`factory sign`)")
+    repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (project,)).fetchone()["repo"])
+    ls = runner.git(repo, "ls-tree", "main", "--", path, check=False).stdout.split()
+    if len(ls) < 3 or ls[0] != "100644" or ls[1] != "blob":
+        raise SystemExit(f"freeze refused: {path} is not a regular file at main (a link, a folder or missing)")
+    blob = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", ls[2]], capture_output=True, check=True).stdout
+    wc = repo / path
+    if wc.is_symlink() or not wc.is_file() or wc.read_bytes() != blob:
+        raise SystemExit(f"freeze refused: {path} in the working copy differs from main")
+    h = hashlib.sha256(blob).hexdigest()
+    head = runner.git(repo, "rev-parse", "main").stdout.strip()
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        ver = con.execute("SELECT COALESCE(MAX(version), 0) + 1 FROM freezes WHERE project=? AND path=?", (project, path)).fetchone()[0]
+        cur = con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, source, created) VALUES(?,?,?,?,?,?,?)",
+                          (project, f"freeze {path} version {ver} at {head[:12]}: {reason}", "freeze", path, writer, "factory freeze", time.time()))
+        con.execute('INSERT INTO freezes(project, path, sha256, "commit", version, reason, writer, decision, created) VALUES(?,?,?,?,?,?,?,?,?)',
+                    (project, path, h, head, ver, reason, writer, cur.lastrowid, time.time()))
+        con.execute("INSERT OR REPLACE INTO frozen(project, path, sha256, reason, writer, created) VALUES(?,?,?,?,?,?)",
+                    (project, path, h, reason, writer, time.time()))
+        db.event(con, "frozen", project, path=path, version=ver, sha256=h, commit=head, writer=writer)
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    return ver
 
 
 if __name__ == "__main__":

@@ -15,6 +15,32 @@ def in_agent():
     return bool(os.environ.get("FACTORY_RUN_ID"))
 
 
+def effective_mode(con, project_id):
+    """Confirmatory if the project row or any runner card record of the project says so. Gates, runner, access,
+    script runs, reports, lifecycle and stage plans all use this one answer."""
+    p = con.execute("SELECT mode, kind FROM projects WHERE id=?", (project_id,)).fetchone()
+    if p and p["mode"] == "confirmatory":
+        return "confirmatory"
+    if not p or (p["kind"] or "project") != "project":
+        return p["mode"] if p else "exploratory"   # a lab holds many cards: its own mode counts, not theirs
+    for r in con.execute("SELECT body FROM records WHERE project=? AND kind='card' AND writer='runner'", (project_id,)):
+        if json.loads(r["body"]).get("mode") == "confirmatory":
+            return "confirmatory"   # once a card says confirmatory, the project keeps the confirmatory gates
+    return p["mode"] if p else "exploratory"
+
+
+def last_input(con, pack, project_id, st):
+    """Created time of the newest runner record that counts as input at this stage."""
+    kinds = getattr(pack, "INPUT_KINDS_BY_STAGE", {}).get(st, getattr(pack, "INPUT_KINDS", ()))
+    out = 0.0
+    for kind in kinds:
+        x = con.execute("SELECT MAX(created) FROM records WHERE project=? AND stage=? AND kind=? AND writer='runner'",
+                        (project_id, st, kind)).fetchone()[0]
+        if x:
+            out = max(out, x)
+    return out
+
+
 def gate_status(con, pack, project_id):
     p = con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
     st = p["stage"]
@@ -22,22 +48,14 @@ def gate_status(con, pack, project_id):
         return {"stage": st, "ok": False, "missing": ["a lab does not advance: its approved cards become projects"]}
     if (p["kind"] or "project") != "project":
         return {"stage": st, "ok": False, "missing": [f"a {p['kind']} project has no stages"]}
-    mode = p["mode"]
-    for r in con.execute("SELECT body FROM records WHERE project=? AND kind='card' AND writer='runner'", (project_id,)):
-        if json.loads(r["body"]).get("mode") == "confirmatory":
-            mode = "confirmatory"   # once a card says confirmatory, the project keeps the confirmatory gates
+    mode = effective_mode(con, project_id)
     table = pack.stages(mode) if hasattr(pack, "stages") else pack.STAGES
     gate = table.get(st)
     if not gate:
         return {"stage": st, "ok": False, "missing": [f"no gate defined for {st} in mode {p['mode']}"]}
     missing = []
-    kinds = getattr(pack, "INPUT_KINDS_BY_STAGE", {}).get(st, getattr(pack, "INPUT_KINDS", ()))
-    last_input = 0.0
-    for kind in kinds:
-        x = con.execute("SELECT MAX(created) FROM records WHERE project=? AND stage=? AND kind=? AND writer='runner'",
-                        (project_id, st, kind)).fetchone()[0]
-        if x:
-            last_input = max(last_input, x)
+    last_input_ = last_input(con, pack, project_id, st)
+    extra = {}
     for need in gate["needs"]:
         if need.startswith("pass:"):   # the newest runner record of that kind at this stage must say all_pass
             kind = need.split(":", 1)[1]
@@ -48,7 +66,7 @@ def gate_status(con, pack, project_id):
             continue
         if need.startswith("verdict:"):
             want = need.split(":", 1)[1]
-            if not verdict_ok(con, project_id, st, want, last_input):
+            if not verdict_ok(con, project_id, st, want, last_input_):
                 missing.append(f"reviewer verdict {want} (from the run's own result file, at this stage, started after the inputs)")
         else:
             rows = con.execute("SELECT r.created FROM records r JOIN runs u ON u.id=r.run WHERE r.project=? AND r.stage=? "
@@ -57,12 +75,19 @@ def gate_status(con, pack, project_id):
                 missing.append(f"record '{need}' from a passed run")
     if hasattr(pack, "gate_checks"):
         missing += pack.gate_checks(con, project_id, st)
-    if gate.get("owner"):
+    if gate.get("owner") and mode == "confirmatory":   # Phase 6: only a verified signed statement counts
+        from . import owner
+        ok, problems, info = owner.decision(con, pack, project_id, st, last_input_)
+        if not ok:
+            missing += problems
+        if info.get("trust_root"):
+            extra["trust_root"] = info["trust_root"] + ("" if info["trust_root"] == "root-owned" else ": holds against agents only")
+    elif gate.get("owner"):   # exploratory owner gates keep the old rule
         v = con.execute("SELECT * FROM owner_verdicts WHERE project=? AND stage=? ORDER BY id DESC LIMIT 1",
                         (project_id, st)).fetchone()
-        if not v or v["verdict"] != "approve" or not v["reviewed"] or v["created"] < last_input:
+        if not v or v["verdict"] != "approve" or not v["reviewed"] or v["created"] < last_input_:
             missing.append("owner verdict 'approve' (signed with `factory sign`)")
-    return {"stage": st, "next": gate["next"], "ok": not missing, "missing": missing}
+    return {"stage": st, "next": gate["next"], "ok": not missing, "missing": missing, **extra}
 
 
 def verdict_ok(con, project_id, stage, want, last_input):
@@ -109,11 +134,13 @@ def advance(con, pack, project_id):
             con.execute("UPDATE projects SET status='reported' WHERE id=?", (project_id,))
             if hasattr(pack, "on_reported"):
                 pack.on_reported(con, con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone())
+        if g["next"] == "released":   # the end state of a confirmatory project (stage 11)
+            con.execute("UPDATE projects SET status='released', retracted=COALESCE(retracted, 0) WHERE id=?", (project_id,))
         db.event(con, "advanced", project_id, frm=g["stage"], to=g["next"], by="advance")
         p = con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
-        if g["next"] != "reported" and (p["kind"] or "project") == "project" and hasattr(pack, "stage_plan"):
+        if g["next"] not in ("reported", "released") and (p["kind"] or "project") == "project" and hasattr(pack, "stage_plan"):
             from . import lifecycle
-            lifecycle.queue_plan(con, pack, project_id, g["next"], p["mode"])
+            lifecycle.queue_plan(con, pack, project_id, g["next"], effective_mode(con, project_id))
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")
@@ -121,14 +148,28 @@ def advance(con, pack, project_id):
     return g
 
 
-def sign(con, project_id, stage, item, verdict, note=""):
-    """Owner checkpoint. Needs an interactive terminal outside any Claude session."""
-    if os.environ.get("CLAUDECODE") or in_agent() or from_web():
-        raise SystemExit("sign refused: run it yourself in a terminal, not from a Claude session or the control plane")
+def sign(con, project_id, stage, item, verdict, note="", pack=None):
+    """Owner checkpoint. Needs an interactive terminal outside any Claude session. In a confirmatory project it
+    signs a statement with the owner key (owner.sign); the refusals here are convenience, the key is the security."""
+    if os.environ.get("CLAUDECODE"):
+        raise SystemExit("sign refused: run it yourself in a terminal, not from a Claude session")
+    if in_agent():
+        raise SystemExit("sign refused: called from inside an agent run")
+    if from_web():
+        raise SystemExit("sign refused: not from the control plane")
     try:
         tty = open("/dev/tty", "r+")
     except OSError:
         raise SystemExit("sign refused: no interactive terminal")
+    if pack is not None and effective_mode(con, project_id) == "confirmatory":
+        from . import owner
+
+        def confirm(prompt):
+            tty.write(prompt)
+            tty.flush()
+            return tty.readline()
+        return owner.sign(con, pack, project_id, stage, item, verdict, note, owner.configured_key(), confirm,
+                          show=lambda t: (tty.write(t + "\n"), tty.flush()))
     tty.write(f"Owner checkpoint\n  project: {project_id}\n  stage:   {stage}\n  item:    {item}\n  verdict: {verdict}\n"
               f"Did you review it yourself? Type the project id to confirm: ")
     tty.flush()

@@ -146,6 +146,9 @@ def main():
         rel = rel_in(wt, raw)
         if rel is None:
             block(f"read outside the worktree is not allowed: {raw}")
+        f = wt / rel
+        if f.is_file() and f.stat().st_nlink > 1:   # a hard link can reach the data store from inside the worktree
+            block(f"read of a hard-linked file is not allowed: {raw}")
         for key in (("pattern",) if tool == "Glob" else ("glob",) if tool == "Grep" else ()):
             pat = str(inp.get(key) or "")
             if pat.startswith("/") or pat.startswith("~") or ".." in pat.split("/"):

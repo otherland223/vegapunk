@@ -7,6 +7,7 @@ run, merges a passed result with fast-forward only, and records cost and
 outcome.
 """
 import json
+import threading
 import os
 import shutil
 import signal
@@ -26,7 +27,7 @@ LEASE_SECONDS = 300
 HEARTBEAT_SECONDS = 60
 RUN_BUDGETS = os.environ.get("FACTORY_RUN_BUDGETS", "off") == "on"  # off: measure real costs first (owner decision 2026-10-25)
 DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless set (owner decision 2026-10-25)
-CLAUDE_VERSION = "2.1.310"
+CLAUDE_VERSION = "2.1.311"   # isolation re-tested 2026-10-27 (tests/isolation_live.py: read and write refused, no leak, canary ok)
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
 
 
@@ -99,8 +100,15 @@ def agent_env():
 
 
 def deny_paths():
-    """Paths no agent may touch, whatever its worktree: the control plane's journal and its token."""
-    return [str((db.STATE / "control").resolve()), str((Path.home() / ".config" / "factory-cp").resolve())]
+    """Paths no agent may touch, whatever its worktree: the control plane's journal and its token, and (Phase 6)
+    the data store, the signature files, the owner key and its .pub, ~/.ssh, ~/.config/factory and /etc/factory,
+    and the checkpoint folders of sandbox runs."""
+    from .owner import OWNER_KEY_DEFAULT
+    paths = [db.STATE / "control", Path.home() / ".config" / "factory-cp", db.STATE / "data" / "store", db.STATE / "signatures",
+             db.STATE / "results" / "ckpt",   # checkpoint folders: sandbox state, never read by an agent (D-024, K1)
+             OWNER_KEY_DEFAULT, Path(str(OWNER_KEY_DEFAULT) + ".pub"), Path.home() / ".ssh", Path.home() / ".config" / "factory",
+             Path("/etc/factory")]
+    return [str(Path(x).resolve()) for x in paths]
 
 
 def otel_env():
@@ -141,6 +149,29 @@ def reap(con):
             live = con.execute("SELECT 1 FROM runs u JOIN tasks t ON t.id=u.task WHERE u.id=? AND t.status='running'", (d.name,)).fetchone()
             if not live and time.time() - d.stat().st_mtime > 600:
                 shutil.rmtree(d, ignore_errors=True)
+    try:   # checkpoint folders of failed runs that nobody resumed for 14 days (D-024, K1)
+        from . import analysis
+        analysis.prune_ckpt()
+    except Exception as e:
+        db.event(con, "reap_error", None, error=f"checkpoint prune: {type(e).__name__}: {e}"[:300])
+
+
+RESUMABLE = ("run_script", "run_rederive")
+RESUME_LIMIT = 20   # resumes of one task after restarts; past it a reap counts as an infra retry again
+
+
+def resumable(con, t, rows):
+    """True if a reaped task resumes from its checkpoint folder without a retry counted (D-024, K4): an exploratory
+    run_script or run_rederive whose runs touched no confirmation part, resumed fewer than RESUME_LIMIT times."""
+    if t["type"] not in RESUMABLE:
+        return False
+    from .gates import effective_mode
+    if effective_mode(con, t["project"]) == "confirmatory":
+        return False   # Phase 6: a confirm run gets no /ckpt, and its reap keeps the old count
+    if any(con.execute("SELECT 1 FROM data_access WHERE run=? AND part='confirm'", (r["id"],)).fetchone() for r in rows):
+        return False
+    n = con.execute("SELECT COUNT(*) FROM runs WHERE task=? AND reason='reaped: resumes from its checkpoint folder'", (t["id"],)).fetchone()[0]
+    return n < RESUME_LIMIT
 
 
 def _reap_one(con, task_id, now):
@@ -153,7 +184,8 @@ def _reap_one(con, task_id, now):
     rows = con.execute("SELECT * FROM runs WHERE task=? AND ended IS NULL", (t["id"],)).fetchall()
     repo = Path(con.execute("SELECT repo FROM projects WHERE id=?", (t["project"],)).fetchone()["repo"])
     orphan = [r for r in rows if run_reached_main(repo, r)]
-    n_inf = (t["infra_retries"] or 0) + 1
+    resume = not orphan and resumable(con, t, rows)   # a restart during a long sandbox run: no retry counted
+    n_inf = (t["infra_retries"] or 0) + (0 if resume else 1)
     new_status = "hold" if orphan or n_inf > 5 else "queued"
     con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, "
                 "lease_deadline=NULL, infra_retries=? WHERE id=?", (new_status, n_inf, t["id"]))
@@ -164,20 +196,43 @@ def _reap_one(con, task_id, now):
                     (t["project"], "interaction_point", t["stage"], json.dumps({"type": "conflict", "blocking": True,
                      "raised_by": "runner", "question": f"Task {t['id']} ({t['type']}) is on hold: {why}"}),
                      rows[0]["id"] if rows else None, "runner", now))
+    why = "reaped: resumes from its checkpoint folder" if resume else "reaped: worker gone or lease expired"
     for r in rows:
-        con.execute("UPDATE runs SET ended=?, outcome=?, failure_class='infra', reason='reaped: worker gone or lease expired' WHERE id=?",
-                    (now, "merged_unrecorded" if r in orphan else "failed", r["id"]))
+        con.execute("UPDATE runs SET ended=?, outcome=?, failure_class='infra', reason=? WHERE id=?",
+                    (now, "merged_unrecorded" if r in orphan else "failed", why, r["id"]))
     con.execute("COMMIT")
-    for pg in (t["child_pgid"], t["lease_pgid"]):
-        if pg and pg != os.getpgid(0):
+    pgs = [pg for pg in (t["child_pgid"], t["lease_pgid"]) if pg and pg != os.getpgid(0)]
+    for pg in pgs:
+        try:
+            os.killpg(pg, signal.SIGTERM)
+        except OSError:
+            pass
+    if t["type"] in RESUMABLE:   # the old sandbox (under the runner task) must be gone before a rerun writes to the same folder
+        child = [pg for pg in pgs if pg == t["child_pgid"]]
+        end = time.time() + 10
+        while child and time.time() < end:
+            child = [pg for pg in child if _pg_alive(pg)]
+            time.sleep(0.1)
+        for pg in child:
             try:
-                os.killpg(pg, signal.SIGTERM)
+                os.killpg(pg, signal.SIGKILL)
             except OSError:
                 pass
+        from .analysis import RESULTS_ROOT
+        for r in rows:   # the temporary /out of the killed run
+            shutil.rmtree(RESULTS_ROOT / "tmp" / r["id"], ignore_errors=True)
     for r in rows:
         if r["branch"] and r not in orphan:
             cleanup_worktree(repo, r["id"], r["branch"])
-    db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive)
+    db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive, resumes=resume)
+
+
+def _pg_alive(pg):
+    try:
+        os.killpg(pg, 0)
+        return True
+    except OSError:
+        return False
 
 
 def cleanup_worktree(repo, run_id, branch):
@@ -195,14 +250,16 @@ def lease_next(con, project=None):
     """Lease the oldest waiting task of a project that has no running task.
     Projects run in parallel. Inside a project the tasks run strictly in order:
     a task waits while any earlier task of its project is unfinished (running,
-    queued, ready, hold or quarantine), and while any task in depends_on is not done."""
+    queued, ready, hold or quarantine), and while any task in depends_on is not done.
+    A held re-verify task blocks no other task, and no held task blocks a re-verify (Phase 7)."""
     con.execute("BEGIN IMMEDIATE")
     cands = con.execute(
         "SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status IN ('queued','ready') "
         "AND p.status='active' AND (? IS NULL OR t.project=?) "
         "AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.id<t.id "
         "                AND (o.status IN ('running','queued','ready') "
-        "                     OR (t.project != 'meta' AND o.status IN ('hold','quarantine')))) "
+        "                     OR (t.project != 'meta' AND o.status IN ('hold','quarantine') "
+        "                         AND COALESCE(o.created_by, '') != 'reverify' AND COALESCE(t.created_by, '') != 'reverify'))) "
         "AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.status='running') "
         "ORDER BY t.id", (project, project)).fetchall()
     for t in cands:
@@ -325,7 +382,16 @@ def run_task(con, pack, task):
         settle_failure(con, task, "policy", reason, run_id)
         con.execute("COMMIT")
         return run_id
-    if proj["mode"] == "confirmatory" and "+dirty" in code_sha() and not os.environ.get("FACTORY_ALLOW_DIRTY_TEST"):
+    from .gates import effective_mode
+    why = pack.task_refusal(con, proj, task) if hasattr(pack, "task_refusal") else ""
+    if why:   # the lab definition refuses this task here (Phase 6: confirmatory stage rules), before any worktree or sandbox
+        reason = f"POLICY {why}"
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
+        settle_failure(con, task, "policy", reason, run_id)
+        con.execute("COMMIT")
+        return run_id
+    if effective_mode(con, proj["id"]) == "confirmatory" and "+dirty" in code_sha() and not os.environ.get("FACTORY_ALLOW_DIRTY_TEST"):
         reason = "POLICY the factory code has uncommitted changes: confirmatory runs need a committed factory version"
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
@@ -372,7 +438,8 @@ def run_task(con, pack, task):
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
                 "OTEL_RESOURCE_ATTRIBUTES": f"factory.run={run_id},factory.project={proj['id']},"
                                             f"factory.lab={proj['lab'] or ''},factory.stage={task['stage']},factory.role={tt['role']},factory.task={task['type']}"})
-    cmd = ["claude", "-p", prompt, "--restricted", "--tools", ",".join(tt["tools"]),
+    # the prompt goes on stdin: a large context would exceed the 128 KB limit of one argument
+    cmd = ["claude", "-p", "--restricted", "--tools", ",".join(tt["tools"]),
            "--settings", str(settings_file(run_dir, tt["tools"])), "--strict-mcp-config", "--permission-mode", "dontAsk",
            "--permission-prompts", "none", "--max-turns", str(tt["max_turns"]),
            *(["--max-budget-usd", str(tt["max_budget_usd"])] if RUN_BUDGETS else []), "--output-format", "stream-json", "--verbose",
@@ -383,7 +450,8 @@ def run_task(con, pack, task):
                "from factory.core.runner_task import main; main()", task["type"], str(run_dir / "prompt.md"), getattr(pack, "NAME", "research")]
         env = {k: v for k, v in env.items() if not k.startswith("OTEL_")}
         env["FACTORY_STATE"] = str(db.STATE)   # the runner's own state, never a different one from the environment
-        env.update({k: v for k, v in os.environ.items() if k.startswith("FACTORY_HOST_") or k == "FACTORY_ANALYSIS_LOCK"})   # overrides (tests)
+        # overrides (tests). FACTORY_TEST counts only with the test ledger marker in a state dir that is not the default
+        env.update({k: v for k, v in os.environ.items() if k.startswith("FACTORY_HOST_") or k in ("FACTORY_ANALYSIS_LOCK", "FACTORY_TEST")})
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
                "dirty_override": bool(os.environ.get("FACTORY_ALLOW_DIRTY_TEST")),
@@ -396,7 +464,15 @@ def run_task(con, pack, task):
                "task_type": task["type"], "pack": getattr(pack, "NAME", "")}
     con.execute("UPDATE runs SET tooling=? WHERE id=?", (json.dumps(tooling), run_id))
     proc = subprocess.Popen(cmd, cwd=wt, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            stdin=subprocess.DEVNULL, text=True, start_new_session=True)
+                            stdin=subprocess.DEVNULL if runner_task else subprocess.PIPE, text=True, start_new_session=True)
+    if not runner_task:
+        def feed():
+            try:
+                proc.stdin.write(prompt)
+                proc.stdin.close()
+            except (BrokenPipeError, OSError):
+                pass   # the child ended early: _supervise sees its exit
+        threading.Thread(target=feed, daemon=True).start()
     try:
         return _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, base, frozen, canary, proc)
     except BaseException:
@@ -413,7 +489,8 @@ def run_task(con, pack, task):
 def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, base, frozen, canary, proc):
     """Wait for the agent, check its work, merge it and record everything."""
     fenced(con, task, "UPDATE tasks SET child_pid=?, child_pgid=? WHERE status='running'", (proc.pid, os.getpgid(proc.pid)))
-    deadline = time.time() + tt.get("timeout_s", 3000)
+    limit = pack.task_timeout(con, proj, task, tt) if hasattr(pack, "task_timeout") else tt.get("timeout_s", 3000)
+    deadline = time.time() + limit
     out_chunks, err_chunks = [], []
     import threading
     def _drain(stream, sink):
@@ -470,7 +547,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
         cleanup_worktree(repo, run_id, branch)
         return run_id
     if timed_out:
-        fclass, reason = "budget", f"timeout after {tt.get('timeout_s', 3000)} s"
+        fclass, reason = "budget", f"timeout after {limit} s"
     else:
         fclass, reason = classify(proc.returncode, out, stderr)
     structured = (out or {}).get("structured_output")
@@ -537,6 +614,12 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
                 con.execute("UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
                             "lease_token=NULL, lease_deadline=NULL WHERE id=?", (task["id"],))
         handled = None
+        confirm_run = con.execute("SELECT 1 FROM data_access WHERE run=? AND part='confirm' AND kind='mount'", (run_id,)).fetchone()
+        if fclass and confirm_run:   # a run on the confirmation part: no fix loop, no retry, the task holds for the owner
+            con.execute("UPDATE tasks SET check_retries=2, budget_retries=1, infra_retries=5 WHERE id=?", (task["id"],))
+            settle_failure(con, con.execute("SELECT * FROM tasks WHERE id=?", (task["id"],)).fetchone(),
+                           "check" if fclass == "infra" else fclass, reason, run_id)
+            fclass = None
         if fclass == "check" and hasattr(pack, "on_check_failure"):   # the lab definition may send the error back to the author
             handled = pack.on_check_failure(con, proj, task, reason or "", run_id)
         if handled == "requeued":
@@ -546,6 +629,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
         elif fclass:
             if handled == "hold":
                 con.execute("UPDATE tasks SET check_retries=2 WHERE id=?", (task["id"],))   # no unchanged retry: hold now
+                task = con.execute("SELECT * FROM tasks WHERE id=?", (task["id"],)).fetchone()   # settle_failure counts from the row
             settle_failure(con, task, fclass, reason, run_id)
         con.execute("UPDATE runs SET ended=? WHERE id=?", (time.time(), run_id))
         con.execute("COMMIT")
@@ -580,10 +664,16 @@ def post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used, froze
             problems.append(f"POLICY change to frozen file {c}")
         elif not any(seg_match(c, pat) for pat in tt["scope"]):
             problems.append(f"POLICY change outside write scope: {c}")
-    for path, h in (frozen or {}).items():
+    for path, h in (frozen or {}).items():   # files this run changed (an owner commit before an amendment signature is not the run's)
         f = Path(wt) / path
-        if f.exists() and sha_file(f) != h:
+        if path in changed and f.exists() and sha_file(f) != h:
             problems.append(f"POLICY frozen file {path} differs from its frozen hash")
+    for c in changed:   # Phase 6: no link in a worktree may point at the data store or a signature file
+        f = Path(wt) / c
+        if f.is_symlink():
+            problems.append(f"POLICY the run made a symbolic link: {c}")
+        elif f.exists() and f.stat().st_nlink > 1:
+            problems.append(f"POLICY the run made a hard link (link count {f.stat().st_nlink}): {c}")
     return problems
 
 

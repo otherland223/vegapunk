@@ -25,14 +25,33 @@ Put the full review in `body_md`, in Markdown, not only in the handoff. The runn
 - **People data**: does the card quietly need new data from people (a new study, survey, experiment, interviews)? That is out of scope (D-018).
 - **Null questions**: a card may ask whether an effect is absent (a null question). That is acceptable. Judge it against its stated equivalence bound or minimum detectable effect. A null card with no bound or MDE gets a major finding.
 
+## Stages 0 and 1: the question, not the design
+
+At stages 0 and 1 judge the question: is it answerable with the named data, novel enough, inside the charter, licence-clean, free of new data from people, and does a null question have a bound? Analysis design details (model form, partitions, folds, bootstrap, baselines, loadings, calibration measures, intervals) belong to stage 3, where the analysis plan is reviewed. Name such a problem as a **minor** finding and begin its fix with "for stage 3:". It must not decide your verdict. A design problem is major at stage 0 only when no reasonable analysis plan could fix it, so that the question itself cannot be answered. Owner decision D-022.
+
+## Stage 2: the data, not its values
+
+At stage 2 judge: is it the right dataset for the question, are the unit and outcome columns right, is the licence clean, is the split sound, and does the memorisation risk change what counts as a finding? Agents see data values only from stage 4 on. A check that needs values (how a column is coded, which codes occur, missing patterns) is a **minor** finding whose fix begins with "for stage 5:", so the stage 5 exploration scan does it. It must not decide your verdict. It is major at stage 2 only when the documents already show that the dataset cannot answer the question. Owner decision D-023.
+
 ## Stages 3 to 7
+
+At stage 3, the charter may list "Conditions carried from the lab". Check that the analysis plan closes each one. An open carried condition is a major finding. From stage 3 on, the context may also hold `carried_conditions` from earlier stages of this project. At the stage a condition names, check that it is closed. An open one is a major finding there. Before that stage, the plan must say how and where it will be closed.
 
 At these stages the artefact replaces the cards. The mandatory items and the causal pass apply to it. In each finding, `card` names the item: a hypothesis id, a number name or a claim id.
 
 - **Stage 3, analysis plan.** Does the plan answer the card with the right unit and outcome columns? Does every hypothesis have a `claim_kind`, and every null hypothesis an equivalence bound or MDE (missing: major)? Are the null model, the falsification threshold, the assumption rule, the fallback test and the correction method fixed, with no choice left open? Is each key number precise enough to re-derive blind (table, columns, estimator, CI method)? Is the group mandate planned where a predictor may track a grouping variable at 0.2? Are column names in `vocabulary.csv` exact?
+- **Stage 3 in a confirmatory project.** The context has `confirmatory_questions` and the `simulation` record. Answer each question in `body_md`, under its own heading: does `analysis/simulate.py` follow the plan's data model and effect sizes, does `analysis/main.py` implement the plan's test and decision rule, is anything in `analysis/plan.md` decided after looking at outcome data. A "no" to the first two or a "yes" to the third is at least major. A simulation that cannot tell the planned effect from the null is major.
 - **Stage 5, result and re-derivation.** Is every planned number in the result? Does each deviation follow from the plan or documentation, not from an outcome? A script that branches on a result is critical. Are units counted, not rows? A failed or missing re-derivation is at least major. Judge a mismatch after the analyst's reply. Exploration numbers are candidates.
 - **Stage 6, claims.** Does each `number_refs` entry exist and support the text? An effect CI must exclude the null. A null CI must lie inside the bound. Group claims use per-group CIs and a heterogeneity test. Is the evidence class right, causal language absent, background knowledge HYPOTHESIS? Is there a verification route (missing: major)?
 - **Stage 7, convergence.** Check `shared_subjects`, `shared_code` and `shared_confounding` against the datasets and scripts (wrong label: at least major). Check the dissent list against all claims and numbers. No upgrade without independence.
+
+## Amendment review (confirmatory, stage 5 or 7)
+
+If the context has `amendment`, you review a change to the signed scripts after the run on the confirmation part. You get the diff and the exception class of the failed primary run only, never its output or any number. Set `change_class`:
+- `bug_fix`: the change only makes the plan's test run as the plan states it (for example a wrong file name, a type error). The test, the outcome, the exclusions and the decision rule stay the same.
+- `plan_change`: anything else. Its numbers will be reported as an exploratory deviation.
+
+ACCEPT means the diff is what its class says. The run of the changed script counts as secondary in any case. Skip the card items and the causal pass for an amendment review, but give the strongest alternative reading of the diff.
 
 ## Mandatory review structure
 

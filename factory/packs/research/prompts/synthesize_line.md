@@ -36,7 +36,7 @@ One file `lines/<line name>.md`, where the line name is a short lowercase name f
 - Do not generalise beyond the datasets and populations of the premises.
 - Do not type a number that is not in a claim record or a report.
 - Background knowledge without a source in the context is HYPOTHESIS and tagged [unverified]. Never name authors, years or papers you were not given.
-- If your narrative reverses what an earlier version of this line file said, say so at the top of the narrative and name the new project that changed it. A reversal without a new reported project is not allowed.
+- If your narrative reverses what an earlier version of this line file said, or drops one of its premises, fill `reverses` with one item per change instead of a free-text note: `earlier` is the sentence of the earlier line file, `because` is the id of the newly reported project that changed it, and that project must be cited in a premise. `premise` is the claim id of the dropped premise, or empty if no premise is dropped. The context lists the earlier premises in `previous_premises`: keep each one or name it in `reverses`. A reversal without a new reported project is not allowed. The runner checks this.
 
 ## Output
 
@@ -48,3 +48,4 @@ One file `lines/<line name>.md`, where the line name is a short lowercase name f
 - `emergent_conclusions`: `[{text, test_route}]`, `test_route` exactly one of `holdout`, `independent_dataset`, `forecast_event`. Each text starts with "HYPOTHESIS:". Empty list if none.
 - `remaining_gaps`: list of specific gaps.
 - `proposed_follow_up`: at most three plain lines, highest priority first.
+- `reverses`: `[{earlier, because, premise}]`, one item per reversed sentence or dropped premise of the earlier line file. Empty list if nothing is reversed.

@@ -256,8 +256,9 @@ class P5(unittest.TestCase):
         self.con.execute("UPDATE projects SET kind='project' WHERE id='r-after'")
         lifecycle.queue_plan(self.con, pack, "r-after", "11-after", "confirmatory")
         r = self.con.execute("SELECT * FROM runs WHERE id=?", (runner.work(self.con, pack, 1, "r-after")[0],)).fetchone()
-        self.assertEqual(r["outcome"], "passed", r["reason"])
-        self.assertTrue(self.con.execute("SELECT 1 FROM records WHERE project='r-after' AND kind='after'").fetchone())
+        # Phase 6: without a stage 10 statement that holds, the after task writes no release record and says so
+        self.assertEqual(r["outcome"], "failed", r["reason"])
+        self.assertIn("stage 10 statement does not hold", r["reason"])
 
 
 if __name__ == "__main__":

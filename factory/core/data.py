@@ -8,8 +8,9 @@ Two runner steps around one agent step:
 3. `split`: assign every unit once for the whole dataset, exploration if sha256(seed:id) < ratio.
    The seed belongs to host plus record, so a new version keeps old units in their parts.
    The seed and the confirmation hashes stay with the runner, never in agent context.
-The confirmation part is never mounted before a freeze (Phase 6). Every fetch, split, mount and
-agent read of data docs is logged in data_access.
+The confirmation part is released only by `release_confirm` (Phase 6): a confirmatory project whose
+stage 3 statement verifies now and which holds the holdout lock. Every fetch, split, mount and agent
+read of data docs is logged in data_access.
 """
 import csv
 import hashlib
@@ -361,19 +362,86 @@ def strip_ddi_stats(xml_bytes):
     return ET.tostring(root, encoding="utf-8")
 
 
+# Document types allowed into a worktree. Everything else stays in the store: binary data (.dta, .sav, .rds, .xlsx),
+# generated outputs (.tex tables, .eps and image figures, .log, rendered .html), which carry full-sample statistics,
+# and uploaded .xml codebooks, which can carry them too (the runner writes its own DDI codebook without statistics).
+DOC_EXT = (".txt", ".md", ".pdf", ".do", ".ado", ".r", ".py", ".sas", ".sps", ".m", ".jl")
+LOG_MARKS = ("Number of obs", "Coef.", "Std. Err.", "Residual standard error", "log type:", "Prob > ")
+NUM = re.compile(r"^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?%?$")
+
+
+def id_values(root, files, cap=200_000):
+    """Values of the deposit's own id-like columns (text of 3 or more characters, 90 percent unique over at least
+    20 rows): a document that repeats them holds data."""
+    out = set()
+    for e in files:
+        p = Path(root) / "raw" / e["name"]
+        if not e["name"].lower().endswith(TABLE_EXT) or not p.is_file():
+            continue
+        try:
+            _, rows = read_table(p)
+        except DataError:
+            continue
+        body = rows[1:]
+        for i in range(len(rows[0])):
+            vals = [r[i].strip() for r in body if len(r) > i and len(r[i].strip()) >= 3]
+            if len(vals) >= 20 and len(set(vals)) >= 0.9 * len(vals):
+                out.update(vals[: cap - len(out)])
+        if len(out) >= cap:
+            break
+    return out
+
+
+def holds_values(path, ids=frozenset()):
+    """The whole file read: binary content, a Stata input block, 5 or more lines with 3 or more tokens that are
+    mostly numbers, one line with more than 50 numbers, the marks of a statistics output log, or 5 or more values
+    of the deposit's id columns. Such a file stays in the store."""
+    raw = Path(path).read_bytes()
+    if b"\x00" in raw or sum(1 for b in raw[:65536] if b < 9 or 13 < b < 32) > 0.05 * max(1, len(raw[:65536])):
+        return True
+    text = raw.decode("utf-8", errors="replace")
+    if re.search(r"(?im)^\s*input\b[^\n]*\n(.*\n)*?\s*end\s*$", text):
+        return True
+    if ids and sum(1 for t in set(re.split(r"[\s,;|()\[\]{}\"'<>=:]+", text)) if t in ids) >= 5:
+        return True
+    rows = 0
+    for line in text.splitlines():
+        toks = [t for t in re.split(r"[\s,;|]+", line.strip()) if t]
+        nums = sum(1 for t in toks if NUM.match(t.strip("()[]{}'\"")))
+        if nums > 50:
+            return True
+        if len(toks) >= 3 and nums * 2 > len(toks):
+            rows += 1
+            if rows >= 5:
+                return True
+    return any(m in text for m in LOG_MARKS)
+
+
+def doc_type_allowed(name):
+    n = name.lower()
+    if n.endswith(DOC_EXT):
+        return True
+    return n.startswith("readme") and "." not in n   # a bare README; README_data.json or readme.xlsx is not a document
+
+
 def doc_files(root, files):
-    """Files that may go into a worktree: not a listed table, not inside an archive, under 2 MB
-    (a PDF under 5 MB), and no table found by the sniff."""
+    """Files that may go into a worktree: a README or an allowed document type, not a listed table, not inside
+    an archive, under 2 MB (a PDF under 5 MB), and no table found by the sniff."""
     out = []
+    ids = None
     for e in files:
         n = e["name"]
         p = Path(root) / "raw" / n
+        if not doc_type_allowed(n):
+            continue
         if n.lower().endswith(TABLE_EXT) or n.lower().endswith(ARCHIVE_EXT) or e.get("extracted") or not p.is_file():
             continue
-        cap = 5_000_000 if n.lower().endswith(".pdf") else 2_000_000
+        cap = 64_000_000 if n.lower().endswith(".pdf") else 2_000_000   # instrument screenshots can be large PDFs
         if p.stat().st_size >= cap:
             continue
-        if not n.lower().endswith(".pdf") and looks_like_table(p):
+        if ids is None:
+            ids = id_values(root, files)
+        if not n.lower().endswith(".pdf") and (looks_like_table(p) or holds_values(p, ids)):
             continue
         out.append(n)
     return out
@@ -437,9 +505,11 @@ def fetch(spec, policy, wt):
         by_name[f["name"]] = f
     wanted = [f["name"] if isinstance(f, dict) else f for f in (spec.get("files") or [])] or \
              [n for n, f in by_name.items() if not f["restricted"]]
+    # a plan may name a file with the deposit's folder path: the host lists the bare name, which must then be unique
+    wanted = [n if n in by_name else n.replace("\\", "/").rsplit("/", 1)[-1] for n in wanted]
     missing = [n for n in wanted if n not in by_name]
     if missing:
-        raise DataError(f"files not in the host listing: {missing[:5]}")
+        raise DataError(f"files not in the host listing: {missing[:5]}. The host lists: {sorted(by_name)[:60]}")
     if any(by_name[n]["restricted"] for n in wanted):
         raise DataError("restricted files need access rights: not fetched")
     sizes = {n: (by_name[n].get("size") or 0) + ((by_name[n].get("original") or {}).get("size") or 0) for n in wanted}
@@ -450,7 +520,7 @@ def fetch(spec, policy, wt):
     root = store_dir(key)
     if (root / "catalogue.json").exists():   # fetched before: same files and, later, the same split for every project
         rec = json.loads((root / "catalogue.json").read_text())
-        rec.update(reused=True, id=spec["id"])
+        rec.update(reused=True, id=spec["id"], **plan_notes(spec))
         write_worktree_files(rec, root, wt)
         return rec
     tmp = root.with_name(root.name + ".fetching")
@@ -495,16 +565,28 @@ def fetch(spec, policy, wt):
         rec["docs"].append({"name": "codebook-ddi.xml", "sha256": sha256(tmp / "raw" / "codebook-ddi.xml"),
                             "note": "DDI export of the host, summary statistics and category counts removed"})
     (tmp / "catalogue.json").write_text(json.dumps(rec, indent=2))
+    rec.update(plan_notes(spec))   # the plan's own reading of the terms, for this project's register row only
     tmp.rename(root)
     make_read_only(root)
     write_worktree_files(rec, root, wt)
     return rec
 
 
+def plan_notes(spec):
+    """What the data plan states about use and terms (an agent's reading, shown as such in the register row)."""
+    return {k: str(spec[k])[:600] for k in ("commercial_use", "licence_quote") if spec.get(k)}
+
+
 def write_worktree_files(rec, root, wt):
     """Docs (untrusted text for the agents), column names per table, and the register row."""
     docs = Path(wt) / "data" / "docs" / rec["id"]
-    docs.mkdir(parents=True, exist_ok=True)
+    if docs.exists():
+        shutil.rmtree(docs)   # no file of an older fetch or another deposit stays in this folder
+    docs.mkdir(parents=True)
+    # the current rule, not the list stored at the first fetch: it can drop files and add newly allowed ones
+    sha = {e["name"]: e.get("sha256") for e in rec["files"]}
+    rec["docs"] = [{"name": n, "sha256": sha.get(n)} for n in doc_files(root, rec["files"])] + \
+                  [d for d in rec["docs"] if d["name"] == "codebook-ddi.xml"]
     for d in rec["docs"]:
         (docs / d["name"]).write_bytes((Path(root) / "raw" / d["name"]).read_bytes())
     cat = Path(wt) / "data" / "catalogue"
@@ -516,7 +598,9 @@ def write_worktree_files(rec, root, wt):
         f"# Data register row: {rec['id']}\n\n| Field | Value |\n|---|---|\n"
         f"| Source | {rec['landing']} |\n| Record | {rec['record']} version {rec['version']} |\n"
         f"| Licence (as seen at fetch) | {rec['licence_as_seen']} ({rec['licence']}) |\n"
-        f"| Commercial use | {'yes' if rec['licence'] in ('CC0-1.0', 'CC-BY-4.0') else 'check'} |\n"
+        f"| Commercial use (licence) | {'yes' if rec['licence'] in ('CC0-1.0', 'CC-BY-4.0') else 'check'} |\n"
+        + (f"| Commercial use and terms (data plan's reading) | {rec['commercial_use']} |\n" if rec.get("commercial_use") else "")
+        + (f"| Licence quote (data plan) | {rec['licence_quote']} |\n" if rec.get("licence_quote") else "") +
         f"| Access route | {rec['host']} API, fetched by the runner on {rec['fetched']} |\n"
         f"| Files | {len(rec['files'])}, sha256 in the catalogue JSON |\n"
         f"| Store key | {rec['key']} |\n")
@@ -525,9 +609,17 @@ def write_worktree_files(rec, root, wt):
 # ---------------- step 3: split ----------------
 
 def norm_unit(v):
+    """One spelling per unit id: 7, 7.0 and 7.0E0 are one unit (a table export may write ids as decimals or in
+    scientific notation). Plain digit strings stay as they are, so leading zeros keep their meaning."""
+    import decimal
     s = str(v).strip().strip('"').strip()
-    if re.fullmatch(r"-?\d+\.0+", s):
-        s = s.split(".")[0]
+    if re.fullmatch(r"-?(\d+\.\d*|\d*\.\d+|\d+)([eE][-+]?\d+)?", s) and not re.fullmatch(r"-?\d+", s):
+        try:
+            d = decimal.Decimal(s)
+            if d == d.to_integral_value():
+                return str(int(d))
+        except decimal.InvalidOperation:
+            pass
     return s
 
 
@@ -617,6 +709,11 @@ def split(key, units, policy):
                            "units_confirm": len(units_co), "rows_without_unit": no_unit, "short_rows": short,
                            "explore_sha256": sha256(ex_p)})
         priv_tables.append({"file": t, "confirm_sha256": sha256(co_p)})
+    person = [p for p in pub_tables if not p.get("reference")]
+    if len(person) > 1 and len(all_units) > 1.5 * max(p["units_explore"] + p["units_confirm"] for p in person):
+        # the same persons under two spellings would land in both parts: refuse rather than guess
+        raise DataError(f"the person tables share few unit ids in {ucol!r} ({len(all_units)} distinct over "
+                        f"{[p['units_explore'] + p['units_confirm'] for p in person]} per table): check how the ids are written")
     if len(all_units) < policy.get("min_units", 50):
         raise DataError(f"only {len(all_units)} units in {ucol!r}: at least {policy.get('min_units', 50)} are needed for a split")
     public = {"key": key, "unit_column": ucol, "ratio": ratio, "units": len(all_units), "tables": pub_tables,
@@ -634,32 +731,76 @@ def split(key, units, policy):
 
 # ---------------- views for the sandbox and the access log ----------------
 
-def view(con, key, part, project, run, allow_confirm=False, withhold=()):
-    """Host directory of a data part for a read-only sandbox mount. Logged. The confirmation part
-    needs a freeze (Phase 6): without allow_confirm it is refused. `withhold` names columns the
-    view leaves out (for example the outcome columns before unblinding)."""
+def release_confirm(con, project, key):
+    """The one gate in front of the confirmation part. Returns its host directory or raises DataError.
+    It needs: the project is confirmatory (effective mode), its stage 3 statement verifies now with the current
+    hashes, the project holds the holdout lock of the dataset's seed key, and the trust root is root-owned
+    (test mode excepted)."""
+    import importlib
+    from . import gates, owner
+    proj = con.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
+    if not proj or gates.effective_mode(con, project) != "confirmatory":
+        raise DataError("the confirmation part is released only to a confirmatory project")
+    pack = importlib.import_module(f"factory.packs.{proj['pack']}.pack")
+    st3 = getattr(pack, "PREREG_STAGE", "3-design")
+    ok, problems, info = owner.decision(con, pack, project, st3, gates.last_input(con, pack, project, st3))
+    if not ok:
+        raise DataError("the confirmation part is not released: the stage 3 statement does not hold now ("
+                        + "; ".join(problems[:5]) + ")")
+    sk = confirm_seed_key(con, key)
+    r = con.execute("SELECT project FROM holdout_locks WHERE seed_key=?", (sk,)).fetchone()
+    if not r or r[0] != project:
+        raise DataError(f"the confirmation part of {key} is not released: this project does not hold the holdout lock of {sk}")
+    if info.get("trust_root") != "root-owned" and not owner.test_mode(con):
+        raise DataError(f"the confirmation part is not released: trust root {info.get('trust_root')} (owner step O2 puts it under root)")
+    root = store_dir(key)
+    if not (root / "split" / "confirm").exists():
+        raise DataError(f"dataset {key} is not split yet")
+    return root / "split" / "confirm"
+
+
+def confirm_seed_key(con, key):
+    """The seed key of a stored dataset: from its private split meta, else from host and record."""
+    m = store_dir(key) / "split" / "meta.json"
+    if m.exists():
+        sk = (json.loads(m.read_text()).get("private") or {}).get("seed_key")
+        if sk:
+            return sk
+    r = con.execute("SELECT host, record FROM datasets WHERE key=?", (key,)).fetchone()
+    return seed_key(r["host"], r["record"]) if r else key
+
+
+def view(con, key, part, project, run, withhold=()):
+    """Host directory of a data part for a read-only sandbox mount. Logged. The confirmation part goes
+    through release_confirm. `withhold` names columns the view leaves out."""
     root = store_dir(key)
     if not (root / "split").exists():
         raise DataError(f"dataset {key} is not split yet")
-    if part == "confirm" and not allow_confirm:
-        log_access(con, key, project, run, "refused", part, str(root))
-        raise DataError("the confirmation part is not mounted before a freeze")
-    p = root / "split" / ("explore" if part == "explore" else "confirm")
+    if part == "confirm":
+        try:
+            p = release_confirm(con, project, key)
+        except DataError:
+            log_access(con, key, project, run, "refused", part, str(root))
+            raise
+    else:
+        p = root / "split" / "explore"
     if withhold:
         p = withheld_copy(p, sorted(withhold), DATA_ROOT / "views")
     log_access(con, key, project, run, "mount" + ("_withheld:" + ",".join(sorted(withhold)) if withhold else ""), part, str(p))
     return p
 
 
-def part_path(key, part, withhold=(), pilot_units=None):
+def part_path(key, part, withhold=(), pilot_units=None, con=None, project=None):
     """Host directory of a split part, without logging (the runner logs the mount when it ingests the run).
-    The confirmation part is never returned here: it needs a freeze (Phase 6). pilot_units limits the
-    exploration part to that many units, chosen by a seeded hash rank (the same units every time)."""
+    The confirmation part only through release_confirm (it needs the ledger and the project). pilot_units limits
+    the exploration part to that many units, chosen by a seeded hash rank (the same units every time)."""
     root = store_dir(key)
     if not (root / "split").exists():
         raise DataError(f"dataset {key} is not split yet")
     if part != "explore":
-        raise DataError("the confirmation part is not mounted before a freeze")
+        if con is None or not project:
+            raise DataError("the confirmation part is released only through release_confirm")
+        return release_confirm(con, project, key)
     p = root / "split" / "explore"
     if pilot_units:
         p = pilot_copy(key, p, int(pilot_units))
@@ -736,9 +877,9 @@ def withheld_copy(src, cols, views_root):
     return dst
 
 
-def log_access(con, dataset, project, run, kind, part, path):
-    con.execute("INSERT INTO data_access(dataset, project, run, kind, part, path, created) VALUES(?,?,?,?,?,?,?)",
-                (dataset, project, run, kind, part, path, time.time()))
+def log_access(con, dataset, project, run, kind, part, path, script_sha=None, task_type=None):
+    con.execute("INSERT INTO data_access(dataset, project, run, kind, part, path, created, script_sha, task_type) VALUES(?,?,?,?,?,?,?,?,?)",
+                (dataset, project, run, kind, part, path, time.time(), script_sha, task_type))
 
 
 def log_agent_reads(con, project, run, canary_path):
@@ -759,6 +900,9 @@ def log_agent_reads(con, project, run, canary_path):
             ds = parts[2] if len(parts) > 2 and parts[1] in ("docs", "catalogue") else None
             if ds and parts[1] == "catalogue":
                 ds = re.sub(r"(\.columns)?\.(json|md)$", "", ds)
+            if ds:   # logged by store key, so a later project on the same data sees the read (6.7)
+                k = con.execute("SELECT key FROM dataset_names WHERE project=? AND slug=?", (project, ds)).fetchone()
+                ds = k[0] if k else ds
             log_access(con, ds, project, run, "agent_read_blocked" if blocked else "agent_read", "docs", t)
             n += 1
         elif tool == "WebFetch" and blocked:

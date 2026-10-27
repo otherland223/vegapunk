@@ -5,6 +5,9 @@ Data parts are mounted read-only at /data/<dataset id>. A script writes only to 
 with named numbers, tables and figures from the plotting helper. The runner copies /out into a
 read-only result store, hashes every file and registers every number with the hashes of its script,
 environment and inputs. `reproduce` runs the scripts again and compares the numbers.
+Checkpoints (D-024): an exploratory run_script or run_rederive run also gets one writable folder at /ckpt, keyed by
+task type, project, script, lock and inputs, so a run killed by a restart resumes from its finished units. /ckpt is
+never a result: nothing of it reaches the result store, and it is deleted after a registered success.
 """
 import fcntl
 import hashlib
@@ -21,6 +24,13 @@ from . import db
 ENV_ROOT = db.STATE / "env"
 RESULTS_ROOT = db.STATE / "results"
 HELPER_DIR = Path(__file__).resolve().parent / "sandbox_lib"
+PYTHON_PIN = "3.14.8"   # the patch release of the analysis environment (Phase 6, 6.7): confirmatory runs need exactly this
+HARNESS = HELPER_DIR / "confirm_harness.py"
+CKPT_ROOT = RESULTS_ROOT / "ckpt"
+CKPT_CAP = 4 << 30           # total cap of one checkpoint folder (D-024, owner default 4 GB)
+CKPT_KEEP_S = 14 * 86400     # a folder left by a failed run is kept this long after its last run
+CKPT_POLL_S = 2.0            # how often a running sandbox's checkpoint folder is measured
+CKPT_OVER = -125             # return code of a run stopped because its checkpoint folder went over the cap
 BOOT = ("import sys; sys.path.insert(0, '/factorylib'); import runpy; "
         "runpy.run_path('/job/script.py', run_name='__main__')")
 
@@ -54,7 +64,7 @@ def ensure_env(lock):
         if ok.exists():
             return json.loads(ok.read_text())
         shutil.rmtree(venv, ignore_errors=True)
-        subprocess.run(["uv", "venv", "-q", "--python", "3.14", str(venv)], check=True, timeout=600)
+        subprocess.run(["uv", "venv", "-q", "--python", PYTHON_PIN, str(venv)], check=True, timeout=600)
         subprocess.run(["uv", "pip", "install", "-q", "--require-hashes", "-r", str(lock)], check=True, timeout=1800,
                        env=dict(os.environ, VIRTUAL_ENV=str(venv)))
         py = subprocess.run([str(venv / "bin" / "python"), "-c", "import sys; print(sys.version.split()[0])"],
@@ -80,8 +90,73 @@ def user_processes():
     return n
 
 
-def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb=8192):
+# ---------------- checkpoint folders (D-024, K1) ----------------
+
+def ckpt_key(task_type, project, script_sha, lock_sha, inputs):
+    """The key of a checkpoint folder: a changed script, environment or input gets a new, empty folder, and the
+    analyst's run and the critic's run never share one (the task type is part of the key)."""
+    if task_type not in ("run_script", "run_rederive"):
+        raise ValueError(f"no checkpoint folder for task type {task_type!r}")
+    return sha_bytes(json.dumps([task_type, project, script_sha, lock_sha, inputs], sort_keys=True).encode())[:32]
+
+
+def ckpt_dir(key, task_type=None, project=None):
+    """The host folder bound at /ckpt for this key, made if needed. Its meta file sits next to it, out of the
+    sandbox's reach, and records the last run that used it (the 14 day rule counts from there)."""
+    root = CKPT_ROOT / key
+    (root / "ckpt").mkdir(parents=True, exist_ok=True, mode=0o700)
+    meta = root / "meta.json"
+    m = json.loads(meta.read_text()) if meta.exists() else {"key": key, "task_type": task_type, "project": project, "created": time.time()}
+    m["last_run"] = time.time()
+    tmp = root / "meta.json.tmp"
+    tmp.write_text(json.dumps(m))
+    os.replace(tmp, meta)
+    return root / "ckpt"
+
+
+def drop_ckpt(key):
+    """Delete a checkpoint folder (after a registered success)."""
+    if key and len(key) == 32 and all(c in "0123456789abcdef" for c in key):
+        shutil.rmtree(CKPT_ROOT / key, ignore_errors=True)
+
+
+def prune_ckpt(now=None):
+    """Delete checkpoint folders whose last run is older than CKPT_KEEP_S (a failed run that nobody resumed)."""
+    now = now or time.time()
+    if not CKPT_ROOT.exists():
+        return []
+    gone = []
+    for d in CKPT_ROOT.iterdir():
+        try:
+            last = json.loads((d / "meta.json").read_text()).get("last_run") or d.stat().st_mtime
+        except (OSError, ValueError):
+            last = d.stat().st_mtime
+        if now - last > CKPT_KEEP_S:
+            shutil.rmtree(d, ignore_errors=True)
+            gone.append(d.name)
+    return gone
+
+
+def ckpt_usage(folder):
+    """Bytes a checkpoint folder holds: each entry counts with its size, its allocated blocks or 4 KB, whichever is
+    largest, so neither sparse files nor many empty files get round the cap."""
+    total = 0
+    for root, dirs, files in os.walk(folder, followlinks=False):
+        for name in dirs + files:
+            try:
+                st = os.lstat(os.path.join(root, name))
+            except OSError:
+                continue
+            total += max(st.st_size, st.st_blocks * 512, 4096)
+    return total
+
+
+def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb=8192, extra=None, logs_to=None,
+        ckpt=None, ckpt_cap=None):
     """Run one script. mounts: {name: host dir} mounted read-only at /data/<name>. Returns the run report.
+    extra: {sandbox path under /job: host file} more read-only files (the confirm harness). logs_to: a directory
+    that keeps the full stdout and stderr (confirm runs: for the owner only). ckpt: a host folder bound writable at
+    /ckpt (FACTORY_CKPT=/ckpt), measured every CKPT_POLL_S: over ckpt_cap bytes the run is stopped and fails.
     Limits: memory, 512 more processes than the user has now, 1 GB per written file, 1 GB /tmp, output to files."""
     out_dir = Path(out_dir)
     shutil.rmtree(out_dir, ignore_errors=True)
@@ -94,28 +169,128 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
            "--symlink", "usr/bin", "/bin", "--proc", "/proc", "--dev", "/dev", "--size", str(1 << 30), "--tmpfs", "/tmp",
            "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
            "--setenv", "HOME", "/tmp", "--setenv", "MPLBACKEND", "Agg", "--setenv", "MPLCONFIGDIR", "/tmp/mpl",
+           "--setenv", "FACTORY_SANDBOX_S", str(int(timeout)),   # the script plans its work against this wall budget
            "--ro-bind", venv, venv, "--ro-bind", str(HELPER_DIR), "/factorylib",
            "--ro-bind", str(Path(script).resolve()), "/job/script.py", "--bind", str(out_dir.resolve()), "/out", "--chdir", "/job"]
     if vocabulary and Path(vocabulary).exists():
         cmd += ["--ro-bind", str(Path(vocabulary).resolve()), "/job/vocabulary.csv"]
+    cap = CKPT_CAP if ckpt_cap is None else int(ckpt_cap)
+    if ckpt is not None:   # the only writable place besides /out; the file size limit below applies here too
+        ckpt = Path(ckpt).resolve()
+        cmd += ["--bind", str(ckpt), "/ckpt", "--setenv", "FACTORY_CKPT", "/ckpt"]
+    for dst, src in sorted((extra or {}).items()):
+        cmd += ["--ro-bind", str(Path(src).resolve()), dst]
     for name, host in sorted(mounts.items()):
         cmd += ["--ro-bind", str(Path(host).resolve()), f"/data/{name}"]
     cmd += ["/usr/bin/prlimit", f"--as={mem_mb * 1024 * 1024}", f"--nproc={user_processes() + 512}", f"--fsize={1 << 30}",
             "--", f"{venv}/bin/python", "-I", "-c", BOOT]
     t0 = time.time()
+    at_start = sum(1 for _ in ckpt.iterdir()) if ckpt is not None else None
+    over = False
     with open(logs / "stdout.txt", "wb") as fo, open(logs / "stderr.txt", "wb") as fe:
+        proc = subprocess.Popen(cmd, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL)
         try:
-            rc = subprocess.run(cmd, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, timeout=timeout).returncode
-        except subprocess.TimeoutExpired:
-            rc = -9
+            while True:
+                try:
+                    rc = proc.wait(timeout=max(0.05, min(CKPT_POLL_S if ckpt is not None else timeout, t0 + timeout - time.time())))
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+                if ckpt is not None and ckpt_usage(ckpt) > cap:
+                    over = True
+                elif time.time() < t0 + timeout:
+                    continue
+                proc.kill()   # bwrap dies, and with it the sandbox (--die-with-parent)
+                proc.wait()
+                rc = CKPT_OVER if over else -9
+                break
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+    if ckpt is not None and rc != CKPT_OVER and ckpt_usage(ckpt) > cap:   # written in the last moments of the run
+        over, rc = True, CKPT_OVER
     def tail(f, n=20000):
         with open(f, "rb") as h:
             h.seek(max(0, os.path.getsize(f) - n))
             return h.read().decode("utf-8", "replace")
     se = tail(logs / "stderr.txt") + (f"\ntimeout after {timeout} s" if rc == -9 else "")
+    if over:
+        se += f"\ncheckpoint folder /ckpt is over its cap of {cap} bytes: the run was stopped (write less state per unit)"
     rep = {"returncode": rc, "stdout": tail(logs / "stdout.txt"), "stderr": se, "seconds": round(time.time() - t0, 2)}
+    if ckpt is not None:
+        rep["ckpt_files_at_start"] = at_start
+    if logs_to:
+        Path(logs_to).mkdir(parents=True, exist_ok=True)
+        for f in ("stdout.txt", "stderr.txt"):
+            shutil.copyfile(logs / f, Path(logs_to) / f)
     shutil.rmtree(logs, ignore_errors=True)
     return rep
+
+
+def run_harness(main_py, mounts, out_dir, env_info, config, simulate_py=None, vocabulary=None, logs_to=None, timeout=1800):
+    """Run the factory's confirm harness: config["mode"] "real" runs analyse('/data') of main_py on the mounts, "generate"
+    runs generate() of simulate_py (and has no main.py). The config file is the same for every real-mode call."""
+    out_dir = Path(out_dir)
+    cfg = out_dir.parent / (out_dir.name + ".harness.json")
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text(json.dumps(config))
+    extra = {"/job/harness.json": cfg}
+    if main_py:
+        extra["/job/main.py"] = main_py
+    if simulate_py:
+        extra["/job/simulate.py"] = simulate_py
+    try:
+        return run(HARNESS, mounts, out_dir, env_info, vocabulary=vocabulary, timeout=timeout, extra=extra, logs_to=logs_to)
+    finally:
+        cfg.unlink(missing_ok=True)
+
+
+def harness_call(main_py, tables, env_info, vocabulary=None, timeout=1800, logs_to=None):
+    """One real-mode harness run of analyse('/data'). tables: {dataset id: {file name: host path}}, copied into a fresh
+    directory with a random name and mounted at /data/<dataset id>. The real run on the confirmation part and every
+    simulated dataset go through here, so the sandbox looks the same to the script in both. Returns
+    (report, out dir, data dir); the caller removes both dirs."""
+    import secrets
+    base = RESULTS_ROOT / "tmp"
+    data, out = base / secrets.token_hex(8), base / secrets.token_hex(8)
+    for ds, files in tables.items():
+        (data / ds).mkdir(parents=True)
+        for name, src in files.items():
+            shutil.copyfile(src, data / ds / name)
+    rep = run_harness(main_py, {ds: data / ds for ds in tables}, out, env_info, {"mode": "real"}, vocabulary=vocabulary,
+                      logs_to=logs_to, timeout=timeout)
+    return rep, out, data
+
+
+# Library errors a confirm run may name to agents. Anything else is "other error": the class name and the exit code
+# of a script on the confirmation part are a channel for its values, so only fixed names leave it (Phase 6 review fix 5).
+LIBRARY_ERRORS = {"numpy.linalg.LinAlgError", "numpy.exceptions.AxisError", "pandas.errors.ParserError", "pandas.errors.EmptyDataError",
+                  "pandas.errors.IntCastingNaNError", "statsmodels.tools.sm_exceptions.PerfectSeparationError",
+                  "scipy.linalg.LinAlgError", "patsy.PatsyError"}
+
+
+def error_class(stderr):
+    """The exception class of the last traceback in stderr, if it is a builtin exception or a listed library error.
+    Read only from the line after a 'Traceback (most recent call last):' block, nothing of its message."""
+    import builtins
+    lines = (stderr or "").splitlines()
+    starts = [i for i, l in enumerate(lines) if l.startswith("Traceback (most recent call last):")]
+    if not starts:
+        return "other error"
+    for l in lines[starts[-1] + 1:]:
+        if l and not l[0].isspace():   # the first unindented line after the frames is the exception line
+            name = l.split(":", 1)[0].strip()
+            b = getattr(builtins, name, None)
+            if isinstance(b, type) and issubclass(b, BaseException) or name in LIBRARY_ERRORS:
+                return name
+            return "other error"
+    return "other error"
+
+
+def exit_word(rc):
+    """The exit code as agents may see it: 'zero', 'nonzero' or 'timeout'."""
+    return "timeout" if rc == -9 else ("zero" if rc == 0 else "nonzero")
 
 
 MAX_OUT_FILES, MAX_OUT_BYTES = 2000, 500 * 1024 * 1024
@@ -206,7 +381,7 @@ def store(run_id, out_dir, script, vocabulary=None):
         raise AnalysisError(f"result store {dst} exists already")
     check_out_tree(out_dir)
     shutil.copytree(out_dir, dst / "out", symlinks=True)
-    shutil.copyfile(script, dst / "script.py")
+    shutil.copyfile(script, dst / "script.py")   # for a confirm run: the signed analysis/main.py the harness ran
     if vocabulary and Path(vocabulary).exists():
         shutil.copyfile(vocabulary, dst / "vocabulary.csv")
     from .data import make_read_only
@@ -214,9 +389,14 @@ def store(run_id, out_dir, script, vocabulary=None):
     return dst
 
 
-def compare(claimed, derived, tolerances=None):
+DEFAULT_REL = 1e-6   # D-024 (2026-10-27): the default for a number with no plan tolerance, was 1e-9
+COMPARISON_RULE = "D-024: plan tolerance, else relative 1e-6 with an absolute floor of 1e-6 below 1"
+
+
+def compare(claimed, derived, tolerances=None, rel=DEFAULT_REL):
     """Compare numbers by name. A match is within the plan's tolerance for that number (absolute, set before data),
-    else a relative 1e-9. Tolerances written by a script are never used."""
+    or the default relative rel (absolute below 1), whichever is larger. Tolerances written by a script are never
+    used. Each row names the rule that decided it (D-024): "plan" or "default rel <rel>"."""
     rows = []
     tolerances = tolerances or {}
     for name, c in sorted(claimed.items()):
@@ -224,9 +404,11 @@ def compare(claimed, derived, tolerances=None):
         if d is None:
             rows.append({"name": name, "claimed": c["value"], "derived": None, "match": False, "why": "not derived"})
             continue
-        tol = max(float(tolerances.get(name) or 0.0), 1e-9 * max(1.0, abs(c["value"])))
+        plan_tol, default = float(tolerances.get(name) or 0.0), rel * max(1.0, abs(c["value"]))
+        tol = max(plan_tol, default)
         ok = abs(c["value"] - d["value"]) <= tol
-        rows.append({"name": name, "claimed": c["value"], "derived": d["value"], "tolerance": tol, "match": ok})
+        rows.append({"name": name, "claimed": c["value"], "derived": d["value"], "tolerance": tol, "match": ok,
+                     "rule": "plan" if plan_tol >= default else f"default rel {rel:g}"})
     return rows
 
 
@@ -240,9 +422,11 @@ def input_hashes(mounts):
     return out
 
 
-def reproduce(con, project, lock, tolerances=None):
+def reproduce(con, project, lock, tolerances=None, timeout=1800):
     """Run every registered analysis script of a project again from its stored copy, on the same data parts, and
     compare each number with the registry, and the environment and input hashes with the run record.
+    timeout: the project's sandbox budget (K5). A checkpointed run starts with an empty /ckpt of its own, never the
+    run's folder: a reproduction is a full fresh run. A confirm run gets no /ckpt, as in Phase 6.
     Returns (all_match, rows)."""
     import tempfile
     from .data import part_path
@@ -255,7 +439,18 @@ def reproduce(con, project, lock, tolerances=None):
             rows.append({"run": r["run"], "name": "*", "match": False, "why": "stored script differs from its hash"})
             ok = False
             continue
-        mounts = {m["id"]: str(part_path(m["key"], m["part"], m.get("withhold") or [])) for m in b["mounts"]}
+        try:   # a confirm mount goes through release_confirm again, logged as a reproduction (Phase 6)
+            mounts = {m["id"]: str(part_path(m["key"], m["part"], m.get("withhold") or [], con=con, project=project)) for m in b["mounts"]}
+        except Exception as e:
+            rows.append({"run": r["run"], "name": "*", "match": False, "why": f"no mount: {e}"})
+            ok = False
+            continue
+        confirm = any(m["part"] == "confirm" for m in b["mounts"])
+        if confirm:   # logged apart: a reproduction of a signed script is not a new look at the confirmation part
+            from .data import log_access
+            for m in b["mounts"]:
+                if m["part"] == "confirm":
+                    log_access(con, m["key"], project, f"reproduce:{r['run']}", "reproduce_mount", "confirm", m["key"], b["script_sha"], "reproduce")
         for what, then, now in (("lock", b["env"].get("lock_sha"), env["lock_sha"]), ("python", b["env"].get("python"), env["python"]),
                                 ("inputs", b.get("input_hashes"), input_hashes(mounts))):
             if then != now:
@@ -263,9 +458,18 @@ def reproduce(con, project, lock, tolerances=None):
                 ok = False
         vocab = Path(b["store"]) / "vocabulary.csv"
         with tempfile.TemporaryDirectory(prefix="factory-repro-") as tmp:
-            rep = run(script, mounts, Path(tmp) / "out", env, vocabulary=vocab if vocab.exists() else None)
-            if rep["returncode"] != 0:
-                rows.append({"run": r["run"], "name": "*", "match": False, "why": f"exit {rep['returncode']}: {rep['stderr'][-300:]}"})
+            if b.get("harness"):   # a confirm run: the same harness and entry point again
+                rep = run_harness(script, mounts, Path(tmp) / "out", env, {"mode": "real"}, vocabulary=vocab if vocab.exists() else None,
+                                  timeout=timeout)
+            else:
+                fresh = Path(tmp) / "ckpt"   # empty, inside the temporary directory, and gone with it
+                fresh.mkdir(mode=0o700)
+                rep = run(script, mounts, Path(tmp) / "out", env, vocabulary=vocab if vocab.exists() else None, timeout=timeout,
+                          ckpt=fresh)
+            if rep["returncode"] != 0:   # a confirm run: the error class only, never its output
+                why = (f"exit {exit_word(rep['returncode'])}: {error_class(rep['stderr'])}" if confirm
+                       else f"exit {rep['returncode']}: {rep['stderr'][-300:]}")
+                rows.append({"run": r["run"], "name": "*", "match": False, "why": why})
                 ok = False
                 continue
             again, _, _ = read_results(Path(tmp) / "out", vocab if vocab.exists() else None)

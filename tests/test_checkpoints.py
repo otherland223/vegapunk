@@ -1,0 +1,502 @@
+"""Checkpointed sandbox runs (studies docs/factory/GPU-PLAN.md, revised plan, owner decision D-024): pass tests 1 to 8.
+
+1 kill and resume, 2 no stale state, 3 separation, 4 caps, 5 atomic units, 6 restart of the supervisor,
+7 reproduce with an empty /ckpt and the project budget, 8 the default comparison rule D-a.
+The sandbox venv is built from an empty lock (the unit scripts use the standard library only). Test 8 builds the
+real analysis lock offline from the uv cache (UV_OFFLINE=1) for statsmodels, and is skipped if the cache lacks it.
+Run: python3 -m unittest tests.test_checkpoints  (from the repo root)
+"""
+import json, os, signal, subprocess, sys, tempfile, time, unittest
+from pathlib import Path
+
+TMP = Path(tempfile.mkdtemp(prefix="factory-ck-"))
+os.environ["FACTORY_STATE"] = str(TMP / "state")
+FAKE = Path(__file__).resolve().parent / "fake_claude"
+os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from factory.core import analysis, data, db, lifecycle, runner  # noqa: E402
+from factory.packs.research import pack  # noqa: E402
+from factory import cli  # noqa: E402
+
+EMPTY_LOCK = TMP / "empty.lock"
+EMPTY_LOCK.write_text("")
+os.environ["FACTORY_ANALYSIS_LOCK"] = str(EMPTY_LOCK)   # also for the runner-task subprocesses
+pack.ANALYSIS_LOCK = EMPTY_LOCK
+FULL = {"analysis_plan": "plan_ok", "critic": "critic_ok", "analysis_script": "script_ok", "critic_rederive": "rederive_ok",
+        "interpret": "interpret_ok", "converge": "converge_ok"}
+
+# 20 bootstrap units of a toy mean, each seeded from the plan seed and its index, each through factoryplot.unit
+UNITS = """import os, random, sys, time
+import factoryplot
+rows = [l.split("\\t") for l in open("/data/toy/data.tab").read().splitlines()[1:]]
+computed = []
+def make(i):
+    def compute():
+        time.sleep({delay})
+        computed.append(i)
+        rng = random.Random(1000 + i)   # plan seed 1000, unit index i
+        sample = [rng.choice(rows) for _ in range(len(rows))]
+        return [sum(int(r[2]) for r in sample) / len(sample), rng.random()]
+    return compute
+vals = [factoryplot.unit(f"boot_{{i:02d}}", make(i)) for i in range({n})]
+print("computed", len(computed), flush=True)
+mean = sum(v[0] for v in vals) / {n} + sum(v[1] for v in vals) * 1e-3
+factoryplot.results({{"mean_choice": mean, "n_persons": len({{r[0] for r in rows}})}})
+"""
+
+
+def units_script(delay=0.0, n=20):
+    return UNITS.format(delay=delay, n=n)
+
+
+def table(rng):
+    return "pid\tage\tchoice\n" + "".join(f"p{i:03d}\t{20 + i % 40}\t{(i * 7) % 3 % 2}\n" for i in rng)
+
+
+def make_split(con, pid, key, rows=range(0, 60)):
+    """A split dataset in the store and its runner records, as Phase 2 leaves them (as in test_phase3)."""
+    root = data.store_dir(key)
+    if not root.exists():
+        for part, rng in (("explore", rows), ("confirm", range(60, 100))):
+            d = root / "split" / part
+            d.mkdir(parents=True)
+            (d / "data.tab").write_text(table(rng))
+        (root / "catalogue.json").write_text(json.dumps({"key": key, "host": "test", "record": key, "files": []}))
+        data.make_read_only(root)
+    if con is None:
+        return root
+    con.execute("INSERT INTO tasks(project, type, stage, input, status, created) VALUES(?,?,?,?,?,?)", (pid, "split", "2-data", "{}", "done", 0))
+    tid = con.execute("SELECT last_insert_rowid()").fetchone()[0]
+    rid = f"split-{pid}"
+    con.execute("INSERT INTO runs(id, task, role, started, outcome, merged) VALUES(?,?,?,?,?,?)", (rid, tid, "runner", 0, "passed", 1))
+    con.execute("INSERT OR IGNORE INTO datasets(key, host, record, version, licence, project, run, created) VALUES(?,?,?,?,?,?,?,?)",
+                (key, "test", key, "1", "CC0-1.0", pid, rid, time.time()))
+    con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                (pid, "split", "2-data", json.dumps({"id": "toy", "key": key, "unit_column": "pid", "units": 100}), rid, "runner", time.time()))
+    return root
+
+
+def unit_files(folder):
+    return sorted(p.name for p in Path(folder).glob("boot_*.json")) if Path(folder).exists() else []
+
+
+def folder_of(pid, kind):
+    """The checkpoint folder of a project's run_script or run_rederive, found by its meta file."""
+    for m in analysis.CKPT_ROOT.glob("*/meta.json") if analysis.CKPT_ROOT.exists() else []:
+        try:
+            b = json.loads(m.read_text())
+        except ValueError:
+            continue
+        if b.get("project") == pid and b.get("task_type") == kind:
+            return m.parent / "ckpt"
+    return None
+
+
+def kill_session(pid):
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+class Checkpoints(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.con = db.connect()
+        cls.env = analysis.ensure_env(EMPTY_LOCK)
+        cls.mount = TMP / "mount-toy"
+        cls.mount.mkdir()
+        (cls.mount / "data.tab").write_text(table(range(0, 60)))
+
+    def setUp(self):
+        runner.STOP.unlink(missing_ok=True)
+        for k in ("FAKE_TASKS", "FAKE_VARIANT", "FAKE_SCRIPT_FILE"):
+            os.environ.pop(k, None)
+
+    # ---------- helpers ----------
+    def project(self, pid):
+        cli.cmd_project(self.con, pid, pid, "labA", "3-design", "exploratory", "charter")
+        self.con.execute("UPDATE projects SET kind='project' WHERE id=?", (pid,))
+        return make_split(self.con, pid, f"test-{pid}-v1")
+
+    def proj(self, pid):
+        return self.con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
+
+    def to_stage5(self, pid, script_text):
+        os.environ["FAKE_TASKS"] = json.dumps(FULL)
+        lifecycle.queue_plan(self.con, pack, pid, "3-design", "exploratory")
+        for _ in range(12):
+            if self.proj(pid)["stage"] == "5-analysis":
+                break
+            runner.work(self.con, pack, 1, pid)
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND stage='5-analysis' AND status='queued'", (pid,))
+        self.assertEqual(self.proj(pid)["stage"], "5-analysis")
+        f = TMP / f"script-{pid}.py"
+        f.write_text(script_text)
+        os.environ["FAKE_SCRIPT_FILE"] = str(f)
+
+    def queue(self, pid, ttype):
+        self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES(?,?,?,?,?)",
+                         (pid, ttype, self.proj(pid)["stage"], "{}", time.time()))
+        return self.con.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+    def one(self, pid, ttype):
+        self.queue(pid, ttype)
+        done = runner.work(self.con, pack, 1, pid)
+        return self.con.execute("SELECT * FROM runs WHERE id=?", (done[0],)).fetchone() if done else None
+
+    def newest(self, pid, kind):
+        r = self.con.execute("SELECT body FROM records WHERE project=? AND kind=? AND writer='runner' ORDER BY id DESC LIMIT 1",
+                             (pid, kind)).fetchone()
+        return json.loads(r["body"]) if r else None
+
+    def numbers(self, pid):
+        return {r["name"]: float(r["value"]).hex() for r in self.con.execute("SELECT name, value FROM numbers WHERE project=?", (pid,))}
+
+    def sandbox(self, script_text, ckpt, name, **kw):
+        s = TMP / f"{name}.py"
+        s.write_text(script_text)
+        return s, analysis.run(s, {"toy": self.mount}, TMP / f"out-{name}", self.env, timeout=120, ckpt=ckpt, **kw)
+
+    def direct_run(self, wt, script_rel, text, key, ctx_extra=None, kind="run_script"):
+        """pack._run, as the run_script runner task calls it, with its own run id."""
+        (Path(wt) / script_rel).parent.mkdir(parents=True, exist_ok=True)
+        (Path(wt) / script_rel).write_text(text)
+        os.environ["FACTORY_RUN_ID"] = f"rck-{time.time_ns()}"
+        try:
+            ctx = {"project": "ck-direct", "grants": [{"id": "toy", "key": key, "part": "explore"}], "sandbox_seconds": 120, **(ctx_extra or {})}
+            return pack._run(ctx, wt, script_rel, kind=kind)
+        finally:
+            os.environ.pop("FACTORY_RUN_ID", None)
+
+    # ---------- 1 kill and resume ----------
+    def test_1_kill_and_resume_gives_bitwise_equal_numbers(self):
+        script = units_script(delay=0.25)
+        full_ck = TMP / "ck1-full"; full_ck.mkdir()
+        _, rep = self.sandbox(script, full_ck, "ck1-full")
+        self.assertEqual(rep["returncode"], 0, rep["stderr"])
+        self.assertIn("computed 20", rep["stdout"])
+        full, _, _ = analysis.read_results(TMP / "out-ck1-full")
+        # the same script, killed after about half of its units (the whole process tree, as a restart does)
+        ck = TMP / "ck1-kill"; ck.mkdir()
+        s = TMP / "ck1-kill.py"; s.write_text(script)
+        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r})\nfrom factory.core import analysis\n"
+                f"analysis.run({str(s)!r}, {{'toy': {str(self.mount)!r}}}, {str(TMP / 'out-ck1-kill')!r}, {self.env!r}, timeout=120, "
+                f"ckpt={str(ck)!r})")
+        p = subprocess.Popen([sys.executable, "-c", code], start_new_session=True, env=dict(os.environ, FACTORY_STATE=str(db.STATE)))
+        t0 = time.time()
+        while len(unit_files(ck)) < 10 and time.time() - t0 < 60:
+            time.sleep(0.05)
+        kill_session(p.pid)
+        p.wait()
+        time.sleep(0.5)   # bwrap and the sandbox die with their parent
+        done = unit_files(ck)
+        self.assertTrue(10 <= len(done) < 20, done)
+        rep = analysis.run(s, {"toy": self.mount}, TMP / "out-ck1-kill", self.env, timeout=120, ckpt=ck)
+        self.assertEqual(rep["returncode"], 0, rep["stderr"])
+        self.assertEqual(rep["ckpt_files_at_start"], len(done))
+        self.assertIn(f"computed {20 - len(done)}", rep["stdout"])   # the finished units were skipped
+        again, _, _ = analysis.read_results(TMP / "out-ck1-kill")
+        self.assertEqual({k: v["value"].hex() for k, v in again.items()}, {k: v["value"].hex() for k, v in full.items()})
+
+    # ---------- 2 no stale state ----------
+    def test_2_changed_script_lock_or_input_starts_empty(self):
+        key1, key2 = "test-ck2a-v1", "test-ck2b-v1"
+        make_split(None, None, key1)
+        make_split(None, None, key2, rows=range(0, 59))   # another input
+        wt = TMP / "wt-ck2"
+        probe = ("import os, factoryplot\nprint('files at start', len(os.listdir('/ckpt')))\n"
+                 "factoryplot.unit('u0', lambda: 1.5)\nfactoryplot.results({'x': 1, 'tag': %s})\n")
+        a = self.direct_run(wt, "analysis/a.py", probe % 1, key1)
+        self.assertEqual(a["ckpt_files_at_start"], 0)
+        again = self.direct_run(wt, "analysis/a.py", probe % 1, key1)   # same key: the folder is found (no success was registered)
+        self.assertEqual((again["ckpt"], again["ckpt_files_at_start"]), (a["ckpt"], 1))
+        script = self.direct_run(wt, "analysis/a.py", probe % 2, key1)
+        inputs = self.direct_run(wt, "analysis/a.py", probe % 1, key2)
+        other = TMP / "other-ck2.lock"; other.write_text("# another environment\n")
+        pack.ANALYSIS_LOCK = other
+        try:
+            lock = self.direct_run(wt, "analysis/a.py", probe % 1, key1)
+        finally:
+            pack.ANALYSIS_LOCK = EMPTY_LOCK
+        for r in (script, inputs, lock):
+            self.assertEqual(r["ckpt_files_at_start"], 0)
+            self.assertIn("files at start 0", r["stdout_tail"])
+        self.assertEqual(len({x["ckpt"] for x in (a, script, inputs, lock)}), 4)
+        self.assertEqual(sorted(os.listdir(analysis.CKPT_ROOT / a["ckpt"] / "ckpt")), ["u0.json"])   # untouched by the others
+
+    # ---------- 3 separation ----------
+    def test_3_analyst_and_critic_folders_differ_nothing_reaches_the_store_and_success_deletes(self):
+        pid = "ck-sep"
+        self.project(pid)
+        self.to_stage5(pid, units_script() + "open('/ckpt/secret-state.json', 'w').write('{}')\n")
+        for t in ("analysis_script", "run_script", "critic_rederive", "run_rederive"):
+            r = self.one(pid, t)
+            self.assertEqual(r["outcome"], "passed", (t, r["reason"]))
+        res, red = self.newest(pid, "result"), self.newest(pid, "rederivation")
+        self.assertEqual(res["script_sha"], red["script_sha"])            # the very same script text
+        self.assertNotEqual(res["ckpt"], red["ckpt"])                     # and still two folders
+        self.assertEqual(res["ckpt"], analysis.ckpt_key("run_script", pid, res["script_sha"], res["env"]["lock_sha"], res["input_hashes"]))
+        self.assertTrue(red["all_pass"], red["comparison"])
+        self.assertEqual(red["comparison_rule"], analysis.COMPARISON_RULE)  # the record names the rule (D-a)
+        for key in (res["ckpt"], red["ckpt"]):
+            self.assertFalse((analysis.CKPT_ROOT / key).exists())        # gone after the registered success
+        for b in (res, red):
+            stored = [str(p.relative_to(b["store"])) for p in Path(b["store"]).rglob("*")]
+            self.assertFalse([p for p in stored if "boot_" in p or "secret-state" in p or "ckpt" in p], stored)
+            self.assertNotIn("boot_00.json", json.dumps(b["files"]))
+        # an agent read of a checkpoint path is refused by the guard, for every read tool
+        live = analysis.ckpt_dir(res["ckpt"], "run_script", pid)
+        (live / "boot_00.json").write_text('{"value": 1}')
+        env = dict(os.environ, FACTORY_TOOLS=json.dumps(["Read", "Glob", "Grep"]), FACTORY_WORKTREE=str(self.proj(pid)["repo"]), FACTORY_SCOPE="[]",
+                   FACTORY_STOP=str(TMP / "nostop"), FACTORY_CANARY=str(TMP / "g3.log"), FACTORY_DENY_PATHS=json.dumps(runner.deny_paths()))
+        for tool, inp in (("Read", {"file_path": str(live / "boot_00.json")}), ("Glob", {"pattern": "*", "path": str(analysis.CKPT_ROOT)}),
+                          ("Grep", {"pattern": "value", "path": str(live)}), ("Read", {"file_path": str(live.parent / "meta.json")})):
+            p = subprocess.run([sys.executable, "-I", str(runner.GUARD)], input=json.dumps({"tool_name": tool, "tool_input": inp}),
+                               capture_output=True, text=True, env=env)
+            self.assertEqual(p.returncode, 2, (tool, p.stderr))
+            self.assertIn("denied path", p.stderr)
+        analysis.drop_ckpt(res["ckpt"])
+
+    # ---------- 4 caps ----------
+    def test_4_ckpt_cap_fails_as_a_script_failure(self):
+        key = "test-ck4-v1"
+        make_split(None, None, key)
+        wt = TMP / "wt-ck4"
+        cap = analysis.CKPT_CAP
+        analysis.CKPT_CAP = 1 << 20
+        try:
+            slow = "import time\nf = open('/ckpt/big', 'wb')\nfor _ in range(48):\n    f.write(b'x' * 65536); f.flush()\ntime.sleep(60)\n"
+            t0 = time.time()
+            with self.assertRaises(data.DataError) as e:
+                self.direct_run(wt, "analysis/big.py", slow, key)
+            self.assertLess(time.time() - t0, 30)                       # stopped while it ran, not at the 120 s budget
+            self.assertIn("over its cap of 1048576 bytes", str(e.exception))
+            self.assertIn(f"exit {analysis.CKPT_OVER}", str(e.exception))
+            quick = "import factoryplot\nopen('/ckpt/big', 'wb').write(b'x' * (3 << 20))\nfactoryplot.results({'x': 1})\n"
+            with self.assertRaises(data.DataError) as e:                 # written in the last moment, then exit 0
+                self.direct_run(wt, "analysis/quick.py", quick, key)
+            self.assertIn("over its cap", str(e.exception))
+        finally:
+            analysis.CKPT_CAP = cap
+        # writes outside /out and /ckpt are still refused with /ckpt bound
+        probe = ("import factoryplot\nok = {}\nfor p in ('/data/toy/x', '/factorylib/x', '/job/script.py', '/usr/x', '/ckpt/../out/../data/toy/y'):\n"
+                 "    try:\n        open(p, 'w').write('x'); ok[p] = 1\n    except OSError:\n        ok[p] = 0\n"
+                 "open('/ckpt/fine', 'w').write('x')\nfactoryplot.results({'n_ok': sum(ok.values())})\n")
+        r = self.direct_run(wt, "analysis/probe.py", probe, key)
+        self.assertEqual(r["numbers"]["n_ok"]["value"], 0.0)
+        # and the existing nonet, outside and readconfirm cases (test_phase3) run with /ckpt bound: _run always binds it
+        seen = {}
+        real = analysis.run
+        def spy(*a, **k):
+            seen.update(k)
+            return real(*a, **k)
+        analysis.run = spy
+        try:
+            self.direct_run(wt, "analysis/probe.py", probe, key)
+        finally:
+            analysis.run = real
+        self.assertTrue(seen.get("ckpt") and Path(seen["ckpt"]).is_dir())
+
+    # ---------- 5 atomic units ----------
+    def test_5_kill_during_a_unit_write_leaves_no_finished_unit(self):
+        ck = TMP / "ck5"; ck.mkdir()
+        lib = str(analysis.HELPER_DIR)
+        killed = ("import os, signal, sys; sys.path.insert(0, %r)\nimport factoryplot\n"
+                  "os.replace = lambda a, b: os.kill(os.getpid(), signal.SIGKILL)   # dies after the write, before the rename\n"
+                  "factoryplot.unit('u1', lambda: [1.0, 2.0, 3.0])\n") % lib
+        p = subprocess.run([sys.executable, "-c", killed], env=dict(os.environ, FACTORY_CKPT=str(ck)), capture_output=True, text=True)
+        self.assertEqual(p.returncode, -signal.SIGKILL, p.stderr)
+        left = os.listdir(ck)
+        self.assertEqual([f for f in left if not f.startswith(".tmp-u1.")], [], left)   # only a hidden temporary file
+        (ck / ".tmp-u2.99").write_text('{"value": [7')                    # a half-written unit from another killed run
+        again = ("import sys; sys.path.insert(0, %r)\nimport factoryplot\ncalls = []\n"
+                 "v = factoryplot.unit('u1', lambda: calls.append(1) or [1.0, 2.0, 3.0])\n"
+                 "w = factoryplot.unit('u2', lambda: calls.append(2) or 5)\n"
+                 "x = factoryplot.unit('u1', lambda: calls.append(3) or [9.0])\nprint(calls, v, w, x)\n") % lib
+        p = subprocess.run([sys.executable, "-c", again], env=dict(os.environ, FACTORY_CKPT=str(ck)), capture_output=True, text=True)
+        self.assertEqual(p.stdout.strip(), "[1, 2] [1.0, 2.0, 3.0] 5 [1.0, 2.0, 3.0]", p.stderr)
+        self.assertEqual(sorted(os.listdir(ck)), ["u1.json", "u2.json"])  # the stale temporary files are gone
+
+    def test_5b_unit_values_numbers_arrays_lists_no_pickle(self):
+        import importlib.util
+        import numpy
+        spec = importlib.util.spec_from_file_location("factoryplot_ck", analysis.HELPER_DIR / "factoryplot.py")
+        fp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fp)
+        ck = TMP / "ck5b"; ck.mkdir()
+        os.environ["FACTORY_CKPT"] = str(ck)
+        try:
+            a = fp.unit("arr", lambda: numpy.arange(6, dtype=float).reshape(2, 3) / 7)
+            self.assertTrue(numpy.array_equal(a, numpy.arange(6, dtype=float).reshape(2, 3) / 7))
+            self.assertTrue(numpy.array_equal(fp.unit("arr", lambda: None), a))
+            self.assertEqual(fp.unit("sc", lambda: numpy.float64(0.1) + 0.2), 0.30000000000000004)
+            self.assertEqual(fp.unit("li", lambda: [numpy.int64(3), [0.5, 1e-300]]), [3, [0.5, 1e-300]])
+            for bad in (lambda: {"a": 1}, lambda: "text", lambda: True, lambda: numpy.array([object()]), lambda: object()):
+                with self.assertRaises(TypeError):
+                    fp.unit("bad", bad)
+            with self.assertRaises(ValueError):
+                fp.unit("../escape", lambda: 1)
+            self.assertFalse([f for f in os.listdir(ck) if f.startswith("bad")])
+            with open(ck / "arr.npy", "rb") as f:
+                self.assertTrue(f.read(6) == b"\x93NUMPY")
+        finally:
+            os.environ.pop("FACTORY_CKPT", None)
+        self.assertEqual(fp.unit("free", lambda: 4), 4)   # no /ckpt (a confirmatory run): it only computes
+        self.assertFalse((ck / "free.json").exists())
+
+    # ---------- 6 restart of the supervisor ----------
+    def stop_during(self, pid, ttype):
+        """Queue the task, start a worker, stop it (and the whole process tree) after about half of the units."""
+        tid = self.queue(pid, ttype)
+        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r})\nfrom factory.cli import main\n"
+                f"raise SystemExit(main(['work', '--project', {pid!r}, '--max', '1']))")
+        w = subprocess.Popen([sys.executable, "-c", code], start_new_session=True, env=dict(os.environ, FACTORY_STATE=str(db.STATE)),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        t0 = time.time()
+        while time.time() - t0 < 90:
+            f = folder_of(pid, ttype)
+            if f is not None and len(unit_files(f)) >= 8:
+                break
+            time.sleep(0.05)
+        child = self.con.execute("SELECT child_pgid FROM tasks WHERE id=?", (tid,)).fetchone()[0]
+        kill_session(w.pid)
+        if child:
+            kill_session(child)
+        w.wait()
+        time.sleep(0.5)
+        f = folder_of(pid, ttype)
+        n = len(unit_files(f))
+        self.assertTrue(8 <= n < 20, n)
+        self.assertEqual(self.con.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "running")
+        return tid, f, n
+
+    def test_6_restart_requeues_without_a_retry_and_resumes(self):
+        ref, pid = "ck-ref", "ck-restart"
+        self.project(ref)                       # the same data and script, never stopped
+        self.to_stage5(ref, units_script(delay=0.3))
+        for t in ("analysis_script", "run_script"):
+            self.assertEqual(self.one(ref, t)["outcome"], "passed")
+        self.project(pid)
+        self.to_stage5(pid, units_script(delay=0.3))
+        self.assertEqual(self.one(pid, "analysis_script")["outcome"], "passed")
+        for ttype in ("run_script", "run_rederive"):
+            if ttype == "run_rederive":
+                self.assertEqual(self.one(pid, "critic_rederive")["outcome"], "passed")
+            tid, folder, n = self.stop_during(pid, ttype)
+            runner.work(self.con, pack, 1, pid)          # the next start: reap, requeue, rerun
+            t = self.con.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+            self.assertEqual((t["status"], t["infra_retries"], t["check_retries"], t["budget_retries"]), ("done", 0, 0, 0), t["note"])
+            runs = self.con.execute("SELECT * FROM runs WHERE task=? ORDER BY started", (tid,)).fetchall()
+            self.assertEqual([r["reason"] for r in runs], ["reaped: resumes from its checkpoint folder", None])
+            self.assertFalse(self.con.execute("SELECT 1 FROM tasks WHERE project=? AND created_by LIKE 'fix loop%'", (pid,)).fetchone())
+            body = self.newest(pid, "result" if ttype == "run_script" else "rederivation")
+            self.assertEqual(body["ckpt_files_at_start"], n)             # the rerun found its folder and resumed
+            self.assertFalse(folder.parent.exists())                    # and the success deleted it
+        self.assertEqual(self.numbers(pid), self.numbers(ref))           # bitwise the same registered numbers
+        red = self.newest(pid, "rederivation")
+        self.assertTrue(red["all_pass"], red["comparison"])
+
+    def test_6b_resumes_are_bounded_and_a_confirmatory_reap_still_counts(self):
+        pid = "ck-bound"
+        self.project(pid)
+        tid = self.queue(pid, "run_script")
+        def reap_once():
+            self.con.execute("UPDATE tasks SET status='running', lease_pid=999999999, lease_deadline=0 WHERE id=?", (tid,))
+            self.con.execute("INSERT INTO runs(id, task, role, started) VALUES(?,?,?,?)", (f"rb-{time.time_ns()}", tid, "runner", time.time()))
+            runner.reap(self.con)
+            return self.con.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+        for _ in range(runner.RESUME_LIMIT):
+            self.assertEqual(reap_once()["infra_retries"], 0)
+        self.assertEqual(reap_once()["infra_retries"], 1)               # past the limit a reap counts again
+        self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id=?", (pid,))
+        self.assertEqual(reap_once()["infra_retries"], 2)               # Phase 6: no resume rule in a confirmatory project
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE id=?", (tid,))
+
+    # ---------- 7 reproduce ----------
+    def test_7_reproduce_runs_fresh_with_the_project_budget(self):
+        pid = "ck-repro"
+        self.project(pid)
+        self.to_stage5(pid, units_script())
+        for t in ("analysis_script", "run_script"):
+            self.assertEqual(self.one(pid, t)["outcome"], "passed")
+        res = self.newest(pid, "result")
+        stale = analysis.ckpt_dir(res["ckpt"], "run_script", pid)          # a stale folder with a wrong unit under the run's key
+        (stale / "boot_00.json").write_text('{"value": [99.0, 0.5]}')
+        self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                         (pid, "compute_budget", "5-analysis", json.dumps({"sandbox_seconds": 4321}), "owner", time.time()))
+        seen = []
+        real = analysis.run
+        def spy(*a, **k):
+            seen.append({"timeout": k.get("timeout"), "ckpt": k.get("ckpt"), "files": sorted(os.listdir(k["ckpt"])) if k.get("ckpt") else None})
+            return real(*a, **k)
+        analysis.run = spy
+        import contextlib, io
+        printed = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(printed):
+                rc = cli.main(["reproduce", pid])
+        finally:
+            analysis.run = real
+        self.assertEqual(rc, 0, printed.getvalue())
+        self.assertIn("all numbers reproduced", printed.getvalue())
+        self.assertEqual(len(seen), 1)
+        self.assertEqual((seen[0]["timeout"], seen[0]["files"]), (4321, []))
+        self.assertNotEqual(Path(seen[0]["ckpt"]).resolve(), stale.resolve())
+        self.assertFalse(Path(seen[0]["ckpt"]).exists())                  # gone with the reproduction
+        ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
+        self.assertTrue(ok and all(r["match"] for r in rows), rows)
+        self.assertEqual(os.listdir(stale), ["boot_00.json"])             # reproduce never used or changed it
+        analysis.drop_ckpt(res["ckpt"])
+
+    # ---------- 8 comparison rule D-a ----------
+    def test_8_default_rule_matches_two_routes_and_still_catches_wrong_numbers(self):
+        lock = pack.Path(pack.__file__).resolve().parent / "envs" / "analysis" / "requirements.lock"
+        os.environ["UV_OFFLINE"] = "1"   # from the local uv cache only: no network
+        try:
+            env = analysis.ensure_env(lock)
+        except Exception as e:
+            self.skipTest(f"the analysis lock cannot be built offline here: {e}")
+        finally:
+            os.environ.pop("UV_OFFLINE", None)
+        toy = TMP / "toy_logit.py"
+        toy.write_text("""import json, numpy as np, statsmodels.api as sm
+rng = np.random.default_rng(7)
+n = 400
+X = np.column_stack([np.ones(n), rng.normal(size=(n, 2))])
+y = (rng.random(n) < 1 / (1 + np.exp(-(X @ [0.3, 1.0, -0.7])))).astype(float)
+lib = sm.Logit(y, X).fit(disp=0).params
+b = np.zeros(3)   # a hand-written Newton fit, stopped when no step is larger than 1e-4
+for _ in range(100):
+    p = 1 / (1 + np.exp(-X @ b))
+    step = np.linalg.solve((X * (p * (1 - p))[:, None]).T @ X, X.T @ (y - p))
+    b = b + step
+    if np.abs(step).max() < 1e-4:
+        break
+print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b]}))
+""")
+        p = subprocess.run([env["venv"] + "/bin/python", "-I", str(toy)], capture_output=True, text=True, timeout=300)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        fits = json.loads(p.stdout)
+        claimed = {f"b{i}": {"value": v} for i, v in enumerate(fits["lib"])}
+        derived = {f"b{i}": {"value": v} for i, v in enumerate(fits["newton"])}
+        self.assertNotEqual(claimed, derived)
+        rows = analysis.compare(claimed, derived)
+        self.assertTrue(all(r["match"] for r in rows), rows)                       # matches under D-a
+        self.assertEqual({r["rule"] for r in rows}, {"default rel 1e-06"})         # and each row names the rule
+        old = analysis.compare(claimed, derived, rel=1e-9)
+        self.assertFalse(any(r["match"] for r in old), old)                        # the old 1e-9 fails: the rule is needed
+        off = {**derived, "b1": {"value": claimed["b1"]["value"] * (1 + 1e-4)}}
+        bad = {r["name"]: r["match"] for r in analysis.compare(claimed, off)}
+        self.assertEqual(bad, {"b0": True, "b1": False, "b2": True})               # 1e-4 relative off still fails
+        planned = analysis.compare(claimed, off, {"b1": 1.0})                       # a larger plan tolerance still wins
+        self.assertEqual([r["rule"] for r in planned if r["name"] == "b1"], ["plan"])
+        self.assertTrue("1e-6" in analysis.COMPARISON_RULE and "D-024" in analysis.COMPARISON_RULE)
+        # near zero the absolute floor applies
+        self.assertTrue(analysis.compare({"z": {"value": 0.0}}, {"z": {"value": 5e-7}})[0]["match"])
+        self.assertFalse(analysis.compare({"z": {"value": 0.0}}, {"z": {"value": 5e-6}})[0]["match"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -39,7 +39,7 @@ Make a logged shortlist of 2 to 4 cards. For each item give:
 
 List exploratory cards you approve in `exploratory_approved`. Never put a confirmatory card there. An approved exploratory card becomes a project automatically, and a lab can have at most 2 active projects. So approve only cards worth a project.
 
-Then plan the next round in `next_tasks`, in order, from: scout (frontier scan), verify (data and source checks), novelty (novelty search for the shortlist), synthesize (revise or add cards), critic, lab_head. Give each a one-line reason. Plan only what closes open conditions and findings. A synthesize task that revises cards needs a critic task after it.
+Then plan the next round in `next_tasks`, in order, from: scout (frontier scan), fetch_docs (labs only, a runner task: it fetches the documents and column names of every Dataverse or Zenodo dataset a card names by DOI into `data/docs/` and `data/catalogue/`, never the data values; plan it before verify when those folders lack a card's dataset), verify (data and source checks), novelty (novelty search for the shortlist), synthesize (revise or add cards), critic, lab_head. Give each a one-line reason. Plan only what closes open conditions and findings. A synthesize task that revises cards needs a critic task after it.
 
 ## In a project (context "project")
 
@@ -47,6 +47,7 @@ The context gives `cards`, `allowed_tasks`, `stage`, maybe `novelty` and `last_c
 
 Read the critic's findings first. You do not change the stage order. You choose only the route:
 - **After REVISE**: plan the tasks that fix the findings, only from `allowed_tasks`. Each reason names the finding it answers. End with a critic task: each revision needs a new critic run. After two REVISE rounds in one stage the runner raises an owner item. Do not work around it.
+- **After ACCEPT** (the newest critic verdict at this stage is ACCEPT and no critical or major finding is open): plan no more tasks at this stage. Set `status` "continue" with an empty `next_tasks`. The runner then checks the gate and moves the project to the next stage. Minor findings and gates for later stages go into your handoff, so the next stage's tasks and critic see them. Plan work at this stage only if the next stage cannot start without it.
 - **After REJECT**: decide between redesign and drop. Redesign means tasks that build a new version of the question, only from `allowed_tasks`. Drop means `status` "drop" with the reason in the handoff. Drop is allowed only before stage 4.
 
 A null result is a valid result. Do not drop a question because the answer may be "no effect".
@@ -68,7 +69,7 @@ Owner corrections: when the owner names a file or says a definition is wrong, st
 ## Status
 
 - "continue": the planned round should run.
-- "waiting_for_owner": nothing useful can happen until the owner decides on an escalation.
+- "waiting_for_owner": nothing useful can happen until the owner decides on an escalation. Put the question for the owner in `owner_question` (optional). Without it, the owner sees your handoff.
 - "done": the lab has a stable shortlist with no open major points. "done" never closes a stage. Only gates close stages.
 - "drop": in a project after REJECT only, before stage 4.
 

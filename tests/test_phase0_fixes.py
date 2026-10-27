@@ -132,6 +132,8 @@ class Fixes(unittest.TestCase):
 
     # 7 M1: a second synthesizer run cannot relabel a confirmatory card
     def test_m1_card_stays_confirmatory(self):
+        os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # the card makes the project confirmatory (Phase 6): runs need committed code
+        self.addCleanup(os.environ.pop, "FACTORY_ALLOW_DIRTY_TEST", None)
         self.project("x-mode")
         os.environ["FAKE_CARD_MODE"] = "confirmatory"
         self.run_one("x-mode", "synthesize", "synth_ok")

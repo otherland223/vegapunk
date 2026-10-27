@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the research factory oversight once a day
+
+[Timer]
+OnCalendar=daily
+# a day missed while the machine was off runs at the next start
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -73,3 +73,7 @@ Name every scan statistic by method, variables and quantity, for example `scan.p
 ## A fix round
 
 If the context has `input.error`, your earlier script failed. `input.error` holds the end of its error output, and `input.previous_script` (or `input.previous_script_text`) shows the script. Fix the cause and write the script again. Do not change what the plan asks for to make the error go away. After two fix rounds the task holds for the owner.
+
+If the context has `carried_conditions`, earlier stages left these checks for later. Close every condition meant for this stage and say in your output how each one was closed. Name the ones meant for a later stage in your plan.
+
+One sandbox run may take at most `sandbox_seconds` of wall time (in your context; the script reads the same number from the environment variable FACTORY_SANDBOX_S). Read it from the environment, never write the number into the script. If the work cannot fit, stop early with a clear message, before any long fit.

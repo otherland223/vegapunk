@@ -24,6 +24,8 @@ def tick(con, pack):
         except Exception as e:   # one broken lab does not stop the others
             db.event(con, "tick_error", lab["id"], error=f"{type(e).__name__}: {e}"[:300])
     for p in con.execute("SELECT * FROM projects WHERE kind='project' AND status='active' AND mode='exploratory'").fetchall():
+        if gates.effective_mode(con, p["id"]) == "confirmatory":
+            continue   # a card says confirmatory: the owner advances it (its owner gates need signatures)
         try:
             step(con, pack, p["id"])
         except Exception as e:
@@ -79,6 +81,9 @@ def spawn(con, pack, lab, card, mode, reason, writer="runner", source=None):
                  "project", card, now))
     lab_charter = con.execute("SELECT body FROM records WHERE project=? AND kind='charter' ORDER BY id DESC LIMIT 1", (lab["id"],)).fetchone()
     charter = (json.loads(lab_charter["body"])["text"] if lab_charter else "") + f"\n\n## Project card {card}\n" + json.dumps(body, indent=2)
+    conds = pack.carried_conditions(con, lab, card) if hasattr(pack, "carried_conditions") else []
+    if conds:   # design questions the stage 0 review left for later: the stage 3 critic must see them closed
+        charter += "\n\n## Conditions carried from the lab (the analysis plan must close each)\n" + "\n".join(f"- {c}" for c in conds)
     con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
                 (pid, "charter", "0-question", json.dumps({"text": charter, "from_lab": lab["id"], "card": card}), "runner", now))
     cur = con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
@@ -86,6 +91,8 @@ def spawn(con, pack, lab, card, mode, reason, writer="runner", source=None):
     con.execute("INSERT INTO edges(src, dst, kind) VALUES(?,?,?)", (src["id"], cur.lastrowid, "spawned_from"))
     db.event(con, "spawned", pid, lab=lab["id"], card=card, mode=mode, reason=reason, source_record=src["id"], writer=writer,
              shortlist_record=source, card_file_missing=not card_file.exists())
+    if hasattr(pack, "on_spawn"):   # Phase 6: a confirmatory project lists the lab's reads on its data (stage 0 checkpoint)
+        pack.on_spawn(con, lab, pid, card, mode)
     queue_plan(con, pack, pid, "0-question", mode, now + 0.001)
     return pid
 
@@ -120,7 +127,7 @@ def step(con, pack, pid):
                     pack.on_reported(con, p)
             db.event(con, "advanced", pid, frm=g["stage"], to=g["next"], by="lifecycle")
             if g["next"] != "reported":
-                queue_plan(con, pack, pid, g["next"], p["mode"])
+                queue_plan(con, pack, pid, g["next"], gates.effective_mode(con, pid))
         elif not con.execute("SELECT 1 FROM events WHERE project=? AND kind='idle' AND body LIKE ?",
                              (pid, f'%"stage": "{p["stage"]}"%')).fetchone():
             # nothing queued and the gate is closed: say so once per stage, and ask the owner where the stage has a plan

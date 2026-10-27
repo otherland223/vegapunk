@@ -213,6 +213,18 @@ SCRIPT = r"""
 """
 
 
+def oversee_line(con, now=None):
+    """'last oversee: <age>' from the newest oversee run, red above 36 hours (a dead timer) or when a step failed."""
+    from .digest import last_oversee
+    e = con.execute("SELECT created FROM events WHERE kind='oversee_step' ORDER BY id DESC LIMIT 1").fetchone()
+    if not e:
+        return "<span class='pill bad'>last oversee: never</span>"
+    h = ((now or time.time()) - e["created"]) / 3600
+    bad = sum(1 for b in last_oversee(con) if b.get("outcome") == "failed")
+    age = (f"{h:.0f} hours ago" if h >= 1 else "less than an hour ago") + (f", {bad} step{'s' if bad > 1 else ''} failed" if bad else "")
+    return f"<span class='pill {'bad' if h > 36 or bad else 'ok'}'>last oversee: {age}</span>"
+
+
 def build(con, pack, spec_href="./", interactive=False):
     now = time.strftime("%Y-%m-%d %H:%M")
     projects = con.execute("SELECT * FROM projects ORDER BY created").fetchall()
@@ -246,7 +258,7 @@ def build(con, pack, spec_href="./", interactive=False):
          f"<span><b>{len(projects)}</b> projects</span><span><b>{len(runs)}</b> agent runs</span>"
          f"<span><b>{sum(1 for r in runs if r['outcome'] == 'failed')}</b> failed</span><span><b>{cost:.2f}</b> USD at list price</span>"
          + (f"<span><b>{n_unknown}</b> runs with unknown cost</span>" if n_unknown else "")
-         + f"<span><b>{n_fc}</b> forecasts</span><span>{E(getattr(pack, 'BANNER', ''))}</span></div></div>"]
+         + f"<span><b>{n_fc}</b> forecasts</span>{oversee_line(con)}<span>{E(getattr(pack, 'BANNER', ''))}</span></div></div>"]
 
     H.append(f"<section class='need' id='need'><h2>Needs you ({len(queue)})</h2>")
     if not queue:

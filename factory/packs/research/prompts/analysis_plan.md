@@ -55,12 +55,36 @@ Plan only what numpy, scipy, pandas and statsmodels can compute.
 
 **Group mandate.** Where the main predictor correlates with a major grouping variable (study, site, cohort, population, model family) at |rho| above 0.2 (eta or Cramer's V above 0.2 for categorical variables), or the grouping is a likely confounder, plan the result in the full sample, the result within each group with its CI, and a heterogeneity test across groups. Group differences are judged by the per-group CIs and the heterogeneity test, never by "significant in one group, not in another". Name these numbers too.
 
+## Reading
+
+You read files by their path: `README.md`, `cards/`, `notes/`, `docs/`, `data/` and `analysis/`. Search tools (Glob, Grep) are off for this role, and `reviews/` is closed to you.
+
 ## Rules
 
-- All data in this project is the exploration part. Nothing here is confirmatory. Say so in `plan.md`.
+- All data in an exploratory project is the exploration part. Nothing there is confirmatory. Say so in `plan.md`. A confirmatory project is different, see below.
 - Every definition (group, item set, cut-off) names its source. If the card is ambiguous, say so in the handoff and name your default.
 - No threshold, test or exclusion chosen to produce a wanted result.
 
 ## Column facts
 
 Per-column facts of the exploration part (missing, distinct, min, max, and levels when there are 10 or fewer) are in `data/catalogue/<dataset id>.<table>.facts.json` after stage 4. At stage 3 use the column names and the documentation.
+
+If the context has `carried_conditions`, earlier stages left these checks for later. Close every condition meant for this stage and say in your output how each one was closed. Name the ones meant for a later stage in your plan.
+
+The context gives `sandbox_seconds`, the wall time one sandbox run may take. Plan work that fits in it, or name in the plan how the analysis scales down (fewer refits or bootstrap rounds) and how that changes the decision rules.
+
+## Confirmatory project
+
+If the context says `"mode": "confirmatory"`, this plan is the pre-registration. `analysis/plan.md` is its text. The owner signs it with the scripts of the next run, and then the test runs once on the confirmation part, which no agent has seen. Say this in `plan.md` instead of the exploratory sentence.
+
+Add the `confirmatory` block to the structured output:
+- `alpha`: the significance level of the main test.
+- `decision_rule`: the rule that turns the numbers into one yes or no answer, for example "decision is true if h1_p_adj < alpha and h1_effect_d > 0".
+- `effect_sizes`: the effect sizes the simulation assumes under the planned scenario, with their source.
+- `withheld_columns`: columns the analysis must not use (an empty list if none).
+- `K`: simulated datasets per scenario, at least 100 (the factory uses 200 if you give less than that or nothing).
+- `power_floor`: the power the planned scenario must reach, at least 0.8.
+
+In a confirmatory plan the sandbox time does not scale the analysis: fix every number of rounds, refits and bootstrap draws in the plan, so the simulation and the real run do the same work. The owner's budget is signed with the plan.
+
+Decide nothing after looking at outcome data. If a choice rests on something you read about the outcome (a codebook statistic, a paper on this dataset), say so in the handoff.

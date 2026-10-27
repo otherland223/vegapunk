@@ -340,16 +340,16 @@ class P3(unittest.TestCase):
 
     def test_sandbox_limits_are_set(self):
         seen = {}
-        real = analysis.subprocess.run
-        def spy(cmd, **k):
+        real = analysis.subprocess.Popen
+        def spy(cmd, **k):   # the sandbox runs under Popen since the checkpoint cap (D-024) is watched during the run
             seen["cmd"] = cmd
             return real(["true"], **k)
-        analysis.subprocess.run = spy
+        analysis.subprocess.Popen = spy
         try:
             s = TMP / "noop.py"; s.write_text("pass\n")
             analysis.run(s, {}, TMP / "noop-out", {"venv": "/usr"})
         finally:
-            analysis.subprocess.run = real
+            analysis.subprocess.Popen = real
         joined = " ".join(seen["cmd"])
         for part in ("--size 1073741824 --tmpfs /tmp", "--nproc=", "--fsize=1073741824", "--as="):
             self.assertIn(part, joined)

@@ -4,9 +4,13 @@ figure() draws, saves /out/figures/<name>.png and writes the figure's facts next
 its labels (each must be in /job/vocabulary.csv) and the plotted n. n_inferential names the
 number in results() that holds the n of the inference, and the runner checks that it equals the
 plotted n.
+
+unit() keeps the value of one finished unit of work (a fold, a bootstrap block, a model) in /ckpt, so a run
+that was killed resumes from its finished units (D-024, K2). /ckpt is never a result: only /out counts.
 """
 import json
 import os
+import re
 
 
 def figure(name, kind, x, y=None, labels=(), n_inferential="", title=""):
@@ -49,3 +53,74 @@ def results(numbers, **extra):
     os.makedirs("/out", exist_ok=True)
     with open("/out/results.json", "w") as f:
         json.dump({"numbers": numbers, **extra}, f, indent=2)
+
+
+UNIT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}")
+
+
+def _plain(v):
+    """A number or a (nested) list of numbers as plain Python values, else TypeError. No pickle, no objects."""
+    if isinstance(v, bool):
+        raise TypeError("a unit value is a number, an array or a list of numbers, not a bool")
+    if isinstance(v, (int, float)):
+        return v
+    if type(v).__module__ == "numpy" and hasattr(v, "item") and getattr(v, "ndim", None) == 0:   # a numpy scalar
+        return _plain(v.item())
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    raise TypeError(f"a unit value is a number, an array or a list of numbers, not {type(v).__name__}")
+
+
+def _load(base):
+    if os.path.isfile(base + ".npy"):
+        import numpy
+        return numpy.load(base + ".npy", allow_pickle=False)
+    if os.path.isfile(base + ".json"):
+        with open(base + ".json") as f:
+            return json.load(f)["value"]
+    return None
+
+
+def unit(name, compute):
+    """The stored value of unit `name` if a finished one is in /ckpt, else compute(), stored atomically (a temporary
+    file, fsync, then rename) and returned as read back, so a fresh and a resumed run get the very same value.
+    Values: a number, a numpy array of numbers (.npy) or a list of numbers (JSON). A half-written unit is a hidden
+    temporary file and is never read. Without /ckpt (a confirmatory run, or outside the factory) it only computes."""
+    if not isinstance(name, str) or not UNIT_NAME.fullmatch(name):
+        raise ValueError(f"unit name {name!r} must be letters, digits, _ . - (up to 120), not starting with . or -")
+    d = os.environ.get("FACTORY_CKPT")
+    if not d:
+        return compute()
+    base = os.path.join(d, name)
+    try:
+        v = _load(base)
+        if v is not None:
+            return v
+    except (OSError, ValueError, KeyError, TypeError) as e:   # only a damaged disk gets here: compute the unit again
+        print(f"factoryplot.unit: stored unit {name} cannot be read ({type(e).__name__}), computing it again", flush=True)
+    for f in os.listdir(d):   # a temporary file a killed run left for this unit
+        if f.startswith(f".tmp-{name}."):
+            os.unlink(os.path.join(d, f))
+    value = compute()
+    if type(value).__module__ == "numpy" and getattr(value, "ndim", 0) > 0:
+        if value.dtype.kind not in "biuf":
+            raise TypeError(f"unit {name}: an array of numbers only, not dtype {value.dtype}")
+        ext = ".npy"
+    else:
+        value, ext = _plain(value), ".json"
+    tmp = os.path.join(d, f".tmp-{name}.{os.getpid()}")
+    with open(tmp, "wb") as f:
+        if ext == ".npy":
+            import numpy
+            numpy.save(f, value, allow_pickle=False)
+        else:
+            f.write(json.dumps({"value": value}).encode())
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, base + ext)
+    fd = os.open(d, os.O_RDONLY)
+    try:
+        os.fsync(fd)   # the rename itself survives a power cut
+    finally:
+        os.close(fd)
+    return _load(base)

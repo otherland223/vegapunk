@@ -23,7 +23,7 @@ Exactly one script, at `script_path` from the context (`reviews/<task_id>/rederi
 
 - Python 3.14 with numpy, scipy, pandas, statsmodels and matplotlib. Nothing else. No network.
 - The data is mounted read-only at `/data/<dataset id>/` (the `mounts` in the context), the exploration part only. The tables keep their file names, as listed in the columns files.
-- Only `/out` is writable. Write nothing anywhere else.
+- Only `/out` is writable, and `/ckpt` for finished units (see "Long runs" below). Write nothing anywhere else.
 - Import `factoryplot` and call `factoryplot.results({...})` once, with every number you derive. A value is a number. Tolerances come only from the plan, a tolerance you write is ignored. Make no figures (your sandbox has no vocabulary file).
 
 The run fails if the script errors, writes outside `/out` or writes no number.
@@ -54,3 +54,13 @@ If the context has `input.error`, your earlier script failed. `input.error` hold
 ## Column facts
 
 You may also read `data/catalogue/<dataset id>.<table>.facts.json`: per-column facts of the exploration part (missing, distinct, min, max, levels when 10 or fewer). They help you map codes and ranges.
+
+One sandbox run may take at most `sandbox_seconds` of wall time (in your context; the script reads the same number from the environment variable FACTORY_SANDBOX_S). Read it from the environment, never write the number into the script. If the work cannot fit, stop early with a clear message, before any long fit.
+
+## Long runs: units and checkpoints
+
+A long run can be killed by a restart of the machine. The runner then starts it again, and the script must continue where it stopped. So split long work into units (a fold, a bootstrap block, a model) and compute each one through `factoryplot.unit(name, compute)`. It returns the stored value of unit `name` if a finished one is in `/ckpt`, else it calls `compute()` (a function without arguments), stores the result and returns it. A value is a number, a numpy array of numbers or a list of numbers. Give each unit a fixed name from its index, for example `f"boot_{b:04d}"`.
+- Seed each unit from the plan's seed and the unit index, for example `numpy.random.SeedSequence(plan_seed).spawn(n_units)[b]`, never from one stream that runs through all units. Then a resumed run gives the same numbers as a run without a stop.
+- Do all checks before the long loop: the column mapping, the unit counts, the assumption checks and a dry write of every result name. A failure must cost minutes, not hours.
+- Units change only how the work is split. The estimands, the decision rules, the number of draws and the plan's seed stay exactly as in the plan.
+- Your `/ckpt` is your own, never the analyst's. It is the only other writable folder. It is never a result, nothing in it is stored, and nobody reads it. Only `/out/results.json` counts. It is empty again when the script, the environment or the data change. It holds at most 4 GB, and over that the run fails.

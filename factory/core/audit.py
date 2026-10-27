@@ -69,6 +69,21 @@ def run(con):
     return out, n
 
 
+def trigger_meta(con, findings):
+    """One meta-audit per finding kind, only when the findings of that kind changed (by their hash)."""
+    import hashlib
+    from . import meta
+    by_kind = {}
+    for kind, msg in findings:
+        by_kind.setdefault(kind, []).append(msg)
+    for kind, msgs in by_kind.items():
+        h = hashlib.sha256(json.dumps(sorted(msgs)).encode()).hexdigest()[:16]
+        seen = con.execute("SELECT 1 FROM tasks WHERE project='meta' AND type='meta_audit' AND input LIKE ? AND input LIKE ?",
+                           (f'%"stage": "{kind}"%', f'%"findings_sha": "{h}"%')).fetchone()
+        if not seen:
+            meta.trigger(con, "audit_finding", None, kind, findings=msgs[:20], findings_sha=h)
+
+
 def control_plane_findings(con):
     """Control-plane writes (D-019): each one has its line in the request journal, no web request names a
     terminal-only action, and each answered point has a decision with its record id."""

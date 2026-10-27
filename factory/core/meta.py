@@ -9,7 +9,7 @@ import time
 from . import db
 
 META = "meta"
-TRIGGERS = ("revise_loop", "task_hold", "owner_correction", "audit_finding")
+TRIGGERS = ("revise_loop", "task_hold", "owner_correction", "audit_finding", "reversal")
 
 
 def ensure_project(con):

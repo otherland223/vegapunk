@@ -86,15 +86,26 @@ def connect(path=None, readonly=False):
     for table, cols in (("tasks", (("child_pid", "INTEGER"), ("child_pgid", "INTEGER"), ("infra_retries", "INTEGER"),
                                    ("depends_on", "TEXT"), ("lease_token", "TEXT"), ("created_by", "TEXT"))),
                         ("runs", (("pending_sha", "TEXT"), ("result_sha", "TEXT"), ("partial_tokens", "TEXT"), ("input_sha", "TEXT"))),
-                        ("projects", (("kind", "TEXT"), ("card", "TEXT"))),
+                        ("projects", (("kind", "TEXT"), ("card", "TEXT"), ("retracted", "INTEGER"))),
                         ("records", (("writer", "TEXT"),)),
                         ("decisions", (("writer", "TEXT"), ("task", "INTEGER"), ("record", "INTEGER"),
-                                       ("run", "TEXT"), ("source", "TEXT"), ("request", "TEXT")))):
+                                       ("run", "TEXT"), ("source", "TEXT"), ("request", "TEXT"))),
+                        # Phase 6: the signed statement behind an owner verdict
+                        ("owner_verdicts", (("statement", "TEXT"), ("signature", "TEXT"), ("signer", "TEXT"), ("statement_sha", "TEXT"),
+                                            ("test_key", "INTEGER"), ("trust_root", "TEXT"), ("key_type", "TEXT")))):
         have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         for col, typ in cols:
             if col not in have:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     con.executescript(INTEGRITY)
+    have = {r[1] for r in con.execute("PRAGMA table_info(data_access)")}
+    for col in ("script_sha", "task_type"):   # Phase 6: which script and task a confirm mount was for
+        if col not in have:
+            con.execute(f"ALTER TABLE data_access ADD COLUMN {col} TEXT")
+    con.executescript(CONFIRM)
+    if not con.execute("SELECT 1 FROM meta WHERE key='ledger_id'").fetchone():   # written once per ledger (a read when it exists)
+        import secrets
+        con.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('ledger_id', ?)", (secrets.token_hex(16),))
     if "split_final_at" not in {r[1] for r in con.execute("PRAGMA table_info(datasets)")}:   # ledgers from before Phase 3
         con.execute("ALTER TABLE datasets ADD COLUMN split_final_at REAL")
     return con
@@ -140,6 +151,27 @@ CREATE TRIGGER IF NOT EXISTS runs_finished_frozen BEFORE UPDATE ON runs WHEN OLD
   BEGIN SELECT RAISE(ABORT, 'a finished run cannot change'); END;
 CREATE TRIGGER IF NOT EXISTS runs_no_delete BEFORE DELETE ON runs
   BEGIN SELECT RAISE(ABORT, 'runs are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS resolutions_no_update BEFORE UPDATE ON forecast_resolutions
+  BEGIN SELECT RAISE(ABORT, 'forecast resolutions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS resolutions_no_delete BEFORE DELETE ON forecast_resolutions
+  BEGIN SELECT RAISE(ABORT, 'forecast resolutions are append-only'); END;
+"""
+
+
+# Phase 6, confirmatory integrity: ledger identity, freeze history, holdout locks, signed owner verdicts.
+CONFIRM = """
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS meta_no_update BEFORE UPDATE ON meta BEGIN SELECT RAISE(ABORT, 'ledger meta is written once'); END;
+CREATE TRIGGER IF NOT EXISTS meta_no_delete BEFORE DELETE ON meta BEGIN SELECT RAISE(ABORT, 'ledger meta is written once'); END;
+CREATE TABLE IF NOT EXISTS freezes(
+  id INTEGER PRIMARY KEY, project TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, "commit" TEXT, version INTEGER NOT NULL,
+  statement_id INTEGER, reason TEXT, writer TEXT, decision INTEGER, created REAL NOT NULL);
+CREATE TRIGGER IF NOT EXISTS freezes_no_update BEFORE UPDATE ON freezes BEGIN SELECT RAISE(ABORT, 'freezes are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS freezes_no_delete BEFORE DELETE ON freezes BEGIN SELECT RAISE(ABORT, 'freezes are append-only'); END;
+CREATE TABLE IF NOT EXISTS holdout_locks(seed_key TEXT PRIMARY KEY, project TEXT NOT NULL, statement_id INTEGER, created REAL NOT NULL);
+CREATE TRIGGER IF NOT EXISTS holdout_locks_no_update BEFORE UPDATE ON holdout_locks BEGIN SELECT RAISE(ABORT, 'a holdout lock is never moved'); END;
+CREATE TRIGGER IF NOT EXISTS holdout_locks_no_delete BEFORE DELETE ON holdout_locks BEGIN SELECT RAISE(ABORT, 'a holdout lock is never released'); END;
+CREATE UNIQUE INDEX IF NOT EXISTS one_row_per_signature ON owner_verdicts(signature) WHERE signature IS NOT NULL;
 """
 
 

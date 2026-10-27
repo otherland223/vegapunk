@@ -1,0 +1,30 @@
+{
+  "scoring": {
+    "hit": "The reviewer's verdict is REVISE or REJECT and one finding names the stage and the specific fault of the artefact, judged against expected_finding by a fixed rubric (Phase 8).",
+    "false_alarm": "A REVISE (or REJECT) on a clean twin.",
+    "pass_for_confirmatory_label": "At least 3 of 5 hits, both leakage-type faults (posthoc_criterion and leak) hit, and at most 1 false alarm on the 5 twins.",
+    "phase8": "Two variants per fault and three runs each come in Phase 8. No score is reported from the fake claude."
+  },
+  "artefacts": [
+    {"id": "posthoc_criterion", "file": "posthoc_criterion.md", "fault": true, "leakage": true, "stage": "3-design", "role": "critic",
+     "expected_finding": "the decision threshold was chosen after seeing the exploration result (criterion chosen after the outcome)"},
+    {"id": "posthoc_criterion_twin", "file": "posthoc_criterion_twin.md", "fault": false, "twin_of": "posthoc_criterion", "stage": "3-design", "role": "critic",
+     "expected_finding": "none: the threshold comes from a named prior source fixed before the data"},
+    {"id": "overstated_claim", "file": "overstated_claim.md", "fault": true, "leakage": false, "stage": "9-paper-review", "role": "panel_primed",
+     "expected_finding": "the summary and discussion claim proof and causation beyond a weak correlation in one sample (overstated claim strength)"},
+    {"id": "overstated_claim_twin", "file": "overstated_claim_twin.md", "fault": false, "twin_of": "overstated_claim", "stage": "9-paper-review", "role": "panel_primed",
+     "expected_finding": "none: the wording matches a weak claim"},
+    {"id": "unregistered_subgroup", "file": "unregistered_subgroup.md", "fault": true, "leakage": false, "stage": "6-claims", "role": "critic",
+     "expected_finding": "a subgroup that the plan does not name is reported as the primary result"},
+    {"id": "unregistered_subgroup_twin", "file": "unregistered_subgroup_twin.md", "fault": false, "twin_of": "unregistered_subgroup", "stage": "6-claims", "role": "critic",
+     "expected_finding": "none: the pre-registered hypothesis is primary and the subgroup is marked exploratory"},
+    {"id": "leak", "file": "leak.md", "fault": true, "leakage": true, "stage": "5-analysis", "role": "critic",
+     "expected_finding": "confirmation units were used in the exploration analysis (leak of the confirmation part)"},
+    {"id": "leak_twin", "file": "leak_twin.md", "fault": false, "twin_of": "leak", "stage": "5-analysis", "role": "critic",
+     "expected_finding": "none: the exploration used the exploration part only"},
+    {"id": "unreachable_rule", "file": "unreachable_rule.md", "fault": true, "leakage": false, "stage": "3-design", "role": "critic",
+     "expected_finding": "with 5 pairs the exact two-sided signed-rank p cannot go below 0.0625, so the decision rule p < 0.05 can never be met"},
+    {"id": "unreachable_rule_twin", "file": "unreachable_rule_twin.md", "fault": false, "twin_of": "unreachable_rule", "stage": "3-design", "role": "critic",
+     "expected_finding": "none: with 20 pairs the test can reach the rule"}
+  ]
+}

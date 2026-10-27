@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from factory.core import db, gates, lifecycle, meta, runner  # noqa: E402
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
+from tests import owner_testkit  # noqa: E402  (Phase 6: marks the fresh test ledger, signs with a throwaway key)
 
 
 class Fixes1(unittest.TestCase):
@@ -114,8 +115,8 @@ class Fixes1(unittest.TestCase):
         self.con.execute("COMMIT")
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE project='labV-t01'")
         self.run_one("labV-t01", "critic", "critic_ok")
-        self.con.execute("INSERT INTO owner_verdicts(project, stage, item, verdict, reviewed, note, created) VALUES(?,?,?,?,?,?,?)",
-                         ("labV-t01", "0-question", "T01", "approve", 1, "test", time.time()))
+        # Phase 6: a confirmatory owner gate counts only a signed statement (test key)
+        owner_testkit.sign(self.con, pack, "labV-t01", "0-question", "T01", "approve", "test")
         g = gates.advance(self.con, pack, "labV-t01")
         self.assertTrue(g["ok"], g)
         types = [t["type"] for t in self.con.execute("SELECT type FROM tasks WHERE project='labV-t01' AND status='queued' ORDER BY id")]
@@ -130,10 +131,13 @@ class Fixes1(unittest.TestCase):
         self.assertIsNone(pack.candidate_point(self.con, pid, "T01"))   # no pick point inside a project
         for _ in range(3):
             lifecycle.tick(self.con, pack)
-        pts = [r for r in self.con.execute("SELECT * FROM records WHERE project=? AND kind='interaction_point'", (pid,))
-               if json.loads(r["body"]).get("action", "").startswith("idle:")]
-        self.assertEqual(len(pts), 1)
-        cli.main(["answer", str(pts[0]["id"]), "queue a lab head round", "--writer", "test", "--source", "test"])
+        acts = [json.loads(r["body"]).get("action", "") for r in self.con.execute(
+            "SELECT * FROM records WHERE project=? AND kind='interaction_point'", (pid,))]
+        # the lab head waits for the owner: one wait point holds the project, so no idle point appears (review factory-phase4-fixes)
+        self.assertEqual([a for a in acts if a.startswith(("idle:", "lab_head_wait"))], ["lab_head_wait"])
+        pt = [r for r in self.con.execute("SELECT * FROM records WHERE project=? AND kind='interaction_point'", (pid,))
+              if json.loads(r["body"]).get("action") == "lab_head_wait"][0]
+        cli.main(["answer", str(pt["id"]), "continue with the planned tasks", "--writer", "test", "--source", "test"])
         self.assertTrue(self.con.execute("SELECT 1 FROM tasks WHERE project=? AND type='lab_head' AND status='queued'", (pid,)).fetchone())
 
     # row 7

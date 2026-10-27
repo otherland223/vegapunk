@@ -225,6 +225,8 @@ class P0(unittest.TestCase):
         self.assertFalse(gates.gate_status(self.con, pack, "p-nov")["ok"])
 
     def test_relabelled_confirmatory_card_does_not_advance(self):
+        os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # the card makes the project confirmatory (Phase 6): runs need committed code
+        self.addCleanup(os.environ.pop, "FACTORY_ALLOW_DIRTY_TEST", None)
         self.project("p-relabel")
         os.environ["FAKE_CARD_MODE"] = "confirmatory"
         r, _ = self.run_one("p-relabel", "synthesize", "synth_ok")

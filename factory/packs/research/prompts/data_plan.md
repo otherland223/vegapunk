@@ -16,3 +16,5 @@ For each dataset the project card needs, give:
 The runner refuses a licence that is not on its list, a version that differs from the host, and a dataset over the size cap. That is a finding, not a reason to change the plan text to fit.
 
 Write the plan as Markdown to `data/plans/<id>.md` (one file for all datasets is fine, then name it after the main one) and return its path in `plan_file`.
+
+If `input.fetch_error` is set, the runner refused your last plan. It names the reason and, for a file name problem, the file names the host lists. Fix the plan: use the host's names exactly.

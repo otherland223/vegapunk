@@ -1,0 +1,8 @@
+[Unit]
+Description=Research factory daily oversight (backup, audit, re-verify sweep, digest)
+
+[Service]
+Type=oneshot
+# absolute paths: the timer must never run against another ledger or an empty one
+Environment=FACTORY_STATE=/home/owner/.local/share/factory
+ExecStart=/home/owner/work/factory/bin-factory oversee
