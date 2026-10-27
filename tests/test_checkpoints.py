@@ -528,7 +528,7 @@ class Checkpoints(unittest.TestCase):
         self.assertFalse(Path(seen[0]["ckpt"]).exists())                  # gone with the reproduction
         ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
         self.assertTrue(ok and all(r["match"] for r in rows), rows)
-        self.assertTrue(rows and all(r["rule"] in ("default rel 1e-09", "plan") for r in rows), rows)   # D-024 does not loosen it
+        self.assertTrue(rows and all(r["rule"] in ("default rel 1e-09", "default exact (counts)", "plan") for r in rows), rows)   # D-024 does not loosen it
         real_read = analysis.read_results
         def shifted(*a, **k):   # the same script again, one number off by 1e-7 relative
             nums, figs, files = real_read(*a, **k)
@@ -601,6 +601,17 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         self.assertEqual(analysis.compare({"x": {"value": 3.0}}, {"x": {"value": 3.0}}, {"x": 0})[0]["rule"], "plan")
         self.assertIn("absolute floor of 1e-9", analysis.COMPARISON_RULE)
 
+
+
+
+class CountsMatchExactly(unittest.TestCase):
+    def test_whole_number_counts_need_an_exact_match(self):
+        from factory.core import analysis
+        c = {"n": {"value": 1000000}, "beta": {"value": 0.42}}
+        rows = {r["name"]: r for r in analysis.compare(c, {"n": {"value": 1000001}, "beta": {"value": 0.42 + 1e-8}})}
+        self.assertFalse(rows["n"]["match"]); self.assertEqual(rows["n"]["rule"], "default exact (counts)")
+        self.assertTrue(rows["beta"]["match"])
+        self.assertTrue(analysis.compare({"n": {"value": 812}}, {"n": {"value": 812.0}})[0]["match"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

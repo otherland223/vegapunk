@@ -203,8 +203,8 @@ def _reap_one(con, task_id, now):
     con.execute("COMMIT")
     pgs = [pg for pg in (t["child_pgid"], t["lease_pgid"]) if pg and pg != os.getpgid(0)]
     boot = boot_time()
-    if boot and any((r["started"] or 0) < boot for r in rows):
-        pgs = []   # the run began before this boot: its process group ids now belong to other processes, signal none
+    if not rows or (boot and any((r["started"] or 0) < boot for r in rows)):
+        pgs = []   # no run of this boot to vouch for the ids: after a reboot they belong to other processes, signal none
     for pg in pgs:
         try:
             os.killpg(pg, signal.SIGTERM)

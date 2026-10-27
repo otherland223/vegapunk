@@ -190,7 +190,7 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
             "--", f"{venv}/bin/python", "-I", "-c", BOOT]
     t0 = time.time()
     at_start = sum(1 for _ in ckpt.iterdir()) if ckpt is not None else None
-    over = False
+    over = timed_out = False
     with open(logs / "stdout.txt", "wb") as fo, open(logs / "stderr.txt", "wb") as fe:
         proc = subprocess.Popen(cmd, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL)
         try:
@@ -207,6 +207,7 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
                 proc.kill()   # bwrap dies, and with it the sandbox (--die-with-parent)
                 proc.wait()
                 rc = CKPT_OVER if over else -9
+                timed_out = not over   # set here, not read from the exit code: an outside kill is not a timeout
                 break
         except BaseException:
             proc.kill()
@@ -218,13 +219,13 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
         with open(f, "rb") as h:
             h.seek(max(0, os.path.getsize(f) - n))
             return h.read().decode("utf-8", "replace")
-    se = tail(logs / "stderr.txt") + (f"\ntimeout after {timeout} s" if rc == -9 else "")
+    se = tail(logs / "stderr.txt") + (f"\ntimeout after {timeout} s" if timed_out else "")
     if over:
         se += f"\ncheckpoint folder /ckpt is over its cap of {cap} bytes: the run was stopped (write less state per unit)"
     rep = {"returncode": rc, "stdout": tail(logs / "stdout.txt"), "stderr": se, "seconds": round(time.time() - t0, 2)}
     if ckpt is not None:
         rep["ckpt_files_at_start"] = at_start
-    rep["timed_out"] = rc == -9
+    rep["timed_out"] = timed_out
     if logs_to:
         Path(logs_to).mkdir(parents=True, exist_ok=True)
         for f in ("stdout.txt", "stderr.txt"):
@@ -397,7 +398,8 @@ def store(run_id, out_dir, script, vocabulary=None):
 DEFAULT_REL = 1e-6   # D-024 (2026-10-27): the default for a number with no plan tolerance, was 1e-9
 ABS_FLOOR = 1e-9     # the old floor: numbers smaller than this in size count as zero
 REPRODUCE_REL = 1e-9  # a reproduction is the same script on the same inputs: D-024 does not loosen it
-COMPARISON_RULE = "D-024: plan tolerance if the plan gives one, else relative 1e-6 with an absolute floor of 1e-9"
+COMPARISON_RULE = ("D-024: plan tolerance if the plan gives one, else whole-number counts exactly and other numbers "
+                   "within relative 1e-6 with an absolute floor of 1e-9")
 
 
 def compare(claimed, derived, tolerances=None, rel=DEFAULT_REL):
@@ -412,10 +414,11 @@ def compare(claimed, derived, tolerances=None, rel=DEFAULT_REL):
             rows.append({"name": name, "claimed": c["value"], "derived": None, "match": False, "why": "not derived"})
             continue
         planned = tolerances.get(name) is not None
-        tol = float(tolerances[name]) if planned else max(rel * abs(c["value"]), ABS_FLOOR)
+        counts = all(float(x).is_integer() and abs(x) >= 1 for x in (c["value"], d["value"]))
+        tol = float(tolerances[name]) if planned else (0.0 if counts else max(rel * abs(c["value"]), ABS_FLOOR))   # counts match exactly
         ok = abs(c["value"] - d["value"]) <= tol
         rows.append({"name": name, "claimed": c["value"], "derived": d["value"], "tolerance": tol, "match": ok,
-                     "rule": "plan" if planned else f"default rel {rel:g}"})
+                     "rule": "plan" if planned else ("default exact (counts)" if counts else f"default rel {rel:g}")})
     return rows
 
 
