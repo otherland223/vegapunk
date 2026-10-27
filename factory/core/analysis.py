@@ -92,12 +92,14 @@ def user_processes():
 
 # ---------------- checkpoint folders (D-024, K1) ----------------
 
-def ckpt_key(task_type, project, script_sha, lock_sha, inputs):
-    """The key of a checkpoint folder: a changed script, environment or input gets a new, empty folder, and the
-    analyst's run and the critic's run never share one (the task type is part of the key)."""
+def ckpt_key(task_type, project, script_sha, lock_sha, inputs, budget):
+    """The key of a checkpoint folder: a changed script, environment, input, helper library or sandbox budget (a script
+    may size its units from FACTORY_SANDBOX_S) gets a new, empty folder, and the analyst's run and the critic's run
+    never share one (the task type is part of the key)."""
     if task_type not in ("run_script", "run_rederive"):
         raise ValueError(f"no checkpoint folder for task type {task_type!r}")
-    return sha_bytes(json.dumps([task_type, project, script_sha, lock_sha, inputs], sort_keys=True).encode())[:32]
+    helper = sha_file(HELPER_DIR / "factoryplot.py")
+    return sha_bytes(json.dumps([task_type, project, script_sha, lock_sha, inputs, int(budget), helper], sort_keys=True).encode())[:32]
 
 
 def ckpt_dir(key, task_type=None, project=None):
@@ -105,6 +107,8 @@ def ckpt_dir(key, task_type=None, project=None):
     sandbox's reach, and records the last run that used it (the 14 day rule counts from there)."""
     root = CKPT_ROOT / key
     (root / "ckpt").mkdir(parents=True, exist_ok=True, mode=0o700)
+    for f in (root / "ckpt").glob(".tmp-*"):   # half-written units of a killed run: no run of this key is alive now
+        f.unlink(missing_ok=True)
     meta = root / "meta.json"
     m = json.loads(meta.read_text()) if meta.exists() else {"key": key, "task_type": task_type, "project": project, "created": time.time()}
     m["last_run"] = time.time()
@@ -220,6 +224,7 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
     rep = {"returncode": rc, "stdout": tail(logs / "stdout.txt"), "stderr": se, "seconds": round(time.time() - t0, 2)}
     if ckpt is not None:
         rep["ckpt_files_at_start"] = at_start
+    rep["timed_out"] = rc == -9
     if logs_to:
         Path(logs_to).mkdir(parents=True, exist_ok=True)
         for f in ("stdout.txt", "stderr.txt"):
@@ -390,13 +395,15 @@ def store(run_id, out_dir, script, vocabulary=None):
 
 
 DEFAULT_REL = 1e-6   # D-024 (2026-10-27): the default for a number with no plan tolerance, was 1e-9
-COMPARISON_RULE = "D-024: plan tolerance, else relative 1e-6 with an absolute floor of 1e-6 below 1"
+ABS_FLOOR = 1e-9     # the old floor: numbers smaller than this in size count as zero
+REPRODUCE_REL = 1e-9  # a reproduction is the same script on the same inputs: D-024 does not loosen it
+COMPARISON_RULE = "D-024: plan tolerance if the plan gives one, else relative 1e-6 with an absolute floor of 1e-9"
 
 
 def compare(claimed, derived, tolerances=None, rel=DEFAULT_REL):
-    """Compare numbers by name. A match is within the plan's tolerance for that number (absolute, set before data),
-    or the default relative rel (absolute below 1), whichever is larger. Tolerances written by a script are never
-    used. Each row names the rule that decided it (D-024): "plan" or "default rel <rel>"."""
+    """Compare numbers by name. A number the plan gives a tolerance for (absolute, set before data, 0 included) is
+    compared with exactly that tolerance. Any other number with relative rel and an absolute floor of ABS_FLOOR.
+    Tolerances written by a script are never used. Each row names its rule (D-024): "plan" or "default rel <rel>"."""
     rows = []
     tolerances = tolerances or {}
     for name, c in sorted(claimed.items()):
@@ -404,11 +411,11 @@ def compare(claimed, derived, tolerances=None, rel=DEFAULT_REL):
         if d is None:
             rows.append({"name": name, "claimed": c["value"], "derived": None, "match": False, "why": "not derived"})
             continue
-        plan_tol, default = float(tolerances.get(name) or 0.0), rel * max(1.0, abs(c["value"]))
-        tol = max(plan_tol, default)
+        planned = tolerances.get(name) is not None
+        tol = float(tolerances[name]) if planned else max(rel * abs(c["value"]), ABS_FLOOR)
         ok = abs(c["value"] - d["value"]) <= tol
         rows.append({"name": name, "claimed": c["value"], "derived": d["value"], "tolerance": tol, "match": ok,
-                     "rule": "plan" if plan_tol >= default else f"default rel {rel:g}"})
+                     "rule": "plan" if planned else f"default rel {rel:g}"})
     return rows
 
 
@@ -462,8 +469,10 @@ def reproduce(con, project, lock, tolerances=None, timeout=1800):
                 rep = run_harness(script, mounts, Path(tmp) / "out", env, {"mode": "real"}, vocabulary=vocab if vocab.exists() else None,
                                   timeout=timeout)
             else:
-                fresh = Path(tmp) / "ckpt"   # empty, inside the temporary directory, and gone with it
-                fresh.mkdir(mode=0o700)
+                fresh = None
+                if not confirm:   # empty, inside the temporary directory, and gone with it. A confirm run gets none (Phase 6)
+                    fresh = Path(tmp) / "ckpt"
+                    fresh.mkdir(mode=0o700)
                 rep = run(script, mounts, Path(tmp) / "out", env, vocabulary=vocab if vocab.exists() else None, timeout=timeout,
                           ckpt=fresh)
             if rep["returncode"] != 0:   # a confirm run: the error class only, never its output
@@ -474,7 +483,7 @@ def reproduce(con, project, lock, tolerances=None, timeout=1800):
                 continue
             again, _, _ = read_results(Path(tmp) / "out", vocab if vocab.exists() else None)
         registered = {x["name"]: {"value": x["value"]} for x in con.execute("SELECT name, value FROM numbers WHERE run=?", (r["run"],))}
-        for row in compare(registered, again, (tolerances or {})):
+        for row in compare(registered, again, (tolerances or {}), rel=REPRODUCE_REL):
             row["run"] = r["run"]
             rows.append(row)
             ok = ok and row["match"]

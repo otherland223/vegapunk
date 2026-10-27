@@ -11,6 +11,7 @@ that was killed resumes from its finished units (D-024, K2). /ckpt is never a re
 import json
 import os
 import re
+import secrets
 
 
 def figure(name, kind, x, y=None, labels=(), n_inferential="", title=""):
@@ -56,6 +57,7 @@ def results(numbers, **extra):
 
 
 UNIT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}")
+USED = set()   # unit names called in this process: one name is one computation
 
 
 def _plain(v):
@@ -88,6 +90,9 @@ def unit(name, compute):
     temporary file and is never read. Without /ckpt (a confirmatory run, or outside the factory) it only computes."""
     if not isinstance(name, str) or not UNIT_NAME.fullmatch(name):
         raise ValueError(f"unit name {name!r} must be letters, digits, _ . - (up to 120), not starting with . or -")
+    if name in USED:   # else the second computation would silently get the first one's value
+        raise ValueError(f"unit name used twice in one run: {name!r}")
+    USED.add(name)
     d = os.environ.get("FACTORY_CKPT")
     if not d:
         return compute()
@@ -98,9 +103,6 @@ def unit(name, compute):
             return v
     except (OSError, ValueError, KeyError, TypeError) as e:   # only a damaged disk gets here: compute the unit again
         print(f"factoryplot.unit: stored unit {name} cannot be read ({type(e).__name__}), computing it again", flush=True)
-    for f in os.listdir(d):   # a temporary file a killed run left for this unit
-        if f.startswith(f".tmp-{name}."):
-            os.unlink(os.path.join(d, f))
     value = compute()
     if type(value).__module__ == "numpy" and getattr(value, "ndim", 0) > 0:
         if value.dtype.kind not in "biuf":
@@ -108,7 +110,7 @@ def unit(name, compute):
         ext = ".npy"
     else:
         value, ext = _plain(value), ".json"
-    tmp = os.path.join(d, f".tmp-{name}.{os.getpid()}")
+    tmp = os.path.join(d, f".tmp-{name}.{secrets.token_hex(8)}")   # the runner removes stale ones before a run
     with open(tmp, "wb") as f:
         if ext == ".npy":
             import numpy

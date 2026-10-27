@@ -639,7 +639,8 @@ def _run(ctx, wt, script_rel, vocabulary=True, required=(), kind="run_script"):
     mounts = _grants(ctx)
     vocab = Path(wt) / "analysis" / "vocabulary.csv" if vocabulary else None   # the blind critic gets no vocabulary file
     inputs = analysis.input_hashes(mounts)
-    key = analysis.ckpt_key(kind, ctx["project"], analysis.sha_file(script), env["lock_sha"], inputs)
+    key = analysis.ckpt_key(kind, ctx["project"], analysis.sha_file(script), env["lock_sha"], inputs,
+                            int(ctx.get("sandbox_seconds") or SANDBOX_SECONDS))
     ckpt = analysis.ckpt_dir(key, kind, ctx["project"])   # kept after a failure: the next run with this key resumes
     try:
         return _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required, key, ckpt)
@@ -651,6 +652,8 @@ def _run(ctx, wt, script_rel, vocabulary=True, required=(), kind="run_script"):
 def _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required, key, ckpt):
     from ...core import analysis, data
     rep = analysis.run(script, mounts, out, env, vocabulary=vocab, timeout=int(ctx.get("sandbox_seconds") or SANDBOX_SECONDS), ckpt=ckpt)
+    if rep.get("timed_out"):   # a resume is for restarts, not for more time than the owner's budget (review F10)
+        analysis.drop_ckpt(key)
     if rep["returncode"] != 0:
         raise data.DataError(f"script {script_rel} failed (exit {rep['returncode']}). Error output (last lines):\n{rep['stderr'][-2000:]}")
     try:

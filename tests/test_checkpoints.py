@@ -237,7 +237,8 @@ class Checkpoints(unittest.TestCase):
         res, red = self.newest(pid, "result"), self.newest(pid, "rederivation")
         self.assertEqual(res["script_sha"], red["script_sha"])            # the very same script text
         self.assertNotEqual(res["ckpt"], red["ckpt"])                     # and still two folders
-        self.assertEqual(res["ckpt"], analysis.ckpt_key("run_script", pid, res["script_sha"], res["env"]["lock_sha"], res["input_hashes"]))
+        self.assertEqual(res["ckpt"], analysis.ckpt_key("run_script", pid, res["script_sha"], res["env"]["lock_sha"], res["input_hashes"],
+                                                         pack.sandbox_seconds(self.con, pid)))
         self.assertTrue(red["all_pass"], red["comparison"])
         self.assertEqual(red["comparison_rule"], analysis.COMPARISON_RULE)  # the record names the rule (D-a)
         for key in (res["ckpt"], red["ckpt"]):
@@ -301,7 +302,7 @@ class Checkpoints(unittest.TestCase):
 
     # ---------- 5 atomic units ----------
     def test_5_kill_during_a_unit_write_leaves_no_finished_unit(self):
-        ck = TMP / "ck5"; ck.mkdir()
+        ck = analysis.ckpt_dir("5" * 32, "run_script", "ck-atomic")
         lib = str(analysis.HELPER_DIR)
         killed = ("import os, signal, sys; sys.path.insert(0, %r)\nimport factoryplot\n"
                   "os.replace = lambda a, b: os.kill(os.getpid(), signal.SIGKILL)   # dies after the write, before the rename\n"
@@ -313,29 +314,39 @@ class Checkpoints(unittest.TestCase):
         (ck / ".tmp-u2.99").write_text('{"value": [7')                    # a half-written unit from another killed run
         again = ("import sys; sys.path.insert(0, %r)\nimport factoryplot\ncalls = []\n"
                  "v = factoryplot.unit('u1', lambda: calls.append(1) or [1.0, 2.0, 3.0])\n"
-                 "w = factoryplot.unit('u2', lambda: calls.append(2) or 5)\n"
-                 "x = factoryplot.unit('u1', lambda: calls.append(3) or [9.0])\nprint(calls, v, w, x)\n") % lib
+                 "w = factoryplot.unit('u2', lambda: calls.append(2) or 5)\nprint(calls, v, w)\n") % lib
         p = subprocess.run([sys.executable, "-c", again], env=dict(os.environ, FACTORY_CKPT=str(ck)), capture_output=True, text=True)
-        self.assertEqual(p.stdout.strip(), "[1, 2] [1.0, 2.0, 3.0] 5 [1.0, 2.0, 3.0]", p.stderr)
+        self.assertEqual(p.stdout.strip(), "[1, 2] [1.0, 2.0, 3.0] 5", p.stderr)   # neither temporary file was read
+        resumed = ("import sys; sys.path.insert(0, %r)\nimport factoryplot\n"
+                   "print(factoryplot.unit('u1', lambda: [9.0]), factoryplot.unit('u2', lambda: 9))\n") % lib
+        p = subprocess.run([sys.executable, "-c", resumed], env=dict(os.environ, FACTORY_CKPT=str(ck)), capture_output=True, text=True)
+        self.assertEqual(p.stdout.strip(), "[1.0, 2.0, 3.0] 5", p.stderr)
+        analysis.ckpt_dir("5" * 32)                                        # the runner, before the next run of the key
         self.assertEqual(sorted(os.listdir(ck)), ["u1.json", "u2.json"])  # the stale temporary files are gone
+        analysis.drop_ckpt("5" * 32)
 
-    def test_5b_unit_values_numbers_arrays_lists_no_pickle(self):
+    def helper(self):
+        """A fresh copy of factoryplot, as a new sandbox process has it."""
         import importlib.util
-        import numpy
         spec = importlib.util.spec_from_file_location("factoryplot_ck", analysis.HELPER_DIR / "factoryplot.py")
         fp = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(fp)
+        return fp
+
+    def test_5b_unit_values_numbers_arrays_lists_no_pickle(self):
+        import numpy
+        fp = self.helper()
         ck = TMP / "ck5b"; ck.mkdir()
         os.environ["FACTORY_CKPT"] = str(ck)
         try:
             a = fp.unit("arr", lambda: numpy.arange(6, dtype=float).reshape(2, 3) / 7)
             self.assertTrue(numpy.array_equal(a, numpy.arange(6, dtype=float).reshape(2, 3) / 7))
-            self.assertTrue(numpy.array_equal(fp.unit("arr", lambda: None), a))
+            self.assertTrue(numpy.array_equal(self.helper().unit("arr", lambda: None), a))   # read back in a new process
             self.assertEqual(fp.unit("sc", lambda: numpy.float64(0.1) + 0.2), 0.30000000000000004)
             self.assertEqual(fp.unit("li", lambda: [numpy.int64(3), [0.5, 1e-300]]), [3, [0.5, 1e-300]])
-            for bad in (lambda: {"a": 1}, lambda: "text", lambda: True, lambda: numpy.array([object()]), lambda: object()):
+            for i, bad in enumerate((lambda: {"a": 1}, lambda: "text", lambda: True, lambda: numpy.array([object()]), lambda: object())):
                 with self.assertRaises(TypeError):
-                    fp.unit("bad", bad)
+                    fp.unit(f"bad{i}", bad)
             with self.assertRaises(ValueError):
                 fp.unit("../escape", lambda: 1)
             self.assertFalse([f for f in os.listdir(ck) if f.startswith("bad")])
@@ -345,6 +356,55 @@ class Checkpoints(unittest.TestCase):
             os.environ.pop("FACTORY_CKPT", None)
         self.assertEqual(fp.unit("free", lambda: 4), 4)   # no /ckpt (a confirmatory run): it only computes
         self.assertFalse((ck / "free.json").exists())
+
+    def test_5c_one_name_one_unit_and_other_temp_files_survive(self):
+        ck = TMP / "ck5c"; ck.mkdir()
+        (ck / ".tmp-a.b.x").write_text("{")                                # the temporary file of unit "a.b", not of "a"
+        os.environ["FACTORY_CKPT"] = str(ck)
+        try:
+            fresh = self.helper()
+            self.assertEqual(fresh.unit("a", lambda: 1.0), 1.0)
+            self.assertTrue((ck / ".tmp-a.b.x").exists())
+            with self.assertRaises(ValueError) as e:                       # fresh run: a second computation under one name
+                fresh.unit("a", lambda: 2.0)
+            self.assertIn("used twice in one run", str(e.exception))
+            resumed = self.helper()
+            self.assertEqual(resumed.unit("a", lambda: 3.0), 1.0)
+            with self.assertRaises(ValueError):                            # resumed run: the same
+                resumed.unit("a", lambda: 2.0)
+        finally:
+            os.environ.pop("FACTORY_CKPT", None)
+        free = self.helper()                                               # and without /ckpt
+        free.unit("m", lambda: 1)
+        with self.assertRaises(ValueError):
+            free.unit("m", lambda: 2)
+
+    def test_5d_key_follows_budget_and_helper(self):
+        args = ("run_script", "p", "s" * 64, "l" * 16, {"toy/data.tab": "h"})
+        k = analysis.ckpt_key(*args, 1800)
+        self.assertNotEqual(k, analysis.ckpt_key(*args, 3600))
+        real = analysis.sha_file
+        analysis.sha_file = lambda f: "other" if Path(f).name == "factoryplot.py" else real(f)
+        try:
+            self.assertNotEqual(k, analysis.ckpt_key(*args, 1800))
+        finally:
+            analysis.sha_file = real
+        self.assertEqual(k, analysis.ckpt_key(*args, 1800))
+
+    def test_5e_timeout_drops_the_folder(self):
+        key = "test-ck5e-v1"
+        make_split(None, None, key)
+        wt = TMP / "wt-ck5e"
+        slow = ("import os, sys\nprint('files at start', len(os.listdir('/ckpt')), file=sys.stderr, flush=True)\n"
+                + units_script(delay=0.5))
+        for _ in range(2):   # the second run of the same key starts empty: a timeout gives no resume with a fresh budget
+            with self.assertRaises(data.DataError) as e:
+                self.direct_run(wt, "analysis/slow.py", slow, key, {"sandbox_seconds": 3})
+            self.assertIn("timeout after 3 s", str(e.exception))
+            self.assertIn("files at start 0", str(e.exception))
+            k = analysis.ckpt_key("run_script", "ck-direct", analysis.sha_file(wt / "analysis/slow.py"), self.env["lock_sha"],
+                                  analysis.input_hashes({"toy": data.part_path(key, "explore")}), 3)
+            self.assertFalse((analysis.CKPT_ROOT / k).exists())
 
     # ---------- 6 restart of the supervisor ----------
     def stop_during(self, pid, ttype):
@@ -414,6 +474,27 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(reap_once()["infra_retries"], 2)               # Phase 6: no resume rule in a confirmatory project
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE id=?", (tid,))
 
+    def test_6c_no_signal_to_process_groups_from_before_the_boot(self):
+        pid = "ck-boot"
+        self.project(pid)
+        tid = self.queue(pid, "run_script")
+        other = subprocess.Popen(["sleep", "300"], start_new_session=True)   # an unrelated group that reuses an old pgid
+        try:
+            boot = runner.boot_time()
+            self.assertTrue(boot)
+            self.con.execute("UPDATE tasks SET status='running', lease_pid=999999999, lease_deadline=0, child_pgid=?, lease_pgid=? WHERE id=?",
+                             (other.pid, other.pid, tid))
+            self.con.execute("INSERT INTO runs(id, task, role, started) VALUES(?,?,?,?)", (f"rboot-{time.time_ns()}", tid, "runner", boot - 3600))
+            t0 = time.time()
+            runner.reap(self.con)
+            self.assertLess(time.time() - t0, 5)                                 # no 10 s wait either
+            self.assertIsNone(other.poll())                                      # still alive: no SIGTERM, no SIGKILL
+            self.assertEqual(self.con.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "queued")
+        finally:
+            other.kill()
+            other.wait()
+            self.con.execute("UPDATE tasks SET status='cancelled' WHERE id=?", (tid,))
+
     # ---------- 7 reproduce ----------
     def test_7_reproduce_runs_fresh_with_the_project_budget(self):
         pid = "ck-repro"
@@ -447,6 +528,19 @@ class Checkpoints(unittest.TestCase):
         self.assertFalse(Path(seen[0]["ckpt"]).exists())                  # gone with the reproduction
         ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
         self.assertTrue(ok and all(r["match"] for r in rows), rows)
+        self.assertTrue(rows and all(r["rule"] in ("default rel 1e-09", "plan") for r in rows), rows)   # D-024 does not loosen it
+        real_read = analysis.read_results
+        def shifted(*a, **k):   # the same script again, one number off by 1e-7 relative
+            nums, figs, files = real_read(*a, **k)
+            nums["mean_choice"] = {"value": nums["mean_choice"]["value"] * (1 + 1e-7)}
+            return nums, figs, files
+        analysis.read_results = shifted
+        try:
+            ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
+        finally:
+            analysis.read_results = real_read
+        self.assertFalse(ok)
+        self.assertEqual({r["name"]: r["match"] for r in rows}, {"mean_choice": False, "n_persons": True})
         self.assertEqual(os.listdir(stale), ["boot_00.json"])             # reproduce never used or changed it
         analysis.drop_ckpt(res["ckpt"])
 
@@ -493,9 +587,19 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         planned = analysis.compare(claimed, off, {"b1": 1.0})                       # a larger plan tolerance still wins
         self.assertEqual([r["rule"] for r in planned if r["name"] == "b1"], ["plan"])
         self.assertTrue("1e-6" in analysis.COMPARISON_RULE and "D-024" in analysis.COMPARISON_RULE)
-        # near zero the absolute floor applies
-        self.assertTrue(analysis.compare({"z": {"value": 0.0}}, {"z": {"value": 5e-7}})[0]["match"])
-        self.assertFalse(analysis.compare({"z": {"value": 0.0}}, {"z": {"value": 5e-6}})[0]["match"])
+        # small numbers are compared relative, down to the absolute floor of 1e-9
+        def match(c, d, tol=None):
+            return analysis.compare({"x": {"value": c}}, {"x": {"value": d}}, {"x": tol} if tol is not None else {})[0]["match"]
+        for c, d in ((0.0, 5e-7), (0.005, 0.005 * (1 + 1e-4)), (1e-5, 1e-5 * (1 + 1e-4)), (4e-8, 9e-7), (4e-7, -4e-7)):
+            self.assertFalse(match(c, d), (c, d))
+        self.assertTrue(match(0.0, 5e-10))
+        self.assertTrue(match(0.005, 0.005 * (1 + 5e-7)))
+        # a plan tolerance is used as given, also when smaller than the default, and 0 is a tolerance
+        self.assertFalse(match(1e6, 1e6 + 0.5, 1e-9))
+        self.assertTrue(match(3.0, 3.0, 0))
+        self.assertFalse(match(3.0, 3.0 + 1e-12, 0))
+        self.assertEqual(analysis.compare({"x": {"value": 3.0}}, {"x": {"value": 3.0}}, {"x": 0})[0]["rule"], "plan")
+        self.assertIn("absolute floor of 1e-9", analysis.COMPARISON_RULE)
 
 
 if __name__ == "__main__":

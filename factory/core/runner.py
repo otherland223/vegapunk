@@ -202,6 +202,9 @@ def _reap_one(con, task_id, now):
                     (now, "merged_unrecorded" if r in orphan else "failed", why, r["id"]))
     con.execute("COMMIT")
     pgs = [pg for pg in (t["child_pgid"], t["lease_pgid"]) if pg and pg != os.getpgid(0)]
+    boot = boot_time()
+    if boot and any((r["started"] or 0) < boot for r in rows):
+        pgs = []   # the run began before this boot: its process group ids now belong to other processes, signal none
     for pg in pgs:
         try:
             os.killpg(pg, signal.SIGTERM)
@@ -225,6 +228,17 @@ def _reap_one(con, task_id, now):
         if r["branch"] and r not in orphan:
             cleanup_worktree(repo, r["id"], r["branch"])
     db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive, resumes=resume)
+
+
+def boot_time():
+    """The host's boot time (btime in /proc/stat), or None if it cannot be read."""
+    try:
+        for line in Path("/proc/stat").read_text().splitlines():
+            if line.startswith("btime "):
+                return int(line.split()[1])
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def _pg_alive(pg):
