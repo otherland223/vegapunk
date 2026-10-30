@@ -6,7 +6,7 @@ The sandbox venv is built from an empty lock (the unit scripts use the standard 
 real analysis lock offline from the uv cache (UV_OFFLINE=1) for statsmodels, and is skipped if the cache lacks it.
 Run: python3 -m unittest tests.test_checkpoints  (from the repo root)
 """
-import json, os, signal, subprocess, sys, tempfile, time, unittest
+import json, math, os, signal, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-ck-"))
@@ -111,6 +111,10 @@ class Checkpoints(unittest.TestCase):
 
     def setUp(self):
         runner.STOP.unlink(missing_ok=True)
+        for k in ("FAKE_TASKS", "FAKE_VARIANT", "FAKE_SCRIPT_FILE"):
+            os.environ.pop(k, None)
+
+    def tearDown(self):   # the test double's settings must not reach the next test module
         for k in ("FAKE_TASKS", "FAKE_VARIANT", "FAKE_SCRIPT_FILE"):
             os.environ.pop(k, None)
 
@@ -224,7 +228,8 @@ class Checkpoints(unittest.TestCase):
             self.assertEqual(r["ckpt_files_at_start"], 0)
             self.assertIn("files at start 0", r["stdout_tail"])
         self.assertEqual(len({x["ckpt"] for x in (a, script, inputs, lock)}), 4)
-        self.assertEqual(sorted(os.listdir(analysis.CKPT_ROOT / a["ckpt"] / "ckpt")), ["u0.json"])   # untouched by the others
+        self.assertEqual(sorted(n for n in os.listdir(analysis.CKPT_ROOT / a["ckpt"] / "ckpt") if not n.startswith(".")),
+                         ["u0.json"])   # untouched by the others (.units holds the unit name markers, 8.1)
 
     # ---------- 3 separation ----------
     def test_3_analyst_and_critic_folders_differ_nothing_reaches_the_store_and_success_deletes(self):
@@ -496,7 +501,7 @@ class Checkpoints(unittest.TestCase):
             self.con.execute("UPDATE tasks SET status='cancelled' WHERE id=?", (tid,))
 
     # ---------- 7 reproduce ----------
-    def test_7_reproduce_runs_fresh_with_the_project_budget(self):
+    def test_7_reproduce_runs_fresh_with_the_time_of_its_runs(self):
         pid = "ck-repro"
         self.project(pid)
         self.to_stage5(pid, units_script())
@@ -523,7 +528,9 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(rc, 0, printed.getvalue())
         self.assertIn("all numbers reproduced", printed.getvalue())
         self.assertEqual(len(seen), 1)
-        self.assertEqual((seen[0]["timeout"], seen[0]["files"]), (4321, []))
+        # 8.1: the timeout is the wall time of the runs of the key times 1.5 plus 15 minutes, not the project budget
+        self.assertGreaterEqual(res["ckpt_seconds"], res["seconds"])
+        self.assertEqual((seen[0]["timeout"], seen[0]["files"]), (math.ceil(res["ckpt_seconds"] * 1.5 + 900), []))
         self.assertNotEqual(Path(seen[0]["ckpt"]).resolve(), stale.resolve())
         self.assertFalse(Path(seen[0]["ckpt"]).exists())                  # gone with the reproduction
         ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
@@ -600,6 +607,217 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         self.assertFalse(match(3.0, 3.0 + 1e-12, 0))
         self.assertEqual(analysis.compare({"x": {"value": 3.0}}, {"x": {"value": 3.0}}, {"x": 0})[0]["rule"], "plan")
         self.assertIn("absolute floor of 1e-9", analysis.COMPARISON_RULE)
+
+
+    # ---------- Phase 8, 8.1 run-path hardening ----------
+    def result_run(self, pid):
+        return self.con.execute("SELECT run FROM records WHERE project=? AND kind='result' AND writer='runner' ORDER BY id DESC LIMIT 1",
+                                (pid,)).fetchone()[0]
+
+    def test_9_reproduce_killed_after_one_unit_resumes_with_the_same_numbers(self):
+        pid = "ck-r9"
+        self.project(pid)
+        self.to_stage5(pid, units_script(delay=0.3))
+        for t in ("analysis_script", "run_script"):
+            self.assertEqual(self.one(pid, t)["outcome"], "passed")
+        run = self.result_run(pid)
+        res = self.newest(pid, "result")
+        folder = analysis.REPRO_ROOT / analysis.repro_key(pid, run, self.env, res["input_hashes"])
+        self.assertTrue(str(folder).startswith(str(db.STATE / "results" / "repro")))   # on disk under the state, not in /tmp
+        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r})\nfrom factory.core import analysis, db\n"
+                f"analysis.reproduce(db.connect(), {pid!r}, {str(EMPTY_LOCK)!r})")
+        p = subprocess.Popen([sys.executable, "-c", code], start_new_session=True, env=dict(os.environ, FACTORY_STATE=str(db.STATE)))
+        t0 = time.time()
+        while not unit_files(folder / "ckpt") and time.time() - t0 < 60:
+            time.sleep(0.02)
+        kill_session(p.pid)   # a restart during the reproduction: the whole process tree goes
+        p.wait()
+        time.sleep(0.5)
+        done = unit_files(folder / "ckpt")
+        self.assertTrue(1 <= len(done) < 20, done)
+        seen = []
+        real = analysis.run
+        def spy(*a, **k):
+            seen.append(real(*a, **k))
+            return seen[-1]
+        analysis.run = spy
+        try:
+            ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK)
+        finally:
+            analysis.run = real
+        self.assertTrue(ok and all(r["match"] for r in rows), rows)
+        self.assertEqual(seen[0]["ckpt_files_at_start"], len(done))          # resumed from the killed call's units
+        self.assertIn(f"computed {20 - len(done)}", seen[0]["stdout"])
+        registered = {r["name"]: float(r["value"]).hex() for r in self.con.execute("SELECT name, value FROM numbers WHERE run=?", (run,))}
+        self.assertEqual({r["name"]: float(r["derived"]).hex() for r in rows}, registered)   # bitwise the same numbers
+        self.assertFalse(folder.exists())                                    # deleted after the full match
+
+    def test_10_unit_names_are_unique_across_processes_of_one_run(self):
+        child = ("import sys; sys.path.insert(0, '/factorylib'); import factoryplot; "
+                 "print('child', factoryplot.unit('shared', lambda: 7.5), flush=True)")
+        script = ("import subprocess, sys, factoryplot\n"
+                  f"outs = [subprocess.run([sys.executable, '-I', '-c', {child!r}], capture_output=True, text=True) for _ in range(2)]\n"
+                  "print('rc', [o.returncode for o in outs], 'twice', 'used twice' in outs[1].stderr, flush=True)\n"
+                  "print('values', [o.stdout.strip() for o in outs], flush=True)\n"
+                  "factoryplot.results({'x': 1})\n")
+        key = "a" * 32
+        analysis.drop_ckpt(key)
+        ck = analysis.ckpt_dir(key, "run_script", "ck-u10", run="r10a")
+        _, rep = self.sandbox(script, ck, "ck10", meta=ck.parent / "meta.json")
+        self.assertEqual(rep["returncode"], 0, rep["stderr"])
+        self.assertIn("rc [0, 1] twice True", rep["stdout"])                 # the second child process is refused
+        self.assertIn("values ['child 7.5', '']", rep["stdout"])
+        # a resume of the same key: the markers of the first run are cleared, the name is accepted once again, the unit is read back
+        ck = analysis.ckpt_dir(key, "run_script", "ck-u10", run="r10b")
+        _, rep = self.sandbox(script, ck, "ck10", meta=ck.parent / "meta.json")
+        self.assertIn("rc [0, 1] twice True", rep["stdout"])
+        self.assertIn("values ['child 7.5', '']", rep["stdout"])
+        self.assertEqual(rep["ckpt_files_at_start"], 1)                       # the unit, not the marker folder
+        self.assertEqual(len(os.listdir(ck / ".units")), 1)                   # only this run's markers: old ones never fill the cap
+        meta = json.loads((ck.parent / "meta.json").read_text())
+        self.assertEqual([r["run"] for r in meta["runs"]], ["r10a", "r10b"])
+        self.assertTrue(all(r["seconds"] > 0 for r in meta["runs"]))          # the wall time of each run, for reproduce
+        self.assertAlmostEqual(analysis.ckpt_seconds(key), sum(r["seconds"] for r in meta["runs"]), places=1)
+        # a meta file cut by a power loss: rebuilt, and the next run resumes with the units (never a fresh key)
+        (ck.parent / "meta.json").write_text("")
+        ck = analysis.ckpt_dir(key, "run_script", "ck-u10", run="r10p")
+        self.assertIn("shared.json", os.listdir(ck))
+        self.assertEqual([r["run"] for r in json.loads((ck.parent / "meta.json").read_text())["runs"]], ["r10p"])
+        _, rep = self.sandbox(script, ck, "ck10", meta=ck.parent / "meta.json")
+        self.assertEqual(rep["ckpt_files_at_start"], 1)
+        self.assertFalse(list(ck.parent.glob("meta.json.tmp")))
+        # a fresh key starts without units and markers, even where an old folder without its meta file was left
+        (ck.parent / "meta.json").unlink()
+        ck = analysis.ckpt_dir(key, "run_script", "ck-u10", run="r10c")
+        self.assertEqual(os.listdir(ck), [])
+        analysis.drop_ckpt(key)
+
+    def test_11_total_cap_deletes_the_oldest_folder_not_in_use(self):
+        now = time.time()
+        def folder(key, age_days, project, status, with_runs=True):
+            pid = f"ck-cap-{project}"
+            cli.cmd_project(self.con, pid, pid, "labA", "5-analysis", "exploratory", "charter")
+            if status:
+                self.con.execute("INSERT INTO tasks(project, type, stage, input, status, created) VALUES(?,?,?,?,?,?)",
+                                 (pid, "run_script", "5-analysis", "{}", status, now))
+                tid = self.con.execute("SELECT last_insert_rowid()").fetchone()[0]
+                self.con.execute("INSERT INTO runs(id, task, role, started) VALUES(?,?,?,?)", (f"r-{key[:6]}", tid, "runner", now))
+            ck = analysis.ckpt_dir(key, "run_script", pid, run=f"r-{key[:6]}" if with_runs else None)
+            (ck / "u.json").write_bytes(b"0" * 100000)
+            m = json.loads((ck.parent / "meta.json").read_text())
+            m["last_run"] = now - age_days * 86400   # older than any folder of this suite, younger than the 14 day rule
+            (ck.parent / "meta.json").write_text(json.dumps(m))
+            return ck.parent
+        a = folder("c1" * 16, 13.0, "a", "done")          # oldest, its task is done, its project waits for nothing: goes first
+        f = folder("c6" * 16, 12.95, "f", "failed")       # its run's task failed a check, the author's fix round is queued: kept
+        self.con.execute("INSERT INTO tasks(project, type, stage, input, status, created) VALUES(?,?,?,?,?,?)",
+                         ("ck-cap-f", "analysis_script", "5-analysis", "{}", "queued", now))
+        b = folder("c2" * 16, 12.9, "b", "running")       # in use: never deleted
+        c = folder("c3" * 16, 12.8, "c", "hold")          # held: never deleted
+        d = folder("c4" * 16, 12.7, "d", "failed")        # not in use, newer than a
+        e = folder("c5" * 16, 12.6, "e", None, with_runs=False)   # no run ids, but a task of its project waits
+        self.con.execute("INSERT INTO tasks(project, type, stage, input, status, created) VALUES(?,?,?,?,?,?)",
+                         ("ck-cap-e", "critic", "5-analysis", "{}", "queued", now))
+        total = sum(analysis.ckpt_usage(x) for x in analysis.CKPT_ROOT.iterdir())
+        self.assertEqual(analysis.CKPT_TOTAL_CAP, 16 << 30)
+        size_a, size_d = analysis.ckpt_usage(a), analysis.ckpt_usage(d)
+        gone = analysis.cap_ckpt(self.con, cap=total - size_a)
+        self.assertEqual(gone, [a.name])
+        gone = analysis.cap_ckpt(self.con, cap=total - size_a - size_d)
+        self.assertEqual(gone, [d.name])                                     # then d: f, b, c and e are protected
+        for x in (f, b, c, e):
+            self.assertTrue(x.exists(), x)
+        n = self.con.execute("SELECT COUNT(*) FROM events WHERE kind='ckpt_cap'").fetchone()[0]
+        gone = analysis.cap_ckpt(self.con, cap=1)                            # only protected folders are left of this test
+        self.assertFalse({f.name, b.name, c.name, e.name} & set(gone))
+        ev = json.loads(self.con.execute("SELECT body FROM events WHERE kind='ckpt_cap' ORDER BY id DESC LIMIT 1").fetchone()[0])
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM events WHERE kind='ckpt_cap'").fetchone()[0], n + 1)
+        self.assertTrue(ev["over"])                                          # over the cap with nothing deletable is recorded
+        for x in (f, b, c, e):
+            self.assertTrue(x.exists(), x)
+        from unittest import mock
+        with mock.patch.object(analysis, "cap_ckpt") as cap:                # the reaper applies the cap on every pass
+            runner.reap(self.con)
+        cap.assert_called_once()
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project LIKE 'ck-cap-%'")
+        for x in (f, b, c, e):
+            analysis.drop_ckpt(x.name)
+
+    def test_12_backup_keeps_results_and_signatures_and_a_restore_reproduces(self):
+        from factory.core import backup
+        pid = "ck-bak"
+        self.project(pid)
+        self.to_stage5(pid, units_script())
+        for t in ("analysis_script", "run_script"):
+            self.assertEqual(self.one(pid, t)["outcome"], "passed")
+        run = self.result_run(pid)
+        (db.STATE / "signatures").mkdir(parents=True, exist_ok=True)
+        (db.STATE / "signatures" / "s12.sig").write_text("signature")
+        for d in ("ckpt", "repro", "tmp"):
+            (analysis.RESULTS_ROOT / d / "x12").mkdir(parents=True, exist_ok=True)
+            (analysis.RESULTS_ROOT / d / "x12" / "f").write_text("scratch")
+        bk = backup.backup(self.con, TMP / "bk12")
+        self.assertTrue((bk / "results" / run / "script.py").is_file())
+        self.assertEqual((bk / "signatures" / "s12.sig").read_text(), "signature")
+        for d in ("ckpt", "repro", "tmp"):
+            self.assertFalse((bk / "results" / d).exists(), d)
+        st = backup.restore(bk, TMP / "restored12")
+        away = analysis.RESULTS_ROOT / (run + ".away")
+        (analysis.RESULTS_ROOT / run).rename(away)   # the live result is gone: only the restored copy can be read
+        try:
+            p = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ROOT)!r})\nfrom factory.cli import main\n"
+                            f"raise SystemExit(main(['reproduce', {pid!r}]))"],
+                               env=dict(os.environ, FACTORY_STATE=str(st), FACTORY_ANALYSIS_LOCK=str(EMPTY_LOCK), UV_OFFLINE="1"),
+                               capture_output=True, text=True, timeout=600)
+        finally:
+            away.rename(analysis.RESULTS_ROOT / run)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr[-800:])
+        self.assertIn("all numbers reproduced", p.stdout)
+        self.assertTrue((st / "results" / run / "script.py").is_file())
+        for d in ("ckpt", "repro", "tmp"):
+            import shutil
+            shutil.rmtree(analysis.RESULTS_ROOT / d / "x12", ignore_errors=True)
+
+    def test_13_a_finished_reproduction_never_leaves_units_and_the_folder_follows_the_environment(self):
+        pid = "ck-r13"
+        self.project(pid)
+        self.to_stage5(pid, units_script())
+        for t in ("analysis_script", "run_script"):
+            self.assertEqual(self.one(pid, t)["outcome"], "passed")
+        run, res = self.result_run(pid), self.newest(pid, "result")
+        seen = []
+        real_run, real_read = analysis.run, analysis.read_results
+        def spy(*a, **k):
+            seen.append(real_run(*a, **k))
+            return seen[-1]
+        def shifted(*a, **k):   # a finished run whose numbers differ
+            nums, figs, files = real_read(*a, **k)
+            nums["mean_choice"] = {"value": nums["mean_choice"]["value"] + 1}
+            return nums, figs, files
+        analysis.run, analysis.read_results = spy, shifted
+        try:
+            ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK)
+            self.assertFalse(ok)
+            self.assertFalse((analysis.REPRO_ROOT / analysis.repro_key(pid, run, self.env, res["input_hashes"])).exists())   # gone
+            analysis.read_results = real_read
+            ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK)
+        finally:
+            analysis.run, analysis.read_results = real_run, real_read
+        self.assertTrue(ok, rows)
+        self.assertEqual(seen[1]["ckpt_files_at_start"], 0)                  # a full fresh run, no unit of the mismatch
+        other = dict(self.env, lock_sha="0" * 16)
+        self.assertNotEqual(analysis.repro_key(pid, run, self.env, res["input_hashes"]),
+                            analysis.repro_key(pid, run, other, res["input_hashes"]))
+        self.assertNotEqual(analysis.repro_key(pid, run, self.env, res["input_hashes"]),
+                            analysis.repro_key(pid, run, dict(self.env, python="3.0.0"), res["input_hashes"]))
+        self.assertNotEqual(analysis.repro_key(pid, run, self.env, res["input_hashes"]),
+                            analysis.repro_key(pid, run, self.env, {"toy/data.tab": "x"}))
+        # a killed reproduction that nobody repeats is pruned after 14 days, like a checkpoint folder
+        old = analysis.REPRO_ROOT / ("e" * 32)
+        old.mkdir(parents=True)
+        os.utime(old, (time.time() - 15 * 86400,) * 2)
+        self.assertIn(f"repro/{old.name}", analysis.prune_ckpt())
+        self.assertFalse(old.exists())
 
 
 

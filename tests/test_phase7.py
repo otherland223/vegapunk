@@ -101,8 +101,8 @@ class Oversee(unittest.TestCase):
         self.assertIn("## Oversight steps", text.split("## Needs the owner")[0])
         self.assertIn("- audit: failed (RuntimeError: forced)", section(text, "Oversight steps"))
 
-    # pass test 3
-    def test_backup_skips_while_a_task_runs(self):
+    # pass test 3, changed by Phase 8 (8.1): the backup no longer holds the write lock, so it runs while a task runs
+    def test_backup_runs_while_a_task_runs(self):
         st = fresh_state("o3")
         con = db.connect(st / "ledger.sqlite")
         con.execute("INSERT INTO projects(id, pack, title, stage, repo, created) VALUES('b3','research','b3','0-question','/nonexistent',?)", (time.time(),))
@@ -110,8 +110,8 @@ class Oversee(unittest.TestCase):
         con.close()
         factory(st, "oversee")
         b = [s for s in events(st, "oversee_step") if s["step"] == "backup"]
-        self.assertEqual((b[0]["outcome"], b[0]["reason"]), ("skipped", "tasks running"))
-        self.assertFalse(backup.backups(st / "backups"))
+        self.assertEqual(b[0]["outcome"], "ok", b)
+        self.assertEqual(len(backup.backups(st / "backups")), 1)
 
     def test_prune_keeps_seven_and_handles_read_only_files(self):
         out = TMP / "prune"

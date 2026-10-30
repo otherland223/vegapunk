@@ -1,3 +1,4 @@
+<!-- Provenance: written for this factory. studies docs/factory/PROVENANCE.md names no adopted source definition for this file. See studies docs/factory/PROVENANCE.md. -->
 ## Task: memorisation check (stage 2)
 
 You have no tools and no write scope. Answer from your own knowledge only. Do not guess to look helpful: "I do not know this dataset" is a valid and useful answer.

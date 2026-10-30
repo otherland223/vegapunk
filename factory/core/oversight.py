@@ -22,16 +22,16 @@ def _size(path):
 
 
 def backup_step(con):
-    if con.execute("SELECT 1 FROM tasks WHERE status='running'").fetchone():
-        return "skipped", "tasks running"   # a backup holds the write lock while it copies: not during a pilot
+    """Also while tasks run (8.1): the ledger is copied in steps and no lock is held between them. On a low disk the
+    copy of the data store is left out, the ledger, results, signatures and repos are still kept."""
     out = db.STATE / "backups"
     out.mkdir(exist_ok=True)
     old = backup.backups(out)
-    if old and shutil.disk_usage(out).free < 2 * _size(old[-1]):
-        return "skipped", "low disk"
-    path = backup.backup(con, out)
+    full = [p for p in old if backup.is_full(p)]   # measured against a backup with the store, never a smaller store-less one
+    low = bool(full) and shutil.disk_usage(out).free < 2 * _size(full[-1])
+    path = backup.backup(con, out, skip_store=low)
     gone = backup.prune(out, KEEP_BACKUPS)
-    return "ok", f"{path.name}" + (f", pruned {len(gone)}" if gone else "")
+    return "ok", f"{path.name}" + (", data store skipped (low disk)" if low else "") + (f", pruned {len(gone)}" if gone else "")
 
 
 def audit_step(con):

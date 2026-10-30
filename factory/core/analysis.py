@@ -28,6 +28,9 @@ PYTHON_PIN = "3.14.8"   # the patch release of the analysis environment (Phase 6
 HARNESS = HELPER_DIR / "confirm_harness.py"
 CKPT_ROOT = RESULTS_ROOT / "ckpt"
 CKPT_CAP = 4 << 30           # total cap of one checkpoint folder (D-024, owner default 4 GB)
+CKPT_TOTAL_CAP = 16 << 30    # cap over all checkpoint folders (Phase 8, 8.1): the oldest folder not in use goes first
+CKPT_KEEP_STATUS = ("running", "hold", "quarantine", "queued", "ready")   # a folder of such a task is never deleted by the cap
+REPRO_ROOT = RESULTS_ROOT / "repro"   # one folder per (project, result run) for `factory reproduce`, resumed on the next call
 CKPT_KEEP_S = 14 * 86400     # a folder left by a failed run is kept this long after its last run
 CKPT_POLL_S = 2.0            # how often a running sandbox's checkpoint folder is measured
 CKPT_OVER = -125             # return code of a run stopped because its checkpoint folder went over the cap
@@ -102,20 +105,65 @@ def ckpt_key(task_type, project, script_sha, lock_sha, inputs, budget):
     return sha_bytes(json.dumps([task_type, project, script_sha, lock_sha, inputs, int(budget), helper], sort_keys=True).encode())[:32]
 
 
-def ckpt_dir(key, task_type=None, project=None):
+def ckpt_dir(key, task_type=None, project=None, run=None):
     """The host folder bound at /ckpt for this key, made if needed. Its meta file sits next to it, out of the
-    sandbox's reach, and records the last run that used it (the 14 day rule counts from there)."""
+    sandbox's reach, and records the last run that used it (the 14 day rule counts from there) and each run with its
+    wall seconds (`run` writes them while the sandbox runs), so reproduce gets the time of all runs of the key."""
     root = CKPT_ROOT / key
-    (root / "ckpt").mkdir(parents=True, exist_ok=True, mode=0o700)
-    for f in (root / "ckpt").glob(".tmp-*"):   # half-written units of a killed run: no run of this key is alive now
-        f.unlink(missing_ok=True)
     meta = root / "meta.json"
-    m = json.loads(meta.read_text()) if meta.exists() else {"key": key, "task_type": task_type, "project": project, "created": time.time()}
+    if not meta.exists():   # a fresh key: no unit of any earlier run (Phase 8, 8.1)
+        shutil.rmtree(root / "ckpt", ignore_errors=True)
+    (root / "ckpt").mkdir(parents=True, exist_ok=True, mode=0o700)
+    clear_stale(root / "ckpt")
+    fresh = {"key": key, "task_type": task_type, "project": project, "created": time.time()}
+    try:
+        m = json.loads(meta.read_text()) if meta.exists() else fresh
+        if not isinstance(m, dict):
+            raise ValueError("meta is not an object")
+    except (OSError, ValueError):   # cut by a power loss: rebuilt with no run list, the units stay (8.1 review fix 8)
+        m = dict(fresh, rebuilt=time.time())
     m["last_run"] = time.time()
-    tmp = root / "meta.json.tmp"
-    tmp.write_text(json.dumps(m))
-    os.replace(tmp, meta)
+    if run:
+        m.setdefault("runs", []).append({"run": run, "seconds": 0.0})
+    _write_meta(meta, m)
     return root / "ckpt"
+
+
+def clear_stale(folder):
+    """Before a run of a key (no run of it is alive then): half-written units and the unit name markers of earlier
+    runs go. A resume uses the names again, and old markers would count toward the folder's cap (8.1 review fix 8)."""
+    for f in Path(folder).glob(".tmp-*"):
+        f.unlink(missing_ok=True)
+    shutil.rmtree(Path(folder) / ".units", ignore_errors=True)
+
+
+def _write_meta(meta, m):
+    tmp = meta.with_name(meta.name + ".tmp")
+    with open(tmp, "w") as f:
+        f.write(json.dumps(m))
+        f.flush()
+        os.fsync(f.fileno())   # a power cut leaves the old file or the new one, never an empty one
+    os.replace(tmp, meta)
+
+
+def ckpt_seconds(key):
+    """Wall seconds of all runs that used this key's folder (killed, resumed and the last one), or None."""
+    try:
+        runs = json.loads((CKPT_ROOT / key / "meta.json").read_text()).get("runs")
+    except (OSError, ValueError):
+        return None
+    return round(sum(float(r.get("seconds") or 0) for r in runs), 2) if runs else None
+
+
+def _account(meta, seconds):
+    """Write the wall seconds of the current run (the newest entry ckpt_dir made) into the folder's meta file."""
+    try:
+        m = json.loads(Path(meta).read_text())
+        if m.get("runs"):
+            m["runs"][-1]["seconds"] = round(seconds, 2)
+            _write_meta(Path(meta), m)
+    except (OSError, ValueError):
+        pass   # accounting only: a missing meta file never fails a run
 
 
 def drop_ckpt(key):
@@ -125,11 +173,16 @@ def drop_ckpt(key):
 
 
 def prune_ckpt(now=None):
-    """Delete checkpoint folders whose last run is older than CKPT_KEEP_S (a failed run that nobody resumed)."""
+    """Delete checkpoint folders whose last run is older than CKPT_KEEP_S (a failed run that nobody resumed), and
+    reproduce folders older than that (a killed reproduction nobody repeated, 8.1 review fix 2)."""
     now = now or time.time()
-    if not CKPT_ROOT.exists():
-        return []
     gone = []
+    for d in REPRO_ROOT.iterdir() if REPRO_ROOT.exists() else []:
+        if now - d.stat().st_mtime > CKPT_KEEP_S:
+            shutil.rmtree(d, ignore_errors=True)
+            gone.append(f"repro/{d.name}")
+    if not CKPT_ROOT.exists():
+        return gone
     for d in CKPT_ROOT.iterdir():
         try:
             last = json.loads((d / "meta.json").read_text()).get("last_run") or d.stat().st_mtime
@@ -138,6 +191,48 @@ def prune_ckpt(now=None):
         if now - last > CKPT_KEEP_S:
             shutil.rmtree(d, ignore_errors=True)
             gone.append(d.name)
+    return gone
+
+
+def cap_ckpt(con, cap=None):
+    """Keep all checkpoint folders together under CKPT_TOTAL_CAP: delete the oldest folders (by last run) first, and
+    never a folder whose runs belong to a running, held or waiting task (F11), nor one of a project that has any task
+    in such a state (a fix round after a failed check reruns the same key, 8.1 review fix 7). Returns the deleted keys."""
+    cap = CKPT_TOTAL_CAP if cap is None else int(cap)
+    if not CKPT_ROOT.exists():
+        return []
+    folders = []
+    for d in CKPT_ROOT.iterdir():
+        try:
+            m = json.loads((d / "meta.json").read_text())
+        except (OSError, ValueError):
+            m = {}
+        folders.append((m.get("last_run") or d.stat().st_mtime, d, m))
+    sizes = {d: ckpt_usage(d) for _, d, _ in folders}
+    total = sum(sizes.values())
+    keep = "(" + ",".join("?" * len(CKPT_KEEP_STATUS)) + ")"
+    gone = []
+    for _, d, m in sorted(folders, key=lambda x: x[0]):
+        if total <= cap:
+            break
+        runs = [r["run"] for r in m.get("runs") or [] if r.get("run")]
+        marks = ",".join("?" * len(runs))
+        busy = runs and con.execute(f"SELECT 1 FROM runs u JOIN tasks t ON t.id=u.task WHERE u.id IN ({marks}) "
+                                    f"AND t.status IN {keep}", (*runs, *CKPT_KEEP_STATUS)).fetchone()
+        projects = {m.get("project")} | ({r[0] for r in con.execute(f"SELECT DISTINCT t.project FROM runs u JOIN tasks t ON t.id=u.task "
+                                                                       f"WHERE u.id IN ({marks})", runs)} if runs else set())
+        projects.discard(None)
+        busy = busy or any(con.execute(f"SELECT 1 FROM tasks WHERE project=? AND status IN {keep}", (pr, *CKPT_KEEP_STATUS)).fetchone()
+                           for pr in projects)
+        if busy:
+            continue
+        shutil.rmtree(d, ignore_errors=True)
+        total -= sizes[d]
+        gone.append(d.name)
+    last = con.execute("SELECT created FROM events WHERE kind='ckpt_cap' AND body LIKE '%\"deleted\": []%' "
+                       "AND body LIKE '%\"over\": true%' ORDER BY id DESC LIMIT 1").fetchone()   # the last "nothing deletable" event
+    if gone or (total > cap and (not last or last["created"] < time.time() - 3600)):   # over=True at most once an hour
+        db.event(con, "ckpt_cap", None, deleted=gone, cap=cap, total_after=total, over=total > cap)
     return gone
 
 
@@ -156,11 +251,13 @@ def ckpt_usage(folder):
 
 
 def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb=8192, extra=None, logs_to=None,
-        ckpt=None, ckpt_cap=None):
+        ckpt=None, ckpt_cap=None, meta=None):
     """Run one script. mounts: {name: host dir} mounted read-only at /data/<name>. Returns the run report.
     extra: {sandbox path under /job: host file} more read-only files (the confirm harness). logs_to: a directory
     that keeps the full stdout and stderr (confirm runs: for the owner only). ckpt: a host folder bound writable at
     /ckpt (FACTORY_CKPT=/ckpt), measured every CKPT_POLL_S: over ckpt_cap bytes the run is stopped and fails.
+    FACTORY_CKPT_RUN names this sandbox run for the unit name markers of factoryplot (one name, one unit, across all
+    processes of the run). meta: the folder's meta file, which gets this run's wall seconds while it runs.
     Limits: memory, 512 more processes than the user has now, 1 GB per written file, 1 GB /tmp, output to files."""
     out_dir = Path(out_dir)
     shutil.rmtree(out_dir, ignore_errors=True)
@@ -181,7 +278,8 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
     cap = CKPT_CAP if ckpt_cap is None else int(ckpt_cap)
     if ckpt is not None:   # the only writable place besides /out; the file size limit below applies here too
         ckpt = Path(ckpt).resolve()
-        cmd += ["--bind", str(ckpt), "/ckpt", "--setenv", "FACTORY_CKPT", "/ckpt"]
+        import secrets
+        cmd += ["--bind", str(ckpt), "/ckpt", "--setenv", "FACTORY_CKPT", "/ckpt", "--setenv", "FACTORY_CKPT_RUN", secrets.token_hex(8)]
     for dst, src in sorted((extra or {}).items()):
         cmd += ["--ro-bind", str(Path(src).resolve()), dst]
     for name, host in sorted(mounts.items()):
@@ -189,8 +287,9 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
     cmd += ["/usr/bin/prlimit", f"--as={mem_mb * 1024 * 1024}", f"--nproc={user_processes() + 512}", f"--fsize={1 << 30}",
             "--", f"{venv}/bin/python", "-I", "-c", BOOT]
     t0 = time.time()
-    at_start = sum(1 for _ in ckpt.iterdir()) if ckpt is not None else None
+    at_start = sum(1 for p in ckpt.iterdir() if not p.name.startswith(".")) if ckpt is not None else None   # units, not markers
     over = timed_out = False
+    accounted = t0
     with open(logs / "stdout.txt", "wb") as fo, open(logs / "stderr.txt", "wb") as fe:
         proc = subprocess.Popen(cmd, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL)
         try:
@@ -200,6 +299,9 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
                     break
                 except subprocess.TimeoutExpired:
                     pass
+                if meta and time.time() - accounted >= 10:   # a killed run keeps the seconds it had until about 10 s before
+                    accounted = time.time()
+                    _account(meta, accounted - t0)
                 if ckpt is not None and ckpt_usage(ckpt) > cap:
                     over = True
                 elif time.time() < t0 + timeout:
@@ -223,6 +325,8 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
     if over:
         se += f"\ncheckpoint folder /ckpt is over its cap of {cap} bytes: the run was stopped (write less state per unit)"
     rep = {"returncode": rc, "stdout": tail(logs / "stdout.txt"), "stderr": se, "seconds": round(time.time() - t0, 2)}
+    if meta:
+        _account(meta, rep["seconds"])
     if ckpt is not None:
         rep["ckpt_files_at_start"] = at_start
     rep["timed_out"] = timed_out
@@ -432,19 +536,39 @@ def input_hashes(mounts):
     return out
 
 
-def reproduce(con, project, lock, tolerances=None, timeout=1800):
+REPRO_SLACK = 1.5      # reproduce timeout: the wall seconds of all runs of the checkpoint key times this,
+REPRO_EXTRA_S = 900    # plus this (checkpoints F10, F22, GPU F5)
+
+
+def repro_key(project, run, env, inputs):
+    """The reproduce folder of one result run in this environment: a changed lock, python or input gets another folder,
+    so units computed in another environment are never read back (8.1 review fix 2)."""
+    return sha_bytes(json.dumps([project, run, env["lock_sha"], env["python"], inputs], sort_keys=True).encode())[:32]
+
+
+def repro_timeout(body):
+    """The timeout of one reproduction: the wall seconds of all runs that shared the result's checkpoint key (a resumed
+    result counts its killed runs too), times 1.5, plus 15 minutes. A result without that sum counts its own seconds."""
+    total = body.get("ckpt_seconds")
+    if total is None:
+        total = body.get("seconds") or 0
+    return int(math.ceil(float(total) * REPRO_SLACK + REPRO_EXTRA_S))
+
+
+def reproduce(con, project, lock, tolerances=None, timeout=None):
     """Run every registered analysis script of a project again from its stored copy, on the same data parts, and
     compare each number with the registry, and the environment and input hashes with the run record.
-    timeout: the project's sandbox budget (K5). A checkpointed run starts with an empty /ckpt of its own, never the
-    run's folder: a reproduction is a full fresh run. A confirm run gets no /ckpt, as in Phase 6.
-    Returns (all_match, rows)."""
-    import tempfile
+    Each result run gets one folder on disk, REPRO_ROOT/<key of project, run, lock, python and inputs>, with `out` and
+    `ckpt`: a reproduction that is killed (a restart, Ctrl-C) resumes from its finished units on the next call. The
+    folder is deleted after every run that finished (match or not), timed out or went over the cap. It never uses the run's own checkpoint folder. A confirm run gets no /ckpt, as in Phase 6.
+    timeout: None gives each result repro_timeout(), a number overrides it for all (tests). Returns (all_match, rows)."""
     from .data import part_path
     env = ensure_env(lock)
     rows, ok = [], True
     for r in con.execute("SELECT run, body FROM records WHERE project=? AND kind='result' AND writer='runner' ORDER BY id", (project,)):
         b = json.loads(r["body"])
-        script = Path(b["store"]) / "script.py"
+        stored = RESULTS_ROOT / r["run"] if (RESULTS_ROOT / r["run"]).is_dir() else Path(b["store"])   # a restore into another state
+        script = stored / "script.py"
         if sha_file(script) != b["script_sha"]:
             rows.append({"run": r["run"], "name": "*", "match": False, "why": "stored script differs from its hash"})
             ok = False
@@ -461,33 +585,46 @@ def reproduce(con, project, lock, tolerances=None, timeout=1800):
             for m in b["mounts"]:
                 if m["part"] == "confirm":
                     log_access(con, m["key"], project, f"reproduce:{r['run']}", "reproduce_mount", "confirm", m["key"], b["script_sha"], "reproduce")
+        mine = []
         for what, then, now in (("lock", b["env"].get("lock_sha"), env["lock_sha"]), ("python", b["env"].get("python"), env["python"]),
                                 ("inputs", b.get("input_hashes"), input_hashes(mounts))):
             if then != now:
-                rows.append({"run": r["run"], "name": f"environment:{what}", "match": False, "why": f"{what} changed since the run"})
-                ok = False
-        vocab = Path(b["store"]) / "vocabulary.csv"
-        with tempfile.TemporaryDirectory(prefix="factory-repro-") as tmp:
+                mine.append({"run": r["run"], "name": f"environment:{what}", "match": False, "why": f"{what} changed since the run"})
+        vocab = stored / "vocabulary.csv"
+        now_inputs = input_hashes(mounts)
+        folder = REPRO_ROOT / repro_key(project, r["run"], env, now_inputs)
+        limit = repro_timeout(b) if timeout is None else timeout
+        if confirm:   # nothing to resume: a leftover folder goes first, and nothing of this call stays on disk (fix 3)
+            shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        finished = False
+        try:
             if b.get("harness"):   # a confirm run: the same harness and entry point again
-                rep = run_harness(script, mounts, Path(tmp) / "out", env, {"mode": "real"}, vocabulary=vocab if vocab.exists() else None,
-                                  timeout=timeout)
+                rep = run_harness(script, mounts, folder / "out", env, {"mode": "real"}, vocabulary=vocab if vocab.exists() else None,
+                                  timeout=limit)
             else:
-                fresh = None
-                if not confirm:   # empty, inside the temporary directory, and gone with it. A confirm run gets none (Phase 6)
-                    fresh = Path(tmp) / "ckpt"
-                    fresh.mkdir(mode=0o700)
-                rep = run(script, mounts, Path(tmp) / "out", env, vocabulary=vocab if vocab.exists() else None, timeout=timeout,
-                          ckpt=fresh)
+                ck = None
+                if not confirm:   # kept only while a reproduction is unfinished, so a killed one resumes (Phase 6: no confirm /ckpt)
+                    ck = folder / "ckpt"
+                    ck.mkdir(mode=0o700, exist_ok=True)
+                    clear_stale(ck)
+                rep = run(script, mounts, folder / "out", env, vocabulary=vocab if vocab.exists() else None, timeout=limit, ckpt=ck)
+            # a finished run, a timeout (no fresh budget on old units, F10) or over the cap: the folder goes after it
+            finished = rep["returncode"] == 0 or bool(rep.get("timed_out")) or rep["returncode"] == CKPT_OVER
             if rep["returncode"] != 0:   # a confirm run: the error class only, never its output
                 why = (f"exit {exit_word(rep['returncode'])}: {error_class(rep['stderr'])}" if confirm
                        else f"exit {rep['returncode']}: {rep['stderr'][-300:]}")
-                rows.append({"run": r["run"], "name": "*", "match": False, "why": why})
+                rows += mine + [{"run": r["run"], "name": "*", "match": False, "why": why}]
                 ok = False
                 continue
-            again, _, _ = read_results(Path(tmp) / "out", vocab if vocab.exists() else None)
+            again, _, _ = read_results(folder / "out", vocab if vocab.exists() else None)
+        finally:
+            if confirm or finished:
+                shutil.rmtree(folder, ignore_errors=True)
         registered = {x["name"]: {"value": x["value"]} for x in con.execute("SELECT name, value FROM numbers WHERE run=?", (r["run"],))}
         for row in compare(registered, again, (tolerances or {}), rel=REPRODUCE_REL):
             row["run"] = r["run"]
-            rows.append(row)
-            ok = ok and row["match"]
+            mine.append(row)
+        rows += mine
+        ok = ok and all(x["match"] for x in mine)   # a result with no numbers counts as matched (8.1 review fix 2)
     return ok and bool(rows), rows

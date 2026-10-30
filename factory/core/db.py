@@ -10,7 +10,8 @@ import sqlite3
 import time
 from pathlib import Path
 
-STATE = Path(os.environ.get("FACTORY_STATE", Path.home() / ".local/share/factory"))
+DEFAULT_STATE = Path.home() / ".local/share/factory"
+STATE = Path(os.environ.get("FACTORY_STATE", DEFAULT_STATE))
 DB_PATH = STATE / "ledger.sqlite"
 
 SCHEMA = """

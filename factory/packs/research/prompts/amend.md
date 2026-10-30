@@ -1,3 +1,4 @@
+<!-- Provenance: written for this factory. studies docs/factory/PROVENANCE.md names no adopted source definition for this file. See studies docs/factory/PROVENANCE.md. -->
 ## Task: amend a frozen pre-registration to a new version
 
 Write scope: `docs/*.md`. The frozen artefact named in the context input (`artifact`) must not change. Write the new version as the file named in `new` (for example `docs/example-1-v6.md`).

@@ -1,3 +1,4 @@
+<!-- Provenance: written for this factory. studies docs/factory/PROVENANCE.md names no adopted source definition for this file. See studies docs/factory/PROVENANCE.md. -->
 ## Task: verify the data and source gates of the shortlisted cards
 
 Write scope: `notes/verify/*.md`.

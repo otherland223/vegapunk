@@ -108,6 +108,40 @@ def stale_lines(con, now):
     return ["Open for more than 7 days:"] + (old or ["- none"]) + ["Stale:"] + (stale or ["- none"])
 
 
+OWNER_WEEKS = 8
+
+
+def owner_time_lines(con, now, weeks=OWNER_WEEKS):
+    """Owner actions per ISO week with their channel, the minutes the owner stated, and the operator actions (the same
+    commands by any other writer, never counted for the owner) (8.3). Minutes come only from --minutes: they are
+    never derived from the times between events."""
+    from .owner_actions import CHANNELS
+    by_week = {}
+    for e in con.execute("SELECT kind, body, created FROM events WHERE kind IN ('owner_action', 'operator_action') AND created<=? ORDER BY id",
+                         (now,)):
+        b = json.loads(e["body"] or "{}")
+        w = by_week.setdefault(time.strftime("%G-W%V", time.localtime(e["created"])),
+                               {"n": 0, "with": 0, "minutes": 0.0, "operator": 0, **{c: 0 for c in CHANNELS}})
+        if e["kind"] == "operator_action":
+            w["operator"] += 1
+            continue
+        w["n"] += 1
+        w[b.get("channel") if b.get("channel") in CHANNELS else "cli"] += 1
+        if b.get("minutes") is not None:
+            w["with"] += 1
+            w["minutes"] += float(b["minutes"])
+    if not by_week:
+        return ["- no owner actions recorded yet"]
+    L = ["| week | owner actions | CLI | control plane | relay | actions with minutes | minutes stated | operator actions |",
+         "|---|---|---|---|---|---|---|---|"]
+    for wk in sorted(by_week)[-weeks:]:
+        w = by_week[wk]
+        L.append(f"| {wk} | {w['n']} | {w['cli']} | {w['control plane']} | {w['relay']} | {w['with']} | {w['minutes']:g} | {w['operator']} |")
+    L += ["", "Minutes are only what the owner stated with --minutes. Actions without minutes count as actions only. "
+              "Operator actions are the same commands by a writer that is not the owner (builder, operator, the pilot unit)."]
+    return L
+
+
 def write(con, pack, now=None, state=None):
     """Write STATE/digest.md and its dated copy, and a `digest` event that ends the window."""
     now = now or time.time()
@@ -145,6 +179,7 @@ def write(con, pack, now=None, state=None):
     L += ["", "## Outliers in the window"] + outlier_lines(con, pack, since, now)
     L += ["", "## Audit sample"] + sample_lines(con, since, now, seed)
     L += ["", "## Old and stale points"] + stale_lines(con, now)
+    L += ["", "## Owner time (per week)"] + owner_time_lines(con, now)
     L += ["", "## Forecasts"] + forecasts.score_lines(con, now)
     if hasattr(pack, "reverify_lines"):
         L += ["", "## Re-verify"] + pack.reverify_lines(con, now)

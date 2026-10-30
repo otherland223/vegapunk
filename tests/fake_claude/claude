@@ -11,7 +11,7 @@ from pathlib import Path
 argv = sys.argv[1:]
 PROMPT = "" if "--version" in argv or sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()   # the runner sends the prompt on stdin
 if "--version" in argv:
-    print(os.environ.get("FAKE_VERSION", "2.1.311 (Claude Code)")); sys.exit(0)
+    print(os.environ.get("FAKE_VERSION", "2.1.314 (Claude Code)")); sys.exit(0)
 sc = os.environ.get("FAKE_SCENARIO", "critic_ok")
 # FAKE_ROLES picks a scenario per role (the role comes from the runner's telemetry tag)
 _attrs = dict(kv.split("=", 1) for kv in os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "").split(",") if "=" in kv)
@@ -313,8 +313,9 @@ elif sc == "line_ok":
         "narrative": "n", "emergent_conclusions": [{"text": "maybe", "test_route": "holdout"}], "remaining_gaps": [], "proposed_follow_up": [],
         "reverses": json.loads(os.environ.get("FAKE_REVERSES", "[]"))}
 elif sc == "meta_ok":
-    write("proposals/p.md", "proposal\n")
-    out["structured_output"] = {"handoff": "proposed", "proposal_file": "proposals/p.md", "issues": [
+    prop = os.environ.get("FAKE_PROPOSAL", "proposals/p.md")   # another name for a second proposal in the shared meta repo
+    write(prop, "proposal\n")
+    out["structured_output"] = {"handoff": "proposed", "proposal_file": prop, "issues": [
         {"title": "t", "evidence_ids": ["1"], "root_cause": "r"}], "changes": [
         {"role": "critic", "kind": "mechanism", "file": "critic.md", "current": "c", "proposed": "p",
          "loosens": os.environ.get("FAKE_LOOSENS") == "1", "contract_test": "t"}], "not_recommended": [], "metrics": []}
@@ -377,6 +378,20 @@ elif sc == "head_project":
     out["structured_output"] = {"handoff": "plan", "shortlist": [], "exploratory_approved": [],
                                 "next_tasks": [{"type": "scout", "reason": "r"}, {"type": "analysis_script", "reason": "not allowed"},
                                                {"type": "critic", "reason": "r"}], "status": "continue"}
+elif sc == "review_env":   # a reviewer whose verdict and findings come from FAKE_VERDICT and FAKE_FINDINGS (seeded suite, 8.4)
+    out["structured_output"] = {"handoff": "reviewed", "verdict": os.environ.get("FAKE_VERDICT", "ACCEPT"),
+                                "findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]")), **REV}
+elif sc in ("judge", "judge_broken", "judge_hang"):   # the seeded suite's judge: a finding that holds MATCH names the problem
+    if stream:
+        emit({"type": "system", "subtype": "init", "tools": json.loads(os.environ.get("FAKE_JUDGE_TOOLS", "[]")), "model": "claude-opus-5-5"})
+    if sc == "judge_hang":
+        time.sleep(60)
+    if sc == "judge":   # judge_broken: no structured output
+        m = PROMPT.find("MATCH")
+        out["structured_output"] = {"names_problem": m >= 0, "finding_index": 0 if m >= 0 else -1, "reason": "fake judge"}
+    out["total_cost_usd"] = 0.0042
+elif sc == "review_fail":   # a reviewer run that ends with an error result (infra)
+    out.update(subtype="error_during_execution", is_error=True); emit(out); sys.exit(1)
 elif sc == "head_drop":
     out["structured_output"] = {"handoff": "drop", "shortlist": [], "exploratory_approved": [], "next_tasks": [], "status": "drop"}
 assistant()

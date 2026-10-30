@@ -1,4 +1,4 @@
-"""factory CLI: init, lab, adopt, enqueue, work, status, advance, sign, digest, oversee, resolve, stop, resume."""
+"""factory CLI: init, lab, adopt, enqueue, work, status, advance, sign, digest, oversee, resolve, stop, resume, selfcheck."""
 import argparse
 import json
 import os
@@ -63,6 +63,7 @@ def _main(argv=None):
     a = sub.add_parser("enqueue"); a.add_argument("project"); a.add_argument("type"); a.add_argument("--input", default="{}"); a.add_argument("--after", default="", help="comma-separated task ids that must be done first")
     a = sub.add_parser("decide"); a.add_argument("--project"); a.add_argument("--text", required=True); a.add_argument("--scope", default=""); a.add_argument("--task", type=int); a.add_argument("--record", type=int); a.add_argument("--run"); a.add_argument("--source", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("answer"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--note", default=""); a.add_argument("--source", default="factory answer"); a.add_argument("--writer", required=True); a.add_argument("--expect-body-sha"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a.add_argument("--minutes", type=float, help="the minutes you spent on this answer (optional, counted in the digest)")
     a = sub.add_parser("task"); a.add_argument("id", type=int); a.add_argument("action", choices=["requeue", "cancel", "finish"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory task"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("project"); a.add_argument("id"); a.add_argument("action", choices=["pause", "resume"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory project"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("remark"); a.add_argument("action", choices=["add", "list", "resolve"]); a.add_argument("id", nargs="?", type=int)
@@ -79,10 +80,13 @@ def _main(argv=None):
     a = sub.add_parser("gate"); a.add_argument("project")
     a = sub.add_parser("advance"); a.add_argument("project")
     a = sub.add_parser("sign"); a.add_argument("project"); a.add_argument("stage"); a.add_argument("item"); a.add_argument("verdict", choices=["approve", "reject", "veto", "correct"]); a.add_argument("--note", default="")
+    a.add_argument("--minutes", type=float)
     sub.add_parser("digest")
     sub.add_parser("oversee")
     a = sub.add_parser("budget"); a.add_argument("project"); a.add_argument("--sandbox-hours", type=float, required=True); a.add_argument("--source", required=True); a.add_argument("--writer", default="")
+    a.add_argument("--minutes", type=float)
     a = sub.add_parser("resolve"); a.add_argument("forecast", type=int); a.add_argument("outcome", choices=["0", "1", "void"]); a.add_argument("--source", required=True); a.add_argument("--correct")
+    a.add_argument("--minutes", type=float)
     a = sub.add_parser("dashboard"); a.add_argument("--out", required=True); a.add_argument("--spec", default="./"); a.add_argument("--interactive", action="store_true")
     a = sub.add_parser("points"); a.add_argument("--out", required=True)
     for name in ("stop", "resume"):
@@ -95,6 +99,7 @@ def _main(argv=None):
     sub.add_parser("env")
     a = sub.add_parser("restore"); a.add_argument("src"); a.add_argument("--past-confirm-mount", action="store_true")
     sub.add_parser("keysetup")
+    a = sub.add_parser("selfcheck"); a.add_argument("--quick", action="store_true", help="skip the suite and the service lines")
     args = ap.parse_args(argv)
     if from_web():
         why = web_refusal(args)
@@ -106,6 +111,14 @@ def _main(argv=None):
     if args.cmd == "oversee":   # before db.connect: with no ledger at FACTORY_STATE it creates nothing
         from .core import oversight
         return oversight.oversee(research)
+    if args.cmd == "selfcheck":   # read only: it opens the ledger with mode=ro and never runs db.connect
+        from .core import selfcheck
+        return selfcheck.main(research, quick=args.quick)
+    if getattr(args, "minutes", None) is not None:
+        from .core import owner_actions
+        why = owner_actions.minutes_refusal(args.minutes, action_writer(args))
+        if why:
+            out(args, {"status": "refused", "why": why})
     if args.cmd == "view":
         from .core import views
         con = db.connect(readonly=True)
@@ -113,11 +126,64 @@ def _main(argv=None):
         return
     con = db.connect()
     try:
-        return dispatch(con, args)
+        try:
+            rc = dispatch(con, args)
+        except SystemExit as e:
+            if e.code in (0, None):
+                count_owner_action(con, args)
+            raise
+        count_owner_action(con, args)
+        return rc
     except sqlite3.OperationalError as e:
         if "locked" in str(e) or "busy" in str(e):
             out(args, {"status": "busy", "why": str(e)})
         raise
+
+
+# Actions counted in the digest with their channel (8.3): owner actions when the writer is an owner writer, operator
+# actions otherwise. `pilot` is counted in its branch, `decide` and `enqueue` are records, not actions.
+COUNTED = {"answer", "sign", "budget", "resolve", "stop", "resume", "task", "project", "remark", "freeze", "spawn", "adopt"}
+
+
+def count_owner_action(con, args):
+    """One owner_action event after a command that applied. A failed count never fails the command."""
+    from .core import owner_actions
+    if args.cmd not in COUNTED or (args.cmd == "remark" and args.action == "list"):
+        return
+    project, ref = getattr(args, "project", None), None
+    if args.cmd == "answer":
+        r = con.execute("SELECT project FROM records WHERE id=?", (args.record,)).fetchone()
+        project, ref = (r["project"] if r else None), f"record {args.record}"
+    elif args.cmd == "sign":
+        ref = f"{args.stage} {args.item} {args.verdict}"
+    elif args.cmd == "resolve":
+        ref = f"forecast {args.forecast}"
+    elif args.cmd == "task":
+        ref = f"task {args.id}"
+    elif args.cmd == "project":
+        project = args.id
+    elif args.cmd in ("spawn", "adopt"):
+        project = getattr(args, "lab", None) or args.id
+    elif args.cmd == "remark":
+        ref = f"remark {args.action}"
+    safe_count(con, args.cmd, action_writer(args), getattr(args, "minutes", None), project, ref)
+
+
+def action_writer(args):
+    """The writer an action is recorded under: forced on the web, the default writer for the terminal-only commands."""
+    from .core import owner_actions
+    if from_web():
+        return "owner:web"
+    return owner_actions.default_writer() if args.cmd in ("sign", "resolve", "adopt") else writer_of(args)
+
+
+def safe_count(con, action, writer, minutes=None, project=None, ref=None):
+    """A count never changes a command's result: any error is a warning."""
+    from .core import owner_actions
+    try:
+        owner_actions.count(con, action, writer, minutes, project, ref)
+    except Exception as e:
+        print(f"warning: the action was not counted: {e}", file=sys.stderr)
 
 
 # The only commands the control plane may run (D-019). Everything else is refused under FACTORY_CHANNEL=web.
@@ -188,6 +254,10 @@ def dispatch(con, args):
                     (args.project, args.type, p["stage"], args.input, json.dumps(deps) if deps else None, "cli", time.time()))
         print("queued", con.execute("SELECT last_insert_rowid()").fetchone()[0])
     elif args.cmd == "decide":
+        from .core import owner_actions
+        why = owner_actions.owner_writer_refusal(args.writer)
+        if why:
+            raise SystemExit(f"decide refused: {why}")
         con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, task, record, run, source, created) VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (args.project, args.text, args.scope, "", args.writer, args.task, args.record, args.run, args.source, time.time()))
         print("decision", con.execute("SELECT last_insert_rowid()").fetchone()[0])
@@ -233,6 +303,7 @@ def dispatch(con, args):
         res = owner_actions.pilot_started(con, writer_of(args), args.source, args.request, os.getpid())
         if res["status"] == "already":
             out(args, res)
+        safe_count(con, "pilot", action_writer(args))   # the unit's writer is no owner writer: an operator action
         os.environ.pop("FACTORY_CHANNEL", None)   # the workers are the factory, not the web: they may run `work`
         print(json.dumps(res), flush=True)
         from .core import analysis
@@ -321,8 +392,8 @@ def dispatch(con, args):
         from .core import analysis
         plan = con.execute("SELECT body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1",
                            (args.project,)).fetchone()
-        ok, rows = analysis.reproduce(con, args.project, research.ANALYSIS_LOCK, research.plan_tolerances(plan),
-                                timeout=research.sandbox_seconds(con, args.project))   # the project's budget (D-024, K5)
+        ok, rows = analysis.reproduce(con, args.project, research.ANALYSIS_LOCK,   # each result's timeout from its runs (8.1)
+                                      research.plan_tolerances(plan))
         for r in rows:
             print(f"{'ok  ' if r['match'] else 'DIFF'} {r['run']} {r['name']}: registered {r.get('claimed')} again {r.get('derived')} {r.get('why', '')}")
         print("all numbers reproduced" if ok else "NOT reproduced")

@@ -5,7 +5,8 @@ the expected finding, and the scoring rule written before any real run: a hit na
 specific fault (fixed rubric), a false alarm is a REVISE on a clean twin, and the confirmatory label needs
 at least 3 of 5 hits, both leakage-type faults hit and at most 1 false alarm. run_suite runs the reviewer
 task once on each artefact and writes the verdicts and findings to a result file. It reports no score: on
-the fake claude it only shows that the harness runs end to end. Variants and repeated runs come in Phase 8.
+the fake claude it only shows that the harness runs end to end. The scored run with three runs per artefact,
+neutral ids and the judge is scored.py (Phase 8, item 8.4). Variants per fault come later (D-025).
 """
 import json
 import time

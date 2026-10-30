@@ -8,7 +8,7 @@
 4. Smoke run once: `systemctl --user start factory-oversight.service`, then read the events: `sqlite3 -readonly ~/.local/share/factory/ledger.sqlite "SELECT datetime(created, 'unixepoch', 'localtime'), body FROM events WHERE kind='oversee_step' ORDER BY id DESC LIMIT 4"`. There is one event per step, and `STATE/digest.md` is new. `journalctl --user -u factory-oversight.service -n 20` shows the same lines.
 5. The unit sets `FACTORY_STATE=/home/owner/.local/share/factory` and calls `/home/owner/work/factory/bin-factory`. If you move either, edit the unit.
 
-Backups go to `STATE/backups`, the newest 7 are kept. That folder is on the same disk as the ledger, so it does not protect against a lost disk. A copy to another disk is your job.
+Backups go to `STATE/backups`, the newest 7 are kept. Since Phase 8 (8.1) a backup also runs while tasks run, and it keeps `results` (without `ckpt`, `repro`, `tmp`) and `signatures`. On a low disk it leaves out the data store copy only (see HARDENING.md). That folder is on the same disk as the ledger, so it does not protect against a lost disk. A copy to another disk is your job.
 
 Exit codes: 0 all steps ran, 1 a step failed (the digest's first section says which), 75 another oversee run holds the lock.
 

@@ -11,6 +11,7 @@ restore, lab, adopt, finish) are not here. The control plane sets FACTORY_CHANNE
 import hashlib
 import json
 import os
+import re
 import time
 
 from . import db
@@ -24,6 +25,57 @@ def from_web():
 
 def default_writer():
     return "claude-session" if os.environ.get("CLAUDECODE") else "owner:cli"
+
+
+# Owner minutes (Phase 8, 8.3): every owner action is counted with its channel, and the minutes the owner states
+# with --minutes are kept beside it. Minutes are never derived from timestamps. An action is an owner action only
+# when its writer is an owner writer (owner:cli, owner:web, "owner, relayed by claude ..."). The same command with
+# any other writer (the builder, an operator, the pilot unit) is an operator action and never counts for the owner.
+CHANNELS = ("cli", "control plane", "relay")
+MAX_MINUTES = 480
+
+
+def is_owner(writer):
+    """Exactly "owner", or "owner" followed by ":", "," or a space (owner:cli, owner:web, "owner, relayed by claude").
+    "ownerless-bot" is no owner writer."""
+    return re.match(r"owner(?:$|[:, ])", str(writer or "").lower()) is not None
+
+
+def owner_writer_refusal(writer):
+    """An owner writer is refused inside an agent run, and from a Claude session unless it says it relays."""
+    if not is_owner(writer):
+        return ""
+    if os.environ.get("FACTORY_RUN_ID"):
+        return f"writer {writer!r} is an owner writer: not inside an agent run"
+    if os.environ.get("CLAUDECODE") and "relay" not in str(writer).lower():
+        return f"writer {writer!r} is an owner writer: from a Claude session, write it as a relay (\"owner, relayed by claude ...\")"
+    return ""
+
+
+def channel(writer=""):
+    """The channel of an action: the control plane, a relay from a Claude session or the chat, or the CLI."""
+    if from_web():
+        return "control plane"
+    if os.environ.get("CLAUDECODE") or "relay" in str(writer or "").lower():
+        return "relay"
+    return "cli"
+
+
+def minutes_refusal(minutes, writer=None):
+    if minutes is None:
+        return ""
+    if not 0 <= minutes <= MAX_MINUTES:
+        return f"--minutes must lie between 0 and {MAX_MINUTES}"
+    if not is_owner(writer):
+        return f"--minutes is for the owner's own actions, not for writer {writer!r}"
+    return ""
+
+
+def count(con, action, writer, minutes=None, project=None, ref=None):
+    """One `owner_action` event (owner writer) or `operator_action` event (any other writer): the action, its channel
+    and the minutes the owner stated (None when not stated)."""
+    db.event(con, "owner_action" if is_owner(writer) else "operator_action", project, action=action, channel=channel(writer),
+             minutes=minutes, writer=writer, ref=ref)
 
 
 def body_sha(body):

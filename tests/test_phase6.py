@@ -7,6 +7,7 @@ the full path use fixture records for the data (no network); their tasks have no
 Run: python3 -m unittest tests.test_phase6  (from the repo root)
 """
 import json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, time, unittest
+from unittest import mock
 from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p6-"))
@@ -881,6 +882,14 @@ class FullPath(Base):
         self.assertEqual(pack.confirm_info(c, pid)["mounts"], 3)   # a reproduction is no new look
         self.assertGreaterEqual(pack.confirm_info(c, pid)["reproductions"], 2)
         self.assertTrue(self.gate(pid)["ok"], self.gate(pid))
+        before = set(os.listdir(analysis.REPRO_ROOT)) if analysis.REPRO_ROOT.exists() else set()
+        def interrupted(*a, **k):   # Ctrl-C after the confirm harness wrote its output (8.1 review fix 3)
+            raise KeyboardInterrupt
+        with mock.patch.object(analysis, "read_results", interrupted):
+            with self.assertRaises(KeyboardInterrupt):
+                analysis.reproduce(c, pid, pack.ANALYSIS_LOCK, pack.plan_tolerances(pack.newest_runner(c, pid, "plan")))
+        after = set(os.listdir(analysis.REPRO_ROOT)) if analysis.REPRO_ROOT.exists() else set()
+        self.assertEqual(after - before, set())                     # no output of the confirmation part stays on disk
         self.advance(pid, "11-after")
         self.work(pid)
         self.advance(pid, "released")

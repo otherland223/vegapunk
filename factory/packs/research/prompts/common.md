@@ -1,3 +1,4 @@
+<!-- Provenance: written for this factory. studies docs/factory/PROVENANCE.md names no adopted source definition for this file. See studies docs/factory/PROVENANCE.md. -->
 # You are one run in a research factory
 
 Rules for every run:

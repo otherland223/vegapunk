@@ -299,6 +299,12 @@ def dataset_slug(card, host, record):
     return f"{card}-{'dvn' if host == 'dataverse' else 'zen'}-{re.sub(r'[^a-z0-9]+', '-', tail).strip('-')}"
 
 
+def dropped_cards(con, proj):
+    """Card ids of this lab whose project was dropped: fetch_docs fetches nothing for them (Phase 4 fixes row 10)."""
+    return {r[0] for r in con.execute("SELECT card FROM projects WHERE lab=? AND kind='project' AND status='dropped' AND card IS NOT NULL",
+                                      (proj["lab"],))}
+
+
 def fetch_docs_task(ctx, wt):
     """Runner task: fetch each dataset a current card names into the read-only store, with the stage 2 policy.
     Only documents (no table), the DDI codebook without statistics and column names reach the lab worktree."""
@@ -641,7 +647,7 @@ def _run(ctx, wt, script_rel, vocabulary=True, required=(), kind="run_script"):
     inputs = analysis.input_hashes(mounts)
     key = analysis.ckpt_key(kind, ctx["project"], analysis.sha_file(script), env["lock_sha"], inputs,
                             int(ctx.get("sandbox_seconds") or SANDBOX_SECONDS))
-    ckpt = analysis.ckpt_dir(key, kind, ctx["project"])   # kept after a failure: the next run with this key resumes
+    ckpt = analysis.ckpt_dir(key, kind, ctx["project"], run=run_id)   # kept after a failure: the next run with this key resumes
     try:
         return _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required, key, ckpt)
     finally:
@@ -651,7 +657,9 @@ def _run(ctx, wt, script_rel, vocabulary=True, required=(), kind="run_script"):
 
 def _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required, key, ckpt):
     from ...core import analysis, data
-    rep = analysis.run(script, mounts, out, env, vocabulary=vocab, timeout=int(ctx.get("sandbox_seconds") or SANDBOX_SECONDS), ckpt=ckpt)
+    rep = analysis.run(script, mounts, out, env, vocabulary=vocab, timeout=int(ctx.get("sandbox_seconds") or SANDBOX_SECONDS), ckpt=ckpt,
+                       meta=ckpt.parent / "meta.json")
+    total = analysis.ckpt_seconds(key)   # this run and every killed run of the key before it: the reproduce timeout (8.1)
     if rep.get("timed_out"):   # a resume is for restarts, not for more time than the owner's budget (review F10)
         analysis.drop_ckpt(key)
     if rep["returncode"] != 0:
@@ -668,7 +676,8 @@ def _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_i
             "input_hashes": inputs,
             "mounts": [{"id": g["id"], "key": g["key"], "part": g["part"], "withhold": g.get("withhold") or []} for g in ctx["grants"]],
             "numbers": numbers, "figures": figures, "files": files, "store": str(dst), "seconds": rep["seconds"],
-            "stdout_tail": rep["stdout"][-2000:], "ckpt": key, "ckpt_files_at_start": rep["ckpt_files_at_start"]}
+            "stdout_tail": rep["stdout"][-2000:], "ckpt": key, "ckpt_files_at_start": rep["ckpt_files_at_start"],
+            "ckpt_seconds": total if total is not None else rep["seconds"]}
 
 
 def run_script_task(ctx, wt):
@@ -995,7 +1004,9 @@ def task_refusal(con, proj, task):
             plan = newest_runner(con, proj["id"], "data_plan")
             recs = [(d["host"], d["record"]) for d in (json.loads(plan["body"])["datasets"] if plan else [])]
         else:
-            recs = [x for r in records(con, proj["id"], "card") if r["writer"] == "runner" for x in dois_in(json.loads(r["body"]).get("data", ""))]
+            gone = dropped_cards(con, proj)
+            recs = [x for r in records(con, proj["id"], "card") if r["writer"] == "runner" and json.loads(r["body"]).get("id") not in gone
+                    for x in dois_in(json.loads(r["body"]).get("data", ""))]
         held = sorted({data.seed_key(h, r) for h, r in recs} & {r[0] for r in con.execute("SELECT seed_key FROM holdout_locks")})
         if held:
             return f"a new download of {held} is refused: the confirmation part of that record is in use by a confirmatory project"
@@ -2146,9 +2157,12 @@ def build_prompt(con, proj, task, inp):
                                (proj["id"], kind)).fetchone()
         if tt == "fetch_docs":
             cards, specs = {}, []
+            gone = dropped_cards(con, proj)
             for r in records(con, proj["id"], "card"):
                 if r["writer"] == "runner":
                     cards[json.loads(r["body"])["id"]] = (r["id"], json.loads(r["body"]))
+            for cid in gone & set(cards):   # the newest version of a dropped card: neither fetched nor in the context
+                del cards[cid]
             for cid, (rid, c) in sorted(cards.items()):
                 for host, rec in dois_in(c.get("data", "")):
                     specs.append({"id": dataset_slug(cid, host, rec), "host": host, "record": rec, "ddi": host == "dataverse"})
@@ -2679,7 +2693,7 @@ def ingest(con, proj, task, run_id, out):
     if task["type"] in ("run_script", "run_rederive"):
         from ...core import data as _data
         body = {k: out[k] for k in ("script", "script_sha", "env", "input_hashes", "mounts", "numbers", "figures", "files", "store",
-                                    "seconds", "source", "role", "harness", "confirm", "ckpt", "ckpt_files_at_start") if k in out}
+                                    "seconds", "source", "role", "harness", "confirm", "ckpt", "ckpt_files_at_start", "ckpt_seconds") if k in out}
         if task["type"] == "run_script":
             rec("result", body)
             plan = con.execute("SELECT body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1", (pid,)).fetchone()

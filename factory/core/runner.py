@@ -11,6 +11,7 @@ import threading
 import os
 import shutil
 import signal
+import sqlite3
 import subprocess
 import time
 import uuid
@@ -25,9 +26,13 @@ WT_ROOT = db.STATE / "worktrees"
 RUNS_ROOT = db.STATE / "runs"
 LEASE_SECONDS = 300
 HEARTBEAT_SECONDS = 60
+BUSY_MARGIN_S = 30           # a heartbeat on a busy ledger is retried until this long before the lease runs out (8.1)
+DISK_FLOOR = 25 << 30        # free bytes the state disk needs before a sandbox or fetch task is leased (8.1; 25 GB by D-028).
+                             # FACTORY_DISK_FLOOR (bytes) overrides it: tests/run_suite.sh sets 0, the tests use tiny data
+FLOOR_TYPES = ("run_script", "run_rederive", "simulate", "fetch", "fetch_docs")   # the task types that write large files
 RUN_BUDGETS = os.environ.get("FACTORY_RUN_BUDGETS", "off") == "on"  # off: measure real costs first (owner decision 2026-10-25)
 DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless set (owner decision 2026-10-25)
-CLAUDE_VERSION = "2.1.311"   # isolation re-tested 2026-10-27 (tests/isolation_live.py: read and write refused, no leak, canary ok)
+CLAUDE_VERSION = "2.1.314"   # isolation re-tested 2026-10-30 (tests/isolation_live.py: read and write refused, no leak, canary ok)
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
 
 
@@ -106,6 +111,7 @@ def deny_paths():
     from .owner import OWNER_KEY_DEFAULT
     paths = [db.STATE / "control", Path.home() / ".config" / "factory-cp", db.STATE / "data" / "store", db.STATE / "signatures",
              db.STATE / "results" / "ckpt",   # checkpoint folders: sandbox state, never read by an agent (D-024, K1)
+             db.STATE / "results" / "repro",  # reproduce folders with their own /out and /ckpt (8.1)
              OWNER_KEY_DEFAULT, Path(str(OWNER_KEY_DEFAULT) + ".pub"), Path.home() / ".ssh", Path.home() / ".config" / "factory",
              Path("/etc/factory")]
     return [str(Path(x).resolve()) for x in paths]
@@ -149,9 +155,10 @@ def reap(con):
             live = con.execute("SELECT 1 FROM runs u JOIN tasks t ON t.id=u.task WHERE u.id=? AND t.status='running'", (d.name,)).fetchone()
             if not live and time.time() - d.stat().st_mtime > 600:
                 shutil.rmtree(d, ignore_errors=True)
-    try:   # checkpoint folders of failed runs that nobody resumed for 14 days (D-024, K1)
+    try:   # checkpoint folders of failed runs that nobody resumed for 14 days (D-024, K1), then the total cap (8.1)
         from . import analysis
         analysis.prune_ckpt()
+        analysis.cap_ckpt(con)
     except Exception as e:
         db.event(con, "reap_error", None, error=f"checkpoint prune: {type(e).__name__}: {e}"[:300])
 
@@ -201,7 +208,9 @@ def _reap_one(con, task_id, now):
         con.execute("UPDATE runs SET ended=?, outcome=?, failure_class='infra', reason=? WHERE id=?",
                     (now, "merged_unrecorded" if r in orphan else "failed", why, r["id"]))
     con.execute("COMMIT")
-    pgs = [pg for pg in (t["child_pgid"], t["lease_pgid"]) if pg and pg != os.getpgid(0)]
+    gave_up = any((RUNS_ROOT / r["id"] / "lease_lost.txt").exists() for r in rows)
+    # after a heartbeat give-up the worker is alive and healthy: its lease group is not signalled, only the child
+    pgs = [pg for pg in (t["child_pgid"], None if gave_up else t["lease_pgid"]) if pg and pg != os.getpgid(0)]
     boot = boot_time()
     if not rows or (boot and any((r["started"] or 0) < boot for r in rows)):
         pgs = []   # no run of this boot to vouch for the ids: after a reboot they belong to other processes, signal none
@@ -227,7 +236,8 @@ def _reap_one(con, task_id, now):
     for r in rows:
         if r["branch"] and r not in orphan:
             cleanup_worktree(repo, r["id"], r["branch"])
-    db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive, resumes=resume)
+    lost = [(RUNS_ROOT / r["id"] / "lease_lost.txt").read_text() for r in rows if (RUNS_ROOT / r["id"] / "lease_lost.txt").exists()]
+    db.event(con, "reaped", t["project"], task=t["id"], worker_alive=alive, resumes=resume, **({"lease_lost": lost} if lost else {}))
 
 
 def boot_time():
@@ -260,12 +270,55 @@ def cleanup_worktree(repo, run_id, branch):
 LEASABLE = ("queued", "ready")
 
 
+def disk_floor():
+    """The floor in bytes. FACTORY_DISK_FLOOR may raise it, and may lower it only for a state that is not the default
+    one (tests), so a value left in the owner's shell never turns the floor off for the live factory (8.1 review fix 9).
+    A value that is not a whole number of bytes is an error."""
+    v = os.environ.get("FACTORY_DISK_FLOOR")
+    if not v:
+        return DISK_FLOOR
+    try:
+        n = int(v)
+    except ValueError:
+        raise SystemExit(f"FACTORY_DISK_FLOOR={v!r} is not a whole number of bytes") from None
+    if n < DISK_FLOOR and db.STATE.resolve() == db.DEFAULT_STATE.resolve():
+        return DISK_FLOOR
+    return n
+
+
+def disk_low():
+    """True when the state disk has less than the floor free."""
+    try:
+        return shutil.disk_usage(db.STATE).free < disk_floor()
+    except OSError:
+        return False   # no state folder yet: nothing to fill
+
+
+def disk_point(con, t):
+    """One open owner point for a low state disk, whatever the number of tasks it holds back. Caller holds the lock."""
+    for r in con.execute("SELECT body FROM records WHERE kind='interaction_point' AND writer='runner'"):
+        b = json.loads(r["body"])
+        if b.get("action") == "disk_floor" and b.get("status") != "applied":
+            return
+    free = shutil.disk_usage(db.STATE).free
+    con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                (t["project"], "interaction_point", t["stage"], json.dumps({
+                    "type": "conflict", "blocking": False, "raised_by": "runner", "action": "disk_floor",
+                    "short": f"State disk low: {free / 2**30:.1f} GB free, sandbox and fetch tasks wait",
+                    "question": f"The state disk ({db.STATE}) has {free / 2**30:.1f} GB free, below the floor of "
+                                f"{disk_floor() / 2**30:.0f} GB. No sandbox or fetch task is leased until space is freed "
+                                f"(first held: task {t['id']}, {t['type']}). Other tasks go on."}), None, "runner", time.time()))
+    db.event(con, "disk_floor", t["project"], task=t["id"], free=free, floor=disk_floor())
+
+
 def lease_next(con, project=None):
     """Lease the oldest waiting task of a project that has no running task.
     Projects run in parallel. Inside a project the tasks run strictly in order:
     a task waits while any earlier task of its project is unfinished (running,
     queued, ready, hold or quarantine), and while any task in depends_on is not done.
-    A held re-verify task blocks no other task, and no held task blocks a re-verify (Phase 7)."""
+    A held re-verify task blocks no other task, and no held task blocks a re-verify (Phase 7).
+    A sandbox or fetch task waits while the state disk is below DISK_FLOOR, with one owner point (8.1)."""
+    low = disk_low()
     con.execute("BEGIN IMMEDIATE")
     cands = con.execute(
         "SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status IN ('queued','ready') "
@@ -280,6 +333,9 @@ def lease_next(con, project=None):
         deps = json.loads(t["depends_on"] or "[]")
         if deps and con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
                                 deps).fetchone()[0] < len(deps):
+            continue
+        if low and t["type"] in FLOOR_TYPES:
+            disk_point(con, t)
             continue
         token = uuid.uuid4().hex
         con.execute("UPDATE tasks SET status='running', lease_pid=?, lease_pgid=?, child_pid=NULL, child_pgid=NULL, lease_token=?, "
@@ -500,6 +556,34 @@ def run_task(con, pack, task):
         raise
 
 
+def heartbeat(con, task, lease_until):
+    """Renew the lease. Returns the new lease end, None if the lease is lost, or ("busy", error text) when every write
+    failed (OperationalError: a lock, but also a full disk, so the text is kept) until BUSY_MARGIN_S before lease_until. A busy ledger is retried with backoff: a backup or an
+    owner command that holds the write lock for a while must not fail a long sandbox run (Phase 7 plan rows 12 and 30)."""
+    delay, tries = 1.0, 0
+    wait = con.execute("PRAGMA busy_timeout").fetchone()[0] / 1000   # one attempt blocks this long before it fails
+    while True:
+        try:
+            new = time.time() + LEASE_SECONDS
+            if not fenced(con, task, "UPDATE tasks SET lease_deadline=? WHERE status='running'", (new,)):
+                return None
+        except sqlite3.OperationalError as e:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            tries += 1
+            if time.time() + delay + wait >= lease_until - BUSY_MARGIN_S:   # the next attempt could end past the margin
+                return ("busy", f"{type(e).__name__}: {e}"[:300])
+            time.sleep(delay)
+            delay = min(delay * 2, 30.0)
+            continue
+        if tries:
+            try:
+                db.event(con, "heartbeat_busy", task["project"], task=task["id"], retries=tries)
+            except sqlite3.OperationalError:
+                pass
+        return new
+
+
 def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, base, frozen, canary, proc):
     """Wait for the agent, check its work, merge it and record everything."""
     fenced(con, task, "UPDATE tasks SET child_pid=?, child_pgid=? WHERE status='running'", (proc.pid, os.getpgid(proc.pid)))
@@ -515,11 +599,34 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
     for x in th:
         x.start()
     timed_out = False
+    lease_until = task["lease_deadline"] or time.time() + LEASE_SECONDS
     while proc.poll() is None:
         if time.time() > deadline:
             timed_out = True
             break
-        if not fenced(con, task, "UPDATE tasks SET lease_deadline=? WHERE status='running'", (time.time() + LEASE_SECONDS,)):
+        beat = heartbeat(con, task, lease_until)
+        if isinstance(beat, tuple):   # the lease would run out on a ledger nobody can write: stop the run before a reaper may requeue it
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            proc.wait()
+            for x in th:
+                x.join(timeout=10)
+            # the run row stays open: the reaper ends it once the lease has run out, with its own reason (a resume of a
+            # sandbox task counts toward RESUME_LIMIT), and `work --wait` reaps while it waits (8.1 review fix 1)
+            why = f"lease lost (ledger busy): {beat[1]}"
+            (run_dir / "lease_lost.txt").write_text(why)   # the reaper copies it into its event if the ledger stays locked here
+            try:
+                save_output(con, run_id, run_dir, out_chunks, err_chunks)
+                db.event(con, "lease_lost", task["project"], task=task["id"], run=run_id, why=why)
+            except sqlite3.OperationalError:
+                pass
+            cleanup_worktree(repo, run_id, branch)
+            return run_id
+        if beat is not None:
+            lease_until = beat
+        else:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
             for x in th:
@@ -772,6 +879,8 @@ def spent_today(con):
 
 
 def work(con, pack, max_tasks=1, project=None, wait=False):
+    floor = disk_floor()   # a bad value stops the worker here, before any lease
+    db.event(con, "work_started", project, pid=os.getpid(), disk_floor=floor)
     reap(con)
     done = []
     while len(done) < max_tasks:
@@ -781,15 +890,26 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
         if spent >= DAILY_USD:
             db.event(con, "budget_cap", project, spent=round(spent, 2), cap=DAILY_USD)
             break
-        tick(con, pack)
-        t = lease_next(con, project)
-        if not t:
-            busy = con.execute("SELECT 1 FROM tasks WHERE status='running' AND (? IS NULL OR project=?)", (project, project)).fetchone()
-            waiting = con.execute("SELECT 1 FROM tasks WHERE status IN ('queued','ready') AND (? IS NULL OR project=?)", (project, project)).fetchone()
-            if wait and busy and waiting:
-                time.sleep(15)
-                continue
-            break
+        try:
+            tick(con, pack)
+            t = lease_next(con, project)
+            if not t:
+                busy = con.execute("SELECT 1 FROM tasks WHERE status='running' AND (? IS NULL OR project=?)", (project, project)).fetchone()
+                waiting = con.execute("SELECT 1 FROM tasks WHERE status IN ('queued','ready') AND (? IS NULL OR project=?)", (project, project)).fetchone()
+                own = con.execute("SELECT 1 FROM tasks WHERE status='running' AND lease_pid=? AND (? IS NULL OR project=?)",
+                                  (os.getpid(), project, project)).fetchone()   # left by a heartbeat give-up of this worker
+                if wait and busy and (waiting or own):
+                    time.sleep(15)
+                    reap(con)   # a task whose lease ran out is requeued here, not only at the next `factory work`
+                    continue
+                break
+        except sqlite3.OperationalError:   # a ledger still locked (after a heartbeat give-up): a waiting worker tries again
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            if not wait:
+                raise
+            time.sleep(15)
+            continue
         try:
             done.append(run_task(con, pack, t))
         except Exception as e:  # a crash inside a run must not take the worker down
@@ -833,7 +953,7 @@ def work_parallel(pack, max_tasks=50):
         procs.append((p, subprocess.Popen(["/usr/bin/python3", "-I", "-c",
             f"import sys; sys.path.insert(0, {str(CORE.parent.parent)!r}); from factory.cli import main; raise SystemExit(main(['work', '--project', {p!r}, '--max', '{max_tasks}', '--wait']))"],
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)))
-        db.event(con, "worker_started", p, pid=procs[-1][1].pid)
+        db.event(con, "worker_started", p, pid=procs[-1][1].pid, disk_floor=disk_floor())
     for p, pr in procs:
         pr.wait()
     return con.execute("SELECT COUNT(*) FROM runs WHERE started>=?", (t0,)).fetchone()[0]

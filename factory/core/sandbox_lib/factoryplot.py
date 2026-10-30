@@ -83,6 +83,22 @@ def _load(base):
     return None
 
 
+def _claim(d, name):
+    """One name, one unit across all processes of one sandbox run (a multiprocessing pool, a child script): an O_EXCL
+    marker in /ckpt/.units/<run>/, where <run> is FACTORY_CKPT_RUN, the same for every process of the run. A fresh
+    key starts without markers. A resume of the same key is a new run with its own marker folder, so the names of the
+    killed run are accepted again and their stored units are used."""
+    run = os.environ.get("FACTORY_CKPT_RUN")
+    if not run:
+        return
+    folder = os.path.join(d, ".units", run)
+    os.makedirs(folder, exist_ok=True)
+    try:
+        os.close(os.open(os.path.join(folder, name), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        raise ValueError(f"unit name used twice in one run (by another process of this run): {name!r}") from None
+
+
 def unit(name, compute):
     """The stored value of unit `name` if a finished one is in /ckpt, else compute(), stored atomically (a temporary
     file, fsync, then rename) and returned as read back, so a fresh and a resumed run get the very same value.
@@ -96,6 +112,7 @@ def unit(name, compute):
     d = os.environ.get("FACTORY_CKPT")
     if not d:
         return compute()
+    _claim(d, name)
     base = os.path.join(d, name)
     try:
         v = _load(base)

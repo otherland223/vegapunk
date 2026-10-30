@@ -1,3 +1,4 @@
+<!-- Provenance: written for this factory. studies docs/factory/PROVENANCE.md names no adopted source definition for this file. See studies docs/factory/PROVENANCE.md. -->
 ## Task: novelty search for the shortlisted cards (in a project: its card)
 
 Write scope: `notes/novelty/*.md`.

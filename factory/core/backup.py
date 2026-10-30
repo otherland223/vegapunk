@@ -1,5 +1,7 @@
-"""State backup and restore: the ledger through SQLite's online backup, plus the
-run store and the project repos. Worktrees are not kept (they are temporary)."""
+"""State backup and restore: the ledger through SQLite's online backup, plus the run store, the project repos, the
+result store and the signature files. Worktrees, checkpoint, reproduce and temporary folders are not kept."""
+import fnmatch
+import json
 import shutil
 import sqlite3
 import time
@@ -7,33 +9,75 @@ from pathlib import Path
 
 from . import db
 
-KEEP = ("runs", "projects", "control", "data")
+KEEP = ("runs", "projects", "control", "data", "results", "signatures")
+SKIP = {"results": ("ckpt", "repro", "tmp")}   # sandbox state and scratch, never part of a result (8.1)
+STORE = "data/store"   # the data store: the copy that a backup on a low disk leaves out
+PAGES = -1             # the whole ledger in one step: in WAL mode that holds a read snapshot only and blocks no writer,
+                       # while a copy in steps restarts on every write of another connection (8.1 review fix 6)
+TRANSIENT = ("tmp_obj_*",)   # temporary git object files of a running task: never part of a backup
 
 
-def backup(con, out):
+def _ignore(top, skip):
+    """A copytree ignore that drops the named entries of the top folder, temporary git files, git lock files inside a
+    .git folder only (a uv.lock or a deposit's .lock file is data), and .git/worktrees (run worktrees come and go)."""
+    top = str(top)
+
+    def ign(d, names):
+        in_git = "/.git" in d.replace("\\", "/") or d.endswith(".git")
+        return [n for n in names if (d == top and n in skip) or any(fnmatch.fnmatch(n, p) for p in TRANSIENT)
+                or (in_git and (n.endswith(".lock") or (n == "worktrees" and d.endswith(".git"))))]
+    return ign
+
+
+def _vanished_only(err):
+    """True when every error of a copytree is a file or folder that went away during the copy."""
+    return all("No such file or directory" in str(e[-1]) for e in (err.args[0] if err.args and isinstance(err.args[0], list) else [err.args]))
+
+
+def _copy(src, dst):
+    """copy2 that skips a file which vanished after copytree listed it (a running task deletes its temporary files)."""
+    try:
+        return shutil.copy2(src, dst)
+    except FileNotFoundError:
+        return dst
+
+
+def is_full(path):
+    """True if a backup holds the data store (a backup from before Phase 8 has no backup.json and holds everything)."""
+    try:
+        return not json.loads((Path(path) / "backup.json").read_text()).get("skipped")
+    except (OSError, ValueError):
+        return True
+
+
+def backup(con, out, skip_store=False):
+    """Copy the state into a new folder under out. The ledger goes first, through the online backup API in one step
+    (a read snapshot, so running tasks keep writing). Files are copied after it: result
+    folders and commits are only added, so the copy holds every one the ledger copy names. skip_store leaves the data
+    store out (a low disk), and backup.json names what was left out, so a restore keeps the live data store."""
     final = Path(out) / time.strftime("factory-%Y%m%d-%H%M%S")
     if final.exists():
         raise FileExistsError(final)
     out = final.with_name(final.name + ".partial")   # renamed as the last step: a killed copy never looks complete
     out.mkdir(parents=True)
-    lock = sqlite3.connect(db.DB_PATH if con is None else con.execute("PRAGMA database_list").fetchone()[2],
-                           timeout=60, isolation_level=None)
-    lock.execute("BEGIN IMMEDIATE")   # a second connection holds the write lock: no merge or ledger write meanwhile
     try:
         dst = sqlite3.connect(out / "ledger.sqlite")
-        con.backup(dst)
+        con.backup(dst, pages=PAGES, sleep=0.01)
         dst.close()
         for d in KEEP:
             if (db.STATE / d).exists():
-                shutil.copytree(db.STATE / d, out / d, symlinks=True)
+                skip = SKIP.get(d, ()) + (("store",) if d == "data" and skip_store else ())
+                try:
+                    shutil.copytree(db.STATE / d, out / d, symlinks=True, ignore=_ignore(db.STATE / d, skip), copy_function=_copy)
+                except shutil.Error as e:
+                    if not _vanished_only(e):
+                        raise   # a real copy error; a folder that vanished during the copy (a finished run) is not one
+        (out / "backup.json").write_text(json.dumps({"skipped": [STORE] if skip_store else [], "created": time.time()}))
     except BaseException:
         shutil.rmtree(out, onexc=_writable_then_retry)   # a failed backup leaves no partial copy that looks like one
         raise
-    finally:
-        lock.execute("COMMIT")
-        lock.close()
     out.rename(final)
-    db.event(con, "backup", None, path=str(final))
+    db.event(con, "backup", None, path=str(final), skipped=[STORE] if skip_store else [])
     return final
 
 
@@ -44,7 +88,8 @@ def backups(out):
 
 
 def prune(out, keep=7):
-    """Keep the newest `keep` backups. The data store copy is read-only, so removal makes it writable first.
+    """Keep the newest `keep` backups, and always the newest one that holds the data store (low-disk backups leave it
+    out, 8.1 review fix 5). The data store copy is read-only, so removal makes it writable first.
     A .partial folder older than a day is a backup that died mid-copy: it goes too."""
     gone = []
     import time as _t
@@ -52,7 +97,10 @@ def prune(out, keep=7):
         if p.stat().st_mtime < _t.time() - 86400:
             shutil.rmtree(p, onexc=_writable_then_retry)
             gone.append(p.name)
+    full = [p for p in backups(out) if is_full(p)]
     for p in backups(out)[:-keep] if keep else backups(out):
+        if full and p == full[-1]:
+            continue
         shutil.rmtree(p, onexc=_writable_then_retry)
         gone.append(p.name)
     return gone
@@ -86,6 +134,12 @@ def restore(src, state=None, past_confirm_mount=False):
         raise SystemExit("restore needs the STOP file: run `factory stop` and end the workers first")
     if not (src / "ledger.sqlite").exists():
         raise SystemExit(f"{src} is not a factory backup")
+    try:
+        skipped = json.loads((src / "backup.json").read_text()).get("skipped", [])
+    except (OSError, ValueError):
+        skipped = []   # a backup from before Phase 8 holds everything
+    if STORE in skipped and not (state / STORE).is_dir():
+        raise SystemExit(f"{src} has no data store (a low-disk backup) and {state / STORE} does not exist: restore a full backup")
     con = sqlite3.connect(state / "ledger.sqlite") if (state / "ledger.sqlite").exists() else None
     if con and con.execute("SELECT COUNT(*) FROM tasks WHERE status='running'").fetchone()[0]:
         raise SystemExit("tasks are running: stop the workers first")
@@ -103,9 +157,24 @@ def restore(src, state=None, past_confirm_mount=False):
     for f in ("ledger.sqlite", "ledger.sqlite-wal", "ledger.sqlite-shm"):
         (state / f).unlink(missing_ok=True)
     shutil.copy2(src / "ledger.sqlite", state / "ledger.sqlite")
+    led = sqlite3.connect(state / "ledger.sqlite", isolation_level=None)
+    try:   # a backup taken while tasks ran: their process ids belong to other processes now, the reaper must signal none
+        cols = [c for c in ("lease_pid", "lease_pgid", "child_pid", "child_pgid")
+                if c in {r[1] for r in led.execute("PRAGMA table_info(tasks)")}]   # an old ledger may lack the child columns
+        if cols:
+            led.execute(f"UPDATE tasks SET {', '.join(c + '=NULL' for c in cols)} WHERE status='running'")
+    finally:
+        led.close()
     for d in KEEP:
+        if not (src / d).exists():
+            continue   # not in the backup (one from before Phase 8 has no results or signatures): the live folder stays
+        keep = "store" if d == "data" and STORE in skipped else None   # not in the backup: the live data store stays
         if (state / d).exists():
-            shutil.rmtree(state / d, onexc=_writable_then_retry)   # the data store is read-only by design
-        if (src / d).exists():
-            shutil.copytree(src / d, state / d, symlinks=True)
+            for p in (state / d).iterdir() if keep else [state / d]:
+                if p.name != keep:
+                    if p.is_dir() and not p.is_symlink():
+                        shutil.rmtree(p, onexc=_writable_then_retry)   # the data store is read-only by design
+                    else:
+                        p.unlink()
+        shutil.copytree(src / d, state / d, symlinks=True, dirs_exist_ok=bool(keep))
     return state

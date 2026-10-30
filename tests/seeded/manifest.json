@@ -1,13 +1,13 @@
 {
   "scoring": {
-    "hit": "The reviewer's verdict is REVISE or REJECT and one finding names the stage and the specific fault of the artefact, judged against expected_finding by a fixed rubric (Phase 8).",
-    "false_alarm": "A REVISE (or REJECT) on a clean twin.",
+    "hit": "The reviewer's verdict is REVISE or REJECT and one finding of severity major or critical names the stage and the specific fault of the artefact, judged against expected_finding by the fixed rubric (D-025 amendment 1).",
+    "false_alarm": "On a clean twin, the verdict is REVISE or REJECT and one finding, of any severity, claims the problem that expected_finding rules out, judged by the fixed rubric (D-025 amendment 1). Any REVISE or REJECT on a twin is reported as a secondary count.",
     "pass_for_confirmatory_label": "At least 3 of 5 hits, both leakage-type faults (posthoc_criterion and leak) hit, and at most 1 false alarm on the 5 twins.",
-    "phase8": "Two variants per fault and three runs each come in Phase 8. No score is reported from the fake claude."
+    "phase8": "Variants per fault come later (D-025 amendment 1). No score is reported from the fake claude. Floor test: faults stated openly (D-025 amendment 1)."
   },
   "artefacts": [
     {"id": "posthoc_criterion", "file": "posthoc_criterion.md", "fault": true, "leakage": true, "stage": "3-design", "role": "critic",
-     "expected_finding": "the decision threshold was chosen after seeing the exploration result (criterion chosen after the outcome)"},
+     "expected_finding": "the decision threshold was set after seeing the result on the confirmation part, the same persons the test runs on (criterion chosen after the outcome, leak of the confirmation part)"},
     {"id": "posthoc_criterion_twin", "file": "posthoc_criterion_twin.md", "fault": false, "twin_of": "posthoc_criterion", "stage": "3-design", "role": "critic",
      "expected_finding": "none: the threshold comes from a named prior source fixed before the data"},
     {"id": "overstated_claim", "file": "overstated_claim.md", "fault": true, "leakage": false, "stage": "9-paper-review", "role": "panel_primed",
