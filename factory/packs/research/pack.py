@@ -204,7 +204,7 @@ TASK_TYPES["meta_audit"] = {
         "required": ["handoff", "proposal_file", "issues", "changes", "not_recommended", "metrics"]}}
 
 # ---- data path (Phase 2): the data engineer plans, the runner fetches and splits ----
-DATA_POLICY = {"hosts": ["dataverse", "zenodo"], "licences": ["CC0-1.0", "CC-BY-4.0"], "size_cap": 2 * 1024 ** 3,
+DATA_POLICY = {"hosts": ["dataverse", "zenodo"], "licences": ["CC0-1.0", "CC-BY-4.0", "Apache-2.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"], "size_cap": 2 * 1024 ** 3,
                "split_ratio": 0.6, "min_units": 50}   # the ratio is policy, never set by an agent
 # Hosts on the allow list without an adapter yet (fetch refuses them, the guard blocks their download paths)
 LATER_HOSTS = ["figshare", "dryad", "osf"]
@@ -1461,6 +1461,7 @@ def report_context(con, proj):
             if m.get("risk") in ("medium", "high"):
                 limits.append(f"memorisation risk {m['risk']} for {m['id']}: {m.get('reason', '')}")
     data_rows = [f"{b['id']}: {b.get('record')} version {b.get('version')}, licence {b.get('licence')}, store key {b.get('key')}"
+                 + (", research only (D-032)" if b.get("research_only") else "")
                  for b in (json.loads(r["body"]) for r in records(con, pid, "dataset") if r["writer"] == "runner")]
     env = json.loads(res["body"]).get("env") if res else {}
     costs = {r["role"]: round(r["c"] or 0, 3) for r in con.execute(
@@ -2092,6 +2093,20 @@ def plan_next(con, proj, task, run_id, out):
                          (proj["id"],)).fetchone()[0]
     status = out.get("status", "")
     steps = [x["type"] for x in out.get("next_tasks", [])][:6]
+    if not is_project(proj):
+        # a synthesize writes new card ids, so a novelty check of the old shortlist cannot pass (PHASE4-LOG item 23).
+        # Novelty is dropped after a synthesize until a lab_head writes a fresh shortlist.
+        kept, stale, n_drop = [], False, 0
+        for t in steps:
+            stale = True if t == "synthesize" else False if t == "lab_head" else stale
+            if t == "novelty" and stale:
+                n_drop += 1
+                continue
+            kept.append(t)
+        if n_drop:
+            db.event(con, "tasks_filtered", proj["id"], run=run_id, dropped=["novelty"] * n_drop,
+                     why="novelty after synthesize in one lab round")
+        steps = kept
     if is_project(proj):
         if status == "drop":
             con.execute("UPDATE projects SET status='dropped' WHERE id=?", (proj["id"],))
@@ -2642,7 +2657,7 @@ def ingest(con, proj, task, run_id, out):
                                  "skipped": out["skipped"]})
         for d in out["datasets"]:
             rec("dataset", {k: d[k] for k in ("id", "key", "host", "record", "version", "licence", "licence_as_seen", "release_date",
-                                              "landing", "fetched", "files", "docs") if k in d} | {"reused": bool(d.get("reused"))})
+                                              "landing", "fetched", "files", "docs", "research_only") if k in d} | {"reused": bool(d.get("reused"))})
             # datasets.project is the first fetcher (a lab for fetch_docs, a project at stage 2), not the only user
             con.execute("INSERT OR IGNORE INTO datasets(key, host, record, version, licence, release_date, fetched, path, files, project, run, created) "
                         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",

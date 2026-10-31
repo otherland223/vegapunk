@@ -8,6 +8,7 @@ A local fake Dataverse and Zenodo serve the data, so the tests need no network.
 Run: python3 -m unittest tests.test_phase2  (from the repo root)
 """
 import hashlib, http.server, io, json, os, subprocess, sys, tempfile, threading, time, unittest, zipfile
+from unittest import mock
 from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p2-"))
@@ -46,7 +47,7 @@ RECORDS = {"doi:10.0/TOY": (CC0, [1, 2, 5], "1"), "doi:10.0/CUSTOM": ({"name": "
            "doi:10.0/EVIL": (CC0, [3], "1"), "doi:10.0/OKZIP": ({"name": "CC BY 4.0", "rightsIdentifier": "CC-BY-4.0"}, [4], "1"),
            "doi:10.0/TWO": (CC0, [6, 7], "1"), "doi:10.0/BOM": (CC0, [8], "1"), "doi:10.0/BADNAME": (CC0, [9], "1"),
            "doi:10.0/BADVER": (CC0, [1], "../v"), "doi:10.0/ARCTAB": (CC0, [10, 6], "1"), "doi:10.0/DUP": (CC0, [2, 11], "1"),
-           "doi:10.0/STRLIC": ("CC0 1.0", [1, 2], "1"), "doi:10.0/REDIR": (CC0, [1, 2], "1"), "doi:10.0/PRIV": (CC0, [1, 2], "1"),
+           "doi:10.0/STRLIC": ("CC0 1.0", [1, 2], "1"), "doi:10.0/APACHE": ("apache-2.0", [1, 2], "1"), "doi:10.0/MIT": ("MIT", [1, 2], "1"), "doi:10.0/APNAME": ({"name": "Apache License 2.0"}, [1, 2], "1"), "doi:10.0/CCBY": ("cc-by", [1, 2], "1"), "doi:10.0/NC": ("cc-by-nc-4.0", [1, 2], "1"), "doi:10.0/ND": ("cc-by-nc-nd-4.0", [1, 2], "1"), "doi:10.0/NCSA": ("cc-by-nc-sa-4.0", [1, 2], "1"), "doi:10.0/NCNAME": ({"name": "CC BY-NC 4.0"}, [1, 2], "1"), "doi:10.0/REDIR": (CC0, [1, 2], "1"), "doi:10.0/PRIV": (CC0, [1, 2], "1"),
            "doi:10.0/GONE": (CC0, [1, 2], "1")}
 
 
@@ -350,6 +351,42 @@ class P2(unittest.TestCase):
         self.assertIn("licence", r["reason"])
         self.project("d-strlic")
         self.assertEqual(self.fetch("d-strlic", spec(record="doi:10.0/STRLIC", ds_id="strlic"))["outcome"], "passed")   # a plain string licence
+        self.project("d-apache")
+        self.assertEqual(self.fetch("d-apache", spec(record="doi:10.0/APACHE", ds_id="apache", licence="Apache-2.0"))["outcome"], "passed")   # D-031
+        self.project("d-mit")
+        r = self.fetch("d-mit", spec(record="doi:10.0/MIT", ds_id="mit"))
+        self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))   # MIT stays off the list
+        self.assertIn("licence", r["reason"])
+        row = lambda pid, ds: (Path(self.con.execute("SELECT repo FROM projects WHERE id=?", (pid,)).fetchone()["repo"])
+                               / f"data/catalogue/{ds}.md").read_text()
+        self.assertIn("| Commercial use (licence) | yes |", row("d-apache", "apache"))
+        self.assertIn("Licence conditions (D-031)", row("d-apache", "apache"))
+        self.assertNotIn("Licence conditions", row("d-strlic", "strlic"))
+        self.project("d-apname")
+        self.assertEqual(self.fetch("d-apname", spec(record="doi:10.0/APNAME", ds_id="apname", licence="Apache License 2.0"))["outcome"], "passed")   # Dataverse name form
+        self.project("d-ccby")
+        r = self.fetch("d-ccby", spec(record="doi:10.0/CCBY", ds_id="ccby"))
+        self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))   # a bare cc-by names no version
+        self.project("d-ncd")
+        r = self.fetch("d-ncd", spec(record="doi:10.0/NC", ds_id="ncd", licence="CC-BY-NC-4.0"))
+        self.assertEqual(r["outcome"], "passed", r["reason"])   # D-032
+        self.assertIn("| Research only (D-032) | yes", row("d-ncd", "ncd"))
+        self.assertIn("| Commercial use (licence) | no |", row("d-ncd", "ncd"))
+        repo_nc = Path(self.con.execute("SELECT repo FROM projects WHERE id='d-ncd'").fetchone()["repo"])
+        self.assertTrue(json.loads((repo_nc / "data/catalogue/ncd.json").read_text())["research_only"])   # the flag travels in the record
+        self.assertNotIn("Research only", row("d-apache", "apache"))
+        for pid, rec_, ds, lic in (("d-ncsa", "doi:10.0/NCSA", "ncsa", "CC-BY-NC-SA-4.0"), ("d-ncname", "doi:10.0/NCNAME", "ncname", "CC BY-NC 4.0")):
+            self.project(pid)
+            r = self.fetch(pid, spec(record=rec_, ds_id=ds, licence=lic))
+            self.assertEqual(r["outcome"], "passed", r["reason"])
+        flags = {json.loads(b)["id"]: json.loads(b).get("research_only") for (b,) in
+                 self.con.execute("SELECT body FROM records WHERE kind='dataset' AND project IN ('d-ncd', 'd-apache')")}
+        self.assertEqual(flags, {"ncd": True, "apache": False})   # the flag reaches the ledger record
+        self.project("d-nd")
+        r = self.fetch("d-nd", spec(record="doi:10.0/ND", ds_id="nd"))
+        self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))   # no-derivatives stays off the list
+        with mock.patch.object(data, "get_json", return_value={"metadata": {"license": {"id": "apache-2.0"}, "version": "1"}, "files": []}):
+            self.assertEqual(data.norm_licence(data.Zenodo().listing("7")["licence"]), "Apache-2.0")   # Zenodo id form
 
     def test_archives(self):
         with self.assertRaises(data.DataError):

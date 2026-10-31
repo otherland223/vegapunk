@@ -186,6 +186,28 @@ class Fixes4(unittest.TestCase):
         self.assertIn("fetch_docs", ev["body"])
         self.assertNotIn("fetch_docs", [r[0] for r in self.con.execute("SELECT type FROM tasks WHERE project='p-nofetch'")])
 
+    def test_lab_round_drops_novelty_after_synthesize(self):
+        # PHASE4-LOG item 23: the synthesizer writes new card ids, the old shortlist cannot pass novelty
+        def plan(lab, steps, status="continue"):
+            self.lab(lab)
+            pack.plan_next(self.con, self.con.execute("SELECT * FROM projects WHERE id=?", (lab,)).fetchone(),
+                           {"id": 0, "type": "lab_head", "stage": "0-question"}, None,
+                           {"status": status, "handoff": "h", "next_tasks": [{"type": t, "reason": "r"} for t in steps]})
+            return [r[0] for r in self.con.execute("SELECT type FROM tasks WHERE project=? ORDER BY id", (lab,))]
+        self.assertEqual(plan("labN1", ["synthesize", "critic", "novelty", "lab_head"]), ["synthesize", "critic", "lab_head"])
+        self.assertIn("novelty after synthesize", self.con.execute(
+            "SELECT body FROM events WHERE project='labN1' AND kind='tasks_filtered'").fetchone()["body"])
+        self.assertEqual(plan("labN2", ["novelty", "synthesize", "critic", "lab_head"]), ["novelty", "synthesize", "critic", "lab_head"])
+        self.assertIn("novelty", plan("labN3", ["synthesize", "lab_head", "novelty"]))   # a fresh shortlist comes first (the round adds a critic)
+        self.assertEqual(plan("labN4", ["synthesize", "novelty", "critic", "synthesize", "novelty", "lab_head"]),
+                         ["synthesize", "critic", "synthesize", "lab_head"])
+        self.assertIsNone(self.con.execute("SELECT 1 FROM events WHERE project='labN3' AND kind='tasks_filtered'").fetchone())
+        plan("labN5", ["synthesize", "critic", "novelty", "lab_head"], status="waiting_for_owner")
+        held = [json.loads(b)["planned_tasks"] for (b,) in self.con.execute(
+            "SELECT body FROM records WHERE project='labN5' AND kind='interaction_point'") if "planned_tasks" in json.loads(b)]
+        self.assertTrue(held)
+        self.assertNotIn("novelty", held[0])
+
     # ---------- limits ----------
     def test_limits_carry_the_owner_extension_for_the_working_roles_only(self):
         lab = self.lab("labLim")

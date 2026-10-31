@@ -211,7 +211,12 @@ class Zenodo:
 
 ADAPTERS = {"dataverse": Dataverse(), "zenodo": Zenodo()}
 LICENCE_ALIASES = {"cc0": "CC0-1.0", "cc0 1.0": "CC0-1.0", "cc0-1.0": "CC0-1.0", "cc-zero": "CC0-1.0",
-                   "cc-by-4.0": "CC-BY-4.0", "cc by 4.0": "CC-BY-4.0", "cc-by": "CC-BY-4.0"}
+                   "cc-by-4.0": "CC-BY-4.0", "cc by 4.0": "CC-BY-4.0",   # no bare "cc-by": it names no version (D-031 adjudication)
+                   "apache-2.0": "Apache-2.0", "apache 2.0": "Apache-2.0", "apache license 2.0": "Apache-2.0",   # Apache-2.0 by D-031
+                   "apache license, version 2.0": "Apache-2.0", "apache license version 2.0": "Apache-2.0",
+                   "cc-by-nc-4.0": "CC-BY-NC-4.0", "cc by-nc 4.0": "CC-BY-NC-4.0", "cc by nc 4.0": "CC-BY-NC-4.0",   # research only (D-032)
+                   "cc-by-nc-sa-4.0": "CC-BY-NC-SA-4.0", "cc by-nc-sa 4.0": "CC-BY-NC-SA-4.0", "cc by nc sa 4.0": "CC-BY-NC-SA-4.0"}
+RESEARCH_ONLY = ("CC-BY-NC-4.0", "CC-BY-NC-SA-4.0")   # non-commercial: research and papers only, never product, training, evals or exports (D-032)
 
 
 def norm_licence(s):
@@ -557,7 +562,8 @@ def fetch(spec, policy, wt):
             tables[e["name"]] = columns_of(tmp / "raw" / e["name"])
     rec = {"id": spec["id"], "key": key, "host": host, "record": spec["record"], "version": meta["version"], "licence": lic,
            "licence_as_seen": meta["licence"], "release_date": meta["release_date"], "landing": meta["landing"],
-           "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "files": files, "tables": tables}
+           "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "files": files, "tables": tables,
+           "research_only": lic in RESEARCH_ONLY}
     rec["docs"] = [{"name": n, "sha256": next(e["sha256"] for e in files if e["name"] == n)} for n in doc_files(tmp, files)]
     if spec.get("ddi") and hasattr(ADAPTERS[host], "ddi"):   # the codebook as a document, without any full-sample statistic
         xml = strip_ddi_stats(ADAPTERS[host].ddi(spec["record"], budget))
@@ -598,7 +604,11 @@ def write_worktree_files(rec, root, wt):
         f"# Data register row: {rec['id']}\n\n| Field | Value |\n|---|---|\n"
         f"| Source | {rec['landing']} |\n| Record | {rec['record']} version {rec['version']} |\n"
         f"| Licence (as seen at fetch) | {rec['licence_as_seen']} ({rec['licence']}) |\n"
-        f"| Commercial use (licence) | {'yes' if rec['licence'] in ('CC0-1.0', 'CC-BY-4.0') else 'check'} |\n"
+        f"| Commercial use (licence) | {'yes' if rec['licence'] in ('CC0-1.0', 'CC-BY-4.0', 'Apache-2.0') else 'no' if rec['licence'] in RESEARCH_ONLY else 'check'} |\n"
+        + (f"| Licence conditions (D-031) | redistribution keeps the licence text and any NOTICE file and states changes |\n"
+           if rec['licence'] == 'Apache-2.0' else "")
+        + (f"| Research only (D-032) | yes: papers may report results with attribution. Never product, training, evals or exports |\n"
+           if rec.get('research_only') else "")
         + (f"| Commercial use and terms (data plan's reading) | {rec['commercial_use']} |\n" if rec.get("commercial_use") else "")
         + (f"| Licence quote (data plan) | {rec['licence_quote']} |\n" if rec.get("licence_quote") else "") +
         f"| Access route | {rec['host']} API, fetched by the runner on {rec['fetched']} |\n"
