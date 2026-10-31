@@ -247,7 +247,7 @@ class FullLifecycle(Base):
                                      "AND u.tooling IS NOT NULL",
                                      (t,)).fetchall()
                     self.assertTrue(runs, f"no passing fake run of {t}")
-                    self.assertTrue(all(json.loads(r["tooling"])["claude_version"].startswith("2.1.314") for r in runs))   # the fake claude
+                    self.assertTrue(all(json.loads(r["tooling"])["claude_version"].startswith("2.1.316") for r in runs))   # the fake claude
                     self.assertIn(tt["role"], {r["role"] for r in runs})
         self.assertIn('"meta_ok"', fake_src)
 

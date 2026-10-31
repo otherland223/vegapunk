@@ -32,7 +32,7 @@ DISK_FLOOR = 25 << 30        # free bytes the state disk needs before a sandbox 
 FLOOR_TYPES = ("run_script", "run_rederive", "simulate", "fetch", "fetch_docs")   # the task types that write large files
 RUN_BUDGETS = os.environ.get("FACTORY_RUN_BUDGETS", "off") == "on"  # off: measure real costs first (owner decision 2026-10-25)
 DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless set (owner decision 2026-10-25)
-CLAUDE_VERSION = "2.1.314"   # isolation re-tested 2026-10-30 (tests/isolation_live.py: read and write refused, no leak, canary ok)
+CLAUDE_VERSION = "2.1.316"   # isolation re-tested 2026-10-31 (tests/isolation_live.py: read and write refused, no leak, canary ok)
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
 
 
