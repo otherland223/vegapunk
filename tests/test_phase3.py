@@ -177,6 +177,20 @@ class P3(unittest.TestCase):
     def test_unknown_figure_label_fails(self):
         self.script_fault("a-label", "badlabel", "not in the vocabulary")
 
+    def test_quoted_vocabulary_label_with_a_comma(self):
+        # PHASE4-LOG 26: example-2 failed at its last figure because "corr(F+, F-)" was split at its comma
+        out = Path(tempfile.mkdtemp(dir=TMP)) / "out"
+        (out / "figures").mkdir(parents=True)
+        (out / "results.json").write_text(json.dumps({"numbers": {"n": 5}}))
+        (out / "figures" / "f.png").write_bytes(b"png")
+        (out / "figures" / "f.json").write_text(json.dumps({"labels": ["corr(F+, F-)", "count"], "n_inferential": "n", "n_plotted": 5}))
+        vocab = out.parent / "vocabulary.csv"
+        vocab.write_bytes('\ufefflabel,meaning\r\n"corr(F+, F-)","figure axis: rho, -1 to 1"\r\n\r\ncount,"number, of replicates"\r\n'.encode())   # BOM, CRLF, a blank line
+        self.assertEqual(len(analysis.read_results(out, vocab)[1]), 1)
+        vocab.write_text('label,meaning\ncount,n\n')
+        with self.assertRaisesRegex(analysis.AnalysisError, "not in the vocabulary"):
+            analysis.read_results(out, vocab)   # an unknown label still fails
+
     def test_plotted_n_must_equal_inferential_n(self):
         self.script_fault("a-n", "nmismatch", "differs from the inferential n")
 

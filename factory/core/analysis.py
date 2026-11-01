@@ -9,8 +9,10 @@ Checkpoints (D-024): an exploratory run_script or run_rederive run also gets one
 task type, project, script, lock and inputs, so a run killed by a restart resumes from its finished units. /ckpt is
 never a result: nothing of it reaches the result store, and it is deleted after a registered success.
 """
+import csv
 import fcntl
 import hashlib
+import io
 import json
 import math
 import os
@@ -435,7 +437,7 @@ def read_results(out_dir, vocabulary=None):
         return _read_results(Path(out_dir), vocabulary)
     except AnalysisError:
         raise
-    except (ValueError, TypeError, KeyError, AttributeError, OSError) as e:   # every parse problem is a check failure
+    except (ValueError, TypeError, KeyError, AttributeError, OSError, csv.Error) as e:   # every parse problem is a check failure
         raise AnalysisError(f"results cannot be read: {type(e).__name__}: {e}")
 
 
@@ -462,7 +464,10 @@ def _read_results(out_dir, vocabulary):
         raise AnalysisError("results.json names no number")
     vocab = set()
     if vocabulary and Path(vocabulary).exists():
-        vocab = {l.split(",")[0].strip() for l in Path(vocabulary).read_text().splitlines()[1:] if l.strip()}
+        # a quoted label may hold a comma, for example "corr(F+, F-)" (PHASE4-LOG 26)
+        rows = csv.reader(io.StringIO(Path(vocabulary).read_text(encoding="utf-8-sig")))
+        next(rows, None)   # the header row
+        vocab = {r[0].strip() for r in rows if r and r[0].strip()}
     figures = []
     fdir = out_dir / "figures"
     pngs = {p.stem for p in fdir.glob("*.png")} if fdir.exists() else set()
