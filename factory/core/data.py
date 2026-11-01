@@ -282,7 +282,7 @@ def download(url, dest, base, budget, expect_size=None, pause=2.0):
     return dest
 
 
-def safe_extract(archive, dest, max_members=10000, max_total=2 * 1024 ** 3):
+def safe_extract(archive, dest, max_members=10000, *, max_total):
     """Unpack into a new empty directory. Refuse absolute paths, '..', links, devices and size bombs."""
     dest = Path(dest)
     if dest.exists() and any(dest.iterdir()):
@@ -531,7 +531,7 @@ def fetch(spec, policy, wt):
     tmp = root.with_name(root.name + ".fetching")
     shutil.rmtree(tmp, ignore_errors=True)
     budget = Budget(policy["size_cap"])
-    files = []
+    files, unpacked = [], 0
     base = meta["base"]
     for n in wanted:
         f = by_name[n]
@@ -553,7 +553,9 @@ def fetch(spec, policy, wt):
                 entry["checksum_note"] = "the host gives no checksum"
         entry["sha256"] = sha256(p)
         if n.lower().endswith(ARCHIVE_EXT):
-            d = safe_extract(p, tmp / "raw" / (n + ".d"))
+            # all archives of one dataset share the cap (D-033 adjudication)
+            d = safe_extract(p, tmp / "raw" / (n + ".d"), max_total=policy["size_cap"] - unpacked)
+            unpacked += sum(x.stat().st_size for x in d.rglob("*") if x.is_file())
             entry["archive_members"] = sorted(str(x.relative_to(d)) for x in d.rglob("*") if x.is_file())[:200]
         files.append(entry)
     tables = {}

@@ -31,9 +31,9 @@ DATA_TXT = "id\tv1\tv2\n" + "".join(f"{i}\t{i}\t{i}\n" for i in range(30))   # a
 ORIGINAL = b"STATA-ORIGINAL-BYTES" * 10
 
 
-def zip_with(name, body="x"):
+def zip_with(name, body="x", method=zipfile.ZIP_STORED):
     b = io.BytesIO()
-    with zipfile.ZipFile(b, "w") as z:
+    with zipfile.ZipFile(b, "w", method) as z:
         z.writestr(name, body)
     return b.getvalue()
 
@@ -41,10 +41,11 @@ def zip_with(name, body="x"):
 FILES = {1: ("data.tab", TABLE.encode()), 2: ("README.txt", README.encode()), 3: ("evil.zip", zip_with("../x")),
          4: ("ok.zip", zip_with("inner/a.txt")), 5: ("data.txt", DATA_TXT.encode()), 6: ("a.csv", TABLE_A.encode()),
          7: ("b.tab", TABLE_B.encode()), 8: ("bom.csv", TABLE_BOM.encode()), 9: ("../x", b"x"), 10: ("tables.zip", zip_with("t.csv", TABLE_A)),
-         11: ("README.txt", README.encode())}
+         11: ("README.txt", README.encode()), 12: ("big.zip", zip_with("inner/b.txt", "x" * 5000, zipfile.ZIP_DEFLATED)),
+         13: ("half1.zip", zip_with("h1/a.txt", "x" * 1500, zipfile.ZIP_DEFLATED)), 14: ("half2.zip", zip_with("h2/a.txt", "x" * 1500, zipfile.ZIP_DEFLATED))}
 CC0 = {"name": "CC0 1.0", "rightsIdentifier": "CC0-1.0"}
 RECORDS = {"doi:10.0/TOY": (CC0, [1, 2, 5], "1"), "doi:10.0/CUSTOM": ({"name": "Custom Dataset Terms"}, [1, 2], "1"),
-           "doi:10.0/EVIL": (CC0, [3], "1"), "doi:10.0/OKZIP": ({"name": "CC BY 4.0", "rightsIdentifier": "CC-BY-4.0"}, [4], "1"),
+           "doi:10.0/EVIL": (CC0, [3], "1"), "doi:10.0/BIGZIP": (CC0, [12], "1"), "doi:10.0/TWOZIP": (CC0, [13, 14], "1"), "doi:10.0/OKZIP": ({"name": "CC BY 4.0", "rightsIdentifier": "CC-BY-4.0"}, [4], "1"),
            "doi:10.0/TWO": (CC0, [6, 7], "1"), "doi:10.0/BOM": (CC0, [8], "1"), "doi:10.0/BADNAME": (CC0, [9], "1"),
            "doi:10.0/BADVER": (CC0, [1], "../v"), "doi:10.0/ARCTAB": (CC0, [10, 6], "1"), "doi:10.0/DUP": (CC0, [2, 11], "1"),
            "doi:10.0/STRLIC": ("CC0 1.0", [1, 2], "1"), "doi:10.0/APACHE": ("apache-2.0", [1, 2], "1"), "doi:10.0/MIT": ("MIT", [1, 2], "1"), "doi:10.0/APNAME": ({"name": "Apache License 2.0"}, [1, 2], "1"), "doi:10.0/CCBY": ("cc-by", [1, 2], "1"), "doi:10.0/NC": ("cc-by-nc-4.0", [1, 2], "1"), "doi:10.0/ND": ("cc-by-nc-nd-4.0", [1, 2], "1"), "doi:10.0/NCSA": ("cc-by-nc-sa-4.0", [1, 2], "1"), "doi:10.0/NCNAME": ({"name": "CC BY-NC 4.0"}, [1, 2], "1"), "doi:10.0/REDIR": (CC0, [1, 2], "1"), "doi:10.0/PRIV": (CC0, [1, 2], "1"),
@@ -388,10 +389,29 @@ class P2(unittest.TestCase):
         with mock.patch.object(data, "get_json", return_value={"metadata": {"license": {"id": "apache-2.0"}, "version": "1"}, "files": []}):
             self.assertEqual(data.norm_licence(data.Zenodo().listing("7")["licence"]), "Apache-2.0")   # Zenodo id form
 
+    def test_unpacked_size_has_the_policy_cap(self):
+        # D-033: the 4 GB cap applies to the download and to the unpacked archive
+        self.assertEqual(pack.DATA_POLICY["size_cap"], 4 * 1024 ** 3)
+        z = TMP / "big.zip"; z.write_bytes(zip_with("inner/a.txt", "x" * 5000))
+        with self.assertRaisesRegex(data.DataError, "unpacks to"):
+            data.safe_extract(z, TMP / "big-out", max_total=1000)
+        small = dict(pack.DATA_POLICY, size_cap=2000)   # the download (a few hundred bytes) fits, the unpacked 5000 bytes do not
+        with self.assertRaisesRegex(data.DataError, "unpacks to"):
+            data.fetch({"id": "capsmall", "host": "dataverse", "record": "doi:10.0/BIGZIP"}, small, tempfile.mkdtemp(dir=TMP))
+        with self.assertRaisesRegex(data.DataError, "unpacks to"):   # two archives under the cap each, over it together
+            data.fetch({"id": "captwo", "host": "dataverse", "record": "doi:10.0/TWOZIP"}, small, tempfile.mkdtemp(dir=TMP))
+        import tarfile
+        t = TMP / "big.tar.gz"
+        with tarfile.open(t, "w:gz") as tf:
+            info = tarfile.TarInfo("t/a.txt"); body = b"x" * 5000; info.size = len(body)
+            tf.addfile(info, io.BytesIO(body))
+        with self.assertRaisesRegex(data.DataError, "unpacks to"):
+            data.safe_extract(t, TMP / "tar-out", max_total=1000)
+
     def test_archives(self):
         with self.assertRaises(data.DataError):
             z = TMP / "evil.zip"; z.write_bytes(zip_with("../x"))
-            data.safe_extract(z, TMP / "evil-out")
+            data.safe_extract(z, TMP / "evil-out", max_total=1 << 20)
         self.assertFalse((TMP / "x").exists())
         self.project("d-zip")
         r = self.fetch("d-zip", spec(record="doi:10.0/EVIL", ds_id="evil"))

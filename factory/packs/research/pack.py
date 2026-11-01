@@ -204,8 +204,8 @@ TASK_TYPES["meta_audit"] = {
         "required": ["handoff", "proposal_file", "issues", "changes", "not_recommended", "metrics"]}}
 
 # ---- data path (Phase 2): the data engineer plans, the runner fetches and splits ----
-DATA_POLICY = {"hosts": ["dataverse", "zenodo"], "licences": ["CC0-1.0", "CC-BY-4.0", "Apache-2.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"], "size_cap": 2 * 1024 ** 3,
-               "split_ratio": 0.6, "min_units": 50}   # the ratio is policy, never set by an agent
+DATA_POLICY = {"hosts": ["dataverse", "zenodo"], "licences": ["CC0-1.0", "CC-BY-4.0", "Apache-2.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"], "size_cap": 4 * 1024 ** 3,
+               "split_ratio": 0.6, "min_units": 50}   # the ratio is policy, never set by an agent. Size cap 4 GB by D-033
 # Hosts on the allow list without an adapter yet (fetch refuses them, the guard blocks their download paths)
 LATER_HOSTS = ["figshare", "dryad", "osf"]
 MODEL_CUTOFF = "2026-06"   # training data cutoff of the agents' model (memorisation check)
