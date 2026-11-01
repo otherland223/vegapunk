@@ -279,7 +279,10 @@ def fetch_task(ctx, wt):
 
 
 DOI_PATTERNS = (("dataverse", re.compile(r"(?:doi:?\s*|doi\.org/)(10\.7910/DVN/[A-Z0-9]+)", re.I)),
-                ("zenodo", re.compile(r"(?:10\.5281/zenodo\.|zenodo\.org/records?/)(\d+)", re.I)))
+                ("zenodo", re.compile(r"(?:10\.5281/zenodo\.|zenodo\.org/records?/)([0-9]+)", re.I)),
+                # a bare "Zenodo 10000004", "Zenodo: N", "Zenodo ID N", "Zenodo record no. N" too, not counts (PHASE4-LOG 25)
+                ("zenodo", re.compile(r"\bzenodo[\s:#-]*(?:(?:records?|id|no\.?)[\s:#]*){0,2}([0-9]{5,})(?![0-9])"
+                                      r"(?!\s*(?:[kmg]i?b|files?|downloads?|records|rows|views)\b)", re.I)))
 
 
 def dois_in(text):
@@ -315,7 +318,9 @@ def fetch_docs_task(ctx, wt):
             out.append(data.fetch(spec, ctx["policy"], wt))
         except Exception as e:   # one unreachable host or bad deposit does not fail the others
             skipped.append({"id": spec["id"], "record": spec["record"], "reason": f"{type(e).__name__}: {str(e)[:400]}"})
-    return {"handoff": f"documents of {[d['id'] for d in out]} in data/docs, skipped {[x['id'] for x in skipped]}",
+    with_docs = [d["id"] for d in out if d.get("docs")]
+    return {"handoff": f"catalogued {[d['id'] for d in out]} in data/catalogue, documents in data/docs for {with_docs or 'none'}, "
+                       f"skipped {[x['id'] for x in skipped]}",
             "datasets": out, "skipped": skipped}
 
 

@@ -124,6 +124,16 @@ class Fixes4(unittest.TestCase):
         t = "Toy deposit, Harvard Dataverse doi:10.7910/DVN/example v1.0, also https://doi.org/10.5281/zenodo.123 and doi:10.7910/DVN/EXAMPLE."
         self.assertEqual(pack.dois_in(t), [("dataverse", "doi:10.7910/DVN/EXAMPLE"), ("zenodo", "123")])
         self.assertEqual(pack.dois_in("no doi here, 10.1000/xyz"), [])
+        # PHASE4-LOG 25: a card may name a Zenodo record without a DOI or URL
+        self.assertEqual(pack.dois_in("Zenodo 10000005 'ToyBench Log' or Zenodo 10000004 (90.4 MB), zenodo record 10000006 v3"),
+                         [("zenodo", "10000005"), ("zenodo", "10000004"), ("zenodo", "10000006")])
+        self.assertEqual(pack.dois_in("https://zenodo.org/records/10000005 is Zenodo 10000005"), [("zenodo", "10000005")])   # no double entry
+        self.assertEqual(pack.dois_in("Zenodo 2025 release, zenodo 123, zenodos 45678"), [])   # a year, a short number, another word
+        for t in ("Zenodo: 10000004", "Zenodo ID 10000004", "Zenodo record no. 10000004", "Zenodo #10000004", "Zenodo-10000004",
+                  "Zenodo 10000004v3"):
+            self.assertEqual(pack.dois_in(t), [("zenodo", "10000004")], t)
+        for t in ("Zenodo 12000 downloads", "Zenodo 250000 files", "myzenodo 12345", "Zenodo \uff11\uff10\uff10\uff10\uff10\uff10\uff10\uff16"):
+            self.assertEqual(pack.dois_in(t), [], t)   # counts, another word, fullwidth digits
         self.assertEqual(pack.dataset_slug("Q01", "dataverse", "doi:10.7910/DVN/EXAMPLE"), "Q01-dvn-example")
         self.assertEqual(pack.dois_in("DOI 10.7910/DVN/ABC and https://zenodo.org/records/77"), [("dataverse", "doi:10.7910/DVN/ABC"), ("zenodo", "77")])
 
