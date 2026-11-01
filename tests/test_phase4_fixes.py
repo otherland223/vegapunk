@@ -218,6 +218,39 @@ class Fixes4(unittest.TestCase):
         self.assertTrue(held)
         self.assertNotIn("novelty", held[0])
 
+    def test_lab_head_sees_owner_decisions(self):
+        # PHASE4-LOG 28: Lab C asked for the same owner answer three times
+        lab = self.lab("labOwn")
+        cli.cmd_project(self.con, "labOwn-p1", "p1", "labOwn", "0-question", "exploratory", None)
+        self.con.execute("UPDATE projects SET kind='project' WHERE id='labOwn-p1'")
+        proj = self.con.execute("SELECT * FROM projects WHERE id='labOwn-p1'").fetchone()
+        self.lab("labOther")
+        def dec(pid, text, writer="owner", scope="", holds=1, created=1.0, record=None):
+            self.con.execute("INSERT INTO decisions(project, verbatim, scope, created, writer, still_holds, record) VALUES(?,?,?,?,?,?,?)",
+                             (pid, text, scope, created, writer, holds, record))
+        self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('labOwn','interaction_point','0-question',?,'runner',0)",
+                         (json.dumps({"question": "D1: may the data be opened?", "status": "applied", "answer": "other", "note": "yes, all three"}),))
+        rec = self.con.execute("SELECT max(id) FROM records").fetchone()[0]
+        dec("labOwn", "D1 point: other (yes, all three)", "owner, relayed by claude from the chat", "interaction point", created=2.0, record=rec)
+        dec("labOwn-p1", "use the 2 MB file first", created=3.0)
+        dec("labOwn", "task 9 requeued", scope="task status", created=4.0)
+        dec("labOwn", "builder note", writer="builder", created=5.0)
+        dec("labOwn", "bot", writer="ownerless-bot", created=6.0)
+        dec("labOwn", "reverted", holds=0, created=7.0)
+        dec("labOther", "other lab", created=8.0)
+        for ctx in (self.context(lab, "lab_head"), self.context(proj, "lab_head")):   # both directions
+            rows = ctx["owner_decisions"]
+            self.assertEqual([r.get("text") or r.get("answer") for r in rows], ["other", "use the 2 MB file first"])   # oldest first
+            self.assertEqual((rows[0]["question"], rows[0]["note"]), ("D1: may the data be opened?", "yes, all three"))
+            self.assertNotIn("owner_decisions_omitted", ctx)
+        self.assertNotIn("owner_decisions", self.context(lab, "critic"))
+        for k in range(12):   # past the budget: the newest rows stay, a long field is cut
+            dec("labOwn", "x" * 3000, created=10.0 + k)
+        ctx = self.context(lab, "lab_head")
+        self.assertGreater(ctx["owner_decisions_omitted"], 0)
+        self.assertTrue(ctx["owner_decisions"][-1]["text"].endswith(" [cut]"))
+        self.assertLessEqual(len(json.dumps(ctx["owner_decisions"])), pack.OWNER_BUDGET + 200)
+
     # ---------- limits ----------
     def test_limits_carry_the_owner_extension_for_the_working_roles_only(self):
         lab = self.lab("labLim")

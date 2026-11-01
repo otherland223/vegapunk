@@ -302,6 +302,40 @@ def dataset_slug(card, host, record):
     return f"{card}-{'dvn' if host == 'dataverse' else 'zen'}-{re.sub(r'[^a-z0-9]+', '-', tail).strip('-')}"
 
 
+OWNER_ACTION_SCOPES = ("task status", "project status", "compute", "freeze", "factory")   # operations, not answers
+OWNER_FIELD_CAP, OWNER_BUDGET = 1500, 12000
+
+
+def owner_decisions(con, proj):
+    """The owner's answers and decisions for this lab and its projects, oldest first, within a character budget.
+    Returns (rows, number left out). Only answer and note are the owner's words, the question is the agent's."""
+    from ...core.owner_actions import is_owner
+    cut = lambda t: t if len(t) <= OWNER_FIELD_CAP else t[:OWNER_FIELD_CAP] + " [cut]"
+    where, arg = ("project IN (SELECT id FROM projects WHERE lab=?)", proj["lab"]) if proj["lab"] else ("project=?", proj["id"])
+    rows = con.execute(f"SELECT * FROM decisions WHERE {where} AND still_holds=1 AND COALESCE(scope, '') NOT IN "
+                       f"({','.join('?' * len(OWNER_ACTION_SCOPES))}) ORDER BY created DESC, id DESC",
+                       (arg, *OWNER_ACTION_SCOPES)).fetchall()
+    out, used, omitted = [], 0, 0
+    for r in rows:
+        if not is_owner(r["writer"]):
+            continue
+        item = {"decision": r["id"], "date": time.strftime("%Y-%m-%d", time.localtime(r["created"])), "where": r["project"]}
+        rec = con.execute("SELECT body FROM records WHERE id=?", (r["record"],)).fetchone() if r["record"] else None
+        body = json.loads(rec["body"]) if rec else {}
+        if rec and "answer" in body:
+            item |= {"question": cut(str(body.get("question") or body.get("short") or "")), "answer": cut(str(body["answer"])),
+                     "note": cut(str(body.get("note") or ""))}
+        else:
+            item["text"] = cut(r["verbatim"])
+        size = len(json.dumps(item))
+        if used + size > OWNER_BUDGET:
+            omitted += 1
+            continue
+        used += size
+        out.append(item)
+    return out[::-1], omitted
+
+
 def dropped_cards(con, proj):
     """Card ids of this lab whose project was dropped: fetch_docs fetches nothing for them (Phase 4 fixes row 10)."""
     return {r[0] for r in con.execute("SELECT card FROM projects WHERE lab=? AND kind='project' AND status='dropped' AND card IS NOT NULL",
@@ -2268,6 +2302,10 @@ def build_prompt(con, proj, task, inp):
         ctx["limits"] = limits(con, proj["id"], task["stage"])
     if tt in ("analysis_plan", "analysis_script", "explore_scan"):
         ctx["sandbox_seconds"] = sandbox_seconds(con, proj["id"])   # the wall budget of one sandbox run (owner setting)
+    if tt == "lab_head":   # the owner's answers, so the lab head does not ask again (PHASE4-LOG 28)
+        ctx["owner_decisions"], omitted = owner_decisions(con, proj)
+        if omitted:
+            ctx["owner_decisions_omitted"] = omitted
     if is_project(proj) and tt not in ("panel_unprimed", "adjudicator", "critic_rederive") and task["stage"] >= "3":
         cc = carried_in_project(con, proj["id"])
         if cc:   # findings an earlier stage left for this or a later stage (D-022, D-023)
