@@ -155,8 +155,9 @@ def check_ledger_audit(con):
 
 def check_claude_version():
     """The `claude` the pilot unit finds (its PATH, ~/.local/bin first) reports exactly the pinned version."""
-    from .runner import CLAUDE_VERSION
-    exe = shutil.which("claude", path=PILOT_PATH)
+    from .runner import CLAUDE_VERSION, claude_bin
+    frozen = claude_bin()   # D-045: the frozen copy agent runs use, if it exists
+    exe = frozen if frozen != "claude" else shutil.which("claude", path=PILOT_PATH)
     if not exe:
         return False, f"no `claude` on the pilot PATH {PILOT_PATH}"
     try:
@@ -279,6 +280,24 @@ def check_prompts(pack):
     files = sorted(root.glob("*.md"))
     miss = [f.name for f in files if not f.read_text().lstrip().startswith(PROVENANCE)]
     return bool(files) and not miss, (("no provenance header: " + ", ".join(miss)) if miss else f"{len(files)} prompt files") + f" ({root})"
+
+
+def check_experiment_pack():
+    """The experiment pack imports, its prompts carry provenance, its harness files compile (pass 13)."""
+    import importlib
+    x = importlib.import_module("factory.packs.experiment.pack")
+    from factory.packs.experiment import design
+    ok, detail = check_prompts(x)
+    root = Path(x.__file__).resolve().parent
+    bad = []
+    for rel in design.HARNESS_FILES:
+        try:
+            compile((root / rel).read_text(), rel, "exec")
+        except (OSError, SyntaxError) as e:
+            bad.append(f"{rel}: {e}")
+    if set(x.RUNNER_TASKS) - set(x.TASK_TYPES) or not shutil.which("bwrap"):
+        bad.append("runner tasks without a task type, or no bwrap")
+    return ok and not bad, (detail if ok else detail) + ("; " + "; ".join(bad) if bad else f"; harness sha {design.harness_sha()[:12]}")
 
 
 def dois(con):
@@ -466,6 +485,7 @@ def checks(pack, quick=False):
          ("guard and unit files", check_guard_and_units),
          ("spec parts", check_parts),
          ("prompt provenance", lambda: check_prompts(pack)),
+         ("experiment pack", check_experiment_pack),
          ("data register", lambda: check_dois(holder.get("con"))),
          ("disk floors", check_disk),
          ("zero-byte files", check_zero_bytes),

@@ -45,7 +45,7 @@ class E2E(unittest.TestCase):
         self.assertTrue(r["commit_sha"] and r["base_sha"] and r["code_sha"] and r["prompt_sha"] and r["result_sha"])
         self.assertEqual(json.loads(r["files_changed"]), ["cards/T01.md"])
         self.assertIn("Write", json.loads(r["tool_calls"]))
-        tool = json.loads(r["tooling"]); self.assertTrue(tool["claude_version"].startswith("2.1.316"))
+        tool = json.loads(r["tooling"]); self.assertTrue(tool["claude_version"].startswith("2.1.319"))
         self.assertAlmostEqual(r["cost_usd"], 0.0123)
         self.assertTrue((repo / "cards/T01.md").exists())
         self.assertEqual(runner.git(repo, "rev-parse", "HEAD").stdout.strip(), r["commit_sha"])

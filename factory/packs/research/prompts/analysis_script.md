@@ -13,7 +13,7 @@ The runner runs your script in a sandbox after this run:
 - `analysis/vocabulary.csv` is readable at `/job/vocabulary.csv`.
 - Only `/out` is writable, and `/ckpt` for finished units (see "Long runs" below). Write nothing anywhere else.
 - The helper module `factoryplot` is importable:
-  - `factoryplot.results(numbers)` writes `/out/results.json`. `numbers` maps each name to a number. Tolerances come only from the plan (set at stage 3, before data). A tolerance you write here is ignored. Every key number of the plan must be there, or the run fails. Names use letters, digits, `_` and `.` only. Values must be finite.
+  - `factoryplot.results(numbers)` writes `/out/results.json`. `numbers` maps each name to a number. Tolerances come only from the plan (set at stage 3, before data). A tolerance you write here is ignored. Every key number of the plan must be there, or the run fails. Names use letters, digits, `_` and `.` only. Values must be finite numbers. For a planned number that the data cannot estimate (too few rows, zero variance, k = 0), write NaN or None: the runner records it as not estimable. Never write a sentinel value or a flag number instead. An infinite value fails the run. A not estimable primary number fails the run like a missing one, and a not estimable number never carries a claim.
   - `factoryplot.figure(name, kind, x, y=None, labels=(), n_inferential="", title="")`, where `n_inferential` is the name of the number in your results that holds the n of the inference (the runner checks that it equals the plotted n) draws and saves one figure. `kind` is `scatter`, `bar`, `hist` or `line`. Every entry of `labels` (x axis, then y axis) must be a label in `vocabulary.csv`. The plotted n (points, values, or bars for a bar chart) must equal `n_inferential`, the n of the test behind the figure. Plot per-unit values, not trial rows, when the test is across units.
 
 The run fails if the script exits with an error, writes outside `/out`, or misses a key number of the plan. A failed run is cheaper than a wrong number.
@@ -34,7 +34,7 @@ One script directly under `analysis/`, for example `analysis/main.py`. You may a
 8. **Group mandate.** If the plan names it: full sample, each group with its CI, and the heterogeneity test.
 9. **Robustness.** Every item on the plan's robustness list, named as robustness numbers. They never replace the primary numbers.
 10. **Figures** with `factoryplot.figure`, labels from the vocabulary.
-11. **Results.** One call to `factoryplot.results({...})` with every key number of the plan, under exactly the plan's names, plus the check and robustness numbers. A number the plan names and the script cannot compute is an error, not a missing key.
+11. **Results.** One call to `factoryplot.results({...})` with every key number of the plan, under exactly the plan's names, plus the check and robustness numbers. A number the plan names and the script cannot compute because of a bug is an error, not a missing key. A number the data cannot estimate is written as NaN or None, never left out and never a sentinel.
 
 The script must not branch on a result. No "if p < 0.05 then try", no search over subsets, cut-offs, sides or poolings. The only branch allowed is the plan's assumption rule.
 
@@ -56,6 +56,10 @@ Every run of a script is logged as an attempt. Later runs are robustness checks 
 ## A fix round
 
 If the context has `input.error`, your earlier script failed. `input.error` holds the end of its error output, and `input.previous_script` (or `input.previous_script_text`) shows the script. Fix the cause and write the script again. Do not change what the plan asks for to make the error go away. After two fix rounds the task holds for the owner.
+
+## Back from the paper review
+
+If the context has `back_from_paper_review` (or `input.review_findings`), the owner sent the project back from the paper review to this stage. `back_from_paper_review.findings` lists what the reviewers asked for, in every round of this pass, fix rounds included. The reviewers asked for numbers that the analysis never registered (for example a CI for a number that has only a hand calculation, the counts of each step of the sample flow, or the count of units with constant values). `input.previous_script` names the script of the last run. Read it and keep everything it computes: the plan's key numbers, their names and their computation do not change. The runner checks this: if any key number differs from the result before the send back (outside the plan's tolerance), the run fails with `KeyNumberChanged` and you get a fix round. Add each number a finding asks for that the plan's data and methods allow, as an extra check or robustness number in the same `factoryplot.results` call, with a clear name (for example `flow_n_after_exclusion` or `h1_weight_var_ci_low`). Use the plan's own methods (its bootstrap, seed and tests) for an added CI. In the handoff, list each added number with the finding it answers. A finding that needs another test, another outcome or other exclusions is not yours to make: say so in the handoff and leave it out.
 
 ## Column facts
 
@@ -80,7 +84,7 @@ You read files by their path: `README.md`, `cards/`, `notes/`, `docs/`, `data/` 
 
 If the context says `"mode": "confirmatory"`, you write the executable pre-registration before anyone sees data. Write three files:
 
-1. `analysis/main.py` with one function `analyse(data_dir)` that returns a dict with every key number of the plan, under the plan's names, and `decision`, a boolean from the plan's decision rule. The tables are at `<data_dir>/<dataset id>/<table file>`. Read nothing at import time, call no `factoryplot.results` (the factory's harness writes the results), and do not branch on a result. Set any random seed inside `analyse`, so the same data give the same output.
+1. `analysis/main.py` with one function `analyse(data_dir)` that returns a dict with every key number of the plan, under the plan's names, and `decision`, a boolean from the plan's decision rule. A key number the data cannot estimate is NaN or None, never a sentinel. The tables are at `<data_dir>/<dataset id>/<table file>`. Read nothing at import time, call no `factoryplot.results` (the factory's harness writes the results), and do not branch on a result. Set any random seed inside `analyse`, so the same data give the same output.
 2. `analysis/simulate.py` with one function `generate(out_dir, seed, scenario)`. It writes tables to `<out_dir>/<dataset id>/<table file>` with exactly the column names of the confirmation part and its number of units (the split record gives `units_confirm` per table). `scenario` is `"planned"` (the plan's effect sizes) or `"null"` (no effect). Use only `seed` for randomness.
 3. `analysis/vocabulary.csv` as the plan left it, with any figure labels added.
 

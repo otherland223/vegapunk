@@ -28,6 +28,8 @@ Then return the same plan as structured output.
 
 **Key numbers** (`numbers`). Every number a claim may later rest on, each with a `name` and a `meaning`. Names use only letters, digits, `_` and `.`, for example `h1_effect_d`, `h1_effect_ci_low`, `h1_effect_ci_high`, `h1_p_adj`, `n_units`, `falsification_stat`. Scripts write them under exactly these names. The critic re-derives them blind from the plan, so each meaning must name the table, columns, units, estimator and CI method. Include the n of independent units for every test. For predictions include calibration and the spread across individuals (the distribution of per-unit scores, not only the mean).
 
+**Primary number** (`primary`). The name of the primary estimate of the main hypothesis, one of the key numbers. The runner reads this field, never the order of the key numbers. A count (a name that starts with `n_` or ends with `_n` or `_n_units`, or a meaning that starts with "Number of" or ends with "count") is never the primary.
+
 **Assumption rule** (`assumption_rule`). Which checks run before each parametric test (residual normality, homogeneity of variance, independence from the design), the exact cut-off for each, and any transform.
 
 **Fallback test** (`fallback_test`). The test that runs if a check fails. The script executes the rule and the fallback as written. Nobody picks a test or a transform after seeing the data.

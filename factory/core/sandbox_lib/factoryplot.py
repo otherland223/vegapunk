@@ -9,6 +9,7 @@ unit() keeps the value of one finished unit of work (a fold, a bootstrap block, 
 that was killed resumes from its finished units (D-024, K2). /ckpt is never a result: only /out counts.
 """
 import json
+import math
 import os
 import re
 import secrets
@@ -49,11 +50,44 @@ def figure(name, kind, x, y=None, labels=(), n_inferential="", title=""):
         json.dump({"name": name, "kind": kind, "labels": labels, "n_plotted": n, "n_inferential": n_inferential}, f)
 
 
-def results(numbers, **extra):
-    """Write /out/results.json. numbers: {name: value} or {name: {"value": v, "tolerance": t}}."""
+def _not_estimable(name, v):
+    """True for None or NaN: a planned number the data cannot estimate (too few rows, zero variance, k = 0).
+    An infinite value is an error. Anything else is left for the runner's check."""
+    if v is None:
+        return True
+    if isinstance(v, bool) or not (isinstance(v, (int, float)) or type(v).__module__ == "numpy"):
+        return False
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return False
+    if math.isinf(f):
+        raise ValueError(f"number {name} is infinite ({f}): write NaN or None for a number the data cannot estimate")
+    return math.isnan(f)
+
+
+def results(numbers, measurements=(), **extra):
+    """Write /out/results.json. numbers: {name: value} or {name: {"value": v, "tolerance": t}}.
+    A value of NaN or None means "not estimable" (the data cannot give this planned number): it is written as
+    {"value": null, "not_estimable": true}. Never write a sentinel value instead. An infinite value is an error.
+    measurements: the names of numbers that measure the run itself, not the data (a CPU time, a wall time). They are
+    registered, and `factory reproduce` reports them without comparing them. A key number of the plan is never one."""
+    measurements = set(measurements)
+    unknown = sorted(measurements - set(numbers))
+    if unknown:
+        raise ValueError(f"measurements not in numbers: {unknown}")
+    out = {}
+    for name, v in numbers.items():
+        if isinstance(v, dict) and "value" in v and _not_estimable(name, v["value"]):
+            v = dict(v, value=None, not_estimable=True)
+        elif not isinstance(v, dict) and _not_estimable(name, v):
+            v = {"value": None, "not_estimable": True}
+        if name in measurements:
+            v = dict(v, measurement=True) if isinstance(v, dict) else {"value": v, "measurement": True}
+        out[name] = v
     os.makedirs("/out", exist_ok=True)
     with open("/out/results.json", "w") as f:
-        json.dump({"numbers": numbers, **extra}, f, indent=2)
+        json.dump({"numbers": out, **extra}, f, indent=2)
 
 
 UNIT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}")

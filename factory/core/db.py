@@ -99,6 +99,7 @@ def connect(path=None, readonly=False):
             if col not in have:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     con.executescript(INTEGRITY)
+    numbers_value_nullable(con)
     have = {r[1] for r in con.execute("PRAGMA table_info(data_access)")}
     for col in ("script_sha", "task_type"):   # Phase 6: which script and task a confirm mount was for
         if col not in have:
@@ -110,6 +111,40 @@ def connect(path=None, readonly=False):
     if "split_final_at" not in {r[1] for r in con.execute("PRAGMA table_info(datasets)")}:   # ledgers from before Phase 3
         con.execute("ALTER TABLE datasets ADD COLUMN split_final_at REAL")
     return con
+
+
+
+NUMBER_COLS = "id, project, run, name, value, tolerance, script_sha, env_sha, inputs, created"
+
+
+def numbers_value_nullable(con):
+    """Ledgers from before the not estimable status: numbers.value was NOT NULL. SQLite cannot drop NOT NULL with ALTER,
+    so the table is copied row by row (same ids, same values) into one with a nullable value, in one transaction, and
+    the append-only triggers are made again. A NULL value is a planned number that the data cannot estimate."""
+    def notnull():
+        return any(r[1] == "value" and r[3] for r in con.execute("PRAGMA table_info(numbers)"))
+    if not notnull():
+        return
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if notnull():   # another process may have done it while this one waited for the lock
+            con.execute("CREATE TABLE numbers_nullable(id INTEGER PRIMARY KEY, project TEXT NOT NULL, run TEXT NOT NULL, "
+                        "name TEXT NOT NULL, value REAL, tolerance REAL, script_sha TEXT, env_sha TEXT, inputs TEXT, created REAL NOT NULL)")
+            n = con.execute("SELECT COUNT(*) FROM numbers").fetchone()[0]
+            con.execute(f"INSERT INTO numbers_nullable({NUMBER_COLS}) SELECT {NUMBER_COLS} FROM numbers")
+            copied = con.execute("SELECT COUNT(*) FROM numbers_nullable").fetchone()[0]
+            if copied != n:
+                raise sqlite3.DatabaseError(f"numbers migration: copied {copied} of {n} rows, nothing changed")
+            con.execute("DROP TABLE numbers")   # drops its triggers too: no row is updated or deleted
+            con.execute("ALTER TABLE numbers_nullable RENAME TO numbers")
+            con.execute("CREATE TRIGGER numbers_no_update BEFORE UPDATE ON numbers BEGIN SELECT RAISE(ABORT, 'the numbers registry is append-only'); END")
+            con.execute("CREATE TRIGGER numbers_no_delete BEFORE DELETE ON numbers BEGIN SELECT RAISE(ABORT, 'the numbers registry is append-only'); END")
+            event(con, "migration", None, name="numbers_value_nullable", rows=n)   # the ledger shows when it happened
+        con.execute("COMMIT")
+    except BaseException:
+        if con.in_transaction:   # else the ROLLBACK error would hide the first one
+            con.execute("ROLLBACK")
+        raise
 
 
 INTEGRITY = """
@@ -128,7 +163,7 @@ CREATE TABLE IF NOT EXISTS datasets(
   fetched TEXT, path TEXT, files TEXT, split_public TEXT, split_private TEXT, unit_column TEXT,
   project TEXT, run TEXT, created REAL, split_final_at REAL);
 CREATE TABLE IF NOT EXISTS numbers(
-  id INTEGER PRIMARY KEY, project TEXT NOT NULL, run TEXT NOT NULL, name TEXT NOT NULL, value REAL NOT NULL, tolerance REAL,
+  id INTEGER PRIMARY KEY, project TEXT NOT NULL, run TEXT NOT NULL, name TEXT NOT NULL, value REAL, tolerance REAL,
   script_sha TEXT, env_sha TEXT, inputs TEXT, created REAL NOT NULL);
 CREATE TRIGGER IF NOT EXISTS numbers_no_update BEFORE UPDATE ON numbers BEGIN SELECT RAISE(ABORT, 'the numbers registry is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS numbers_no_delete BEFORE DELETE ON numbers BEGIN SELECT RAISE(ABORT, 'the numbers registry is append-only'); END;

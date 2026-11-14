@@ -11,7 +11,7 @@ from pathlib import Path
 argv = sys.argv[1:]
 PROMPT = "" if "--version" in argv or sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()   # the runner sends the prompt on stdin
 if "--version" in argv:
-    print(os.environ.get("FAKE_VERSION", "2.1.316 (Claude Code)")); sys.exit(0)
+    print(os.environ.get("FAKE_VERSION", "2.1.319 (Claude Code)")); sys.exit(0)
 sc = os.environ.get("FAKE_SCENARIO", "critic_ok")
 # FAKE_ROLES picks a scenario per role (the role comes from the runner's telemetry tag)
 _attrs = dict(kv.split("=", 1) for kv in os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "").split(",") if "=" in kv)
@@ -77,6 +77,8 @@ if VARIANT == "perunit":   # a re-derivation that writes one number per unit
     nums.update({{"u_" + r["pid"]: int(r["choice"]) for r in rows}})
 if VARIANT == "inftol":
     nums["mean_choice"] = {{"value": 99.0, "tolerance": math.inf}}
+if VARIANT == "flow":   # back from the paper review: one added number the review asked for
+    nums["flow_n_rows_read"] = len(rows)
 if VARIANT == "nokey":
     del nums["n_persons"]
 if VARIANT == "symlink":
@@ -228,13 +230,14 @@ elif sc == "plan_ok":
         "hypotheses": [{"id": "H1", "text": "choice differs from 0.5", "claim_kind": "effect", "equivalence_bound": ""}],
         "null_model": "choice ~ Bernoulli(0.5)", "falsification": {"test": "binomial", "threshold": "p < 0.05"},
         "numbers": [{"name": os.environ.get("FAKE_PLAN_NAME", "mean_choice"), "meaning": "mean of choice"}, {"name": "n_persons", "meaning": "persons"}],
+        **({} if os.environ.get("FAKE_PLAN_PRIMARY") == "" else {"primary": os.environ.get("FAKE_PLAN_PRIMARY") or os.environ.get("FAKE_PLAN_NAME", "mean_choice")}),
         "assumption_rule": "none", "fallback_test": "none", "correction_method": "none", "robustness": ["drop first wave"]}
 elif sc == "plan_conf":
     write("analysis/plan.md", "# Plan\nPre-registration: one test of mean choice against one half on the confirmation part.\n")
     out["structured_output"] = {"handoff": "plan", "plan_file": "analysis/plan.md",
         "hypotheses": [{"id": "H1", "text": "choice differs from 0.5", "claim_kind": "effect", "equivalence_bound": ""}],
         "null_model": "choice ~ Bernoulli(0.5)", "falsification": {"test": "z test", "threshold": "|z| > 2.58"},
-        "numbers": [{"name": "mean_choice", "meaning": "mean of choice"}, {"name": "n_persons", "meaning": "persons"}],
+        "numbers": [{"name": "mean_choice", "meaning": "mean of choice"}, {"name": "n_persons", "meaning": "persons"}], "primary": "mean_choice",
         "assumption_rule": "none", "fallback_test": "none", "correction_method": "none", "robustness": [],
         "confirmatory": {"alpha": 0.05, "decision_rule": "decision is true if |z| > 2.58", "effect_sizes": "p = 0.85 under the planned scenario",
                          "withheld_columns": [], "K": int(os.environ.get("FAKE_PLAN_K", "100")), "power_floor": 0.8}}
@@ -253,10 +256,14 @@ elif sc in ("script_ok", "explore_ok"):
     variant = os.environ.get("FAKE_VARIANT", "ok")
     if variant == "keyerror" and '"error":' in PROMPT:
         variant = "ok"   # a fix round: the error came back, the script is fixed
+    back = '"back_from_paper_review"' in PROMPT and sc == "script_ok"
+    if variant == "ok" and back:
+        variant = "flow"   # sent back from the paper review: the analyst adds the asked number
+    shift = 1 if back and os.environ.get("FAKE_BACK") == "shift_once" and '"error":' not in PROMPT else 0   # changes a key number once
     path = os.environ.get("FAKE_SCRIPT_PATH", path)
     write(path, Path(os.environ["FAKE_SCRIPT_FILE"]).read_text() if os.environ.get("FAKE_SCRIPT_FILE") else   # a given script (checkpoint tests)
           ANALYSIS.format(ds=os.environ.get("FAKE_DS", "toy"), variant=variant,
-                          confirm=os.environ.get("FAKE_CONFIRM", "/nonexistent"), shift=0, link=os.environ.get("FAKE_LINK", "/nonexistent")))
+                          confirm=os.environ.get("FAKE_CONFIRM", "/nonexistent"), shift=shift, link=os.environ.get("FAKE_LINK", "/nonexistent")))
     key = "methods" if sc == "explore_ok" else "deviations"
     out["structured_output"] = {"handoff": "script", "script": path, "numbers": ["mean_choice", "n_persons"],
                                 key: ([{"name": "mean", "justification": "baseline"}] if sc == "explore_ok" else [])}
@@ -298,8 +305,11 @@ elif sc == "report_ok":
         results += " This agrees with earlier work {{cite:S9}} {{claim:C1}}."
     if v == "badnum":
         results = "The value was {{num:no_such_number}} {{claim:C1}}."
+    data = "The exploration part of the toy data."
+    if v == "typed_data":
+        data = "The exploration part of the toy data, 120 persons."
     write("analysis/report.md", "# Report\n\n## Summary\nThe exploratory pilot found a mean choice near one half {{claim:C1}}.\n\n"
-          "## Question\nDoes choice differ from one half?\n\n## Data\nThe exploration part of the toy data.\n\n"
+          "## Question\nDoes choice differ from one half?\n\n## Data\n" + data + "\n\n"
           "## Method\nA mean with a blind re-derivation.\n\n## Results\n" + results + "\n\n## Limitations\nA pilot on part of the data.\n\n"
           "## Discussion\nThe result is exploratory and needs confirmation.\n" +
           ("The review findings were addressed.\n" if '"review_findings"' in PROMPT else ""))

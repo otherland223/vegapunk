@@ -84,6 +84,9 @@ class Fixes1(unittest.TestCase):
 
     # rows 3 and 4
     def test_cap_counts_paused_and_defers_once(self):
+        old_cap = pack.MAX_ACTIVE_PER_LAB   # the cap rule is tested at 2, the live value is the owner's (D-048)
+        pack.MAX_ACTIVE_PER_LAB = 2
+        self.addCleanup(setattr, pack, "MAX_ACTIVE_PER_LAB", old_cap)
         self.lab("labQ-test")
         r = self.run_one("labQ-test", "synthesize", "synth_ok")
         now = time.time()

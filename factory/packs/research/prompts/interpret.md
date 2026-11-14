@@ -29,7 +29,7 @@ Each claim has:
   - **DATA**: a measured value with its n and test. It must cite registered numbers.
   - **INFERENCE**: a conclusion supported by the numbers. Cite the numbers it rests on.
   - **HYPOTHESIS**: a mechanism, a reading beyond the numbers, or anything from background knowledge. Background knowledge (including "it is known that") is HYPOTHESIS and tagged [unverified]. Never name authors, years or papers you have not been given.
-- `number_refs`: the exact names of the registered numbers the claim rests on, spelled as in the result: the estimate, its interval, the test and the n. The report may only cite numbers that a claim lists here. A name that no script registered fails the run.
+- `number_refs`: the exact names of the registered numbers the claim rests on, spelled as in the result: the estimate, its interval, the test and the n. The report may only cite numbers that a claim lists here. A name that no script registered fails the run. A number that is not estimable (its value is null) never carries a claim: it may not be the first name, or the run fails. It may be cited after an estimated number. If the context has `carried_tags` (D-037): no claim may cite the plan's primary number when it is tagged, the first name is never a count (a sample size never carries a claim), and each claim must cite at least one key number of the main result that the re-derivation confirmed and that is not a count.
 - `caveats`: assumptions that failed and the fallback used, deviations from the plan, dataset caveats, confounders not tested, re-derivation mismatches.
 - `strength_proposed`: `weak`, `moderate` or `strong`.
 
@@ -57,6 +57,10 @@ For every comparison between groups, ask for each confounder in the charter: cou
 - `handoff`: the main claim in one line, then any mismatch with the prediction or the re-derivation.
 
 When a result admits several readings, present them with their evidence and defer. Do not pick one to make the story cleaner.
+
+## Back from the paper review
+
+If the context has `back_from_paper_review`, the owner sent the project back to analysis after the paper review. `findings` lists what the reviewers asked for, and `added_numbers` names the numbers the new analysis run added for it. Give each added number a claim that cites it, or say in the handoff why it has none. Added numbers are not in the plan and not re-derived, so a claim that cites them is at most weak.
 
 ## Which numbers you may cite
 

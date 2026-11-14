@@ -2,17 +2,17 @@
 
 The factory runs research projects with Claude Code agents, one short run per task. A lab (for example Lab A or Lab B) writes question cards, reviews them and picks the ones worth doing. Each picked card becomes a project with its own git repo. A project goes through fixed stages: question, novelty, data, design, access, analysis, claims, verification, writing and paper review. Exploratory projects end as "reported". Confirmatory projects also need the owner's signature at stages 0, 3 and 10 and end as "released".
 
-The runner, not the agents, keeps the state. Every task, run, record, decision and owner verdict is a row in one SQLite ledger. Agents have no shell. A guard checks every tool call against the run's write scope and read scope. Analysis scripts run in a bubblewrap sandbox with no network and only named mounts. The confirmation part of a dataset is split off at the first fetch and is mounted only after the owner signed the pre-registration.
+The runner, not the agents, keeps the state. Every task, run, record, decision and owner verdict is a row in one SQLite ledger. Agents have no shell. A guard checks every tool call against the run's write scope and read scope. Analysis scripts run in a bubblewrap sandbox with no network and only named mounts. The runner splits each dataset by unit in its own split task after the fetch. The full raw data stays in the read-only store, the confirmation part is never mounted for an agent and is mounted for the confirm run only after the owner signed the pre-registration.
 
 Plans, reviews and decisions live in the studies repo (`~/work/studies/docs/factory/`). The build plan is `BUILD-PLAN-v2.1.md`, the current phase is `PHASE8-PLAN.md`, the living spec is `spec.html`.
 
 ## Install
 
-Needs Linux with systemd, Python 3 (standard library only for the factory itself), git, `uv`, `bwrap`, `ssh-keygen` and Claude Code at the pinned version (`runner.CLAUDE_VERSION`, now 2.1.314). Node 26 for the control plane.
+Needs Linux with systemd, Python 3 (standard library only for the factory itself), git, `uv`, `bwrap`, `ssh-keygen` and Claude Code at the pinned version (`runner.CLAUDE_VERSION` in factory/core/runner.py). Node 26 for the control plane.
 
 1. Clone or check out the repo at `~/work/factory`. The wrapper `bin-factory` runs `factory.cli` with `python3 -I`. Link it once: `ln -s ~/work/factory/bin-factory ~/.local/bin/factory`.
 2. Build the analysis environment for the pinned lock: `factory env`. It builds `STATE/env/<lock hash>/venv` with Python 3.14.8 and the hashed lock in `factory/packs/research/envs/analysis/requirements.lock`.
-3. Turn the Claude Code auto-updater off for this account: set `DISABLE_AUTOUPDATER=1` in your shell profile (or turn auto-updates off in the Claude Code settings). The pilot unit sets `DISABLE_AUTOUPDATER=1` itself. The pin moves only after the live isolation check (`tests/isolation_live.py`, PHASE4-LOG item 18). A run under another version fails with class `policy`.
+3. The Claude Code auto-updater stays on for this account (owner decision D-027). The pilot unit sets `DISABLE_AUTOUPDATER=1` for its own runs. After an update, every agent run fails with class `policy` until the pin moves. The pin moves only after the live isolation check (`tests/isolation_live.py`, PHASE4-LOG item 18). A run under another version fails with class `policy`.
 4. Install the user units (the build installs nothing, these steps are yours):
    ```
    cp ~/work/factory/systemd/factory-oversight.service ~/work/factory/systemd/factory-oversight.timer \
@@ -78,7 +78,7 @@ From Phase 6 (confirmatory integrity, studies `docs/factory/PHASE6-PLAN.md`, "Ow
 
 From Phase 7 (oversight, `docs/OVERSIGHT.md`): install and enable the timer, `loginctl enable-linger`, one smoke run, and a backup copy to another disk.
 
-From Phase 8: clear /tmp and free disk until the floors hold (8.0), turn the auto-updater off (install step 3), install the pilot unit (install step 4), answer the questions "before the pilots".
+From Phase 8: clear /tmp and free disk until the floors hold (8.0), keep the auto-updater rules of install step 3, install the pilot unit (install step 4), answer the questions "before the pilots".
 
 ## Disk floors
 
@@ -112,15 +112,15 @@ Costs are measured, not capped (owner decision 2026-10-25). Per-run budgets are 
 
 From BUILD-PLAN-v2.1 with the pass rules of PHASE8-PLAN (P1 to P7). Each rule ends as "met", "met with recorded deviations (decision ids)" or "not met". The verdicts are given in PHASE4-LOG and here after the final panel (8.5). Until then the status column says what exists.
 
-| DoD | Check (test or command) | Status on work/p83 |
+| DoD | Check (test or command) | Status on work/v1 at the 8.5 panel (2026-11-01) |
 |---|---|---|
 | 1 Lifecycle | `tests/test_lifecycle.py`: `test_full_lifecycle` (exploratory card to stage 9 and "reported" with no owner input, a confirmatory project held at stages 0, 3 and 10 until the owner signs, a relabelled confirmatory card that neither spawns nor advances) | test passes |
 | 2 Roles | `test_role_table` in `tests/test_lifecycle.py` (each role of the role table has a task type with schema, tools, write scope, a step check and a passing fake run), and the selfcheck line "prompt provenance" | test passes, all 23 prompt files have a header |
 | 3 Spec coverage | `factory selfcheck` line "spec parts", plus the 10-statement sample of the 8.5 panel | the part block agrees with appendix A, the line fails until the repo has a `main` branch (8.5) |
 | 4 Confirmatory blockers | impl-2 item 7 (gate integrity): `test_forged_column_or_record_leaves_gate_closed`, `test_update_structured_on_finished_run_is_refused`, `test_verdict_from_other_stage_or_before_input_does_not_count`, `test_c1_forged_verdicts_do_not_count`. Item 8 (owner key): `test_owner_checkpoint_needs_signature`, `test_01_to_06_forged_rows_leave_the_gate_closed`. Item 9 (code state): `test_dirty_factory_tree_refused_for_confirmatory`, `test_amend_must_change_the_named_file`, `test_merge_refuses_diff_that_differs_from_record`, `test_11_freeze_history`. Item 10 (mode from the card): `test_relabelled_confirmatory_card_does_not_advance`, `test_m1_card_stays_confirmatory`, `test_hung_child_is_killed_and_partial_tokens_kept`, `test_daily_spend_cap`. Item 11 (real guard in the harness): `test_scope_violation_blocked_by_real_guard`, `test_stop_mid_run_blocks_tools_and_merge`, `test_failed_commit_does_not_merge`. impl-3 item 6: `test_per_stage_freshness`. impl-3 item 7: `test_lost_lease_keeps_result_file`, `test_no_change_crash_does_not_hold`, `test_git_error_in_reap_rolls_back`, `test_requeue_resets_counters`. Gate forgery (at least 10): tests 1 to 12 of `tests/test_phase6.py`, from `test_01_to_06_forged_rows_leave_the_gate_closed` to `test_12_adopt_rules`. Outcome reads (at least 10, with a new download and WebFetch): `test_ten_agent_read_attempts_on_confirmation_part_fail`, `test_15_web_download_and_new_fetch_refused` | tests pass, the count of attempts is checked by the 8.5 panel |
-| 5 Traceability | `factory trace example-2` exits 0 on its report. Untraced numbers fail the build: `test_typed_number_fails_the_build`, `test_rules`. Run trace: `test_success_is_fully_traced` | tests pass, the example-2 trace waits for 8.2 |
+| 5 Traceability | `factory trace example-2` exits 0 on its report. Untraced numbers fail the build: `test_typed_number_fails_the_build`, `test_rules`. Run trace: `test_success_is_fully_traced` | tests pass. `factory trace` prints the trace and always exits 0, so P5 is reported on the report-build check and its tests (recorded deviation). The example-2 report waits for 8.2 |
 | 6 Tests | `factory selfcheck` (full) exits 0 on `prototype-v1` on this machine | not yet: see the selfcheck result in the 8.3 report |
-| 7 Real run | example-2 "reported" with a Phase 5 report, `factory reproduce example-2` exits 0 with every registry row matching at 1e-9, cost per role and total and owner inputs in the report. Label "reached with recorded deviations" (decisions 17, 22, 28, 34, D-022, D-023, ca583fb, wall clock over 8 h, lab rounds over 5) | waits for 8.2 |
+| 7 Real run | example-2 "reported" with a Phase 5 report, `factory reproduce example-2` exits 0 with every registry row matching at 1e-9, cost per role and total and owner inputs in the report. Label "reached with recorded deviations" (decisions 17, 22, 28, 34, D-022, D-023, ca583fb, wall clock over 8 h, lab rounds over 5) | stage 5 passed (344 numbers), critic re-derivation running. Reproduce runs after the tag (D-034) |
 
 ## Known limits
 
@@ -133,3 +133,16 @@ The threat model is in studies `docs/factory/PHASE6-PLAN.md`, section 6.0. In sh
 - The channel of an owner action is what the environment and the writer say. The same-user builder can set both, so the count is a record, not a proof (Phase 7 row 26 rest, LATER).
 - Not built, with their home in PHASE8-PLAN "Not in Phase 8": the separate Unix user, a factory-wide pause on a version mismatch, every temp path off /tmp, a daily cap as a ledger record, the control plane FIX LATER rows, the build plan Deferred table.
 - The minutes field in the control plane is deferred (decision D-026, home: control plane steps 5 and 6). Control plane answers are counted with their channel, without minutes.
+
+## Experiment pack (Lab C trials, version 1)
+
+Plan: studies `docs/factory/EXPERIMENT-PACK-PLAN.md`, owner decisions D-030. The pack runs own `claude -p` trials for example question and exports them as a dataset. It never starts a trial by itself: every step below is yours.
+
+1. Proxy credential (outside the builder's sight): a file with the secret, and `~/.config/factory-experiment/proxy.json` with `{"kind": "oauth", "file": "<path>"}` (a long-lived token from `claude setup-token`, Max) or `{"kind": "api_key", "file": "<path>"}`. The proxy reads it into memory and writes it nowhere. The sandbox only holds a placeholder.
+2. `factory experiment init labc-trials`, then `factory experiment template c1-pilot --pilot --binary ~/.local/share/factory/claude/<v>/claude --version <v> > c1-pilot.json` (the binary is the frozen copy that `factory freeze-claude <v>` makes, D-045, and the version must be the runner pin). Set `register_row` (add the row for the factory taskgen v1 task set to DATA-REGISTER first) and check the cells.
+3. `factory experiment design labc-trials c1-pilot.json`: task set, design record, freeze, critic review queued. Run the pilot unit or `factory work --project labc-trials`.
+4. Read `designs/<id>/design.md` and the review, then `factory sign labc-trials design design:<id>:<sha> approve` in your own terminal.
+5. Pilot (E5): `factory experiment schedule labc-trials c1-pilot --cells <one cell>` (3 trials, first check: does the proxy work with Max OAuth?), `factory experiment status labc-trials c1-pilot` to reprice, then schedule the rest. Pass 4 (compaction on the pinned version) is checked on these trials.
+6. Full design: a new spec with the measured `cost_per_cell_usd` and your `stop.spend_usd`, steps 3 to 4 again, `schedule`, later `factory experiment export labc-trials <id>`, then sign the manifest as `exports/<id>/HANDOFF.md` says.
+
+Stops: spend over `stop.spend_usd` or infrastructure failures above 10 % in a cell pause the project with one point. Answer `resume` (for spend with `--note "ceiling <USD>"`) or `stop`.

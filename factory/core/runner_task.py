@@ -19,14 +19,21 @@ def main():
     ctx = json.loads(Path(ctx_file).read_text())
     out = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 0, "total_cost_usd": 0.0,
            "usage": {}, "modelUsage": {}, "session_id": None, "permission_denials": []}
+    subject = None
     try:
-        out["structured_output"] = pack.RUNNER_TASKS[task_type](ctx, Path.cwd())
+        res = pack.RUNNER_TASKS[task_type](ctx, Path.cwd())
+        if isinstance(res, dict):   # a trial (experiment pack, E9): the subject agent's cost and usage, not 0
+            subject = res.pop("_subject", None)
+        out["structured_output"] = res
     except Exception as e:
+        subject = getattr(e, "subject", None)   # a trial that failed after the subject ran still reports what it cost
         from factory.core.data import DataError
         from factory.core.analysis import AnalysisError
         out.update(subtype="error_check" if isinstance(e, (DataError, AnalysisError)) else "error_during_execution", is_error=True,
                    result=head_tail(f"{type(e).__name__}: {e}"))
         print(traceback.format_exc(), file=sys.stderr)
+    if subject:
+        out.update({k: subject[k] for k in ("total_cost_usd", "usage", "modelUsage", "num_turns") if k in subject})
     print(json.dumps(out), flush=True)
 
 

@@ -7,6 +7,7 @@ Run: python3 -m unittest tests.test_phase5  (from the repo root)
 """
 import json, os, sys, tempfile, time, unittest
 from pathlib import Path
+from unittest import mock
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p5-"))
 os.environ["FACTORY_STATE"] = str(TMP / "state")
@@ -20,6 +21,7 @@ from factory.core import db, gates, lifecycle, report, runner  # noqa: E402
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
 from tests.test_phase3 import make_split, FULL  # noqa: E402
+from tests import hold_testkit  # noqa: E402
 
 pack.ANALYSIS_LOCK = EMPTY_LOCK
 ALL = {**FULL, "write_report": "report_ok", "panel_primed": "critic_ok", "panel_unprimed": "critic_ok", "adjudicator": "critic_ok",
@@ -53,7 +55,7 @@ class P5(unittest.TestCase):
 
     # ---------- the rule engine ----------
     def draft(self, results, summary="It was found {{claim:C1}}.", method="m", head="# Report\n\n", extra=""):
-        return (head + "## Summary\n" + summary + "\n\n## Question\nq 2024\n\n## Data\nversion 1.0\n\n## Method\n" + method +
+        return (head + "## Summary\n" + summary + "\n\n## Question\nq\n\n## Data\nversion one\n\n## Method\n" + method +
                 "\n\n## Results\n" + results + "\n\n## Limitations\nl\n\n## Discussion\nexploratory\n" + extra)
 
     NUMS = {"mean_choice": ("r1", 0.5), "r1:mean_choice": 0.5, "r1:other": 2.0, "r0:mean_choice": 0.4}
@@ -62,6 +64,57 @@ class P5(unittest.TestCase):
 
     def problems(self, text, claims=None):
         return report.build(text, self.NUMS, claims or self.CLAIMS, self.SOURCES)[2]
+
+    def test_tagged_numbers(self):
+        """D-037: a tagged number is labelled in the report. The positive claim rule (adjudication): with tags, a claim needs a
+        confirmed key number and its primary (first) number must not be tagged. The appendix shows a Tag column."""
+        ok = self.draft("The mean was {{num:mean_choice}} {{claim:C1}}.")
+        conf = {"r1:mean_choice"}
+        text, used, problems = report.build(ok, self.NUMS, self.CLAIMS, self.SOURCES, {"r1:other": "not re-derived"}, conf)
+        self.assertEqual(problems, [])
+        self.assertIn("0.5 [C1]", text)                            # an untagged number has no label
+        claims = {"C1": {"id": "C1", "strength": "weak", "number_refs": ["r1:mean_choice", "r1:other"]}}
+        both = self.draft("The mean was {{num:mean_choice}} with {{num:r1:other}} {{claim:C1}}.")
+        text, used, problems = report.build(both, self.NUMS, claims, self.SOURCES, {"r1:other": "not re-derived"}, conf)
+        self.assertEqual(problems, [])                             # a confirmed primary carries a tagged secondary
+        self.assertIn("2 (not re-derived)", text)
+        app = report.appendix(used, claims, self.SOURCES, {}, [], {}, [], [], "env", tags={"r1:other": "not re-derived"},
+                              rederivations=["re-derivation record 1 of run r1: 0 differ, 1 not re-derived"])
+        self.assertIn("| Tag |", app)
+        self.assertIn("| other | 2.0 | r1 |", app)
+        self.assertTrue(any(l.startswith("| other |") and l.endswith("| not re-derived |") for l in app.splitlines()), app)
+        self.assertTrue(any(l.startswith("| C1 |") and l.endswith("| other (not re-derived) |") for l in app.splitlines()), app)
+        self.assertIn("- re-derivation record 1 of run r1: 0 differ, 1 not re-derived", app)
+        # mixed claim: a tagged plan primary plus an untagged secondary fails, wherever the primary stands (fix check)
+        flip = {"C1": {"id": "C1", "strength": "weak", "number_refs": ["r1:mean_choice", "r1:other"]}}
+        problems = report.build(both, self.NUMS, flip, self.SOURCES, {"r1:other": "mismatch"}, conf, "r1:other")[2]
+        self.assertTrue(any("cites the primary number other, which is tagged" in p for p in problems), problems)
+        self.assertEqual(report.build(both, self.NUMS, flip, self.SOURCES, {"r1:other": "mismatch"}, conf, "r1:mean_choice")[2], [])
+        # a count never carries a claim: not as the first ref, not as the only confirmed number (fix check, item 2)
+        cc = lambda refs, confirmed, counts=(): report.carried_claim_problems({"C1": refs}, {"r1:other": "mismatch"}, confirmed,
+                                                                              "r1:other", counts)
+        self.assertTrue(any("first number n_persons is a count" in p for p in cc(["r1:n_persons", "r1:mean_choice"], conf)))
+        self.assertTrue(any("not a count" in p for p in cc(["r1:mean_choice", "r1:n_persons"], {"r1:n_persons"})))
+        self.assertTrue(any("first number persons is a count" in p for p in cc(["r1:persons", "r1:mean_choice"], conf, {"persons"})))
+        self.assertEqual(cc(["r1:mean_choice", "r1:n_persons"], conf), [])
+        self.assertEqual([report.is_count(*x) for x in (("n_persons",), ("units_n",), ("h1_n_units",), ("persons", "Number of persons"),
+                                                        ("rows", "row count."), ("mean_choice", "mean of choice"), ("n1_effect",))],
+                         [True, True, True, True, True, False, False])
+        # an untagged number that is not a confirmed key number does not carry a claim
+        problems = report.build(both, self.NUMS, claims, self.SOURCES, {"r0:mean_choice": "mismatch"}, set())[2]
+        self.assertTrue(any("cites no key number that the blind re-derivation confirmed" in p for p in problems), problems)
+        text, used, problems = report.build(ok, self.NUMS, self.CLAIMS, self.SOURCES, {"r1:mean_choice": "mismatch"}, set())
+        self.assertIn("0.5 (differs from the re-derivation)", text)
+        self.assertTrue(problems)
+        app = report.appendix(used, self.CLAIMS, self.SOURCES, {}, [], {}, [], [], "env", tags={"r1:mean_choice": "mismatch"})
+        self.assertIn("- mean_choice (run r1): differs from the re-derivation", app)
+        self.assertEqual(report.carried_claim_problems({"C1": ["r1:x"]}, {}, set()), [])   # no tags: the rule is off
+        line = "Exploratory work under the carried gate (D-037): 1 of 2 key numbers are not confirmed."
+        out = report.with_summary_line(ok, line)
+        self.assertEqual(report.sections(out)["Summary"].splitlines()[0], f"*{line}*")
+        self.assertEqual(report.with_summary_line(ok, ""), ok)
+        with self.assertRaises(report.ReportError):
+            report.with_summary_line("# T\n\nno sections\n", line)
 
     def test_rules(self):
         ok = self.draft("The mean was {{num:mean_choice}} {{claim:C1}} as in {{cite:S1}}.")
@@ -100,6 +153,9 @@ class P5(unittest.TestCase):
                               "pipe table": "a | b | c\n" + base + ".", "establish": base + " and these establish it.", "lower start": base + ". then an unmarked clause follows here."}.items():
             self.assertTrue(self.problems(self.draft(results)), name)
         self.assertTrue(self.problems(self.draft(base + ".", method="p = 0.001 was the threshold.")), "method digits")
+        for sec, word, typed in (("Question", "q", "q 2024"), ("Data", "version one", "version 1.0")):   # 8.5 U7: all seven are checked
+            d = self.draft(base + ".").replace(f"## {sec}\n{word}\n", f"## {sec}\n{typed}\n")
+            self.assertTrue(any(f"'{sec}' has a typed number" in p for p in self.problems(d)), sec)
         indented = self.draft(base + ".").replace("## Summary\nIt was found {{claim:C1}}.", "  ## Summary\nThe drug cured 93 of 100 patients.")
         self.assertTrue(any("indented" in p for p in self.problems(indented)), "indented heading")
         self.assertTrue(any("typed number" in p for p in self.problems(indented)), "indented heading hides the summary")
@@ -167,6 +223,19 @@ class P5(unittest.TestCase):
         self.assertIn("typed number", r["reason"])
         self.assertFalse(gates.gate_status(self.con, pack, "r-typed")["ok"])
 
+    def test_typed_number_in_data_fails_the_build(self):
+        os.environ["FAKE_REPORT"] = "typed_data"   # 8.5 U7: a sample size typed in Data
+        self.addCleanup(os.environ.pop, "FAKE_REPORT", None)
+        self.to_stage8("r-typed-data")
+        for _ in range(3):
+            runner.work(self.con, pack, 1, "r-typed-data")
+            r = self.con.execute("SELECT u.* FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='r-typed-data' AND t.type='build_report' "
+                                 "ORDER BY u.started DESC LIMIT 1").fetchone()
+            if r:
+                break
+        self.assertEqual(r["failure_class"], "check")
+        self.assertIn("'Data' has a typed number", r["reason"])
+
     def test_paper_review_revise_goes_back_to_writing(self):
         self.to_stage8("r-rev")
         for _ in range(2):
@@ -207,6 +276,7 @@ class P5(unittest.TestCase):
         self.assertEqual(self.proj("r-round")["status"], "reported")
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM records WHERE project='r-round' AND kind='report'").fetchone()[0], 2)
 
+    @mock.patch.dict(pack.LIMITS["exploratory"], revise=2)   # the fake writer gives only two distinct drafts
     def test_owner_allow_at_the_review_limit_sends_back(self):
         self.to_stage8("r-lim")
         os.environ["FAKE_TASKS"] = json.dumps({**ALL, "adjudicator": "adj_revise"})
@@ -217,7 +287,7 @@ class P5(unittest.TestCase):
         self.assertEqual((self.proj("r-lim")["status"], self.proj("r-lim")["stage"]), ("waiting", "9-paper-review"))
         ip = [r for r in self.con.execute("SELECT * FROM records WHERE project='r-lim' AND kind='interaction_point'")
               if json.loads(r["body"]).get("action") == "revise_limit:9-paper-review"][0]
-        cli.main(["answer", str(ip["id"]), "allow 2 more rounds", "--writer", "test"])
+        cli.main(["answer", str(ip["id"]), json.loads(ip["body"])["options"][0], "--writer", "test"])
         p = self.proj("r-lim")
         self.assertEqual((p["status"], p["stage"]), ("active", "8-writing"))
         t = self.con.execute("SELECT input FROM tasks WHERE project='r-lim' AND type='write_report' AND status='queued'").fetchone()
@@ -252,6 +322,7 @@ class P5(unittest.TestCase):
     def test_confirmatory_stage_11_after(self):
         os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # confirmatory runs refuse uncommitted factory code (the test tree is dirty)
         self.addCleanup(os.environ.pop, "FACTORY_ALLOW_DIRTY_TEST", None)
+        self.addCleanup(hold_testkit.lift(self.con))   # the stage 10 rule is tested here, not the confirmatory hold (8.5)
         cli.cmd_project(self.con, "r-after", "r-after", "labR", "11-after", "confirmatory", "charter")
         self.con.execute("UPDATE projects SET kind='project' WHERE id='r-after'")
         lifecycle.queue_plan(self.con, pack, "r-after", "11-after", "confirmatory")

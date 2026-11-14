@@ -54,14 +54,17 @@ def table(rng):
     return "pid\tage\tchoice\n" + "".join(f"p{i:03d}\t{20 + i % 40}\t{(i * 7) % 3 % 2}\n" for i in rng)
 
 
-def make_split(con, pid, key, rows=range(0, 60)):
-    """A split dataset in the store and its runner records, as Phase 2 leaves them (as in test_phase3)."""
+def make_split(con, pid, key, rows=range(0, 60), pilot=False):
+    """A split dataset in the store and its runner records, as Phase 2 leaves them (as in test_phase3). pilot: with the
+    split's meta file, so a pilot view can be drawn from it."""
     root = data.store_dir(key)
     if not root.exists():
         for part, rng in (("explore", rows), ("confirm", range(60, 100))):
             d = root / "split" / part
             d.mkdir(parents=True)
             (d / "data.tab").write_text(table(rng))
+        if pilot:
+            (root / "split" / "meta.json").write_text(json.dumps({"unit_column": "pid", "private": {"seed": 7}, "public": {}}))
         (root / "catalogue.json").write_text(json.dumps({"key": key, "host": "test", "record": key, "files": []}))
         data.make_read_only(root)
     if con is None:
@@ -119,10 +122,10 @@ class Checkpoints(unittest.TestCase):
             os.environ.pop(k, None)
 
     # ---------- helpers ----------
-    def project(self, pid):
+    def project(self, pid, pilot=False):
         cli.cmd_project(self.con, pid, pid, "labA", "3-design", "exploratory", "charter")
         self.con.execute("UPDATE projects SET kind='project' WHERE id=?", (pid,))
-        return make_split(self.con, pid, f"test-{pid}-v1")
+        return make_split(self.con, pid, f"test-{pid}-v1", pilot=pilot)
 
     def proj(self, pid):
         return self.con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
@@ -820,6 +823,162 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         self.assertFalse(old.exists())
 
 
+
+
+    # ---------- 14 to 16 reproduce after the example-2 diagnosis ----------
+    def cli_out(self, *argv):
+        import contextlib, io
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            try:
+                rc = cli.main(list(argv))
+            except SystemExit as e:
+                rc = e.code
+        return rc, printed.getvalue()
+
+    def test_14_a_pilot_run_reproduces_with_its_pilot_view_and_an_old_record_takes_the_grant(self):
+        pid = "ck-pilot"
+        root = self.project(pid, pilot=True)
+        os.environ["FACTORY_PILOT_UNITS"] = "25"
+        try:
+            self.to_stage5(pid, units_script())
+        finally:
+            os.environ.pop("FACTORY_PILOT_UNITS")
+        for t in ("analysis_script", "run_script"):
+            self.assertEqual(self.one(pid, t)["outcome"], "passed")
+        res = self.newest(pid, "result")
+        self.assertEqual([m["pilot_units"] for m in res["mounts"]], [25])             # fix 1: the result keeps the pilot
+        self.assertEqual(self.numbers(pid)["n_persons"], float(25).hex())
+        self.assertNotEqual(res["input_hashes"], {"toy/data.tab": analysis.sha_file(root / "split/explore/data.tab")})
+        rc, out = self.cli_out("reproduce", pid)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("all numbers reproduced", out)
+        self.assertNotIn("note", out)
+        # a result record from before the fix: its mounts have no pilot_units, the run's access grant gives them
+        row = self.con.execute("SELECT * FROM records WHERE project=? AND kind='result' ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        old = dict(res, mounts=[{k: v for k, v in m.items() if k != "pilot_units"} for m in res["mounts"]])
+        self.con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                         (pid, "result", row["stage"], json.dumps(old), row["run"], "runner", time.time()))
+        acc = self.con.execute("SELECT id FROM records WHERE project=? AND kind='access' AND writer='runner'", (pid,)).fetchone()["id"]
+        rc, out = self.cli_out("reproduce", pid)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"note {row['run']} note:pilot_units:toy: pilot_units 25 taken from access record {acc}", out)
+        self.assertEqual(out.count("note "), 1)
+        # fix 2: changed inputs are no reproduction, no number is compared and the script does not run
+        real_hashes, real_run, seen = analysis.input_hashes, analysis.run, []
+        analysis.input_hashes = lambda mounts: {"toy/data.tab": "0" * 64}
+        analysis.run = lambda *a, **k: seen.append(a)
+        try:
+            ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
+            rc, out = self.cli_out("reproduce", pid)
+        finally:
+            analysis.input_hashes, analysis.run = real_hashes, real_run
+        self.assertFalse(ok)
+        self.assertEqual(seen, [])
+        self.assertEqual([r["name"] for r in rows if not r.get("note")], ["environment:inputs", "*"] * 2)
+        self.assertTrue(all("claimed" not in r for r in rows), rows)
+        self.assertIn("not a reproduction: inputs differ, no number compared", rows[1]["why"])
+        self.assertEqual(rc, 1)
+        self.assertIn("NOT reproduced", out)
+
+    def test_15_reproduce_ignores_plan_tolerances(self):
+        pid = "ck-tol"
+        self.project(pid)
+        self.to_stage5(pid, units_script())
+        for t in ("analysis_script", "run_script"):
+            self.assertEqual(self.one(pid, t)["outcome"], "passed")
+        plan = pack.newest_runner(self.con, pid, "plan")
+        body = json.loads(plan["body"])
+        body["numbers"] = [dict(n, tolerance=0.5) if n["name"] == "mean_choice" else n for n in body["numbers"]]
+        self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                         (pid, "plan", plan["stage"], json.dumps(body), "runner", time.time()))
+        self.assertEqual(pack.plan_tolerances(pack.newest_runner(self.con, pid, "plan")), {"mean_choice": 0.5})
+        real_read = analysis.read_results
+        def drifted(*a, **k):   # 1e-6 relative: inside the plan tolerance of 0.5, outside 1e-9
+            nums, figs, files = real_read(*a, **k)
+            nums["mean_choice"] = {"value": nums["mean_choice"]["value"] * (1 + 1e-6)}
+            return nums, figs, files
+        analysis.read_results = drifted
+        try:
+            rc, out = self.cli_out("reproduce", pid)
+        finally:
+            analysis.read_results = real_read
+        self.assertEqual(rc, 1, out)
+        self.assertIn("DIFF", out)
+        self.assertIn("mean_choice", [l.split()[2].rstrip(":") for l in out.splitlines() if l.startswith("DIFF")])
+        rows = analysis.compare({"x": {"value": 0.0}}, {"x": {"value": 5e-10}}, {}, rel=analysis.REPRODUCE_REL)
+        self.assertTrue(rows[0]["match"])                                   # the absolute floor of D-024 near zero
+        self.assertFalse(analysis.compare({"x": {"value": 0.0}}, {"x": {"value": 2e-9}}, {}, rel=analysis.REPRODUCE_REL)[0]["match"])
+
+    def test_16_a_flagged_measurement_is_exempt_and_an_unflagged_one_is_not(self):
+        pid = "ck-meas"
+        self.project(pid)
+        timed = units_script().replace(
+            'factoryplot.results({"mean_choice": mean, "n_persons": len({r[0] for r in rows})})',
+            'import time as _t\nfactoryplot.results({"mean_choice": mean, "n_persons": len({r[0] for r in rows}), '
+            '"timing_cpu_s": 1 + _t.time_ns() % 10**9 * 1e-9, "timing_wall_s": 1 + _t.time_ns() % 10**9 * 1e-9}, measurements=["timing_cpu_s"])')
+        self.assertNotEqual(timed, units_script())
+        self.to_stage5(pid, timed)
+        for t in ("analysis_script", "run_script"):
+            self.assertEqual(self.one(pid, t)["outcome"], "passed")
+        res = self.newest(pid, "result")
+        self.assertEqual({n: v.get("measurement", False) for n, v in res["numbers"].items()},
+                         {"mean_choice": False, "n_persons": False, "timing_cpu_s": True, "timing_wall_s": False})
+        ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
+        by = {r["name"]: r for r in rows}
+        self.assertFalse(ok)
+        self.assertEqual((by["timing_cpu_s"]["match"], by["timing_cpu_s"]["rule"]), (True, "measurement (not compared)"))
+        self.assertNotEqual(by["timing_cpu_s"]["claimed"], by["timing_cpu_s"]["derived"])   # reported, both values
+        self.assertFalse(by["timing_wall_s"]["match"])                      # no name rule: unflagged is compared
+        self.assertTrue(by["mean_choice"]["match"] and by["n_persons"]["match"])
+        # an older registry: the builder records the unflagged timing, with a decision row
+        def meas(*names, writer="builder", env=None):
+            old = {k: os.environ.get(k) for k in (env or {})}
+            os.environ.update(env or {})
+            try:
+                return self.cli_out("measurements", pid, *names, "--reason", "CPU time of the run", "--writer", writer)
+            finally:
+                for k, v in old.items():
+                    os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+        self.assertIn("key numbers of the plan are always compared", meas("mean_choice")[0])
+        self.assertIn("not registered", meas("timing_typo")[0])
+        self.assertIn("not for an agent run", meas("timing_wall_s", env={"FACTORY_RUN_ID": "x"})[0])
+        self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id=?", (pid,))
+        self.assertIn("confirmatory project compares every number", meas("timing_wall_s")[0])
+        self.con.execute("UPDATE projects SET mode='exploratory' WHERE id=?", (pid,))
+        self.assertFalse(self.con.execute("SELECT 1 FROM records WHERE project=? AND kind='reproduce_measurements'", (pid,)).fetchone())
+        self.assertEqual(meas("timing_wall_s")[0], 0)
+        rec = self.con.execute("SELECT * FROM records WHERE project=? AND kind='reproduce_measurements'", (pid,)).fetchone()
+        self.assertEqual((rec["writer"], json.loads(rec["body"])), ("runner", {"names": ["timing_wall_s"], "basis": "CPU time of the run"}))
+        d = self.con.execute("SELECT * FROM decisions WHERE project=? AND scope='reproduce_measurements'", (pid,)).fetchall()
+        self.assertEqual([(x["writer"], x["record"], x["affects"]) for x in d], [("builder", rec["id"], "timing_wall_s")])
+        rc, out = self.cli_out("reproduce", pid)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(out.count("(measurement, not compared)"), 2)
+        # review FIX NOW 1: in a confirmatory project no flag exempts a number, so the timings are compared and fail
+        self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id=?", (pid,))
+        ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
+        self.con.execute("UPDATE projects SET mode='exploratory' WHERE id=?", (pid,))
+        by = {r["name"]: r for r in rows}
+        self.assertFalse(ok)
+        self.assertNotEqual(by["timing_cpu_s"].get("rule"), "measurement (not compared)")
+
+    def test_17_a_key_number_cannot_be_a_measurement(self):
+        wt = TMP / "wt-17"; wt.mkdir()
+        key = "test-ck-direct-v1"
+        make_split(None, None, key)
+        text = units_script().replace('len({r[0] for r in rows})})', 'len({r[0] for r in rows})}, measurements=["mean_choice"])')
+        (wt / "analysis").mkdir()
+        (wt / "analysis/main.py").write_text(text)
+        os.environ["FACTORY_RUN_ID"] = f"rck-{time.time_ns()}"
+        try:
+            with self.assertRaises(data.DataError) as cm:
+                pack._run({"project": "ck-direct", "grants": [{"id": "toy", "key": key, "part": "explore"}], "sandbox_seconds": 120,
+                           "primary": None},
+                          wt, "analysis/main.py", required=["mean_choice"])
+        finally:
+            os.environ.pop("FACTORY_RUN_ID", None)
+        self.assertIn("as measurements: a key number is always compared", str(cm.exception))
 
 
 class CountsMatchExactly(unittest.TestCase):

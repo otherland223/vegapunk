@@ -62,6 +62,9 @@ class P1(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM events WHERE project='labT-t01' AND kind='advanced'").fetchone()[0], 2)
 
     def test_active_cap_per_lab(self):
+        old_cap = pack.MAX_ACTIVE_PER_LAB   # the cap rule is tested at 2, the live value is the owner's (D-048)
+        pack.MAX_ACTIVE_PER_LAB = 2
+        self.addCleanup(setattr, pack, "MAX_ACTIVE_PER_LAB", old_cap)
         self.lab("labC-test")
         r = self.run_one("labC-test", "synthesize", "synth_ok")
         now = time.time()
@@ -139,7 +142,7 @@ class P1(unittest.TestCase):
 
     def test_revise_loop_triggers_meta_audit_and_proposal(self):
         pid = self._spawned("labM-test")
-        for _ in range(2):
+        for _ in range(pack.LIMITS["exploratory"]["revise"]):   # D-044: exploratory REVISE limit
             self.run_one(pid, "critic", "critic_revise")
             self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND type='lab_head' AND status='queued'", (pid,))
         self.assertEqual(self.proj(pid)["status"], "waiting")

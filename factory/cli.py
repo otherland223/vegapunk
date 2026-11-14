@@ -65,7 +65,7 @@ def _main(argv=None):
     a = sub.add_parser("answer"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--note", default=""); a.add_argument("--source", default="factory answer"); a.add_argument("--writer", required=True); a.add_argument("--expect-body-sha"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a.add_argument("--minutes", type=float, help="the minutes you spent on this answer (optional, counted in the digest)")
     a = sub.add_parser("task"); a.add_argument("id", type=int); a.add_argument("action", choices=["requeue", "cancel", "finish"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory task"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
-    a = sub.add_parser("project"); a.add_argument("id"); a.add_argument("action", choices=["pause", "resume"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory project"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("project"); a.add_argument("id"); a.add_argument("action", choices=["pause", "resume", "stop"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory project"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("remark"); a.add_argument("action", choices=["add", "list", "resolve"]); a.add_argument("id", nargs="?", type=int)
     a.add_argument("--page", default=""); a.add_argument("--anchor", default=""); a.add_argument("--quote", default=""); a.add_argument("--body", default=""); a.add_argument("--reply", default="")
     a.add_argument("--writer", default=""); a.add_argument("--source", default="factory remark"); a.add_argument("--open", action="store_true"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
@@ -75,6 +75,7 @@ def _main(argv=None):
     a = sub.add_parser("work"); a.add_argument("--max", type=int, default=1); a.add_argument("--project"); a.add_argument("--wait", action="store_true")
     a = sub.add_parser("work-parallel"); a.add_argument("--max", type=int, default=50)
     a = sub.add_parser("pilot"); a.add_argument("--max", type=int, default=50); a.add_argument("--writer", default=""); a.add_argument("--source", default="factory pilot"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("doc-url", help="add a document URL for a lab (owner only, https)"); a.add_argument("lab"); a.add_argument("url"); a.add_argument("--licence", required=True, help="the licence or terms as you saw them"); a.add_argument("--note", default="")
     a = sub.add_parser("trace"); a.add_argument("project")
     sub.add_parser("status")
     a = sub.add_parser("gate"); a.add_argument("project")
@@ -83,6 +84,8 @@ def _main(argv=None):
     a.add_argument("--minutes", type=float)
     sub.add_parser("digest")
     sub.add_parser("oversee")
+    a = sub.add_parser("plan-primary"); a.add_argument("project"); a.add_argument("number"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
+    a = sub.add_parser("freeze-claude"); a.add_argument("version"); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
     a = sub.add_parser("budget"); a.add_argument("project"); a.add_argument("--sandbox-hours", type=float, required=True); a.add_argument("--source", required=True); a.add_argument("--writer", default="")
     a.add_argument("--minutes", type=float)
     a = sub.add_parser("resolve"); a.add_argument("forecast", type=int); a.add_argument("outcome", choices=["0", "1", "void"]); a.add_argument("--source", required=True); a.add_argument("--correct")
@@ -96,10 +99,18 @@ def _main(argv=None):
     a = sub.add_parser("spawn"); a.add_argument("lab"); a.add_argument("card"); a.add_argument("--mode", default="exploratory", choices=["exploratory", "confirmatory"]); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
     sub.add_parser("tick")
     a = sub.add_parser("reproduce"); a.add_argument("project")
+    a = sub.add_parser("measurements", help="numbers of an older registry that reproduce reports and does not compare (timings)"); a.add_argument("project"); a.add_argument("names", nargs="+"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
     sub.add_parser("env")
     a = sub.add_parser("restore"); a.add_argument("src"); a.add_argument("--past-confirm-mount", action="store_true")
     sub.add_parser("keysetup")
+    a = sub.add_parser("lift-hold", help="lift the confirmatory hold (8.5), owner's own shell only"); a.add_argument("--reason", required=True)
     a = sub.add_parser("selfcheck"); a.add_argument("--quick", action="store_true", help="skip the suite and the service lines")
+    a = sub.add_parser("experiment", help="experiment pack (Lab C trials): init, template, design, schedule, export, status")
+    a.add_argument("action", choices=["init", "template", "design", "schedule", "export", "status"])
+    a.add_argument("project", nargs="?"); a.add_argument("arg", nargs="?", help="design id, or the spec file for design")
+    a.add_argument("--title", default="Lab C agent trials"); a.add_argument("--pilot", action="store_true")
+    a.add_argument("--binary", default=""); a.add_argument("--version", default="")
+    a.add_argument("--cells", default="", help="comma-separated cell ids (schedule)"); a.add_argument("--limit", type=int)
     args = ap.parse_args(argv)
     if from_web():
         why = web_refusal(args)
@@ -238,6 +249,23 @@ def dispatch(con, args):
                            Path(args.charter_file).read_text())
         con.execute("UPDATE projects SET kind='lab' WHERE id=?", (args.id,))
         print(repo)
+    elif args.cmd == "doc-url":   # Lab A documents: no agent names a URL (DATA-READERS-PLAN, owner decision 3)
+        from .core import data
+        if gates.in_agent() or os.environ.get("CLAUDECODE"):
+            raise SystemExit("doc-url refused: only the owner adds a document URL, from the owner's own terminal")
+        lab = con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (args.lab,)).fetchone()
+        if not lab:
+            raise SystemExit(f"doc-url refused: {args.lab} is not a lab")
+        try:
+            host = data.check_doc_url(args.url)
+        except data.DataError as e:
+            raise SystemExit(f"doc-url refused: {e}")
+        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                    (args.lab, "doc_url", lab["stage"], json.dumps({"url": args.url, "licence": args.licence, "note": args.note}),
+                     "owner:cli", time.time()))
+        print(f"added {args.url} for {args.lab}. The next fetch_docs checks that {host} is a global address before the first request.\n"
+              f"Reminder: add a row to docs/DATA-REGISTER.md in studies: URL, sha256 (in data/catalogue after the fetch), "
+              f"licence as seen ({args.licence}), use: {data.DOC_URL_USE}.")
     elif args.cmd == "adopt":
         if gates.in_agent() or os.environ.get("CLAUDECODE"):
             raise SystemExit("adopt refused: a confirmatory project is adopted only from the owner's own terminal")
@@ -258,13 +286,16 @@ def dispatch(con, args):
         why = owner_actions.owner_writer_refusal(args.writer)
         if why:
             raise SystemExit(f"decide refused: {why}")
+        if args.scope.strip().lower() == owner_actions.HOLD_SCOPE:
+            raise SystemExit("decide refused: the confirmatory hold is lifted only with `factory lift-hold`")
         con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, task, record, run, source, created) VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (args.project, args.text, args.scope, "", args.writer, args.task, args.record, args.run, args.source, time.time()))
         print("decision", con.execute("SELECT last_insert_rowid()").fetchone()[0])
     elif args.cmd == "answer":
         from .core import owner_actions
-        out(args, owner_actions.answer(con, research, args.record, args.choice, args.writer, args.source, args.note,
-                                       args.request, args.expect_body_sha))
+        pr = con.execute("SELECT p.* FROM records r JOIN projects p ON p.id=r.project WHERE r.id=?", (args.record,)).fetchone()
+        out(args, owner_actions.answer(con, runner.pack_for(pr, research) if pr else research, args.record, args.choice,
+                                       args.writer, args.source, args.note, args.request, args.expect_body_sha))
     elif args.cmd == "task":
         from .core import owner_actions
         out(args, owner_actions.task(con, args.id, args.action, args.reason, args.writer, args.source, args.request))
@@ -334,6 +365,42 @@ def dispatch(con, args):
     elif args.cmd == "digest":
         from .core import digest
         print(digest.write(con, research))
+    elif args.cmd == "plan-primary":   # the primary of an exploratory plan stored without one (D-037 fix check)
+        from .core import owner_actions
+        why = owner_actions.owner_writer_refusal(args.writer)
+        if why:
+            raise SystemExit(f"plan-primary refused: {why}")
+        if not con.execute("SELECT 1 FROM projects WHERE id=?", (args.project,)).fetchone():
+            raise SystemExit(f"no project {args.project}")
+        try:
+            rid = research.set_plan_primary(con, args.project, args.number, args.reason, args.writer)
+        except ValueError as e:
+            raise SystemExit(f"plan-primary refused: {e}")
+        print("plan_primary", rid, args.project, args.number)
+    elif args.cmd == "measurements":   # an older registry without the helper's measurement flag (example-2 timings)
+        from .core import owner_actions
+        why = owner_actions.owner_writer_refusal(args.writer)
+        if why:
+            raise SystemExit(f"measurements refused: {why}")
+        if not con.execute("SELECT 1 FROM projects WHERE id=?", (args.project,)).fetchone():
+            raise SystemExit(f"no project {args.project}")
+        try:
+            rid = research.set_measurements(con, args.project, args.names, args.reason, args.writer)
+        except ValueError as e:
+            raise SystemExit(f"measurements refused: {e}")
+        print("reproduce_measurements", rid, args.project, " ".join(sorted(set(args.names))))
+    elif args.cmd == "freeze-claude":   # D-045: agent runs use this copy, so an update of the owner's Claude Code never stops them
+        if gates.in_agent():
+            raise SystemExit("freeze-claude refused: not for an agent run")
+        try:
+            path, sha = runner.freeze_claude(args.version)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, source, created) VALUES(?,?,?,?,?,?,?)",
+                    (None, f"Claude Code {args.version} frozen for agent runs at {path}, sha256 {sha} ({args.reason})", "claude binary",
+                     args.version, args.writer, "factory freeze-claude", time.time()))
+        db.event(con, "claude_frozen", None, version=args.version, sha256=sha, writer=args.writer)
+        print("frozen", args.version, sha[:16], path)
     elif args.cmd == "budget":   # the owner's compute budget for one project's sandbox runs (local CPU time, no tokens)
         if gates.in_agent():
             raise SystemExit("budget refused: an owner setting, not for an agent")
@@ -370,6 +437,9 @@ def dispatch(con, args):
         out(args, owner_actions.resume(con, runner.STOP, args.reason, writer_of(args), args.source, args.request))
     elif args.cmd == "reap":
         runner.reap(con); print("reaped")
+    elif args.cmd == "lift-hold":
+        from .core import owner_actions
+        out(args, owner_actions.lift_hold(con, args.reason))
     elif args.cmd == "spawn":
         from .core import lifecycle
         lab = con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (args.lab,)).fetchone()
@@ -390,16 +460,21 @@ def dispatch(con, args):
         print(json.dumps(analysis.ensure_env(research.ANALYSIS_LOCK)))
     elif args.cmd == "reproduce":
         from .core import analysis
-        plan = con.execute("SELECT body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1",
-                           (args.project,)).fetchone()
-        ok, rows = analysis.reproduce(con, args.project, research.ANALYSIS_LOCK,   # each result's timeout from its runs (8.1)
-                                      research.plan_tolerances(plan))
+        # each result's timeout from its runs (8.1). Every number at 1e-9, no plan tolerance (example-2 diagnosis)
+        ok, rows = analysis.reproduce(con, args.project, research.ANALYSIS_LOCK)
         for r in rows:
-            print(f"{'ok  ' if r['match'] else 'DIFF'} {r['run']} {r['name']}: registered {r.get('claimed')} again {r.get('derived')} {r.get('why', '')}")
+            if r.get("note"):
+                print(f"note {r['run']} {r['name']}: {r['why']}")
+                continue
+            tag = "ok  " if r["match"] else "DIFF"
+            print(f"{tag} {r['run']} {r['name']}: registered {r.get('claimed')} again {r.get('derived')} {r.get('why', '')}"
+                  + (" (measurement, not compared)" if r.get("rule", "").startswith("measurement") else ""))
         print("all numbers reproduced" if ok else "NOT reproduced")
         raise SystemExit(0 if ok else 1)
     elif args.cmd == "tick":
         runner.tick(con, research); print("ticked")
+    elif args.cmd == "experiment":
+        experiment_cmd(con, args)
     elif args.cmd == "backup":
         from .core import backup
         print(backup.backup(con, args.out))
@@ -409,6 +484,28 @@ def dispatch(con, args):
         if args.past_confirm_mount and (gates.in_agent() or os.environ.get("CLAUDECODE")):
             raise SystemExit("--past-confirm-mount is for the owner's own terminal")
         print("restored into", backup.restore(args.src, past_confirm_mount=args.past_confirm_mount))
+
+
+def experiment_cmd(con, args):
+    """The experiment pack's operations (EXPERIMENT-PACK-PLAN). The design is signed with `factory sign`, not here."""
+    from .packs.experiment import pack as experiment, design as xd
+    if os.environ.get("CLAUDECODE") and args.action in ("schedule", "export"):
+        raise SystemExit(f"experiment {args.action} refused: queue trials yourself in a terminal, not from a Claude session")
+    if args.action == "template":
+        print(xd.dumps(xd.c1_template(args.arg or ("c1-pilot" if args.pilot else "c1-v1"), args.pilot, args.binary, args.version)), end="")
+    elif args.action == "init":
+        print("experiment project", args.project, "at", experiment.init_project(con, args.project, args.title))
+    elif args.action == "design":
+        did, sha = experiment.add_design(con, args.project, json.loads(Path(args.arg).read_text()))
+        print(f"design {did} frozen, sha256 {sha}; critic review queued. After it: "
+              f"factory sign {args.project} design {xd.sign_item(did, sha)} approve")
+    elif args.action == "schedule":
+        ids = experiment.schedule(con, args.project, args.arg, [c for c in args.cells.split(",") if c] or None, args.limit)
+        print(f"{len(ids)} trials queued")
+    elif args.action == "export":
+        print("export task", experiment.enqueue_export(con, args.project, args.arg))
+    elif args.action == "status":
+        print(json.dumps(experiment.status(con, args.project, args.arg), indent=2))
 
 
 def freeze(con, project, path, reason, writer):

@@ -41,6 +41,27 @@ def last_input(con, pack, project_id, st):
     return out
 
 
+def stage_entered(con, project_id, st):
+    """Created time of the newest entry into stage st when the project came back to it, else 0. A stage counts as
+    re-entered when (a) it has 2 or more entries, (b) its newest entry came from a later stage, or (c) a backward move
+    (into st or an earlier stage) came before its newest entry. A re-entered stage counts only records and verdicts made
+    after that entry, so the records of an earlier pass never open its gate again. Nothing is deleted: the old records
+    stay in the ledger. A `frm` that is not a stage counts as forward."""
+    def idx(s):
+        head = str(s).split("-")[0]
+        return int(head) if head.isdigit() else -1
+    rows = [(json.loads(e["body"] or "{}"), e["created"]) for e in
+            con.execute("SELECT body, created FROM events WHERE project=? AND kind='advanced' ORDER BY id", (project_id,))]
+    entries = [i for i, (b, _) in enumerate(rows) if b.get("to") == st]
+    if not entries:
+        return 0.0
+    last = entries[-1]
+    back = lambda b: idx(b.get("frm")) > idx(b.get("to")) and idx(b.get("to")) <= idx(st)
+    if len(entries) >= 2 or idx(rows[last][0].get("frm")) > idx(st) or any(back(b) for b, _ in rows[:last]):
+        return rows[last][1]
+    return 0.0
+
+
 def gate_status(con, pack, project_id):
     p = con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
     st = p["stage"]
@@ -55,22 +76,28 @@ def gate_status(con, pack, project_id):
         return {"stage": st, "ok": False, "missing": [f"no gate defined for {st} in mode {p['mode']}"]}
     missing = []
     last_input_ = last_input(con, pack, project_id, st)
+    entered = stage_entered(con, project_id, st)
     extra = {}
     for need in gate["needs"]:
         if need.startswith("pass:"):   # the newest runner record of that kind at this stage must say all_pass
             kind = need.split(":", 1)[1]
-            r = con.execute("SELECT body FROM records WHERE project=? AND stage=? AND kind=? AND writer='runner' ORDER BY id DESC LIMIT 1",
-                            (project_id, st, kind)).fetchone()
+            r = con.execute("SELECT body FROM records WHERE project=? AND stage=? AND kind=? AND writer='runner' AND created>=? "
+                            "ORDER BY id DESC LIMIT 1", (project_id, st, kind, entered)).fetchone()
             if not r or not json.loads(r["body"]).get("all_pass"):
                 missing.append(f"a passing {kind} (every key number matched)")
             continue
+        if need.startswith("carried:"):   # exploratory (D-037): the pack checks that every non-matching number is carried as a tag
+            missing += pack.carried_missing(con, project_id, st, need.split(":", 1)[1]) if hasattr(pack, "carried_missing") \
+                else [f"{need}: the pack has no carried rule"]
+            continue
         if need.startswith("verdict:"):
             want = need.split(":", 1)[1]
-            if not verdict_ok(con, project_id, st, want, last_input_):
+            if not verdict_ok(con, project_id, st, want, max(last_input_, entered)):
                 missing.append(f"reviewer verdict {want} (from the run's own result file, at this stage, started after the inputs)")
         else:
             rows = con.execute("SELECT r.created FROM records r JOIN runs u ON u.id=r.run WHERE r.project=? AND r.stage=? "
-                               "AND r.kind=? AND r.writer='runner' AND u.outcome='passed'", (project_id, st, need)).fetchall()
+                               "AND r.kind=? AND r.writer='runner' AND u.outcome='passed' AND r.created>=?",
+                               (project_id, st, need, entered)).fetchall()
             if not rows:
                 missing.append(f"record '{need}' from a passed run")
     if hasattr(pack, "gate_checks"):
@@ -85,7 +112,7 @@ def gate_status(con, pack, project_id):
     elif gate.get("owner"):   # exploratory owner gates keep the old rule
         v = con.execute("SELECT * FROM owner_verdicts WHERE project=? AND stage=? ORDER BY id DESC LIMIT 1",
                         (project_id, st)).fetchone()
-        if not v or v["verdict"] != "approve" or not v["reviewed"] or v["created"] < last_input_:
+        if not v or v["verdict"] != "approve" or not v["reviewed"] or v["created"] < max(last_input_, entered):
             missing.append("owner verdict 'approve' (signed with `factory sign`)")
     return {"stage": st, "next": gate["next"], "ok": not missing, "missing": missing, **extra}
 
@@ -158,7 +185,7 @@ def sign(con, project_id, stage, item, verdict, note="", pack=None):
     if from_web():
         raise SystemExit("sign refused: not from the control plane")
     try:
-        tty = open("/dev/tty", "r+")
+        tty = open_tty()
     except OSError:
         raise SystemExit("sign refused: no interactive terminal")
     if pack is not None and effective_mode(con, project_id) == "confirmatory":
@@ -182,3 +209,40 @@ def sign(con, project_id, stage, item, verdict, note="", pack=None):
                 (project_id, stage, item, verdict, 1, note, time.time()))
     db.event(con, "owner_signed", project_id, stage=stage, item=item, verdict=verdict)
     print("signed", file=sys.stderr)
+
+
+class _Tty:
+    """The controlling terminal for owner prompts. Python 3.14 refuses open("/dev/tty", "r+") in text mode
+    (a terminal is not seekable), so read and write go through two separate handles."""
+
+    def __init__(self):
+        self._r = open("/dev/tty", "r")
+        try:
+            self._w = open("/dev/tty", "w")
+        except OSError:
+            self._r.close()
+            raise
+
+    def write(self, s):
+        return self._w.write(s)
+
+    def flush(self):
+        self._w.flush()
+
+    def readline(self):
+        return self._r.readline()
+
+    def close(self):
+        self._r.close()
+        self._w.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+def open_tty():
+    """Open the controlling terminal, or raise OSError when there is none."""
+    return _Tty()

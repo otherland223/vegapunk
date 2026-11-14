@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from factory.core import audit, backup, db, gates, runner  # noqa: E402
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
+from tests import hold_testkit  # noqa: E402
 
 
 class Fixes(unittest.TestCase):
@@ -134,6 +135,7 @@ class Fixes(unittest.TestCase):
     def test_m1_card_stays_confirmatory(self):
         os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # the card makes the project confirmatory (Phase 6): runs need committed code
         self.addCleanup(os.environ.pop, "FACTORY_ALLOW_DIRTY_TEST", None)
+        self.addCleanup(hold_testkit.lift(self.con))   # the card rule is tested here, not the confirmatory hold (8.5)
         self.project("x-mode")
         os.environ["FAKE_CARD_MODE"] = "confirmatory"
         self.run_one("x-mode", "synthesize", "synth_ok")
@@ -158,7 +160,8 @@ class Fixes(unittest.TestCase):
         self.con.execute("UPDATE projects SET kind='lab' WHERE id='x-rev'")   # labs: no lab head task after a REVISE
         self.run_one("x-rev", "critic", "critic_revise")
         self.run_one("x-rev", "critic", "critic_ok")
-        self.run_one("x-rev", "critic", "critic_revise")
+        for _ in range(pack.LIMITS["exploratory"]["revise"] - 1):   # D-044: a lab is exploratory
+            self.run_one("x-rev", "critic", "critic_revise")
         self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='x-rev'").fetchone()[0], "active")
         self.run_one("x-rev", "critic", "critic_revise")
         self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='x-rev'").fetchone()[0], "waiting")
@@ -167,12 +170,12 @@ class Fixes(unittest.TestCase):
     def test_revise_extension_resets_after_accept(self):
         self.project("x-ext")
         self.con.execute("UPDATE projects SET kind='lab' WHERE id='x-ext'")   # labs: no lab head task after a REVISE
-        for _ in range(2):
+        for _ in range(pack.LIMITS["exploratory"]["revise"]):   # D-044: a lab is exploratory
             self.run_one("x-ext", "critic", "critic_revise")
-        ip = self.con.execute("SELECT id FROM records WHERE project='x-ext' AND kind='interaction_point'").fetchone()[0]
-        cli.main(["answer", str(ip), "allow 2 more rounds", "--writer", "test", "--source", "test"])
+        ip = self.con.execute("SELECT id, body FROM records WHERE project='x-ext' AND kind='interaction_point'").fetchone()
+        cli.main(["answer", str(ip["id"]), json.loads(ip["body"])["options"][0], "--writer", "test", "--source", "test"])
         self.run_one("x-ext", "critic", "critic_ok")
-        for _ in range(2):
+        for _ in range(pack.LIMITS["exploratory"]["revise"]):
             self.run_one("x-ext", "critic", "critic_revise")
         self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='x-ext'").fetchone()[0], "waiting")
 
@@ -231,6 +234,7 @@ class Fixes(unittest.TestCase):
     # 15 m6: the dirty-tree bypass shows in the tooling record
     def test_m6_dirty_override_recorded(self):
         self.project("x-dirty", mode="confirmatory")
+        self.addCleanup(hold_testkit.lift(self.con))   # the override is tested here, not the confirmatory hold (8.5)
         os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"
         r, _ = self.run_one("x-dirty", "critic", "critic_ok")
         self.assertTrue(json.loads(r["tooling"])["dirty_override"])

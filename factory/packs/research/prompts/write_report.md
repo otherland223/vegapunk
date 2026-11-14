@@ -44,7 +44,7 @@ The draft has exactly these level-2 headings, with exactly these names, in this 
 ## Rules the runner checks
 
 - The draft starts with one `# Title` line. Then come the seven sections as `##` headings, in this order, nothing else.
-- In the title, Summary, Method, Results, Limitations and Discussion no digit may be typed outside a marker. Small counts that are not data may be words ("two factors"). Any number from the data is a `{{num:...}}` marker. Watch for hidden digits: years, names with digits, typed claim ids.
+- In the title and in every section (Summary, Question, Data, Method, Results, Limitations, Discussion) no digit may be typed outside a marker. Small counts that are not data may be words ("two factors"). Any number from the data is a `{{num:...}}` marker. Watch for hidden digits: years, names with digits, typed claim ids.
 - In Summary and Results, every sentence longer than a short phrase needs at least one `{{claim:...}}` marker. Write these two sections as prose, without subheadings, lists or tables. Put the marker before the full stop.
 
 ## Strength
@@ -77,6 +77,10 @@ Take hypothesis and route from the claims and the plan. A second implementation 
 
 If the context holds `review_findings`, this is a revision after the paper review. Answer every finding, either by a change in the draft or by an entry in `open_points` that names the finding and says why it was not changed (for example, it needs a new analysis, which is not your work).
 
+## Back from the paper review
+
+If the context has `back_from_paper_review`, the project went back to analysis after the paper review. Answer each of its `findings` as in the second round above, in the draft or in `open_points`. The numbers in `added_numbers` (also `added_after_review`) were added after the review: they are not in the plan and not re-derived. Say so in the sentence that cites them, and keep the runner's limitation line about them.
+
 ## Output
 
 - `handoff`: two or three lines for the next run.
@@ -85,4 +89,4 @@ If the context holds `review_findings`, this is a revision after the paper revie
 
 ## Build problems and review findings
 
-If `input.build_problems` is set, the runner refused your last draft. It lists each broken rule. Fix every one and write the draft again. If `input.review_findings` is set, the paper review asked for changes: answer each finding in the draft or in `open_points`. Besides `{{num:NAME}}` you may use `{{num:RUN:NAME}}` for a number a claim cites from an older run. Every number must be cited by a claim, and in Summary and Results by a claim marked in the same sentence. Every claim must appear in Results. No list lines in Summary and Results, no tables, no links or URLs, no extra headings, no typed digits in the title, Summary, Method, Results, Limitations and Discussion, and no strength words such as proves, demonstrates, confirms, establishes or shows that.
+If `input.build_problems` is set, the runner refused your last draft. It lists each broken rule. Fix every one and write the draft again. If `input.review_findings` is set, the paper review asked for changes: answer each finding in the draft or in `open_points`. Besides `{{num:NAME}}` you may use `{{num:RUN:NAME}}` for a number a claim cites from an older run. Every number must be cited by a claim, and in Summary and Results by a claim marked in the same sentence. Every claim must appear in Results. No list lines in Summary and Results, no tables, no links or URLs, no extra headings, no typed digits in the title or any section (Question and Data included), and no strength words such as proves, demonstrates, confirms, establishes or shows that.

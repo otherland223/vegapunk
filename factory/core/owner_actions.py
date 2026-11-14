@@ -193,13 +193,76 @@ def project_status(con, project, action, reason, writer, source, request=None):
         p = con.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
         if not p:
             return {"status": REFUSED, "why": "no such project"}
-        frm, to = ("active", "paused") if action == "pause" else ("paused", "active")
+        if action == "stop":   # D-048: the owner stops one project, its records stay, it frees its lab slot
+            frm, to = p["status"], "stopped"
+            if frm in ("stopped", "dropped", "reported"):
+                return {"status": REFUSED, "why": f"project is {frm}, it holds no slot"}
+            busy = con.execute("SELECT id FROM tasks WHERE project=? AND status='running'", (project,)).fetchall()
+            if busy:
+                return {"status": REFUSED, "why": "a task of the project is running, stop the workers first"}
+            con.execute("UPDATE tasks SET status='cancelled', note='project stopped by the owner' WHERE project=? AND status IN ('queued','hold','quarantine')", (project,))
+        else:
+            frm, to = ("active", "paused") if action == "pause" else ("paused", "active")
         if p["status"] != frm:
             return {"status": REFUSED, "why": f"project is {p['status']}, not {frm}"}
         con.execute("UPDATE projects SET status=? WHERE id=?", (to, project))
         did = _decide(con, project, f"project {project} {frm} -> {to}: {reason}", "project status", f"project {project}", writer, source, request)
-        db.event(con, f"project_{'paused' if action == 'pause' else 'resumed'}", project, reason=reason, writer=writer, request=request)
+        db.event(con, f"project_{ {'pause': 'paused', 'resume': 'resumed', 'stop': 'stopped'}[action] }", project, reason=reason, writer=writer, request=request)
         return {"status": APPLIED, "decision": did}
+    return _tx(con, go)
+
+
+# The confirmatory hold (8.5 FIX NOW 3): outside test mode every task of a confirmatory project is refused, and the
+# confirmation part is never released, until the owner lifts the hold. The lift is one decision with scope HOLD_SCOPE,
+# written only by `factory lift-hold` from the owner's own terminal (`factory decide` refuses that scope).
+HOLD_SCOPE = "confirmatory hold"
+HOLD_REASON = "confirmatory hold until U1, U2, U4, U5, U6, U9, U10 are fixed"
+HOLD_WRITER = "owner:cli"
+HOLD_PHRASE = "lift confirmatory hold"   # typed at the terminal to confirm the lift
+
+
+def confirmatory_hold(con):
+    """The hold reason, or "" in test mode or after the owner's lift."""
+    from . import owner
+    if owner.test_mode(con):
+        return ""
+    lifted = con.execute("SELECT 1 FROM decisions WHERE scope=? AND writer=? AND source='factory lift-hold' AND still_holds=1",
+                         (HOLD_SCOPE, HOLD_WRITER)).fetchone()
+    return "" if lifted else HOLD_REASON
+
+
+def lift_hold(con, reason):
+    """The owner lifts the confirmatory hold. Terminal only: not from the web, an agent run or a Claude session, and
+    only with an interactive terminal and the typed phrase (the barrier of gates.sign). The env checks alone are
+    defeated by `env -u CLAUDECODE` (8.5 fixes, P3)."""
+    if from_web() or os.environ.get("FACTORY_RUN_ID") or os.environ.get("CLAUDECODE"):
+        return {"status": REFUSED, "why": "the confirmatory hold is lifted only from the owner's own shell"}
+    try:
+        from .gates import open_tty
+        tty = open_tty()
+    except OSError:
+        return {"status": REFUSED, "why": "no interactive terminal"}
+    with tty:
+        tty.write(f"Lift the confirmatory hold\n  reason: {reason}\nType '{HOLD_PHRASE}' to confirm: ")
+        tty.flush()
+        if tty.readline().strip() != HOLD_PHRASE:
+            return {"status": REFUSED, "why": "not confirmed"}
+    return _lift_hold_unchecked(con, reason)
+
+
+def _lift_hold_unchecked(con, reason):
+    """The write of the lift without the terminal barrier (tests/hold_testkit.py). The decision names the factory
+    code it was lifted on (8.5 fixes, P5)."""
+    from .runner import code_sha
+    code = code_sha()
+
+    def go():
+        if not confirmatory_hold(con):
+            return {"status": ALREADY}
+        did = _decide(con, None, f"confirmatory hold lifted on code {code}: {reason}", HOLD_SCOPE, "confirmatory projects",
+                      HOLD_WRITER, "factory lift-hold", None)
+        db.event(con, "hold_lifted", None, reason=reason, writer=HOLD_WRITER, code=code)
+        return {"status": APPLIED, "decision": did, "code": code}
     return _tx(con, go)
 
 

@@ -24,7 +24,7 @@ Exactly one script, at `script_path` from the context (`reviews/<task_id>/rederi
 - Python 3.14 with numpy, scipy, pandas, statsmodels and matplotlib. Nothing else. No network.
 - The data is mounted read-only at `/data/<dataset id>/` (the `mounts` in the context), the exploration part only. The tables keep their file names, as listed in the columns files.
 - Only `/out` is writable, and `/ckpt` for finished units (see "Long runs" below). Write nothing anywhere else.
-- Import `factoryplot` and call `factoryplot.results({...})` once, with every number you derive. A value is a number. Tolerances come only from the plan, a tolerance you write is ignored. Make no figures (your sandbox has no vocabulary file).
+- Import `factoryplot` and call `factoryplot.results({...})` once, with every number you derive. A value is a finite number. For a planned number that the data cannot estimate (too few rows, zero variance, k = 0), write NaN or None: the runner records it as not estimable. Never write a sentinel value or a flag number instead. An infinite value fails the run. The runner compares not estimable with not estimable as a match, and not estimable against a number as a difference. Tolerances come only from the plan, a tolerance you write is ignored. Make no figures (your sandbox has no vocabulary file).
 
 The run fails if the script errors, writes outside `/out` or writes no number.
 

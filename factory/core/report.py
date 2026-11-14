@@ -63,7 +63,10 @@ def structure_problems(text):
 
 
 def fmt(v):
-    """Numbers in prose: integers as they are, others with 4 significant digits (the appendix keeps the full value)."""
+    """Numbers in prose: integers as they are, others with 4 significant digits (the appendix keeps the full value).
+    None is a number the data cannot estimate."""
+    if v is None:
+        return "not estimable"
     if float(v).is_integer() and abs(v) < 1e12:
         return str(int(v))
     return f"{v:.4g}"
@@ -83,12 +86,64 @@ def fragments(text):
 
 
 STRENGTH_WORDS = re.compile(r"\b(proves?|proven|proof|demonstrates?|confirms?|confirmed|establish(es|ed)?)\b|\bshows that\b", re.I)
-CHECK_DIGITS = ("Summary", "Method", "Results", "Limitations", "Discussion")
+CHECK_DIGITS = ("Summary", "Question", "Data", "Method", "Results", "Limitations", "Discussion")   # all seven (8.5 U7)
+TAG_LABELS = {"mismatch": "differs from the re-derivation", "not re-derived": "not re-derived"}   # D-037 carried tags
 
 
-def build(draft, numbers, claims, sources):
+def is_count(name, meaning=""):
+    """A count (D-037 fix check): a name that starts with n_, ends with _n or _n_units, or a meaning that starts with
+    "Number of" or ends with "count". A count is never a primary number and never a confirmed key number."""
+    m = str(meaning or "").strip().rstrip(".").strip().lower()
+    k = str(name).lower()   # case-insensitive, and a bare n or N too (fix check 2, nit A)
+    return (k in ("n", "count", "size", "sample_size") or k.startswith(("n_", "count_")) or k.endswith(("_n", "_n_units", "_count"))
+            or m.startswith("number of") or m.endswith("count"))
+
+
+def not_estimable_claim_problems(cid, refs, unestimable, counts=()):
+    """A not estimable number never carries a claim (M5): it is not the first number, and a claim that cites one also
+    cites an estimated number that is not a count. refs: run:name or names in order, unestimable: the refs without a value."""
+    def count(ref):
+        name = str(ref).split(":", 1)[-1]
+        return is_count(name) or name in counts
+    out = []
+    if refs and refs[0] in unestimable:
+        out.append(f"claim {cid}: its first number {str(refs[0]).split(':', 1)[-1]} is not estimable: a not estimable number never "
+                   "carries a claim (it may be cited after an estimated one)")
+    if any(r in unestimable for r in refs) and not any(r not in unestimable and not count(r) for r in refs):
+        out.append(f"claim {cid} cites a not estimable number and no estimated number that is not a count")
+    return out
+
+
+def carried_claim_problems(claims, tags, confirmed, primary=None, counts=()):
+    """The positive claim rule of the carried gate (D-037 fix check). claims: {id: [run:name, ...]}. primary: run:name of
+    the plan's primary number of the main result. counts: names the plan's meanings mark as counts. Only when tags exist:
+    a claim fails when it cites the primary number and that number is tagged, when its first ref is a count, or when it
+    cites no confirmed key number that is not a count."""
+    if not tags:
+        return []
+
+    def count(ref):
+        name = ref.split(":", 1)[-1]
+        return is_count(name) or name in counts
+    out = []
+    for cid, refs in claims.items():
+        if primary and primary in refs and primary in tags:
+            out.append(f"claim {cid} cites the primary number {primary.split(':', 1)[-1]}, which is tagged ({TAG_LABELS[tags[primary]]}): "
+                       "a carried primary number cannot support a claim")
+        if refs and count(refs[0]):
+            out.append(f"claim {cid}: its first number {refs[0].split(':', 1)[-1]} is a count: a sample size never carries a claim")
+        if not any(r in confirmed and not count(r) for r in refs):
+            out.append(f"claim {cid} cites no key number that the blind re-derivation confirmed and that is not a count "
+                       f"({', '.join(refs) or 'no numbers'}): under the carried gate every claim needs one")
+    return out
+
+
+def build(draft, numbers, claims, sources, tags=None, confirmed=None, primary=None, counts=()):
     """numbers: {"run:name": value} and {"name": (run, value)} for the newest analysis run. claims: {id: record body}
-    of the current claims, with number_refs as run:name. sources: verified sources only. Returns (text, used, problems)."""
+    of the current claims, with number_refs as run:name. sources: verified sources only. tags: {"run:name": status}
+    of the key numbers carried as binding tags (D-037), confirmed: run:name of the confirmed key numbers, primary: run:name
+    of the plan's primary number, counts: the plan's count names. Returns (text, used, problems)."""
+    tags = tags or {}
     problems = structure_problems(draft)
     secs = sections(draft)
     title = next((l.strip()[1:].strip() for l in draft.splitlines() if l.strip()), "")
@@ -135,9 +190,14 @@ def build(draft, numbers, claims, sources):
                 key = resolve(m.group(1))
                 if key and key not in tied:
                     problems.append(f"number {m.group(1)} in '{s}' is not cited by a claim marked in the same sentence")
+    for cid, c in claims.items():   # a not estimable number never carries a claim (M5)
+        refs = list(c.get("number_refs", []))
+        problems += not_estimable_claim_problems(cid, refs, {r for r in refs if r in numbers and numbers[r] is None}, counts)
     for cid in claims:
         if f"{{{{claim:{cid}}}}}" not in secs.get("Results", ""):
             problems.append(f"claim {cid} does not appear in Results")
+    problems += carried_claim_problems({cid: list(c.get("number_refs", [])) for cid, c in claims.items()}, tags, confirmed or set(),
+                                       primary, counts)   # backstop
     used = {"numbers": {}, "claims": [], "sources": []}
 
     def repl(m):
@@ -150,7 +210,7 @@ def build(draft, numbers, claims, sources):
             if key not in all_refs:
                 problems.append(f"number {ref} is cited by no current claim")
             used["numbers"][key] = numbers[key]
-            return fmt(numbers[key])
+            return fmt(numbers[key]) + (f" ({TAG_LABELS[tags[key]]})" if key in tags else "")
         if kind == "claim":
             if ref not in claims:
                 problems.append(f"claim {ref} does not exist or is no longer current")
@@ -169,19 +229,26 @@ def build(draft, numbers, claims, sources):
     return rendered, used, problems
 
 
-def appendix(used, claims, sources, registry, deviations, attempts, limitations, data_rows, env, costs=None, decisions=None, denominator=None):
+def appendix(used, claims, sources, registry, deviations, attempts, limitations, data_rows, env, costs=None, decisions=None, denominator=None,
+             tags=None, rederivations=()):
     L = ["", "<!-- the runner appends everything below -->", "", "## Appendix: provenance (generated by the runner)", ""]
-    L += ["### Numbers", "", "| Number | Value | Run | Script sha256 | Environment | Inputs sha256 |", "|---|---|---|---|---|---|"]
+    tags = tags or {}
+    L += ["### Numbers", "", "| Number | Value | Run | Script sha256 | Environment | Inputs sha256 | Tag |", "|---|---|---|---|---|---|---|"]
     for key, val in sorted(used["numbers"].items()):
         run, name = key.split(":", 1)
         r = registry.get(key, {})
-        L.append(f"| {name} | {val!r} | {run} | {str(r.get('script_sha', ''))[:16]} | {r.get('env_sha', '')} | "
-                 f"{hashlib.sha256(json.dumps(r.get('inputs'), sort_keys=True).encode()).hexdigest()[:16]} |")
-    L += ["", "### Claims", "", "| Claim | Strength | Rule | Numbers | Not re-derived |", "|---|---|---|---|---|"]
+        L.append(f"| {name} | {'not estimable' if val is None else repr(val)} | {run} | {str(r.get('script_sha', ''))[:16]} | {r.get('env_sha', '')} | "
+                 f"{hashlib.sha256(json.dumps(r.get('inputs'), sort_keys=True).encode()).hexdigest()[:16]} | {TAG_LABELS.get(tags.get(key), 'none')} |")
+    if tags or rederivations:   # D-037: every carried tag, cited or not, and every re-derivation attempt
+        L += ["", "### Carried tags (D-037: labelled where cited, a tagged primary number supports no claim)", ""]
+        L += [f"- {k.split(':', 1)[1]} (run {k.split(':', 1)[0]}): {TAG_LABELS[v]}" for k, v in sorted(tags.items())] or ["- none"]
+        L += ["", "Re-derivation attempts:", ""] + [f"- {x}" for x in rederivations]
+    L += ["", "### Claims", "", "| Claim | Strength | Rule | Numbers | Not re-derived | Tagged numbers |", "|---|---|---|---|---|---|"]
     for cid in used["claims"]:
         c = claims[cid]
+        tagged = [f"{k.split(':', 1)[-1]} ({TAG_LABELS[tags[k]]})" for k in c.get("number_refs", []) if k in tags]
         L.append(f"| {cid} | {c.get('strength')} | {c.get('strength_rule', '')} | {', '.join(c.get('number_refs', []))} | "
-                 f"{', '.join(c.get('not_rederived', [])) or 'none'} |")
+                 f"{', '.join(c.get('not_rederived', [])) or 'none'} | {', '.join(tagged) or 'none'} |")
     if used["sources"]:
         L += ["", "### Sources (verified: fetched, with a quote)", ""]
         for sid in used["sources"]:
@@ -200,6 +267,26 @@ def appendix(used, claims, sources, registry, deviations, attempts, limitations,
     if decisions:
         L += ["### Owner and builder decisions on this project", ""] + [f"- decision {d['id']}: {d['text']}" for d in decisions] + [""]
     return "\n".join(L)
+
+
+def with_summary_line(text, line):
+    """The runner's line at the top of the Summary section (D-037 adjudication), so a paraphrase cannot drop the status."""
+    return with_section_line(text, "Summary", line)
+
+
+def with_section_line(text, section, line):
+    """The runner's line at the top of one section (Summary for D-037, Summary and Data for D-040)."""
+    if not line:
+        return text
+    out, done = [], False
+    for ln in text.splitlines():
+        out.append(ln)
+        if not done and re.match(rf"^\s*##\s+{re.escape(section)}\s*$", ln):
+            out += ["", f"*{line}*"]
+            done = True
+    if not done:
+        raise ReportError(f"the rendered report has no {section} section for the runner's status line")
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
 VERIFY_CMD = "ssh-keygen -Y verify -f allowed_signers -I owner -n factory-owner -s {sig} < {stmt}"
@@ -228,7 +315,7 @@ def confirm_appendix(c):
         L.append(f"- primary run failed: {p.get('error_class') or 'unknown error'} (run {p.get('run')}). Every number is in the secondary table.")
     L += ["", "| Run | Role | Script sha256 | Amendment | Change class | Numbers |", "|---|---|---|---|---|---|"]
     for x in c.get("secondaries", []):
-        nums = ", ".join(f"{k} {v!r}" for k, v in sorted(x["numbers"].items()))
+        nums = ", ".join(f"{k} {'not estimable' if v is None else repr(v)}" for k, v in sorted(x["numbers"].items()))
         L.append(f"| {x['run']} | {x.get('role')} | {str(x.get('script_sha'))[:16]} | {x.get('amendment') or 'none'} | "
                  f"{x.get('change_class') or 'none'}{' (exploratory deviation)' if x.get('exploratory_deviation') else ''} | {nums} |")
     if not c.get("secondaries"):

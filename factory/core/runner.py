@@ -29,10 +29,42 @@ HEARTBEAT_SECONDS = 60
 BUSY_MARGIN_S = 30           # a heartbeat on a busy ledger is retried until this long before the lease runs out (8.1)
 DISK_FLOOR = 25 << 30        # free bytes the state disk needs before a sandbox or fetch task is leased (8.1; 25 GB by D-028).
                              # FACTORY_DISK_FLOOR (bytes) overrides it: tests/run_suite.sh sets 0, the tests use tiny data
-FLOOR_TYPES = ("run_script", "run_rederive", "simulate", "fetch", "fetch_docs")   # the task types that write large files
+FLOOR_TYPES = ("run_script", "run_rederive", "simulate", "fetch", "fetch_docs", "split")   # the task types that write large files
 RUN_BUDGETS = os.environ.get("FACTORY_RUN_BUDGETS", "off") == "on"  # off: measure real costs first (owner decision 2026-10-25)
 DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless set (owner decision 2026-10-25)
-CLAUDE_VERSION = "2.1.316"   # isolation re-tested 2026-10-31 (tests/isolation_live.py: read and write refused, no leak, canary ok)
+CLAUDE_VERSION = "2.1.319"   # isolation re-tested 2026-11-06 (tests/isolation_live.py: read and write refused, no leak, canary ok)
+
+def claude_bin():
+    """The Claude Code binary agent runs use (D-045): the frozen copy of the pinned version in the factory state,
+    made by `factory freeze-claude` after the live isolation check, so an update of the owner's own Claude Code never
+    stops the factory. FACTORY_CLAUDE_BIN overrides it (the isolation check of a new version). Without a frozen copy
+    (tests, a fresh install) it is `claude` on PATH, checked against the pin as before."""
+    if os.environ.get("FACTORY_CLAUDE_BIN"):
+        return os.environ["FACTORY_CLAUDE_BIN"]
+    frozen = db.STATE / "claude" / CLAUDE_VERSION / "claude"
+    return str(frozen) if frozen.is_file() else "claude"
+
+
+def freeze_claude(version, source=None):
+    """Copy the Claude Code binary of `version` into the factory state, read-only, and return (path, sha256).
+    The source is the owner's installed version folder. Refuses a version other than the pin."""
+    import hashlib
+    if version != CLAUDE_VERSION:
+        raise ValueError(f"freeze refused: {version} is not the pinned {CLAUDE_VERSION}")
+    src = Path(source or Path.home() / ".local/share/claude/versions" / version)
+    if not src.is_file():
+        raise ValueError(f"freeze refused: no Claude Code binary at {src}")
+    dst = db.STATE / "claude" / version / "claude"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_suffix(".tmp")
+    shutil.copyfile(src, tmp)
+    os.chmod(tmp, 0o555)
+    os.replace(tmp, dst)
+    h = hashlib.sha256()
+    with open(dst, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return str(dst), h.hexdigest()
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
 
 
@@ -40,11 +72,15 @@ def git(repo, *args, check=True):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check)
 
 
+CODE_ROOT = CORE.parent   # the tree code_sha hashes (a test points it at a copy)
+_code_loaded = None
+
+
 def code_sha():
-    """Factory git commit plus a dirty flag and a hash of the files, so each run maps to exact code."""
+    """Factory git commit plus a dirty flag and a hash of the files on disk, so each run maps to exact code."""
     import hashlib
     h = hashlib.sha256()
-    root = CORE.parent
+    root = CODE_ROOT
     for p in sorted(root.rglob("*")):
         if p.is_file() and p.suffix in (".py", ".md", ".json") and "__pycache__" not in p.parts:
             h.update(p.relative_to(root).as_posix().encode()); h.update(p.read_bytes())
@@ -52,6 +88,15 @@ def code_sha():
     head = git(repo, "rev-parse", "--short=12", "HEAD", check=False).stdout.strip() or "nogit"
     dirty = bool(git(repo, "status", "--porcelain", "--", "factory", check=False).stdout.strip())
     return f"{head}{'+dirty' if dirty else ''}:{h.hexdigest()[:12]}"
+
+
+def code_loaded():
+    """The code this process runs: code_sha() once, at worker start (8.5). A merge later changes the disk, not the
+    imported modules, so a worker whose disk hash differs ends after its current task and a fresh one takes over."""
+    global _code_loaded
+    if _code_loaded is None:
+        _code_loaded = code_sha()
+    return _code_loaded
 
 
 def seg_match(rel, pat):
@@ -113,8 +158,22 @@ def deny_paths():
              db.STATE / "results" / "ckpt",   # checkpoint folders: sandbox state, never read by an agent (D-024, K1)
              db.STATE / "results" / "repro",  # reproduce folders with their own /out and /ckpt (8.1)
              OWNER_KEY_DEFAULT, Path(str(OWNER_KEY_DEFAULT) + ".pub"), Path.home() / ".ssh", Path.home() / ".config" / "factory",
-             Path("/etc/factory")]
+             Path("/etc/factory"),
+             db.STATE / "experiment",   # experiment pack store: task sets, hidden tests, trials, exports (E9)
+             Path.home() / ".config" / "factory-experiment"]   # the metering proxy's owner config
     return [str(Path(x).resolve()) for x in paths]
+
+
+def pack_for(proj, default):
+    """The pack of a project (projects.pack). The default pack when it names that one, else factory.packs.<name>.pack."""
+    import importlib
+    import re as _re
+    name = (proj["pack"] if proj is not None else None) or getattr(default, "NAME", "research")
+    if name == getattr(default, "NAME", None):
+        return default
+    if not _re.fullmatch(r"[a-z][a-z0-9_]{0,30}", name):
+        raise ValueError(f"bad pack name {name!r}")
+    return importlib.import_module(f"factory.packs.{name}.pack")
 
 
 def otel_env():
@@ -425,13 +484,15 @@ def classify(proc_rc, out, stderr):
     if st in ("error_max_turns", "error_max_budget_usd") or "budget" in str(st):
         return "budget", st
     if st != "success" or out.get("is_error"):
-        return "infra", f"run error {st}"
+        msg = str(out.get("result") or "")   # a runner task's error text (a trial's infra cause), cut like a check message
+        return "infra", f"run error {st}" + (f": {msg[:400]}" if msg else "")
     return None, None
 
 
 def run_task(con, pack, task):
     """Run one leased task end to end. Returns the run row id."""
     proj = con.execute("SELECT * FROM projects WHERE id=?", (task["project"],)).fetchone()
+    pack = pack_for(proj, pack)   # an experiment project runs with its own pack
     tt = pack.TASK_TYPES[task["type"]]
     repo = Path(proj["repo"])
     run_id = f"r{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
@@ -441,12 +502,35 @@ def run_task(con, pack, task):
     wt = WT_ROOT / run_id
     WT_ROOT.mkdir(parents=True, exist_ok=True)
     base = git(repo, "rev-parse", "HEAD").stdout.strip()
+    loaded, disk = code_loaded(), code_sha()   # the run is labelled with the code that runs its gates and checks
     con.execute("INSERT INTO runs(id, task, role, started, branch, est_cost_usd, base_sha, code_sha) VALUES(?,?,?,?,?,?,?,?)",
-                (run_id, task["id"], tt["role"], time.time(), branch, tt.get("est_cost_usd"), base, code_sha()))
+                (run_id, task["id"], tt["role"], time.time(), branch, tt.get("est_cost_usd"), base, loaded))
+    if disk != loaded:   # a merge since worker start: no mixed run, the task goes back to the queue for a fresh worker
+        reason = f"factory code changed on disk since worker start (loaded {loaded}, disk {disk}): requeued for a fresh worker"
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("UPDATE runs SET outcome='skipped', reason=?, ended=?, tooling=? WHERE id=?",
+                    (reason, time.time(), json.dumps({"code_loaded": loaded, "code_disk": disk, "task_type": task["type"]}), run_id))
+        fenced(con, task, "UPDATE tasks SET status='queued', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
+                          "lease_token=NULL, lease_deadline=NULL WHERE status='running'", ())
+        con.execute("COMMIT")
+        db.event(con, "code_changed", task["project"], task=task["id"], run=run_id, code_loaded=loaded, code_disk=disk)
+        return run_id
     runner_task = bool(tt.get("runner_task"))
-    version = "runner task" if runner_task else subprocess.run(["claude", "--version"], capture_output=True, text=True).stdout.strip()
-    if not runner_task and not version.startswith(CLAUDE_VERSION) and not os.environ.get("FACTORY_ALLOW_VERSION"):
-        reason = f"POLICY Claude Code version {version!r} is not the pinned {CLAUDE_VERSION}; isolation must be re-tested first"
+    pin = pack.pinned_claude(con, proj, task) if runner_task and hasattr(pack, "pinned_claude") else None
+    if pin:   # a runner task that runs a pinned claude binary itself (a trial, E9): the design's version, no override
+        binary, want = pin
+        try:
+            version = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
+        except (OSError, subprocess.SubprocessError) as e:
+            version = f"not runnable: {type(e).__name__}"
+        bad = not version.startswith(want)
+    else:
+        version = "runner task" if runner_task else subprocess.run([claude_bin(), "--version"], capture_output=True, text=True).stdout.strip()
+        want = CLAUDE_VERSION
+        bad = not runner_task and not version.startswith(CLAUDE_VERSION) and not os.environ.get("FACTORY_ALLOW_VERSION")
+    if bad:
+        reason = (f"POLICY Claude Code version {version!r} is not the pinned {want}; "
+                  + ("the design record pins it, pass 4 must run again on a new version" if pin else "isolation must be re-tested first"))
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
         settle_failure(con, task, "policy", reason, run_id)
@@ -461,7 +545,7 @@ def run_task(con, pack, task):
         settle_failure(con, task, "policy", reason, run_id)
         con.execute("COMMIT")
         return run_id
-    if effective_mode(con, proj["id"]) == "confirmatory" and "+dirty" in code_sha() and not os.environ.get("FACTORY_ALLOW_DIRTY_TEST"):
+    if effective_mode(con, proj["id"]) == "confirmatory" and "+dirty" in loaded and not os.environ.get("FACTORY_ALLOW_DIRTY_TEST"):
         reason = "POLICY the factory code has uncommitted changes: confirmatory runs need a committed factory version"
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
@@ -509,7 +593,7 @@ def run_task(con, pack, task):
                 "OTEL_RESOURCE_ATTRIBUTES": f"factory.run={run_id},factory.project={proj['id']},"
                                             f"factory.lab={proj['lab'] or ''},factory.stage={task['stage']},factory.role={tt['role']},factory.task={task['type']}"})
     # the prompt goes on stdin: a large context would exceed the 128 KB limit of one argument
-    cmd = ["claude", "-p", "--restricted", "--tools", ",".join(tt["tools"]),
+    cmd = [claude_bin(), "-p", "--restricted", "--tools", ",".join(tt["tools"]),
            "--settings", str(settings_file(run_dir, tt["tools"])), "--strict-mcp-config", "--permission-mode", "dontAsk",
            "--permission-prompts", "none", "--max-turns", str(tt["max_turns"]),
            *(["--max-budget-usd", str(tt["max_budget_usd"])] if RUN_BUDGETS else []), "--output-format", "stream-json", "--verbose",
@@ -521,11 +605,12 @@ def run_task(con, pack, task):
         env = {k: v for k, v in env.items() if not k.startswith("OTEL_")}
         env["FACTORY_STATE"] = str(db.STATE)   # the runner's own state, never a different one from the environment
         # overrides (tests). FACTORY_TEST counts only with the test ledger marker in a state dir that is not the default
-        env.update({k: v for k, v in os.environ.items() if k.startswith("FACTORY_HOST_") or k in ("FACTORY_ANALYSIS_LOCK", "FACTORY_TEST")})
+        env.update({k: v for k, v in os.environ.items() if k.startswith(("FACTORY_HOST_", "FACTORY_EXPERIMENT_"))
+                    or k in ("FACTORY_ANALYSIS_LOCK", "FACTORY_TEST")})
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
                "dirty_override": bool(os.environ.get("FACTORY_ALLOW_DIRTY_TEST")),
-               "code": code_sha(), "frozen": sorted(frozen),
+               "code": loaded, "code_loaded": loaded, "code_disk": disk, "frozen": sorted(frozen),
                "model_requested": tt.get("model", "opus"), "tools_allowed": tt["tools"], "max_turns": tt["max_turns"],
                "max_budget_usd": tt["max_budget_usd"] if RUN_BUDGETS else None, "flags": [a for a in cmd if a.startswith("--")],
                "settings_sha": _h.sha256((run_dir / "settings.json").read_bytes()).hexdigest()[:16],
@@ -584,6 +669,15 @@ def heartbeat(con, task, lease_until):
         return new
 
 
+def code_at_end(con, run_id):
+    """Hash the code again when the run ends, before its row is frozen. Gates and checks read code from disk during
+    the run, so a merge in between shows as mixed (8.5 fixes, P1)."""
+    tool = json.loads(con.execute("SELECT tooling FROM runs WHERE id=?", (run_id,)).fetchone()["tooling"] or "{}")
+    end = code_sha()
+    tool.update(code_disk_end=end, mixed=end != tool.get("code_loaded"))
+    con.execute("UPDATE runs SET tooling=? WHERE id=?", (json.dumps(tool), run_id))
+
+
 def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, base, frozen, canary, proc):
     """Wait for the agent, check its work, merge it and record everything."""
     fenced(con, task, "UPDATE tasks SET child_pid=?, child_pgid=? WHERE status='running'", (proc.pid, os.getpgid(proc.pid)))
@@ -633,6 +727,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
                 x.join(timeout=10)
             save_output(con, run_id, run_dir, out_chunks, err_chunks)   # writes the lease_lost event if the reaper ended the run
             if not reaped(con, run_id):
+                code_at_end(con, run_id)
                 con.execute("UPDATE runs SET outcome='failed', failure_class='infra', reason='lease lost during the run', ended=? WHERE id=?",
                             (time.time(), run_id))
                 db.event(con, "lease_lost", task["project"], task=task["id"], run=run_id)
@@ -718,6 +813,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
     try:
         held = con.execute("SELECT 1 FROM tasks WHERE id=? AND lease_token=?", (task["id"], task["lease_token"])).fetchone()
         if not held:
+            code_at_end(con, run_id)
             con.execute("UPDATE runs SET outcome='failed', failure_class='infra', reason='lease lost before merge', ended=? WHERE id=?",
                         (time.time(), run_id))
             con.execute("COMMIT")
@@ -752,6 +848,9 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
                 con.execute("UPDATE tasks SET check_retries=2 WHERE id=?", (task["id"],))   # no unchanged retry: hold now
                 task = con.execute("SELECT * FROM tasks WHERE id=?", (task["id"],)).fetchone()   # settle_failure counts from the row
             settle_failure(con, task, fclass, reason, run_id)
+        if hasattr(pack, "after_run"):   # experiment pack: spend stop and infra stop after every trial (E6, E1)
+            pack.after_run(con, proj, task, run_id)
+        code_at_end(con, run_id)
         con.execute("UPDATE runs SET ended=? WHERE id=?", (time.time(), run_id))
         con.execute("COMMIT")
     except Exception:
@@ -880,7 +979,7 @@ def spent_today(con):
 
 def work(con, pack, max_tasks=1, project=None, wait=False):
     floor = disk_floor()   # a bad value stops the worker here, before any lease
-    db.event(con, "work_started", project, pid=os.getpid(), disk_floor=floor)
+    db.event(con, "work_started", project, pid=os.getpid(), disk_floor=floor, code_loaded=code_loaded())
     reap(con)
     done = []
     while len(done) < max_tasks:
@@ -937,6 +1036,9 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
                 settle_failure(con, cur_t, "infra", reason, rid[0] if rid else None)
             db.event(con, "runner_exception", t["project"], task=t["id"], reason=reason)
             done.append(rid[0] if rid else None)
+        if code_sha() != code_loaded():   # a merge during the task: end here, the pilot loop starts a fresh worker (8.5)
+            db.event(con, "worker_ends", project, pid=os.getpid(), why="factory code changed on disk", code_loaded=code_loaded())
+            break
     return done
 
 

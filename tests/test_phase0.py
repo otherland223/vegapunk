@@ -4,15 +4,17 @@ Run: python3 -m unittest tests.test_phase0  (from the repo root)
 """
 import json, os, sqlite3, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
+from unittest import mock
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p0-"))
 os.environ["FACTORY_STATE"] = str(TMP / "state")
 FAKE = Path(__file__).resolve().parent / "fake_claude"
 os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from factory.core import audit, backup, db, gates, runner  # noqa: E402
+from factory.core import audit, backup, data, db, gates, owner_actions, runner  # noqa: E402
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
+from tests import hold_testkit  # noqa: E402
 
 
 class P0(unittest.TestCase):
@@ -36,6 +38,9 @@ class P0(unittest.TestCase):
         tid = self.con.execute("SELECT last_insert_rowid()").fetchone()[0]
         done = runner.work(self.con, pack, 1, pid)
         return (self.con.execute("SELECT * FROM runs WHERE id=?", (done[0],)).fetchone() if done else None), tid
+
+    def lift_hold(self):
+        return hold_testkit.lift(self.con)   # the owner's lift of the confirmatory hold (8.5), returns an undo
 
     def canary(self, run):
         return [json.loads(x) for x in (runner.RUNS_ROOT / run["id"] / "canary.log").read_text().splitlines()]
@@ -227,6 +232,7 @@ class P0(unittest.TestCase):
     def test_relabelled_confirmatory_card_does_not_advance(self):
         os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # the card makes the project confirmatory (Phase 6): runs need committed code
         self.addCleanup(os.environ.pop, "FACTORY_ALLOW_DIRTY_TEST", None)
+        self.addCleanup(self.lift_hold())   # the card rule is tested here, not the hold
         self.project("p-relabel")
         os.environ["FAKE_CARD_MODE"] = "confirmatory"
         r, _ = self.run_one("p-relabel", "synthesize", "synth_ok")
@@ -248,14 +254,140 @@ class P0(unittest.TestCase):
 
     def test_dirty_factory_tree_refused_for_confirmatory(self):
         self.project("p-dirty", mode="confirmatory")
-        orig = runner.code_sha
-        runner.code_sha = lambda: "abc+dirty:123"
+        orig, loaded = runner.code_sha, runner._code_loaded
+        runner.code_sha, runner._code_loaded = (lambda: "abc+dirty:123"), None   # the worker loads the dirty code
+        undo = self.lift_hold()
         try:
             r, _ = self.run_one("p-dirty", "critic", "critic_ok")
         finally:
-            runner.code_sha = orig
+            runner.code_sha, runner._code_loaded = orig, loaded
+            undo()
         self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "policy"))
         self.assertIn("uncommitted", r["reason"])
+
+    def test_confirmatory_hold(self):
+        """8.5 FIX NOW 3: outside test mode every confirmatory task is refused and the confirmation part stays shut,
+        an exploratory task runs, and only the owner's lift from the terminal opens it."""
+        if "FACTORY_TEST" in os.environ:   # in the full suite another module's test kit set test mode for the process
+            self.addCleanup(os.environ.__setitem__, "FACTORY_TEST", os.environ.pop("FACTORY_TEST"))
+        self.assertEqual(owner_actions.confirmatory_hold(self.con), owner_actions.HOLD_REASON)
+        self.project("p-hold", stage="3-design", mode="confirmatory")
+        r, tid = self.run_one("p-hold", "critic", "critic_ok")
+        self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "policy"))
+        self.assertIn(owner_actions.HOLD_REASON, r["reason"])
+        self.assertEqual(self.con.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "quarantine")
+        with self.assertRaisesRegex(data.DataError, "confirmatory hold until U1"):
+            data.release_confirm(self.con, "p-hold", "any-key")
+        self.project("p-hold-ex")
+        r, _ = self.run_one("p-hold-ex", "critic", "critic_ok")
+        self.assertEqual(r["outcome"], "passed", r["reason"])
+        # no other path writes the lift: `factory decide` refuses the scope, a Claude session or the web is refused
+        with self.assertRaisesRegex(SystemExit, "lift-hold"):
+            cli.main(["decide", "--text", "lift", "--scope", "confirmatory hold", "--source", "factory lift-hold", "--writer", "operator"])
+        for k, v in (("CLAUDECODE", "1"), ("FACTORY_CHANNEL", "web"), ("FACTORY_RUN_ID", "r1")):
+            old = os.environ.get(k)
+            os.environ[k] = v
+            try:
+                self.assertEqual(owner_actions.lift_hold(self.con, "x")["status"], "refused", k)
+            finally:
+                os.environ.pop(k) if old is None else os.environ.__setitem__(k, old)
+        # with the env variables unset (`env -u CLAUDECODE`): no terminal is refused, a wrong phrase is refused
+        with mock.patch.dict(os.environ):
+            for k in ("CLAUDECODE", "FACTORY_CHANNEL", "FACTORY_RUN_ID"):
+                os.environ.pop(k, None)
+            with mock.patch("factory.core.owner_actions.open", create=True, side_effect=OSError("no tty")):
+                self.assertEqual(owner_actions.lift_hold(self.con, "x"), {"status": "refused", "why": "no interactive terminal"})
+            with mock.patch("factory.core.owner_actions.open", mock.mock_open(read_data="lift the hold\n"), create=True):
+                self.assertEqual(owner_actions.lift_hold(self.con, "x"), {"status": "refused", "why": "not confirmed"})
+        self.assertTrue(owner_actions.confirmatory_hold(self.con))
+        undo = self.lift_hold()
+        try:
+            self.assertEqual(owner_actions.confirmatory_hold(self.con), "")
+            lifted = self.con.execute("SELECT verbatim FROM decisions WHERE scope=? AND still_holds=1", (owner_actions.HOLD_SCOPE,)).fetchone()
+            self.assertIn(f"on code {runner.code_sha()}", lifted[0])   # the lift names the code it was made on
+            self.project("p-hold2", stage="3-design", mode="confirmatory")   # p-hold waits behind its quarantined task
+            r, _ = self.run_one("p-hold2", "critic", "critic_ok")
+            self.assertNotIn("confirmatory hold", r["reason"] or "")
+        finally:
+            undo()
+        self.assertTrue(owner_actions.confirmatory_hold(self.con))
+
+    def test_code_change_ends_the_worker(self):
+        """8.5 FIX NOW 2: a tracked file changes between two tasks. The worker ends after the first, a fresh worker
+        runs the second with the new hash, and a change it did not see yet at the lease is refused with both hashes."""
+        src = TMP / "code-copy"
+        (src / "factory").mkdir(parents=True)
+        f = src / "factory" / "x.py"
+
+        def commit(text):
+            f.write_text(text)
+            subprocess.run(["git", "-C", str(src), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(src), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", text], check=True)
+        subprocess.run(["git", "init", "-q", str(src)], check=True)
+        commit("A = 1\n")
+        root, loaded, real = runner.CODE_ROOT, runner._code_loaded, runner.run_task
+        runner.CODE_ROOT, runner._code_loaded = src / "factory", None   # a fresh worker on the copy
+
+        def run_then_merge(con, pk, task):
+            rid = real(con, pk, task)
+            commit("A = 2\n")   # a merge between two tasks
+            return rid
+        try:
+            self.project("p-code")
+            os.environ["FAKE_SCENARIO"] = "critic_ok"
+            ids = []
+            for _ in range(2):
+                self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('p-code','critic','0-question','{}',?)", (time.time(),))
+                ids.append(self.con.execute("SELECT last_insert_rowid()").fetchone()[0])
+            runner.run_task = run_then_merge
+            try:
+                done = runner.work(self.con, pack, 5, "p-code")
+            finally:
+                runner.run_task = real
+            self.assertEqual(len(done), 1, "the worker ends after its current task")
+            r1 = self.con.execute("SELECT * FROM runs WHERE id=?", (done[0],)).fetchone()
+            old = r1["code_sha"]
+            tool = json.loads(r1["tooling"])
+            self.assertEqual((r1["outcome"], tool["code_loaded"], tool["code_disk"]), ("passed", old, old))
+            self.assertEqual((tool["code_disk_end"], tool["mixed"]), (old, False))   # the merge came after the run end
+            self.assertEqual(self.con.execute("SELECT status FROM tasks WHERE id=?", (ids[1],)).fetchone()[0], "queued")
+            runner._code_loaded = None   # a new worker process loads the code again
+            new = runner.code_loaded()
+            self.assertNotEqual(new, old)
+            r2 = self.con.execute("SELECT * FROM runs WHERE id=?", (runner.work(self.con, pack, 5, "p-code")[0],)).fetchone()
+            self.assertEqual((r2["task"], r2["outcome"], r2["code_sha"]), (ids[1], "passed", new))
+            self.assertEqual((json.loads(r2["tooling"])["code_loaded"], json.loads(r2["tooling"])["code_disk"]), (new, new))
+            # a merge after the end check but before the next lease: the task is refused with both hashes and requeued
+            self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('p-code','critic','0-question','{}',?)", (time.time(),))
+            t3 = self.con.execute("SELECT last_insert_rowid()").fetchone()[0]
+            runner._code_loaded = old   # this worker still runs the old code
+            done = runner.work(self.con, pack, 5, "p-code")
+            r3 = self.con.execute("SELECT * FROM runs WHERE id=?", (done[0],)).fetchone()
+            self.assertEqual(len(done), 1)
+            self.assertEqual((r3["task"], r3["outcome"], r3["code_sha"]), (t3, "skipped", old))
+            self.assertEqual(json.loads(r3["tooling"]), {"code_loaded": old, "code_disk": new, "task_type": "critic"})
+            self.assertEqual(self.con.execute("SELECT status, infra_retries FROM tasks WHERE id=?", (t3,)).fetchone()[:], ("queued", None))   # no retry counted
+            runner._code_loaded = None
+            r4 = self.con.execute("SELECT * FROM runs WHERE id=?", (runner.work(self.con, pack, 5, "p-code")[0],)).fetchone()
+            self.assertEqual((r4["task"], r4["outcome"], r4["code_sha"]), (t3, "passed", new))
+            # a merge during the run: the end hash differs and the run is marked mixed (8.5 fixes, P1)
+            sup = runner._supervise
+
+            def merge_during_run(*a):
+                commit("A = 3\n")
+                return sup(*a)
+            self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('p-code','critic','0-question','{}',?)", (time.time(),))
+            runner._supervise = merge_during_run
+            try:
+                r5 = self.con.execute("SELECT * FROM runs WHERE id=?", (runner.work(self.con, pack, 5, "p-code")[0],)).fetchone()
+            finally:
+                runner._supervise = sup
+            tool = json.loads(r5["tooling"])
+            self.assertEqual((r5["code_sha"], tool["code_disk"], tool["mixed"]), (new, new, True))
+            self.assertNotEqual(tool["code_disk_end"], new)
+        finally:
+            runner.CODE_ROOT, runner._code_loaded, runner.run_task = root, loaded, real
+        self.assertEqual(runner.code_sha(), runner.code_sha())   # the hash of the real tree is stable, so mixed means a change
 
     def test_amend_must_change_the_named_file(self):
         repo = self.project("p-amend")
@@ -277,10 +409,10 @@ class P0(unittest.TestCase):
         runner.cleanup_worktree(repo, "diff", "run/diff")
 
     # ---------------- failure rules ----------------
-    def test_revise_loop_stops_after_two_rounds(self):
+    def test_revise_loop_stops_at_the_limit(self):
         self.project("p-rev")
         self.con.execute("UPDATE projects SET kind='lab' WHERE id='p-rev'")   # labs: no lab head task after a REVISE
-        for _ in range(2):
+        for _ in range(pack.LIMITS["exploratory"]["revise"]):   # D-044: a lab is exploratory
             r, _ = self.run_one("p-rev", "critic", "critic_revise")
             self.assertEqual(r["outcome"], "passed", r["reason"])
         self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='p-rev'").fetchone()[0], "waiting")
@@ -288,7 +420,7 @@ class P0(unittest.TestCase):
         self.assertTrue(json.loads(ip["body"])["action"].startswith("revise_limit"))
         r, _ = self.run_one("p-rev", "critic", "critic_ok")
         self.assertIsNone(r)                                   # a waiting project runs nothing
-        cli.main(["answer", str(ip["id"]), "allow 2 more rounds", "--writer", "test", "--source", "test"])
+        cli.main(["answer", str(ip["id"]), json.loads(ip["body"])["options"][0], "--writer", "test", "--source", "test"])
         self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='p-rev'").fetchone()[0], "active")
 
     def test_idempotent_rerun_is_skipped(self):

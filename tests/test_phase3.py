@@ -57,7 +57,7 @@ class P3(unittest.TestCase):
 
     def setUp(self):
         runner.STOP.unlink(missing_ok=True)
-        for k in ("FAKE_TASKS", "FAKE_VARIANT", "FAKE_CONFIRM", "FAKE_DS", "FAKE_LINK", "FAKE_SCRIPT_PATH", "FAKE_PLAN_NAME", "FAKE_REFS"):
+        for k in ("FAKE_TASKS", "FAKE_VARIANT", "FAKE_CONFIRM", "FAKE_DS", "FAKE_LINK", "FAKE_SCRIPT_PATH", "FAKE_PLAN_NAME", "FAKE_REFS", "FAKE_PLAN_PRIMARY"):
             os.environ.pop(k, None)
 
     def project(self, pid, stage="3-design"):
@@ -146,17 +146,181 @@ class P3(unittest.TestCase):
             self.assertEqual(rc, want, target)
 
     # ---------- seeded faults ----------
-    def test_rederivation_mismatch_keeps_the_gate_closed(self):
-        self.project("a-miss")
-        self.to_stage5("a-miss")
-        os.environ["FAKE_TASKS"] = json.dumps({**FULL, "critic_rederive": "rederive_bad"})
+    def mismatch(self, pid, critic="critic_ok"):
+        self.project(pid)
+        self.to_stage5(pid)
+        os.environ["FAKE_TASKS"] = json.dumps({**FULL, "critic_rederive": "rederive_bad", "critic": critic})
         for t in ("analysis_script", "run_script", "critic_rederive", "run_rederive", "critic"):
-            self.assertEqual(self.one("a-miss", t)["outcome"], "passed", t)
-        red = json.loads(self.con.execute("SELECT body FROM records WHERE project='a-miss' AND kind='rederivation'").fetchone()["body"])
+            self.assertEqual(self.one(pid, t)["outcome"], "passed", t)
+        red = json.loads(self.con.execute("SELECT body FROM records WHERE project=? AND kind='rederivation'", (pid,)).fetchone()["body"])
         self.assertFalse(red["all_pass"])
+        return red
+
+    def answer_primary(self, pid, choice="carry it as a tag"):
+        from factory.core import owner_actions
+        pt = [r for r in self.con.execute("SELECT * FROM records WHERE project=? AND kind='interaction_point' ORDER BY id", (pid,))
+              if json.loads(r["body"]).get("action", "").startswith("carried_primary:")]
+        self.assertEqual(len(pt), 1)                               # one point per result run
+        return owner_actions.answer(self.con, pack, pt[0]["id"], choice, "test", "test")
+
+    def test_rederivation_mismatch_is_carried_in_an_exploratory_project(self):
+        """D-037: an exploratory project with a failing re-derivation and a critic ACCEPT leaves stage 5, and every
+        key number that did not match is a tag taken from the runner's comparison. The plan's declared primary number
+        (mean_choice) differs, so the owner must answer first (D-037 adjudication)."""
+        red = self.mismatch("a-miss")
         g = gates.gate_status(self.con, pack, "a-miss")
         self.assertFalse(g["ok"])
-        self.assertTrue(any("passing rederivation" in m for m in g["missing"]))
+        self.assertTrue(any("carry it as a tag" in m and "mean_choice" in m for m in g["missing"]), g["missing"])
+        self.assertEqual(self.answer_primary("a-miss")["status"], "applied")
+        g = gates.gate_status(self.con, pack, "a-miss")
+        self.assertTrue(g["ok"], g["missing"])
+        tags = [json.loads(r["body"]) for r in self.con.execute("SELECT body FROM records WHERE project='a-miss' AND kind='rederivation_tags'")]
+        want = [{"name": x["name"], "status": "mismatch" if x["derived"] is not None else "not re-derived"}
+                for x in red["comparison"] if not x["match"]]
+        self.assertEqual(len(tags), 1)
+        self.assertTrue(want)
+        self.assertEqual(tags[0]["tags"], want)
+        self.assertEqual(tags[0]["tags"], [{"name": "mean_choice", "status": "mismatch"}])
+        self.assertEqual(pack.rederivation_tags({"comparison": [{"name": "a", "derived": None, "match": False},
+                                                                {"name": "b", "derived": 1.0, "match": True}]}, {"a", "b", "c"}),
+                         [{"name": "a", "status": "not re-derived"}, {"name": "c", "status": "not re-derived"}])
+        self.assertEqual(gates.advance(self.con, pack, "a-miss")["next"], "6-claims")
+        # the claims step checks the positive rule (class check): the plan primary mean_choice is tagged
+        r = self.one("a-miss", "interpret")
+        self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))
+        self.assertIn("cites the primary number mean_choice, which is tagged", r["reason"])
+        os.environ["FAKE_REFS"] = '["n_persons", "mean_choice"]'   # a count first never carries a claim (fix check)
+        r = self.one("a-miss", "interpret")
+        self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))
+        self.assertIn("first number n_persons is a count", r["reason"])
+        self.assertIn("confirmed and that is not a count", r["reason"])   # n_persons is confirmed, but a count
+        prompt = (runner.RUNS_ROOT / r["id"] / "prompt.md").read_text()
+        self.assertIn('"carried_tags"', prompt)                    # stage 6 by stage_index, the full list with its count
+        self.assertIn('"count": 1', prompt)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM records WHERE project='a-miss' AND kind='rederivation_tags'").fetchone()[0], 1)
+        self.assertFalse(self.con.execute("SELECT 1 FROM records WHERE project='a-miss' AND kind='claim'").fetchone())
+
+    def test_tags_are_a_union_over_attempts(self):
+        """D-037 adjudication: a newer re-derivation that matches does not remove an earlier mismatch (no shopping), the
+        report context keeps the tag, and every attempt is listed."""
+        self.mismatch("a-union")
+        red = self.con.execute("SELECT * FROM records WHERE project='a-union' AND kind='rederivation'").fetchone()
+        b = json.loads(red["body"])
+        good = dict(b, all_pass=True, comparison=[dict(x, match=True) for x in b["comparison"]])
+        self.con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                         ("a-union", "rederivation", red["stage"], json.dumps(good), red["run"], "runner", time.time()))
+        self.assertEqual(pack.current_tags(self.con, "a-union")[2], [])      # the newest attempt alone has no tag
+        run, tags, attempts = pack.main_tags(self.con, "a-union")
+        self.assertEqual(tags, {"mean_choice": "mismatch"})
+        self.assertEqual(len(attempts), 2)
+        tagmap, confirmed, prim, counts = pack.carried_claims_context(self.con, "a-union")
+        self.assertEqual(tagmap, {f"{run}:mean_choice": "mismatch"})
+        self.assertEqual((confirmed, prim, counts), (set(), f"{run}:mean_choice", {"n_persons"}))   # a count is never confirmed
+        self.assertTrue(any("carry it as a tag" in m for m in gates.gate_status(self.con, pack, "a-union")["missing"]))
+        ctx = pack.report_context(self.con, self.proj("a-union"))
+        self.assertEqual(ctx["tags"], tagmap)
+        self.assertIn("1 of 2 key numbers are not confirmed", ctx["summary_line"])
+        self.assertEqual(len(ctx["rederivations"]), 2)
+
+    def test_plan_primary_is_declared(self):
+        """D-037 fix check, items 1 and 3: the plan check needs a declared primary that is a key number and no count, and
+        primary_key reads the declared one, never the first key number."""
+        cli.cmd_project(self.con, "a-prim", "a-prim", "labA", "3-design", "exploratory", "charter")
+        self.con.execute("UPDATE projects SET kind='project' WHERE id='a-prim'")
+        os.environ["FAKE_TASKS"] = json.dumps(FULL)
+        for val, why in (("", "declares no `primary`"), ("n_persons", "is a count"), ("sd_choice", "not one of the plan's key numbers")):
+            os.environ["FAKE_PLAN_PRIMARY"] = val
+            r = self.one("a-prim", "analysis_plan")
+            self.assertEqual(r["failure_class"], "check", r["reason"])
+            self.assertIn(why, r["reason"])
+        os.environ.pop("FAKE_PLAN_PRIMARY")
+        ins = "INSERT INTO records(project, kind, stage, body, writer, created) VALUES('a-prim','plan','3-design',?,'runner',?)"
+        nums = [{"name": "n_pilot", "meaning": "persons in the pilot"}, {"name": "r1_gain_mean", "meaning": "mean R1 gain"}]
+        self.con.execute(ins, (json.dumps({"numbers": nums, "primary": "r1_gain_mean"}), time.time()))
+        self.assertEqual(pack.primary_key(self.con, "a-prim"), "r1_gain_mean")   # count first, the declared one wins
+        self.con.execute(ins, (json.dumps({"numbers": nums}), time.time()))
+        self.assertIsNone(pack.primary_key(self.con, "a-prim"))                   # no fallback to the first number
+
+    def test_plan_primary_command(self):
+        """D-037 fix check, item 6: `factory plan-primary` for a plan stored without a primary, with its refusals. Until then
+        the carried gate stays closed."""
+        self.mismatch("a-pp")
+        def pp(*a, env=None):
+            old = {k: os.environ.get(k) for k in (env or {})}
+            os.environ.update(env or {})
+            try:
+                with self.assertRaises(SystemExit) as cm:
+                    cli.main(["plan-primary", "a-pp", *a, "--reason", "H1 names the mean", "--writer", "test"])
+                return str(cm.exception)
+            finally:
+                for k, v in old.items():
+                    os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+        self.assertIn("already declares the primary 'mean_choice'", pp("mean_choice"))
+        plan = pack.newest_runner(self.con, "a-pp", "plan")
+        body = {k: v for k, v in json.loads(plan["body"]).items() if k != "primary"}   # a plan stored before the fix (example-2)
+        self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                         ("a-pp", "plan", plan["stage"], json.dumps(body), "runner", time.time()))
+        new_plan = pack.newest_runner(self.con, "a-pp", "plan")["id"]
+        self.assertIsNone(pack.primary_key(self.con, "a-pp"))
+        g = gates.gate_status(self.con, pack, "a-pp")
+        self.assertTrue(any("declared primary number" in m for m in g["missing"]), g["missing"])
+        self.assertIn("not one of the key numbers", pp("sd_choice"))
+        self.assertIn("is a count", pp("n_persons"))
+        self.assertIn("not for an agent run", pp("mean_choice", env={"FACTORY_RUN_ID": "x"}))
+        self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id='a-pp'")
+        self.assertIn("signed plan", pp("mean_choice"))
+        self.con.execute("UPDATE projects SET mode='exploratory' WHERE id='a-pp'")
+        self.assertFalse(self.con.execute("SELECT 1 FROM records WHERE project='a-pp' AND kind='plan_primary'").fetchone())
+        self.assertEqual(cli.main(["plan-primary", "a-pp", "mean_choice", "--reason", "H1 names the mean", "--writer", "test"]), 0)
+        rec = self.con.execute("SELECT * FROM records WHERE project='a-pp' AND kind='plan_primary'").fetchone()
+        self.assertEqual((rec["writer"], json.loads(rec["body"])), ("runner", {"plan": new_plan, "primary": "mean_choice", "basis": "H1 names the mean"}))
+        d = self.con.execute("SELECT * FROM decisions WHERE project='a-pp' AND scope='plan_primary'").fetchall()
+        self.assertEqual([(x["writer"], x["record"]) for x in d], [("test", rec["id"])])
+        self.assertEqual(pack.primary_key(self.con, "a-pp"), "mean_choice")
+        g = gates.gate_status(self.con, pack, "a-pp")                     # the mismatched primary now waits on the owner
+        self.assertTrue(any("carry it as a tag" in m for m in g["missing"]), g["missing"])
+        self.assertIs(pack.primary_point(self.con, "a-pp", pack.main_result(self.con, "a-pp")["run"])[1]["blocking"], True)   # fixcheck nit
+        self.assertIn("chosen once", pp("other_estimate"))   # fix check 2, nit B: no second pick after results are known
+        from factory.core import report as _r
+        for k in ("n", "N", "N_persons", "sample_size", "trials_count"):
+            self.assertTrue(_r.is_count(k), k)   # fix check 2, nit A: case-insensitive backstop
+        self.assertFalse(_r.is_count("mean_choice"))
+
+    def test_primary_point_stop_and_free_note(self):
+        self.mismatch("a-stop")
+        self.assertEqual(self.answer_primary("a-stop", "other: let me think")["effect"], "note recorded, the point is raised again")
+        self.assertFalse(gates.gate_status(self.con, pack, "a-stop")["ok"])
+        pts = [r for r in self.con.execute("SELECT * FROM records WHERE project='a-stop' AND kind='interaction_point' ORDER BY id")
+               if json.loads(r["body"]).get("action", "").startswith("carried_primary:")]
+        from factory.core import owner_actions
+        self.assertEqual(owner_actions.answer(self.con, pack, pts[-1]["id"], "stop the project", "test", "test")["effect"], "project stopped")
+        self.assertEqual(self.proj("a-stop")["status"], "stopped")
+        # write_tags counts only runner tag records: an agent-written one does not stop the runner's record
+        red = self.con.execute("SELECT * FROM records WHERE project='a-stop' AND kind='rederivation'").fetchone()
+        ins = "INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)"
+        self.con.execute(ins, ("a-stop", "rederivation", red["stage"], red["body"], red["run"], "runner", time.time()))
+        new_id = self.con.execute("SELECT last_insert_rowid()").fetchone()[0]
+        self.con.execute(ins, ("a-stop", "rederivation_tags", red["stage"], json.dumps({"rederivation": new_id, "result_run": "x", "tags": []}),
+                               red["run"], "analyst", time.time()))
+        pack.write_tags(self.con, "a-stop", "5-analysis", red["run"], time.time())
+        rows = [(r["writer"], json.loads(r["body"])["rederivation"]) for r in
+                self.con.execute("SELECT writer, body FROM records WHERE project='a-stop' AND kind='rederivation_tags' ORDER BY id")]
+        self.assertEqual(rows[-2:], [("analyst", new_id), ("runner", new_id)])
+
+    def test_rederivation_mismatch_without_accept_keeps_the_gate_closed(self):
+        self.mismatch("a-miss-rev", critic="critic_revise")
+        g = gates.gate_status(self.con, pack, "a-miss-rev")
+        self.assertFalse(g["ok"])
+        self.assertTrue(any("verdict ACCEPT" in m for m in g["missing"]), g["missing"])
+
+    def test_rederivation_mismatch_keeps_the_confirmatory_gate_closed(self):
+        self.mismatch("a-miss-conf")
+        self.answer_primary("a-miss-conf")
+        self.assertTrue(gates.gate_status(self.con, pack, "a-miss-conf")["ok"])
+        self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id='a-miss-conf'")   # the same records under the confirmatory table
+        g = gates.gate_status(self.con, pack, "a-miss-conf")
+        self.assertFalse(g["ok"])
+        self.assertTrue(any("passing rederivation" in m for m in g["missing"]), g["missing"])
 
     def script_fault(self, pid, variant, why, **env):
         root = self.project(pid)
@@ -296,14 +460,14 @@ class P3(unittest.TestCase):
         self.assertIn("KeyError", inp["error"])
         self.assertTrue(self.con.execute("SELECT 1 FROM numbers WHERE project='a-fix'").fetchone())   # the fixed script ran
 
-    def test_three_failures_hold(self):
+    def test_failures_hold_after_the_fix_rounds(self):
         self.project("a-hold")
         self.to_stage5("a-hold")
         os.environ["FAKE_VARIANT"] = "keyerror_always"
         lifecycle.queue_plan(self.con, pack, "a-hold", "5-analysis", "exploratory")
-        runner.work(self.con, pack, 12, "a-hold")
+        runner.work(self.con, pack, 20, "a-hold")
         st = [t["status"] for t in self.con.execute("SELECT status FROM tasks WHERE project='a-hold' AND type='run_script' AND status!='cancelled' ORDER BY id")]
-        self.assertEqual(st, ["failed", "failed", "hold"])
+        self.assertEqual(st, ["failed"] * pack.LIMITS["exploratory"]["fix_rounds"] + ["hold"])   # D-044: 4 fix rounds when exploratory
 
     def test_column_facts_and_input_hashes(self):
         root = self.project("a-facts")

@@ -218,6 +218,21 @@ class Fixes4(unittest.TestCase):
         self.assertTrue(held)
         self.assertNotIn("novelty", held[0])
 
+    def test_critic_sees_every_claim_of_the_newest_round(self):
+        # PHASE4-LOG 30: the context held the last 6 claim records, so a critic of an 11-claim round never saw C1 to C5
+        proj = self.lab("p-claims", kind="project")
+        self.con.execute("UPDATE projects SET stage='6-claims' WHERE id='p-claims'")
+        proj = self.con.execute("SELECT * FROM projects WHERE id='p-claims'").fetchone()
+        self.con.execute("PRAGMA foreign_keys=OFF")   # two fake interpret runs without run rows
+        self.addCleanup(self.con.execute, "PRAGMA foreign_keys=ON")
+        for run, n in (("r-old", 11), ("r-new", 11)):
+            for i in range(1, n + 1):
+                self.con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES('p-claims','claim','6-claims',?,?,'runner',0)",
+                                 (json.dumps({"id": f"C{i}", "text": f"{run} claim {i}"}), run))
+        got = self.context(proj, "critic")["claims"]
+        self.assertEqual([c["id"] for c in got], [f"C{i}" for i in range(1, 12)])
+        self.assertTrue(all(c["text"].startswith("r-new") for c in got))
+
     def test_lab_head_sees_owner_decisions(self):
         # PHASE4-LOG 28: Lab C asked for the same owner answer three times
         lab = self.lab("labOwn")
@@ -260,9 +275,24 @@ class Fixes4(unittest.TestCase):
         self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('labLim','interaction_point','0-question',?, 'runner', 0)",
                          (json.dumps({"action": "revise_limit:0-question", "status": "applied", "answer": "other: allow 5 more rounds"}),))
         lim = self.context(lab, "lab_head")["limits"]
-        self.assertEqual(lim["revise_verdicts_at_this_stage"], {"used": 2, "allowed": 7})
+        self.assertEqual(lim["revise_verdicts_at_this_stage"], {"used": 2, "allowed": 6 + 5})   # D-044: a lab is exploratory
         self.assertEqual(set(self.context(lab, "critic")["limits"]), {"note"})   # reviewers judge the work, not the budget
         self.assertNotIn("limits", self.context(lab, "panel_unprimed"))
+
+    def test_limits_follow_the_effective_mode(self):
+        # D-044: exploratory projects and labs get 4 / 15 / 6, confirmatory projects keep 2 / 5 / 2
+        lab, ex, co = self.lab("labMode"), self.lab("p-ex", kind="project"), self.lab("p-co", kind="project")
+        self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id='p-co'")
+        got = {p["id"]: tuple(pack.limit(self.con, p, k) for k in ("fix_rounds", "lab_head_rounds", "revise")) for p in (lab, ex, co)}
+        self.assertEqual(got, {"labMode": (4, 15, 6), "p-ex": (4, 15, 6), "p-co": (2, 5, 2)})
+        self.assertEqual(self.context(ex, "lab_head")["limits"]["lab_head_rounds"]["allowed"], 15)
+        self.assertEqual(self.context(co, "lab_head")["limits"]["lab_head_rounds"]["allowed"], 5)
+        self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('p-co','interaction_point','0-question',?, 'runner', 0)",
+                         (json.dumps({"action": "round_limit", "status": "applied", "answer": "allow 3 more rounds"}),))
+        self.assertEqual(pack.lab_head_rounds(self.con, "p-co"), (0, 8))   # the owner extension adds on top
+        self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('p-ex','interaction_point','0-question',?, 'runner', 0)",
+                         (json.dumps({"action": "revise_limit:0-question", "status": "applied", "answer": "allow more rounds"}),))
+        self.assertEqual(pack.revise_state(self.con, "p-ex", "0-question"), (0, 12))   # no number: one more base limit
 
     # ---------- the owner points ----------
     def wait(self, proj, steps):
@@ -297,7 +327,7 @@ class Fixes4(unittest.TestCase):
         self.answer(ip, "continue with the planned tasks")
         self.assertEqual(self.queued("p-wait"), ["synthesize", "critic", "lab_head"])
         self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='p-wait'").fetchone()[0], "active")
-        for _ in range(pack.MAX_ROUNDS):
+        for _ in range(pack.LIMITS["exploratory"]["lab_head_rounds"]):
             self.con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created, status) "
                              "VALUES('p-wait','lab_head','0-question','{}','lab_head run x',0,'done')")
         ip2 = self.wait(proj, ["critic"])
@@ -306,7 +336,7 @@ class Fixes4(unittest.TestCase):
 
     def test_round_limit_allow_reactivates_and_queues_the_held_plan(self):
         proj = self.lab("p-rl", kind="project")
-        for _ in range(pack.MAX_ROUNDS):
+        for _ in range(pack.LIMITS["exploratory"]["lab_head_rounds"]):
             self.con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created, status) "
                              "VALUES('p-rl','lab_head','0-question','{}','lab_head run x',0,'done')")
         ip = self.wait(proj, ["verify"])
@@ -314,7 +344,7 @@ class Fixes4(unittest.TestCase):
         rl = self.points("p-rl", "round_limit")[-1]
         self.assertIn("raised again", self.answer(rl, "other: hm"))
         rl = self.points("p-rl", "round_limit")[-1]
-        cli.main(["answer", str(rl["id"]), "allow 5 more rounds", "--writer", "test", "--source", "test"])
+        cli.main(["answer", str(rl["id"]), json.loads(rl["body"])["options"][0], "--writer", "test", "--source", "test"])
         self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='p-rl'").fetchone()[0], "active")
         self.assertEqual(self.queued("p-rl"), ["verify", "lab_head"])
 

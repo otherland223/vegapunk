@@ -253,14 +253,15 @@ def ckpt_usage(folder):
 
 
 def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb=8192, extra=None, logs_to=None,
-        ckpt=None, ckpt_cap=None, meta=None):
+        ckpt=None, ckpt_cap=None, meta=None, fsize=1 << 30, tmp_bytes=1 << 30):
     """Run one script. mounts: {name: host dir} mounted read-only at /data/<name>. Returns the run report.
     extra: {sandbox path under /job: host file} more read-only files (the confirm harness). logs_to: a directory
     that keeps the full stdout and stderr (confirm runs: for the owner only). ckpt: a host folder bound writable at
     /ckpt (FACTORY_CKPT=/ckpt), measured every CKPT_POLL_S: over ckpt_cap bytes the run is stopped and fails.
     FACTORY_CKPT_RUN names this sandbox run for the unit name markers of factoryplot (one name, one unit, across all
     processes of the run). meta: the folder's meta file, which gets this run's wall seconds while it runs.
-    Limits: memory, 512 more processes than the user has now, 1 GB per written file, 1 GB /tmp, output to files."""
+    Limits: memory, 512 more processes than the user has now, fsize bytes per written file and tmp_bytes of /tmp
+    (1 GB each by default, a reader's convert gets 4 GB and 2 GB), output to files."""
     out_dir = Path(out_dir)
     shutil.rmtree(out_dir, ignore_errors=True)
     out_dir.mkdir(parents=True)
@@ -269,7 +270,7 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
     logs.mkdir(parents=True)
     venv = env_info["venv"]
     cmd = ["bwrap", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-           "--symlink", "usr/bin", "/bin", "--proc", "/proc", "--dev", "/dev", "--size", str(1 << 30), "--tmpfs", "/tmp",
+           "--symlink", "usr/bin", "/bin", "--proc", "/proc", "--dev", "/dev", "--size", str(int(tmp_bytes)), "--tmpfs", "/tmp",
            "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
            "--setenv", "HOME", "/tmp", "--setenv", "MPLBACKEND", "Agg", "--setenv", "MPLCONFIGDIR", "/tmp/mpl",
            "--setenv", "FACTORY_SANDBOX_S", str(int(timeout)),   # the script plans its work against this wall budget
@@ -286,7 +287,7 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
         cmd += ["--ro-bind", str(Path(src).resolve()), dst]
     for name, host in sorted(mounts.items()):
         cmd += ["--ro-bind", str(Path(host).resolve()), f"/data/{name}"]
-    cmd += ["/usr/bin/prlimit", f"--as={mem_mb * 1024 * 1024}", f"--nproc={user_processes() + 512}", f"--fsize={1 << 30}",
+    cmd += ["/usr/bin/prlimit", f"--as={mem_mb * 1024 * 1024}", f"--nproc={user_processes() + 512}", f"--fsize={int(fsize)}",
             "--", f"{venv}/bin/python", "-I", "-c", BOOT]
     t0 = time.time()
     at_start = sum(1 for p in ckpt.iterdir() if not p.name.startswith(".")) if ckpt is not None else None   # units, not markers
@@ -408,8 +409,11 @@ def exit_word(rc):
 MAX_OUT_FILES, MAX_OUT_BYTES = 2000, 500 * 1024 * 1024
 
 
-def check_out_tree(out_dir):
-    """/out may hold only regular files and directories, within the caps. Links, FIFOs, devices and sockets fail."""
+def check_out_tree(out_dir, max_files=None, max_bytes=None):
+    """/out may hold only regular files and directories, within the caps (per call: a reader's convert has larger
+    ones). Links, FIFOs, devices and sockets fail."""
+    max_files = MAX_OUT_FILES if max_files is None else max_files
+    max_bytes = MAX_OUT_BYTES if max_bytes is None else max_bytes
     import stat
     n = total = 0
     for root, dirs, files in os.walk(out_dir, followlinks=False):
@@ -423,8 +427,8 @@ def check_out_tree(out_dir):
             if stat.S_ISREG(st.st_mode):
                 n += 1
                 total += st.st_size
-    if n > MAX_OUT_FILES or total > MAX_OUT_BYTES:
-        raise AnalysisError(f"/out is too large: {n} files, {total} bytes (caps {MAX_OUT_FILES} files, {MAX_OUT_BYTES} bytes)")
+    if n > max_files or total > max_bytes:
+        raise AnalysisError(f"/out is too large: {n} files, {total} bytes (caps {max_files} files, {max_bytes} bytes)")
 
 
 NAME = __import__("re").compile(r"[A-Za-z0-9_.]{1,120}")
@@ -456,10 +460,20 @@ def _read_results(out_dir, vocabulary):
     for name, v in (res.get("numbers") or {}).items():
         if not isinstance(name, str) or not NAME.fullmatch(name):
             raise AnalysisError(f"number name {name!r} must be ASCII letters, digits, _ and .")
+        if isinstance(v, dict) and "value" not in v:
+            raise AnalysisError(f"number {name} has no value")
         val = v.get("value") if isinstance(v, dict) else v
-        if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val):
-            raise AnalysisError(f"number {name} is not a finite number: {val!r}")
-        numbers[name] = {"value": float(val)}
+        flagged = isinstance(v, dict) and v.get("not_estimable") is True
+        if val is None or (isinstance(val, float) and math.isnan(val)):   # not estimable: null, or NaN from an older script
+            numbers[name] = {"value": None, "not_estimable": True}
+        elif flagged:
+            raise AnalysisError(f"number {name} is flagged not estimable but has the value {val!r}")
+        elif not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val):
+            raise AnalysisError(f"number {name} is not a finite number and not 'not estimable' (NaN or None): {val!r}")
+        else:
+            numbers[name] = {"value": float(val)}
+        if isinstance(v, dict) and v.get("measurement") is True:   # a timing: reproduce reports it and does not compare it
+            numbers[name]["measurement"] = True
     if not numbers:
         raise AnalysisError("results.json names no number")
     vocab = set()
@@ -482,6 +496,8 @@ def _read_results(out_dir, vocabulary):
         ref = m.get("n_inferential")
         if not isinstance(ref, str) or ref not in numbers:
             raise AnalysisError(f"figure {stem}: n_inferential must name a number in results.json, got {ref!r}")
+        if numbers[ref]["value"] is None:
+            raise AnalysisError(f"figure {stem}: the inferential n {ref} is not estimable: n_inferential must name a finite number")
         if numbers[ref]["value"] != m.get("n_plotted"):
             raise AnalysisError(f"figure {stem}: plotted n {m.get('n_plotted')} differs from the inferential n {numbers[ref]['value']} ({ref})")
         figures.append(m)
@@ -511,16 +527,27 @@ COMPARISON_RULE = ("D-024: plan tolerance if the plan gives one, else whole-numb
                    "within relative 1e-6 with an absolute floor of 1e-9")
 
 
+def shown(v):
+    """A number as a comparison or report text shows it: None is a number the data cannot estimate."""
+    return "not estimable" if v is None else repr(v)
+
+
 def compare(claimed, derived, tolerances=None, rel=DEFAULT_REL):
     """Compare numbers by name. A number the plan gives a tolerance for (absolute, set before data, 0 included) is
     compared with exactly that tolerance. Any other number with relative rel and an absolute floor of ABS_FLOOR.
-    Tolerances written by a script are never used. Each row names its rule (D-024): "plan" or "default rel <rel>"."""
+    Tolerances written by a script are never used. Each row names its rule (D-024): "plan" or "default rel <rel>".
+    A not estimable number (value None) matches only a not estimable number, with the rule "not estimable"."""
     rows = []
     tolerances = tolerances or {}
     for name, c in sorted(claimed.items()):
         d = derived.get(name)
         if d is None:
             rows.append({"name": name, "claimed": c["value"], "derived": None, "match": False, "why": "not derived"})
+            continue
+        if c["value"] is None or d["value"] is None:   # not estimable: equal only to not estimable
+            ok = c["value"] is None and d["value"] is None
+            rows.append({"name": name, "claimed": c["value"], "derived": d["value"], "match": ok, "rule": "not estimable",
+                         "why": "both not estimable" if ok else f"{shown(c['value'])} vs {shown(d['value'])}"})
             continue
         planned = tolerances.get(name) is not None
         counts = all(float(x).is_integer() and abs(x) >= 1 for x in (c["value"], d["value"]))
@@ -560,9 +587,44 @@ def repro_timeout(body):
     return int(math.ceil(float(total) * REPRO_SLACK + REPRO_EXTRA_S))
 
 
-def reproduce(con, project, lock, tolerances=None, timeout=None):
-    """Run every registered analysis script of a project again from its stored copy, on the same data parts, and
-    compare each number with the registry, and the environment and input hashes with the run record.
+def measurement_names(con, project):
+    """The numbers of a project that `factory measurements` recorded as measurements (a timing, not a computation on
+    the data): for a registry from before the results helper had the `measurement` flag. Reproduce reports them and
+    does not compare them."""
+    names = set()
+    for r in con.execute("SELECT body FROM records WHERE project=? AND kind='reproduce_measurements' AND writer='runner'", (project,)):
+        names |= set(json.loads(r["body"]).get("names") or [])
+    return names
+
+
+def grant_pilot_units(con, project, run, record_id, mount):
+    """The pilot_units of the access grant that a result run used, for a result record from before its mounts kept
+    the field: the access record in the run's context records, else the newest access record before the result."""
+    ctx = con.execute("SELECT context_records FROM runs WHERE id=?", (run,)).fetchone()
+    ids = [int(x) for x in json.loads(ctx["context_records"] or "[]")] if ctx and ctx["context_records"] else []
+    acc = None
+    if ids:
+        acc = con.execute(f"SELECT id, body FROM records WHERE project=? AND kind='access' AND writer='runner' AND id IN ({','.join('?' * len(ids))}) "
+                          "ORDER BY id DESC LIMIT 1", (project, *ids)).fetchone()
+    if acc is None:
+        acc = con.execute("SELECT id, body FROM records WHERE project=? AND kind='access' AND writer='runner' AND id<? ORDER BY id DESC LIMIT 1",
+                          (project, record_id)).fetchone()
+    if acc is None:
+        return None, None
+    for g in json.loads(acc["body"]).get("grants") or []:
+        if g.get("id") == mount["id"] and g.get("key") == mount["key"]:
+            return g.get("pilot_units"), acc["id"]
+    return None, acc["id"]
+
+
+def reproduce(con, project, lock, timeout=None):
+    """Run every registered analysis script of a project again from its stored copy, on the same data parts (the same
+    pilot view included), and compare each number with the registry, and the environment and input hashes with the
+    run record. A changed lock, python or input is no reproduction: it is reported and no number is compared. Every
+    number is compared at REPRODUCE_REL with the absolute floor ABS_FLOOR (counts exactly), never with a plan
+    tolerance: those are for a second implementation, a reproduction is the same script on the same inputs. A number
+    flagged as a measurement (factoryplot.results(measurements=...), or `factory measurements` for an older registry)
+    is reported and not compared.
     Each result run gets one folder on disk, REPRO_ROOT/<key of project, run, lock, python and inputs>, with `out` and
     `ckpt`: a reproduction that is killed (a restart, Ctrl-C) resumes from its finished units on the next call. The
     folder is deleted after every run that finished (match or not), timed out or went over the cap. It never uses the run's own checkpoint folder. A confirm run gets no /ckpt, as in Phase 6.
@@ -570,7 +632,8 @@ def reproduce(con, project, lock, tolerances=None, timeout=None):
     from .data import part_path
     env = ensure_env(lock)
     rows, ok = [], True
-    for r in con.execute("SELECT run, body FROM records WHERE project=? AND kind='result' AND writer='runner' ORDER BY id", (project,)):
+    recorded = measurement_names(con, project)
+    for r in con.execute("SELECT id, run, body FROM records WHERE project=? AND kind='result' AND writer='runner' ORDER BY id", (project,)):
         b = json.loads(r["body"])
         stored = RESULTS_ROOT / r["run"] if (RESULTS_ROOT / r["run"]).is_dir() else Path(b["store"])   # a restore into another state
         script = stored / "script.py"
@@ -578,8 +641,17 @@ def reproduce(con, project, lock, tolerances=None, timeout=None):
             rows.append({"run": r["run"], "name": "*", "match": False, "why": "stored script differs from its hash"})
             ok = False
             continue
+        notes = []
         try:   # a confirm mount goes through release_confirm again, logged as a reproduction (Phase 6)
-            mounts = {m["id"]: str(part_path(m["key"], m["part"], m.get("withhold") or [], con=con, project=project)) for m in b["mounts"]}
+            mounts = {}
+            for m in b["mounts"]:
+                pilot = m.get("pilot_units")
+                if "pilot_units" not in m and m["part"] == "explore":   # a record from before its mounts kept the field
+                    pilot, acc = grant_pilot_units(con, project, r["run"], r["id"], m)
+                    if pilot:
+                        notes.append({"run": r["run"], "name": f"note:pilot_units:{m['id']}", "match": True, "note": True,
+                                      "why": f"pilot_units {pilot} taken from access record {acc}: the result record does not keep it"})
+                mounts[m["id"]] = str(part_path(m["key"], m["part"], m.get("withhold") or [], pilot_units=pilot, con=con, project=project))
         except Exception as e:
             rows.append({"run": r["run"], "name": "*", "match": False, "why": f"no mount: {e}"})
             ok = False
@@ -590,13 +662,17 @@ def reproduce(con, project, lock, tolerances=None, timeout=None):
             for m in b["mounts"]:
                 if m["part"] == "confirm":
                     log_access(con, m["key"], project, f"reproduce:{r['run']}", "reproduce_mount", "confirm", m["key"], b["script_sha"], "reproduce")
-        mine = []
-        for what, then, now in (("lock", b["env"].get("lock_sha"), env["lock_sha"]), ("python", b["env"].get("python"), env["python"]),
-                                ("inputs", b.get("input_hashes"), input_hashes(mounts))):
-            if then != now:
-                mine.append({"run": r["run"], "name": f"environment:{what}", "match": False, "why": f"{what} changed since the run"})
-        vocab = stored / "vocabulary.csv"
+        mine = list(notes)
         now_inputs = input_hashes(mounts)
+        changed = [what for what, then, now in (("lock", b["env"].get("lock_sha"), env["lock_sha"]), ("python", b["env"].get("python"), env["python"]),
+                                                ("inputs", b.get("input_hashes"), now_inputs)) if then != now]
+        if changed:   # another environment or other data: the numbers would say nothing about a reproduction
+            rows += mine + [{"run": r["run"], "name": f"environment:{what}", "match": False, "why": f"{what} changed since the run"} for what in changed]
+            rows.append({"run": r["run"], "name": "*", "match": False,
+                         "why": f"not a reproduction: {', '.join(changed)} differ, no number compared"})
+            ok = False
+            continue
+        vocab = stored / "vocabulary.csv"
         folder = REPRO_ROOT / repro_key(project, r["run"], env, now_inputs)
         limit = repro_timeout(b) if timeout is None else timeout
         if confirm:   # nothing to resume: a leftover folder goes first, and nothing of this call stays on disk (fix 3)
@@ -627,7 +703,14 @@ def reproduce(con, project, lock, tolerances=None, timeout=None):
             if confirm or finished:
                 shutil.rmtree(folder, ignore_errors=True)
         registered = {x["name"]: {"value": x["value"]} for x in con.execute("SELECT name, value FROM numbers WHERE run=?", (r["run"],))}
-        for row in compare(registered, again, (tolerances or {}), rel=REPRODUCE_REL):
+        from .gates import effective_mode   # a confirmatory project compares every number: no script flag exempts one (review FIX NOW 1)
+        measured = set() if effective_mode(con, project) == "confirmatory" else \
+            recorded | {n for n, v in (b.get("numbers") or {}).items() if isinstance(v, dict) and v.get("measurement") is True}
+        for name in sorted(set(registered) & measured):   # reported, never compared: a timing differs on every run
+            d = again.get(name)
+            mine.append({"run": r["run"], "name": name, "claimed": registered[name]["value"], "derived": d["value"] if d else None,
+                         "match": True, "rule": "measurement (not compared)"})
+        for row in compare({k: v for k, v in registered.items() if k not in measured}, again, {}, rel=REPRODUCE_REL):
             row["run"] = r["run"]
             mine.append(row)
         rows += mine

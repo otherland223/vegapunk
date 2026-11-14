@@ -128,9 +128,10 @@ def step(con, pack, pid):
             db.event(con, "advanced", pid, frm=g["stage"], to=g["next"], by="lifecycle")
             if g["next"] != "reported":
                 queue_plan(con, pack, pid, g["next"], gates.effective_mode(con, pid))
-        elif not con.execute("SELECT 1 FROM events WHERE project=? AND kind='idle' AND body LIKE ?",
-                             (pid, f'%"stage": "{p["stage"]}"%')).fetchone():
-            # nothing queued and the gate is closed: say so once per stage, and ask the owner where the stage has a plan
+        elif not con.execute("SELECT 1 FROM events WHERE project=? AND kind='idle' AND body LIKE ? AND created>=?",
+                             (pid, f'%"stage": "{p["stage"]}"%', gates.stage_entered(con, pid, p["stage"]))).fetchone():
+            # nothing queued and the gate is closed: say so once per stage (once per entry of a re-entered stage),
+            # and ask the owner where the stage has a plan
             db.event(con, "idle", pid, stage=p["stage"], missing=g["missing"])
             if pack.stage_plan(p["stage"], p["mode"]):
                 con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",

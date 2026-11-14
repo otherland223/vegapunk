@@ -327,7 +327,7 @@ class Selfcheck(unittest.TestCase):
                     self.assertIn(v.split()[0], detail)
         stub = TMP / "stub-claude"
         stub.mkdir()
-        (stub / "claude").write_text("#!/bin/sh\necho '2.1.316 (Claude Code)'\nexit 3\n")
+        (stub / "claude").write_text("#!/bin/sh\necho '2.1.319 (Claude Code)'\nexit 3\n")
         (stub / "claude").chmod(0o755)
         with mock.patch.object(selfcheck, "PILOT_PATH", str(stub)):
             ok, detail = selfcheck.check_claude_version()

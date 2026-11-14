@@ -23,6 +23,7 @@ from factory.core import analysis, backup, data, db, gates, lifecycle, owner, re
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
 from tests import owner_testkit as kit  # noqa: E402
+from tests import hold_testkit  # noqa: E402
 from tests.seeded import harness as seeded  # noqa: E402
 
 pack.ANALYSIS_LOCK = EMPTY_LOCK
@@ -309,6 +310,7 @@ class Forgery(Base):
             g = self.gate(pid)
             self.assertTrue(g["ok"], g)
             self.assertEqual(g["trust_root"], "user-owned: holds against agents only")
+            self.addCleanup(hold_testkit.lift(self.con))   # outside test mode: the trust root is tested here, not the hold (8.5)
             with self.assertRaises(data.DataError) as e:
                 data.release_confirm(self.con, pid, json.loads(pack.newest_runner(self.con, pid, "split")["body"])["key"])
             self.assertIn("trust root user-owned", str(e.exception))
@@ -579,7 +581,8 @@ class Reads(Base):
         os.environ["FACTORY_RUN_ID"] = "r-test19"
         try:
             with self.assertRaises(data.DataError) as e:
-                pack._confirm_run({"project": "g19", "script": "analysis/main.py", "grants": acc["grants"], "required": []}, repo, "run_script")
+                pack._confirm_run({"project": "g19", "script": "analysis/main.py", "grants": acc["grants"], "required": [],
+                                   "primary": None}, repo, "run_script")
         finally:
             pack.confirm_copies = orig
             os.environ.pop("FACTORY_RUN_ID")
@@ -727,7 +730,7 @@ class Reads(Base):
 
     # ---------------- simulation (pass test 25) ----------------
     def test_25_simulation_checks(self):   # (A)
-        ctx = {"keys": ["mean_choice", "n_persons"], "seed": 11,
+        ctx = {"keys": ["mean_choice", "n_persons"], "primary": "mean_choice", "seed": 11,
                "confirmatory": {"alpha": 0.05, "K": 100, "power_floor": 0.8},
                "schema": {"toy": {"data.tab": {"columns": ["pid", "age", "choice"], "units": 40, "unit_column": "pid"}}}}
         os.environ["FACTORY_RUN_ID"] = "r-sim"
@@ -877,7 +880,7 @@ class FullPath(Base):
         kit.sign(c, pack, pid, "10-release", "release", "approve", "ots: test-timestamp-ref")
         s10 = json.loads(c.execute("SELECT statement FROM owner_verdicts WHERE project=? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0])
         self.assertEqual((s10["primary"]["run"], s10["confirm_mounts"]), (prim["run"], 3))
-        ok, rows = analysis.reproduce(c, pid, pack.ANALYSIS_LOCK, pack.plan_tolerances(pack.newest_runner(c, pid, "plan")))   # review fix 4
+        ok, rows = analysis.reproduce(c, pid, pack.ANALYSIS_LOCK)   # review fix 4
         self.assertTrue(ok, rows)
         self.assertEqual(pack.confirm_info(c, pid)["mounts"], 3)   # a reproduction is no new look
         self.assertGreaterEqual(pack.confirm_info(c, pid)["reproductions"], 2)
@@ -887,7 +890,7 @@ class FullPath(Base):
             raise KeyboardInterrupt
         with mock.patch.object(analysis, "read_results", interrupted):
             with self.assertRaises(KeyboardInterrupt):
-                analysis.reproduce(c, pid, pack.ANALYSIS_LOCK, pack.plan_tolerances(pack.newest_runner(c, pid, "plan")))
+                analysis.reproduce(c, pid, pack.ANALYSIS_LOCK)
         after = set(os.listdir(analysis.REPRO_ROOT)) if analysis.REPRO_ROOT.exists() else set()
         self.assertEqual(after - before, set())                     # no output of the confirmation part stays on disk
         self.advance(pid, "11-after")
