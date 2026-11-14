@@ -295,9 +295,9 @@ class P0(unittest.TestCase):
         with mock.patch.dict(os.environ):
             for k in ("CLAUDECODE", "FACTORY_CHANNEL", "FACTORY_RUN_ID"):
                 os.environ.pop(k, None)
-            with mock.patch("factory.core.owner_actions.open", create=True, side_effect=OSError("no tty")):
+            with mock.patch("factory.core.gates.open", create=True, side_effect=OSError("no tty")):
                 self.assertEqual(owner_actions.lift_hold(self.con, "x"), {"status": "refused", "why": "no interactive terminal"})
-            with mock.patch("factory.core.owner_actions.open", mock.mock_open(read_data="lift the hold\n"), create=True):
+            with mock.patch("factory.core.gates.open", mock.mock_open(read_data="lift the hold\n"), create=True):
                 self.assertEqual(owner_actions.lift_hold(self.con, "x"), {"status": "refused", "why": "not confirmed"})
         self.assertTrue(owner_actions.confirmatory_hold(self.con))
         undo = self.lift_hold()
