@@ -330,6 +330,14 @@ def sockdir():
     return Path(tempfile.mkdtemp(prefix="fxp-", dir=base))
 
 
+def tool_problems(tools, cell):
+    """The init tool list must hold the subagent tool exactly when the cell has subagents. The frozen 2.1.319 binary
+    lists it as "Task", newer ones as "Agent"."""
+    if isinstance(tools, list) and any(t in tools for t in ("Agent", "Task")) != bool(cell["subagents"]):
+        return [f"tool list {tools} does not match subagents={cell['subagents']}"]
+    return []
+
+
 def run(ctx, run_id, exp_root):
     """Run, grade and record one trial. Returns the trial record. Raises TrialInfra."""
     from .taskgen import tree_sha
@@ -401,8 +409,7 @@ def run(ctx, run_id, exp_root):
     infra += effective_problems(log, cell, ctx.get("background_models") or ())
     infra += window_problems(log, ctx["window_tokens"])
     tools = tr["tools"]
-    if isinstance(tools, list) and ("Agent" in tools) != bool(cell["subagents"]):
-        infra.append(f"tool list {tools} does not match subagents={cell['subagents']}")
+    infra += tool_problems(tools, cell)
     g = grading.grade(work, tdir / "hidden", out / "grade", ctx.get("grade_files") or [], ) if not infra else None
     diff = work_diff(tdir / "files", work)
     (out / "work.diff").write_text(diff)
