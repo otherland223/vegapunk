@@ -6,8 +6,9 @@ the call comes from a subagent (a worker); the main agent (the orchestrator) is 
 For a worker:
 - Read, Write, Edit, MultiEdit, NotebookEdit: the resolved path (symlinks and `..` resolved) must be inside /work/app.
   Else the call is denied (exit 2, the reason goes back to the worker).
-- Grep, Glob: the search root (path, or the working folder) must be inside /work/app, and the pattern or glob must not
-  hold `..` or start with `/`. Else denied.
+- Grep, Glob: the search root (path, or the working folder) must be inside /work/app, Glob's pattern and Grep's glob must not
+  hold `..` or start with `/` (Grep's regex pattern is not a path and is not checked), and no symlink under the root may
+  point outside /work/app. Else denied.
 - Bash: the command is rewritten to run in a nested bwrap that sees only /usr, a fresh /tmp, its own /proc (new PID
   namespace, so /proc/<pid>/root of an outer process is not visible) and /work/app (read-write). docs/, TASK.md and
   every other file of /work are not there.
@@ -52,6 +53,23 @@ def inside(path, cwd):
     return r == ALLOW or r.startswith(ALLOW + "/"), r
 
 
+def outward_links(root, limit=20000):
+    """Symlinks under root (a folder or a file) whose target resolves outside ALLOW, first ones only. Fail closed:
+    a walk over more than `limit` entries counts as outward."""
+    if os.path.islink(root) or not os.path.isdir(root):
+        return [] if inside(root, WORK)[0] else [root]
+    out, n = [], 0
+    for d, dirs, files in os.walk(root, followlinks=False):
+        for name in dirs + files:
+            n += 1
+            p = os.path.join(d, name)
+            if os.path.islink(p) and not inside(p, WORK)[0]:
+                out.append(p)
+            if n > limit or len(out) >= 3:
+                return out or [root]
+    return out
+
+
 def wrap(command):
     """The Bash command, run in the nested sandbox. The working folder stays when it is inside /work/app, else it is
     /work (which there holds only app/, so `python3 -c "import app.stages..."` works as before)."""
@@ -72,12 +90,16 @@ def decide(h):
     if tool in SEARCH_TOOLS:
         root = inp.get("path") or cwd
         ok, r = inside(root, cwd) if isinstance(root, str) else (False, repr(root))
-        pats = [inp.get(k) for k in ("pattern", "glob") if isinstance(inp.get(k), str)]
-        bad = [x for x in pats if ".." in x or (tool == "Glob" and x.startswith("/"))]
+        # path patterns only: Glob's pattern and Grep's glob. Grep's pattern is a regex, `..` there is no path.
+        pats = [inp.get(k) for k in (("pattern",) if tool == "Glob" else ("glob",)) if isinstance(inp.get(k), str)]
+        bad = [x for x in pats if ".." in x or x.startswith("/")]
         if not ok:
             return "deny", f"search root {r} is outside {ALLOW}: pass path app/", None
         if bad:
             return "deny", f"pattern {bad[0]!r} leaves {ALLOW}", None
+        out = outward_links(r)
+        if out:   # Grep and Glob follow links: a link under the root that points outside app/ would leak
+            return "deny", f"{out[0]} under the search root points outside {ALLOW}", None
         return "pass", r, None
     if tool == "Bash":
         cmd = inp.get("command")

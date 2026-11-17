@@ -316,14 +316,15 @@ def docs_lines(files_dir):
 
 def worker_activity(path, lines=frozenset()):
     """What the workers (subagents) did with files, from the stream-json trajectory (the main study compliance check).
-    Per trial: worker tool calls, calls that name docs/ or TASK.md (docs_calls, by tool), those that returned without
-    an error (docs_reads), calls the worker guard denied (denied), and docs_lines_seen: distinct docs lines (see
-    docs_lines) that occur in a worker tool result but not in the handover prompt of that worker. Never raises."""
-    calls, prompts, by_parent = {}, {}, {}
+    Per trial: worker tool calls (and their ids and tools, for the guard match), calls that name docs/ or TASK.md
+    (docs_calls, by tool), those that returned without an error (docs_reads, by tool), calls whose result carries the
+    guard's deny mark (denied), worker Bash results with a "bwrap:" error (bwrap_errors), and docs_lines_seen: distinct
+    docs lines (see docs_lines) in a worker tool result that are in no handover prompt of the trial and in no text a
+    worker wrote (Write content, Edit new_string). Never raises."""
+    calls, prompts, by_parent, written, results = {}, [], {}, set(), []
     out = {"worker_tool_calls": 0, "docs_calls": 0, "docs_reads": 0, "denied": 0, "docs_calls_by_tool": {},
-           "docs_reads_by_tool": {}, "docs_lines_seen": 0, "workers": 0}
+           "docs_reads_by_tool": {}, "docs_lines_seen": 0, "workers": 0, "bwrap_errors": 0, "calls": {}}
     norm = lambda t: " ".join(t.split())   # noqa: E731
-    seen = set()
     try:
         for _, o in _objects(path):
             if not isinstance(o, dict):
@@ -339,13 +340,17 @@ def worker_activity(path, lines=frozenset()):
                         continue
                     inp = b.get("input") if isinstance(b.get("input"), dict) else {}
                     if not par:
-                        if b.get("name") in ("Agent", "Task") and isinstance(b.get("id"), str):
-                            prompts[b["id"]] = norm(str(inp.get("prompt") or ""))
+                        if b.get("name") in ("Agent", "Task"):
+                            prompts.append(norm(str(inp.get("prompt") or "")))
                         continue
                     tgt = _tool_target(b.get("name"), inp)
                     docs = any(x in tgt for x in DOCS_HINT) or (b.get("name") in ("Grep", "Glob") and tgt.endswith(" /work"))
                     calls[b.get("id")] = {"tool": str(b.get("name")), "docs": docs, "parent": par}
                     by_parent[par] = by_parent.get(par, 0) + 1
+                    for txt in [inp.get("content"), inp.get("new_string")] + [e.get("new_string") for e in inp.get("edits") or []
+                                                                              if isinstance(e, dict)]:
+                        if isinstance(txt, str):
+                            written |= {norm(x) for x in txt.splitlines()}
             elif o.get("type") == "user" and par:
                 for b in content:
                     if not (isinstance(b, dict) and b.get("type") == "tool_result"):
@@ -356,20 +361,27 @@ def worker_activity(path, lines=frozenset()):
                     text = _text_of(b.get("content"))
                     c["error"] = bool(b.get("is_error"))
                     c["denied"] = "factory guard" in text
-                    if lines and text:
-                        hp = prompts.get(c["parent"], "")
-                        for ln in text.splitlines():
-                            n = norm(ln)
-                            if len(n) >= DOCS_LINE_MIN and n not in seen:
-                                hit = next((x for x in lines if x in n or (len(n) >= DOCS_LINE_MIN and n in x)), None)
-                                if hit and hit not in hp:
-                                    seen.add(n)
+                    c["bwrap"] = c["tool"] == "Bash" and "bwrap:" in text
+                    results.append(text)
     except OSError:
         pass
+    seen = set()
+    if lines:
+        hp = " \n ".join(prompts)
+        for text in results:
+            for ln in text.splitlines():
+                n = norm(ln)
+                if len(n) < DOCS_LINE_MIN or n in seen:
+                    continue
+                hit = next((x for x in lines if x in n or n in x), None)
+                if hit and hit not in hp and hit not in written and not any(hit in w for w in written if len(w) >= DOCS_LINE_MIN):
+                    seen.add(n)
     out["worker_tool_calls"] = len(calls)
     out["workers"] = len(by_parent)
-    for c in calls.values():
+    for i, c in calls.items():
+        out["calls"][str(i)] = {"tool": c["tool"], "denied": bool(c.get("denied")), "has_result": "error" in c}
         out["denied"] += bool(c.get("denied"))
+        out["bwrap_errors"] += bool(c.get("bwrap"))
         if c["docs"]:
             out["docs_calls"] += 1
             out["docs_calls_by_tool"][c["tool"]] = out["docs_calls_by_tool"].get(c["tool"], 0) + 1
@@ -381,24 +393,66 @@ def worker_activity(path, lines=frozenset()):
     return out
 
 
+def docs_lines_in_diff(diff, lines):
+    """Distinct docs lines (docs_lines) on added lines of the final work diff in files outside docs/ and TASK.md: docs
+    text that an agent copied into a work file (a protocol deviation in a restricted cell, reported, not dropped)."""
+    norm = lambda t: " ".join(t.split())   # noqa: E731
+    found, cur = set(), None
+    for ln in diff.splitlines():
+        if ln.startswith("+++ "):
+            cur = ln[6:] if ln.startswith("+++ b/") else None
+            continue
+        if cur is None or cur.startswith("docs/") or cur == "TASK.md" or not ln.startswith("+"):
+            continue
+        n = norm(ln[1:])
+        if len(n) >= DOCS_LINE_MIN:
+            hit = next((x for x in lines if x in n or n in x), None)
+            if hit:
+                found.add(hit)
+    return len(found)
+
+
 def guard_entries(path):
     """The worker guard's log lines (sandbox/worker_guard.py), or [] when there is none."""
     return [o for _, o in _objects(path) if isinstance(o, dict)] if Path(path).is_file() else []
 
 
 def access_problems(cell, activity, guard_log):
-    """Infra reasons of a restricted trial: the workers used tools but the guard logged no worker call (the hook did
-    not run), or a worker file or search tool reached docs/ or TASK.md without an error (the guard let it through).
-    Bash calls are not counted here: the guard runs them in a nested sandbox without docs/, so naming docs/ there
-    reads nothing."""
+    """Infra reasons of a restricted trial (the guard did not do its job):
+    - the workers used tools but the guard logged no worker call (the hook did not run);
+    - a worker tool call (tool_use id) has no worker entry in the guard log (the hook crashed before it logged, or
+      was skipped);
+    - a worker Bash call has no `rewrite` decision (it ran outside the nested sandbox);
+    - the guard denied a call but the result has no deny mark (the decision did not apply, for example a timeout);
+    - a worker Read, Grep or Glob on docs/ or TASK.md returned without an error (the guard let it through);
+    - a worker Bash result has a "bwrap:" error (the nested sandbox failed).
+    Bash calls that only name docs/ are not counted: the nested sandbox has no docs/, so they read nothing."""
     if access_of(cell) != "restricted":
         return []
     p = []
     if activity["worker_tool_calls"] and not any(e.get("worker") for e in guard_log):
         p.append(f"worker guard logged no worker call, but the workers made {activity['worker_tool_calls']} tool calls")
+        return p
+    g = {}
+    for e in guard_log:
+        if e.get("worker") and e.get("tool_use_id"):
+            g.setdefault(e["tool_use_id"], []).append(e)
+    calls = activity.get("calls") or {}
+    missing = sorted(i for i in calls if i not in g)
+    if missing:
+        p.append(f"{len(missing)} worker tool calls have no guard log entry (first {missing[0][:40]})")
+    no_rw = sorted(i for i, c in calls.items() if c["tool"] == "Bash" and i in g and not any(e.get("decision") == "rewrite" for e in g[i]))
+    if no_rw:
+        p.append(f"{len(no_rw)} worker Bash calls were not rewritten into the nested sandbox")
+    not_applied = sorted(i for i, c in calls.items() if i in g and c["has_result"] and not c["denied"]
+                         and any(e.get("decision") == "deny" for e in g[i]))
+    if not_applied:
+        p.append(f"{len(not_applied)} worker calls the guard denied ran anyway (no deny mark in the result)")
     leaked = sum(n for t, n in activity["docs_reads_by_tool"].items() if t != "Bash")
     if leaked:
         p.append(f"{leaked} worker file or search calls on docs/ or TASK.md returned without an error: the guard let them through")
+    if activity.get("bwrap_errors"):
+        p.append(f"{activity['bwrap_errors']} worker Bash results have a bwrap error: the nested sandbox failed")
     return p
 
 
@@ -529,7 +583,8 @@ def run(ctx, run_id, exp_root):
     t1 = time.time()
     tr = parse_trajectory(out / "trajectory.jsonl", ctx["window_tokens"])
     guard_log = guard_entries(out / "guard.jsonl")
-    activity = worker_activity(out / "trajectory.jsonl", docs_lines(tdir / "files")) if cell["subagents"] else None
+    dlines = docs_lines(tdir / "files") if cell["subagents"] else set()
+    activity = worker_activity(out / "trajectory.jsonl", dlines) if cell["subagents"] else None
     log = proxy.read_log(out / "proxy.jsonl")
     res = tr["result"] or {}
     est = round(meter.spent, 6) if srv else None
@@ -552,6 +607,8 @@ def run(ctx, run_id, exp_root):
     g = grading.grade(work, tdir / "hidden", out / "grade", ctx.get("grade_files") or [], ) if not infra else None
     diff = work_diff(tdir / "files", work)
     (out / "work.diff").write_text(diff)
+    if activity is not None:
+        activity["docs_lines_in_work"] = docs_lines_in_diff(diff, dlines)
     shutil.rmtree(work, ignore_errors=True)
     last = next((e for e in reversed(log) if e.get("usage")), None)
     last_in = sum((last or {}).get("usage", {}).get(k, 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))

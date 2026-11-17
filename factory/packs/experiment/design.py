@@ -32,7 +32,8 @@ those cells run on its tasks (a between-task factor, for example worker access).
 shuffle of all allowed (task, cell) pairs, so the strata interleave in time. A stratum may set `block` (1, 2, ...):
 then the trials of block 1 come first in the order (in their own seeded shuffle), then block 2, and so on, and every
 order entry carries its block. A staged study is then one design: `schedule --limit <trials of block 1>` queues
-exactly block 1. Without strata nothing changes.
+exactly block 1. Design key `order_unit` "task" orders whole tasks (the cells of a task together, in their own
+seeded order), so a spend stop or a --limit cuts at most one task. Without strata nothing changes.
 
 Worker access (the main study): a subagent cell may set `worker_access` to "docs" (the default, as before) or
 "restricted": the harness then adds a PreToolUse hook (sandbox/worker_guard.py, in HARNESS_FILES) that limits
@@ -504,6 +505,8 @@ def problems(spec):
         p.append("taskgen.n: at least 50 tasks (D-030, min_units)")
     if not isinstance(spec.get("order_seed"), int):
         p.append("order_seed: a whole number")
+    if spec.get("order_unit", "trial") not in ("trial", "task"):
+        p.append("order_unit: trial (default, every trial shuffled) or task (tasks shuffled, the cells of a task together)")
     if not spec.get("primary_contrast"):
         p.append("primary_contrast: one per question, named before any trial")
     lim = spec.get("limits") or {}
@@ -533,22 +536,34 @@ def harness_sha():
     return h.hexdigest()
 
 
-def trial_order(cells, tasks, seed, replicates=1, allowed=None, blocks=None):
+def trial_order(cells, tasks, seed, replicates=1, allowed=None, blocks=None, by_task=False):
     """The seeded order of all (task, cell) trials: the same seed gives the same order (pass 12). With replicates > 1,
     replicate r is its own block in its own seeded order (block 1 has the order of a design without replicates), and
     each entry carries its replicate (1 to replicates). With replicates 1 the entries are as before, without the key.
     allowed ({task: cell ids}) drops the other pairs. blocks ({task: block}) puts block 1 first, then block 2, each in its
-    own seeded shuffle, and adds `block` to every entry."""
+    own seeded shuffle, and adds `block` to every entry. by_task (design key order_unit "task"): the tasks in a seeded
+    order, and the cells of each task next to each other in their own seeded order, so a stop cuts at most one task."""
     if blocks:
         out = []
         for b in sorted(set(blocks.values())):
-            part = trial_order(cells, [t for t in tasks if blocks[t] == b], f"{seed}:block:{b}", replicates, allowed)
+            part = trial_order(cells, [t for t in tasks if blocks[t] == b], f"{seed}:block:{b}", replicates, allowed,
+                               by_task=by_task)
             out += [dict(e, index=len(out) + k, block=b) for k, e in enumerate(part)]
         return out
     out = []
     for r in range(1, replicates + 1):
-        pairs = [(t, c) for t in sorted(tasks) for c in sorted(cells) if allowed is None or c in allowed[t]]
-        random.Random(f"order:{seed}" if r == 1 else f"order:{seed}:replicate:{r}").shuffle(pairs)
+        rng = random.Random(f"order:{seed}" if r == 1 else f"order:{seed}:replicate:{r}")
+        if by_task:
+            ts = sorted(tasks)
+            rng.shuffle(ts)
+            pairs = []
+            for t in ts:
+                cs = [c for c in sorted(cells) if allowed is None or c in allowed[t]]
+                rng.shuffle(cs)
+                pairs += [(t, c) for c in cs]
+        else:
+            pairs = [(t, c) for t in sorted(tasks) for c in sorted(cells) if allowed is None or c in allowed[t]]
+            rng.shuffle(pairs)
         for t, c in pairs:
             e = {"index": len(out), "task": t, "cell": c}
             if replicates > 1:
@@ -564,7 +579,7 @@ def build(spec, tasks):
     d["harness_sha"] = harness_sha()
     d["prompt_lengths"] = prompt_lengths(d["cells"])
     d["order"] = trial_order([c["id"] for c in d["cells"]], [t["id"] for t in tasks], d["order_seed"], replicates_of(d),
-                             allowed_cells(d, tasks), blocks_of(d, tasks))
+                             allowed_cells(d, tasks), blocks_of(d, tasks), d.get("order_unit") == "task")
     d["format"] = "factory-experiment-design-v1"
     return d
 
@@ -615,7 +630,8 @@ def render_md(d, s):
           + (f"{replicates_of(d)} replicates per task and cell, each replicate in its own seeded order block. "
              if replicates_of(d) > 1 else "One replicate per task and cell. ")
           + "Hashes of task files and hidden tests are in design.json.", "",
-          f"Trial order: seeded ({d['order_seed']}), {len(d['order'])} trials.", "",
+          f"Trial order: seeded ({d['order_seed']}), {len(d['order'])} trials"
+          + (", whole tasks (the cells of a task together)." if d.get("order_unit") == "task" else "."), "",
           "## Limits and stops", "", f"Limits: {json.dumps(d['limits'], sort_keys=True)}. A trial that hits a limit ends with "
           "outcome `limit` and is not retried.", f"Stops: spend {d['stop']['spend_usd']} USD (E6), infrastructure failures above "
           f"{d['stop']['infra_rate']:.0%} in any cell (owner point). No stop on observed outcomes." +
