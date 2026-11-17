@@ -14,6 +14,8 @@ export type Config = {
   spec: string;           // spec.html served at /spec
   port: number;
   host: string;           // the one host name the server answers to (cookie scope)
+  noLoginFrom: string[];  // peer addresses that skip the login (owner, 2026-11-17, temporary). Empty by default.
+  bind: string[];         // listen addresses; default loopback only. A tailnet address may be added (owner, 2026-11-17)
   langfuseProject: string;
   langfuseBase: string;
 };
@@ -38,6 +40,8 @@ export function loadConfig(): Config {
     spec: env.FACTORY_SPEC || file.spec || "/srv/work/studies/docs/factory/spec.html",
     port: Number(env.FACTORY_CP_PORT || file.port || 7480),
     host: env.FACTORY_CP_HOST || file.host || "factory.localhost",
+    noLoginFrom: (env.FACTORY_CP_NOLOGIN_FROM || file.noLoginFrom || "").split(",").map((x) => x.trim()).filter(Boolean),
+    bind: (env.FACTORY_CP_BIND || file.bind || "127.0.0.1,::1").split(",").map((x) => x.trim()).filter(Boolean),
     langfuseProject: file.langfuseProject || "",
     langfuseBase: file.langfuseBase || "http://127.0.0.1:3000",
   };

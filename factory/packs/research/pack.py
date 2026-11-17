@@ -3345,7 +3345,8 @@ def check_output(con, proj, task, out, wt):
         if out.get("script") != want or changed != [want]:
             p.append(f"the re-derivation run must write exactly its own script {want}, it changed {changed[:5]}")
     if tt == "interpret":
-        have = {r["name"] for r in con.execute("SELECT name FROM numbers WHERE project=?", (proj["id"],))}
+        rows = con.execute("SELECT run, name FROM numbers WHERE project=?", (proj["id"],)).fetchall()
+        have = {r["name"] for r in rows} | {f"{r['run']}:{r['name']}" for r in rows}   # bare or run-qualified refs
         unestimable = {f"{r['run']}:{r['name']}" for r in con.execute("SELECT run, name FROM numbers WHERE project=? AND value IS NULL",
                                                                        (proj["id"],))}
         import re as _re

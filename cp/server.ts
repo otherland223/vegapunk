@@ -1,6 +1,6 @@
 // Factory control plane (D-019): a local web server for the owner. Node 26, no dependencies.
 // Reads the ledger read-only, takes computed data from `factory view`, and changes state only by
-// running allow-listed `factory` commands. Binds to 127.0.0.1. Never signs a checkpoint.
+// running allow-listed `factory` commands. Binds to loopback (more addresses only by config). Never signs a checkpoint.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -148,13 +148,15 @@ export function start(cfg: Config = loadConfig()) {
                     { "Set-Cookie": `cp_session=${sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_IDLE_S}` });
       }
 
+      const peer = (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+      const noLogin = cfg.noLoginFrom.includes(peer);   // owner's own other machine on the tailnet: no login (temporary)
       const sid = cookie(req, "cp_session");
       const seen = sessions.get(sid);
-      if (!sid || !seen || Date.now() / 1000 - seen > SESSION_IDLE_S) {
+      if (!noLogin && (!sid || !seen || Date.now() / 1000 - seen > SESSION_IDLE_S)) {
         if (sid) sessions.delete(sid);
         return send(res, 401, layout("Log in", "<p>Not logged in. Run <code>factory-cp open</code> in a terminal.</p>"));
       }
-      sessions.set(sid, Date.now() / 1000);
+      if (!noLogin) sessions.set(sid, Date.now() / 1000);
 
       if (path.startsWith("/static/")) return serveStatic(res, path);
       if (path === "/events") {
@@ -225,15 +227,19 @@ export function start(cfg: Config = loadConfig()) {
     return send(res, 200, readFileSync(f, "utf8"), TYPES[extname(f)] || "text/plain", { "Cache-Control": "max-age=60" });
   }
 
-  server.listen(cfg.port, "127.0.0.1");
-  // factory.localhost may resolve to ::1 only: listen on the IPv6 loopback too (still local-only)
-  const server6 = createServer((req, res) => server.emit("request", req, res));
-  server6.on("error", () => undefined);   // a machine without IPv6 keeps the IPv4 listener
-  server6.listen(cfg.port, "::1");
+  // listen on cfg.bind: loopback by default (127.0.0.1 and ::1). Extra addresses (a tailnet address) only by config.
+  const [first, ...rest] = cfg.bind.length ? cfg.bind : ["127.0.0.1"];
+  server.listen(cfg.port, first);
+  const extra = rest.map((addr) => {
+    const s = createServer((req, res) => server.emit("request", req, res));
+    s.on("error", () => undefined);   // a missing address (no IPv6, tailnet down) keeps the other listeners
+    s.listen(cfg.port, addr);
+    return s;
+  });
   poll();
   return {
     server, sessions, pages,
-    close: () => new Promise<void>((r) => { clearInterval(timer); clearInterval(catchUp); specWatch?.close(); server6.close(); for (const c of clients) c.end(); server.close(() => r()); db.close(); }),
+    close: () => new Promise<void>((r) => { clearInterval(timer); clearInterval(catchUp); specWatch?.close(); for (const s of extra) s.close(); for (const c of clients) c.end(); server.close(() => r()); db.close(); }),
   };
 }
 

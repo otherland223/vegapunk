@@ -25,6 +25,9 @@ from . import grading, proxy
 
 HERE = Path(__file__).resolve().parent
 LAUNCH = HERE / "sandbox" / "launch.py"
+GUARD = HERE / "sandbox" / "worker_guard.py"   # PreToolUse hook of a restricted cell (the main study)
+ACCESS = ("docs", "restricted")   # cell key worker_access, default docs
+GUARD_CMD = "/usr/bin/python3 -I /opt/factory/worker_guard.py"
 PORT = 18080   # inside the sandbox's own network namespace
 TOOLS = ["Read", "Write", "Edit", "Bash", "Glob", "Grep"]
 BASE_ENV = {"HOME": "/home/trial", "PATH": "/usr/bin:/bin", "TMPDIR": "/tmp", "LANG": "C.UTF-8", "TERM": "dumb",
@@ -57,8 +60,17 @@ def tools_for(cell):
     return TOOLS + (["Agent"] if cell["subagents"] else [])
 
 
+def access_of(cell):
+    """The cell's worker access: "docs" (default: workers read every file of /work) or "restricted" (workers see
+    only their handover and the files under app/, enforced by the worker guard hook)."""
+    return cell.get("worker_access") or "docs"
+
+
 def settings_for(cell):
-    return {"permissions": {"defaultMode": "dontAsk", "allow": tools_for(cell)}}
+    s = {"permissions": {"defaultMode": "dontAsk", "allow": tools_for(cell)}}
+    if access_of(cell) == "restricted":
+        s["hooks"] = {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": GUARD_CMD, "timeout": 20}]}]}
+    return s
 
 
 def claude_args(cell, limits):
@@ -93,6 +105,7 @@ def sandbox_cmd(binary, work, sockdir, settings, cell, limits, auth_kind, mem_mb
            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home", "--dir", "/home/trial",
            "--ro-bind", str(Path(binary).resolve()), "/opt/claude/claude",
            "--ro-bind", str(LAUNCH), "/opt/factory/launch.py", "--ro-bind", str(Path(settings).resolve()), "/opt/factory/settings.json",
+           *(["--ro-bind", str(GUARD), "/opt/factory/worker_guard.py"] if access_of(cell) == "restricted" else []),
            "--bind", str(Path(sockdir).resolve()), "/run/factory",
            "--bind", str(Path(work).resolve()), "/work", "--chdir", "/work"]
     for k, v in sorted(sandbox_env(cell, auth_kind).items()):
@@ -268,6 +281,127 @@ def parse_trajectory(path, window):
             "handovers": ho.result()}
 
 
+WORKER_PATH_KEYS = ("file_path", "notebook_path", "path")
+DOCS_HINT = ("docs/", "/docs", "TASK.md")
+DOCS_LINE_MIN = 60   # characters: shorter docs lines are too common to count as seen
+
+
+def _tool_target(name, inp):
+    """The text of a tool call that names what it reads: its path (file tools), path + pattern + glob (search tools)
+    or its command (Bash)."""
+    if not isinstance(inp, dict):
+        return ""
+    if name == "Bash":
+        return str(inp.get("command") or "")
+    if name in ("Grep", "Glob"):
+        return " ".join(str(inp.get(k) or "") for k in ("path", "pattern", "glob")) + ("" if inp.get("path") else " /work")
+    return " ".join(str(inp.get(k) or "") for k in WORKER_PATH_KEYS)
+
+
+def docs_lines(files_dir):
+    """Distinctive lines of the task's documents (docs/ and TASK.md): at least DOCS_LINE_MIN characters after
+    whitespace is squeezed, and not in any file under app/. A worker tool result that holds one has seen docs text."""
+    root = Path(files_dir)
+    norm = lambda t: " ".join(t.split())   # noqa: E731
+    app = set()
+    for f in (root / "app").rglob("*") if (root / "app").is_dir() else []:
+        if f.is_file():
+            app |= {norm(x) for x in f.read_text(errors="replace").splitlines()}
+    out = set()
+    for f in [*((root / "docs").rglob("*") if (root / "docs").is_dir() else []), root / "TASK.md"]:
+        if f.is_file():
+            out |= {x for x in (norm(y) for y in f.read_text(errors="replace").splitlines()) if len(x) >= DOCS_LINE_MIN} - app
+    return out
+
+
+def worker_activity(path, lines=frozenset()):
+    """What the workers (subagents) did with files, from the stream-json trajectory (the main study compliance check).
+    Per trial: worker tool calls, calls that name docs/ or TASK.md (docs_calls, by tool), those that returned without
+    an error (docs_reads), calls the worker guard denied (denied), and docs_lines_seen: distinct docs lines (see
+    docs_lines) that occur in a worker tool result but not in the handover prompt of that worker. Never raises."""
+    calls, prompts, by_parent = {}, {}, {}
+    out = {"worker_tool_calls": 0, "docs_calls": 0, "docs_reads": 0, "denied": 0, "docs_calls_by_tool": {},
+           "docs_reads_by_tool": {}, "docs_lines_seen": 0, "workers": 0}
+    norm = lambda t: " ".join(t.split())   # noqa: E731
+    seen = set()
+    try:
+        for _, o in _objects(path):
+            if not isinstance(o, dict):
+                continue
+            m = o.get("message")
+            content = m.get("content") if isinstance(m, dict) else None
+            if not isinstance(content, list):
+                continue
+            par = o.get("parent_tool_use_id")
+            if o.get("type") == "assistant":
+                for b in content:
+                    if not (isinstance(b, dict) and b.get("type") == "tool_use"):
+                        continue
+                    inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+                    if not par:
+                        if b.get("name") in ("Agent", "Task") and isinstance(b.get("id"), str):
+                            prompts[b["id"]] = norm(str(inp.get("prompt") or ""))
+                        continue
+                    tgt = _tool_target(b.get("name"), inp)
+                    docs = any(x in tgt for x in DOCS_HINT) or (b.get("name") in ("Grep", "Glob") and tgt.endswith(" /work"))
+                    calls[b.get("id")] = {"tool": str(b.get("name")), "docs": docs, "parent": par}
+                    by_parent[par] = by_parent.get(par, 0) + 1
+            elif o.get("type") == "user" and par:
+                for b in content:
+                    if not (isinstance(b, dict) and b.get("type") == "tool_result"):
+                        continue
+                    c = calls.get(b.get("tool_use_id"))
+                    if c is None:
+                        continue
+                    text = _text_of(b.get("content"))
+                    c["error"] = bool(b.get("is_error"))
+                    c["denied"] = "factory guard" in text
+                    if lines and text:
+                        hp = prompts.get(c["parent"], "")
+                        for ln in text.splitlines():
+                            n = norm(ln)
+                            if len(n) >= DOCS_LINE_MIN and n not in seen:
+                                hit = next((x for x in lines if x in n or (len(n) >= DOCS_LINE_MIN and n in x)), None)
+                                if hit and hit not in hp:
+                                    seen.add(n)
+    except OSError:
+        pass
+    out["worker_tool_calls"] = len(calls)
+    out["workers"] = len(by_parent)
+    for c in calls.values():
+        out["denied"] += bool(c.get("denied"))
+        if c["docs"]:
+            out["docs_calls"] += 1
+            out["docs_calls_by_tool"][c["tool"]] = out["docs_calls_by_tool"].get(c["tool"], 0) + 1
+            ok = "error" in c and not c["error"] and not c.get("denied")
+            out["docs_reads"] += ok
+            if ok:
+                out["docs_reads_by_tool"][c["tool"]] = out["docs_reads_by_tool"].get(c["tool"], 0) + 1
+    out["docs_lines_seen"] = len(seen)
+    return out
+
+
+def guard_entries(path):
+    """The worker guard's log lines (sandbox/worker_guard.py), or [] when there is none."""
+    return [o for _, o in _objects(path) if isinstance(o, dict)] if Path(path).is_file() else []
+
+
+def access_problems(cell, activity, guard_log):
+    """Infra reasons of a restricted trial: the workers used tools but the guard logged no worker call (the hook did
+    not run), or a worker file or search tool reached docs/ or TASK.md without an error (the guard let it through).
+    Bash calls are not counted here: the guard runs them in a nested sandbox without docs/, so naming docs/ there
+    reads nothing."""
+    if access_of(cell) != "restricted":
+        return []
+    p = []
+    if activity["worker_tool_calls"] and not any(e.get("worker") for e in guard_log):
+        p.append(f"worker guard logged no worker call, but the workers made {activity['worker_tool_calls']} tool calls")
+    leaked = sum(n for t, n in activity["docs_reads_by_tool"].items() if t != "Bash")
+    if leaked:
+        p.append(f"{leaked} worker file or search calls on docs/ or TASK.md returned without an error: the guard let them through")
+    return p
+
+
 def effective_problems(log, cell, background=()):
     """Pass 5: every request's model is allowed for the cell, and the main model ran at the cell's effort."""
     p = []
@@ -389,9 +523,13 @@ def run(ctx, run_id, exp_root):
     finally:
         if srv:
             proxy.stop(srv)
+        if (sd / "guard.jsonl").is_file() and not (sd / "guard.jsonl").is_symlink():
+            shutil.copyfile(sd / "guard.jsonl", out / "guard.jsonl")
         shutil.rmtree(sd, ignore_errors=True)
     t1 = time.time()
     tr = parse_trajectory(out / "trajectory.jsonl", ctx["window_tokens"])
+    guard_log = guard_entries(out / "guard.jsonl")
+    activity = worker_activity(out / "trajectory.jsonl", docs_lines(tdir / "files")) if cell["subagents"] else None
     log = proxy.read_log(out / "proxy.jsonl")
     res = tr["result"] or {}
     est = round(meter.spent, 6) if srv else None
@@ -410,6 +548,7 @@ def run(ctx, run_id, exp_root):
     infra += window_problems(log, ctx["window_tokens"])
     tools = tr["tools"]
     infra += tool_problems(tools, cell)
+    infra += access_problems(cell, activity, guard_log) if activity is not None else []
     g = grading.grade(work, tdir / "hidden", out / "grade", ctx.get("grade_files") or [], ) if not infra else None
     diff = work_diff(tdir / "files", work)
     (out / "work.diff").write_text(diff)
@@ -433,7 +572,11 @@ def run(ctx, run_id, exp_root):
         "append_system_prompt_chars_div4": sp_rec["chars_div4"], "append_system_prompt_sha256": sp_rec["sha256"],
         "agent_names": cell.get("agent_names") or {},
         "compactions": tr["compactions"], "n_compactions": len(tr["compactions"]), "subagent_calls": tr["subagent_calls"],
-        "handovers": tr["handovers"],
+        "handovers": tr["handovers"], "worker_access": access_of(cell), "stratum": task.get("stratum"),
+        "worker_activity": activity,
+        "guard": {"entries": len(guard_log), "worker_entries": sum(1 for e in guard_log if e.get("worker")),
+                  "denied": sum(1 for e in guard_log if e.get("decision") == "deny"),
+                  "rewritten": sum(1 for e in guard_log if e.get("decision") == "rewrite")} if access_of(cell) == "restricted" else None,
         "tools_seen": tools, "last_input_tokens": last_in, "fill_pct_last": round(100 * last_in / ctx["window_tokens"], 2),
         "limit": limit, "turns": res.get("num_turns"), "result_subtype": res.get("subtype"),
         "tests": g["tests"] if g else [], "tests_passed": g["passed"] if g else None, "tests_total": g["total"] if g else None,

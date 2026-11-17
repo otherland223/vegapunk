@@ -14,8 +14,9 @@ ceil(chars / 4), not a tokenizer count: real token counts come from the pilot. b
 (chars, chars_div4, sha256) per cell, and every trial record carries the text, its length and sha. A prompt that
 names a grade file or a hidden test is refused. design.py is part of the harness sha, so the prompt code is pinned.
 
-Task families (Z09): `taskgen.family` names the generator, "v1" (default, taskgen.py) or "q" (taskgen_seq.py, the
-sequential family Q, alias "z91-q-v1"). Both are in HARNESS_FILES. A spec may give `taskgen.generator_sha256`, which must
+Task families (Z09): `taskgen.family` names the generator, "v1" (default, taskgen.py), "q" (taskgen_seq.py, the
+sequential family Q, alias "z91-q-v1") or "q2" (taskgen_seq2.py, the hard variant of Q, alias "z91-q2-v1"). All are in
+HARNESS_FILES. A spec may give `taskgen.generator_sha256`, which must
 match the pack's file. Replicates: `replicates` (1 to 5, default 1) runs every (task, cell) pair that many times. Each
 replicate r has its own seeded order block (replicate 1 keeps the seed of a design without replicates), and every order
 entry and trial carries its replicate. A spec without `replicates` gives the same design record as before (every trial
@@ -23,6 +24,19 @@ record now carries `replicate`, 1 by default). The spend stop (stop.spend_usd, E
 not one per replicate: trials run in the design order, replicate by replicate, so a stop can cut the later replicates
 (replicate is confounded with time). design_warnings() names a stop below the trial count times a given
 cost_per_cell_usd estimate. `taskgen.size` keys and bounds are checked per family (SIZE_BOUNDS).
+
+Task strata (the main study): `taskgen.strata` is an optional list of {id, seed, n, size, cells}. Each stratum is generated
+with its own seed and size by the family's generator, its tasks carry `stratum`, and `taskgen.n` must be the sum of
+the strata's n (seed and size at the top are then not used and may be left out). A stratum may name `cells`: only
+those cells run on its tasks (a between-task factor, for example worker access). The trial order is one seeded
+shuffle of all allowed (task, cell) pairs, so the strata interleave in time. A stratum may set `block` (1, 2, ...):
+then the trials of block 1 come first in the order (in their own seeded shuffle), then block 2, and so on, and every
+order entry carries its block. A staged study is then one design: `schedule --limit <trials of block 1>` queues
+exactly block 1. Without strata nothing changes.
+
+Worker access (the main study): a subagent cell may set `worker_access` to "docs" (the default, as before) or
+"restricted": the harness then adds a PreToolUse hook (sandbox/worker_guard.py, in HARNESS_FILES) that limits
+the workers, never the main agent, to app/ (harness.py, worker_activity and access_problems).
 """
 import hashlib
 import json
@@ -30,7 +44,7 @@ import random
 import re
 from pathlib import Path
 
-from . import taskgen, taskgen_seq
+from . import taskgen, taskgen_seq, taskgen_seq2
 
 GRADE_FILES = taskgen.GRADE_FILES
 
@@ -38,24 +52,33 @@ ID = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
 SONNET = "claude-sonnet-5-5"   # the current Sonnet (claude-api skill, models table cached 2026-10-06)
 PRICES_SONNET = {"input": 2.0, "output": 10.0, "cache_read": 0.2, "cache_write": 2.5,
                  "date": "2026-10-06", "note": "per million tokens; cache_write assumed 1.25 x input [unverified]"}
-HARNESS_FILES = ("harness.py", "grading.py", "proxy.py", "sandbox/launch.py", "sandbox/grade.py", "taskgen.py", "taskgen_seq.py", "design.py")
-CELL_KEYS = {"id", "model", "effort", "autocompact", "subagents", "subagent_model", "env", "append_system_prompt", "agent_names"}
+HARNESS_FILES = ("harness.py", "grading.py", "proxy.py", "sandbox/launch.py", "sandbox/grade.py", "taskgen.py", "taskgen_seq.py", "taskgen_seq2.py", "design.py",
+                 "sandbox/worker_guard.py")
+CELL_KEYS = {"id", "model", "effort", "autocompact", "subagents", "subagent_model", "env", "append_system_prompt", "agent_names",
+             "worker_access"}
+ACCESS = ("docs", "restricted")
+STRATUM_KEYS = {"id", "seed", "n", "size", "cells", "block"}
 PLACEHOLDER = re.compile(r"\{\{name:([a-z][a-z0-9_-]{0,30})\}\}")
 ROLE = re.compile(r"[a-z][a-z0-9_-]{0,30}")
 APPEND_MAX_CHARS = 20000
 PROMPT_MAX_BYTES = 100000   # the substituted prompt as the binary gets it, UTF-8
 NAME_FORBIDDEN = set(";={}\n")
 UNITS = ("chars", "chars_div4")
-FAMILIES = {"v1": ("taskgen.py", taskgen), "q": ("taskgen_seq.py", taskgen_seq)}
-FAMILY_ALIASES = {"v1": "v1", "factory-taskgen-v1": "v1", "q": "q", "z91-q-v1": "q"}
+FAMILIES = {"v1": ("taskgen.py", taskgen), "q": ("taskgen_seq.py", taskgen_seq), "q2": ("taskgen_seq2.py", taskgen_seq2)}
+FAMILY_ALIASES = {"v1": "v1", "factory-taskgen-v1": "v1", "q": "q", "z91-q-v1": "q", "q2": "q2", "z91-q2-v1": "q2"}
 MAX_REPLICATES = 5
-assert taskgen_seq.GRADE_FILES == taskgen.GRADE_FILES   # one grade allowlist for all families (E3)
+assert taskgen_seq.GRADE_FILES == taskgen_seq2.GRADE_FILES == taskgen.GRADE_FILES   # one grade allowlist for all families (E3)
 
 
 # taskgen.size per family: {key: (lowest, highest)}, whole numbers. 36 = len(WORDS) of both generators: every stage
 # needs its own name (q draws names[i] for stage i, v1 samples stages + stages * decoys names and drops the rest).
 SIZE_BOUNDS = {"v1": {"stages": (1, 36), "decoys": (0, 10), "amendments": (0, 20), "filler": (1, 20), "notes": (0, 20)},
-               "q": {"stages": (2, 36), "decoys": (0, 10), "amendments": (0, 20), "filler": (1, 20), "notes": (0, 20)}}
+               "q": {"stages": (2, 36), "decoys": (0, 10), "amendments": (0, 20), "filler": (1, 20), "notes": (0, 20)},
+               # q2: stages + decoys <= 36 names (checked in size_problems); every key is optional (DEFAULT_SIZE)
+               "q2": {"stages": (2, 30), "steps": (1, 2), "decoys": (0, 20), "superseded": (0, 30), "amendments": (0, 40),
+                      "withdrawals": (0, 20), "reinstated": (0, 10), "planned": (0, 10), "errata": (0, 20), "indirect": (0, 20),
+                      "decoy_amendments": (0, 20), "filler": (1, 20), "notes": (0, 20), "conv_c": (0, 30), "conv_h": (0, 30),
+                      "conv_z": (0, 30)}}
 
 
 def family_of(tg):
@@ -87,6 +110,10 @@ def size_problems(family, size):
         v = size.get(k)
         if k in size and (isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi):
             p.append(f"taskgen.size.{k}: a whole number from {lo} to {hi} for family {family}, not {v!r}")
+    if family == "q2" and not p:
+        full = {**taskgen_seq2.DEFAULT_SIZE, **size}
+        if full["stages"] + full["decoys"] > len(taskgen_seq2.WORDS):
+            p.append(f"taskgen.size: stages + decoys at most {len(taskgen_seq2.WORDS)} for family q2 (one name each)")
     return p
 
 
@@ -117,6 +144,21 @@ def design_warnings(spec):
     r = replicates_of(spec)
     if not isinstance(tg.get("n"), int) or isinstance(r, bool) or not isinstance(r, int):
         return []
+    if tg.get("strata") and any("cells" in x for x in tg["strata"] if isinstance(x, dict)):
+        try:
+            est, by = 0.0, {c: 0 for c in cells}
+            for x in tg["strata"]:
+                for c in x.get("cells") or cells:
+                    by[c] += x["n"] * r
+            cpc = spec.get("cost_per_cell_usd")
+            est = sum((cpc if isinstance(cpc, (int, float)) else cpc[c]) * k for c, k in by.items())
+        except (TypeError, KeyError, AttributeError):
+            return []
+        stop = (spec.get("stop") or {}).get("spend_usd")
+        if isinstance(stop, (int, float)) and stop < est:
+            return [f"stop.spend_usd {stop} USD is below the planned cost of {est:.2f} USD (strata, cost_per_cell_usd): "
+                    "the spend stop will cut the design"]
+        return []
     w = spend_warning((spec.get("stop") or {}).get("spend_usd"), spec.get("cost_per_cell_usd"), cells, tg["n"] * r)
     return [w] if w else []
 
@@ -127,6 +169,98 @@ def generator_sha(family):
 
 def replicates_of(spec):
     return spec.get("replicates", 1) if isinstance(spec, dict) else 1
+
+
+def strata_of(tg):
+    """The task strata of a taskgen block: its `strata` list, or one stratum (id None) from seed, n and size."""
+    if isinstance(tg, dict) and tg.get("strata") is not None:
+        return tg["strata"]
+    tg = tg if isinstance(tg, dict) else {}
+    return [{"id": None, "seed": tg.get("seed"), "n": tg.get("n"), "size": tg.get("size")}]
+
+
+def strata_problems(tg, cell_ids):
+    st = tg.get("strata")
+    if st is None:
+        return []
+    if not isinstance(st, list) or not st or not all(isinstance(x, dict) for x in st):
+        return ["taskgen.strata: a non-empty list of {id, seed, n, size, cells}"]
+    p, ids, seeds = [], [], []
+    for x in st:
+        if set(x) - STRATUM_KEYS or not {"id", "seed", "n", "size"} <= set(x):
+            p.append(f"taskgen.strata: each stratum has keys id, seed, n, size and an optional cells, not {sorted(x)}")
+            continue
+        if not ID.fullmatch(str(x["id"])):
+            p.append(f"taskgen.strata: id {x['id']!r}: lower case letters, digits and dashes")
+        if isinstance(x["seed"], bool) or not isinstance(x["seed"], int):
+            p.append(f"taskgen.strata {x['id']}: seed is a whole number")
+        if isinstance(x["n"], bool) or not isinstance(x["n"], int) or x["n"] < 1:
+            p.append(f"taskgen.strata {x['id']}: n is a whole number of at least 1")
+        if "block" in x and (isinstance(x["block"], bool) or not isinstance(x["block"], int) or x["block"] < 1):
+            p.append(f"taskgen.strata {x['id']}: block is a whole number of at least 1")
+        if "cells" in x and (not isinstance(x["cells"], list) or not x["cells"] or not set(x["cells"]) <= set(cell_ids)
+                             or len(set(x["cells"])) != len(x["cells"])):
+            p.append(f"taskgen.strata {x['id']}: cells is a non-empty list of distinct cell ids of this design")
+        ids.append(x["id"])
+        seeds.append(x["seed"])
+    if len(set(map(str, ids))) != len(ids):
+        p.append("taskgen.strata: ids must be unique")
+    if len(set(map(str, seeds))) != len(seeds):
+        p.append("taskgen.strata: seeds must be unique (task ids come from the seed)")
+    if not p and any("block" in x for x in st) and not all("block" in x for x in st):
+        p.append("taskgen.strata: either every stratum has a block or none")
+    if not p and tg.get("n") != sum(x["n"] for x in st):
+        p.append(f"taskgen.n must be the sum of the strata's n ({sum(x['n'] for x in st)})")
+    if not p:
+        used = set().union(*[set(x.get("cells") or cell_ids) for x in st])
+        if set(cell_ids) - used:
+            p.append(f"taskgen.strata: cells {sorted(set(cell_ids) - used)} run on no stratum")
+    return p
+
+
+def write_taskset(tg, root, licence, register_row):
+    """Generate the task set of a taskgen block under root and return the task list. With strata, every task carries
+    its stratum id. Raises ValueError if two tasks get the same id."""
+    gen, out = generator(tg), []
+    for x in strata_of(tg):
+        tasks = gen.write_taskset(root, x["seed"], x["n"], x["size"], licence, register_row)
+        if x["id"] is not None:
+            for t in tasks:
+                t["stratum"] = x["id"]
+        out += tasks
+    ids = [t["id"] for t in out]
+    if len(set(ids)) != len(ids):
+        raise ValueError("taskgen.strata: two tasks have the same id")
+    return out
+
+
+def allowed_cells(spec, tasks):
+    """{task id: allowed cell ids} from the strata's cells, or None when every cell runs on every task."""
+    st = (spec.get("taskgen") or {}).get("strata")
+    if not st or not any("cells" in x for x in st):
+        return None
+    cells = [c["id"] for c in spec["cells"]]
+    by = {x["id"]: x.get("cells") or cells for x in st}
+    return {t["id"]: by[t["stratum"]] for t in tasks}
+
+
+def blocks_of(spec, tasks):
+    """{task id: block} from the strata's blocks, or None when the strata have no blocks."""
+    st = (spec.get("taskgen") or {}).get("strata")
+    if not st or not all("block" in x for x in st):
+        return None
+    by = {x["id"]: x["block"] for x in st}
+    return {t["id"]: by[t["stratum"]] for t in tasks}
+
+
+def planned_trials(spec):
+    """Trials per replicate: (task, cell) pairs the strata allow."""
+    tg = spec["taskgen"]
+    cells = [c["id"] for c in spec.get("cells") or [] if isinstance(c, dict)]
+    st = tg.get("strata")
+    if not st:
+        return tg["n"] * len(cells)
+    return sum(x["n"] * len(x.get("cells") or cells) for x in st)
 # grader leak (E3): a prompt must not name the grade files or the hidden tests. The names of the stage tests depend on
 # the generated task set and are checked in pack.add_design (leak_problems); these are fixed for every task set.
 GRADE_PATH = re.compile(r"app/[\w./*-]*\.py")
@@ -331,6 +465,10 @@ def problems(spec):
             p.append(f"cell {x['id']}: autocompact is a token count within the window, or 'off'")
         if x["subagents"] and not str(x.get("subagent_model") or "").startswith("claude-"):
             p.append(f"cell {x['id']}: a subagent cell fixes the subagent model")
+        if "worker_access" in x and x["worker_access"] not in ACCESS:
+            p.append(f"cell {x['id']}: worker_access is one of {list(ACCESS)}, not {x['worker_access']!r}")
+        elif x.get("worker_access") == "restricted" and not x["subagents"]:
+            p.append(f"cell {x['id']}: worker_access restricted needs a subagent cell (it limits the workers)")
         if not all(isinstance(k, str) and isinstance(v, str) for k, v in (x.get("env") or {}).items()):
             p.append(f"cell {x['id']}: env values are strings")
         else:
@@ -349,11 +487,18 @@ def problems(spec):
     else:
         if "generator_sha256" in tg and tg["generator_sha256"] != generator_sha(fam):
             p.append(f"taskgen.generator_sha256 is not the sha256 of the pack's {FAMILIES[fam][0]} ({generator_sha(fam)[:12]})")
-        p += size_problems(fam, tg.get("size"))
+        if tg.get("strata") is None:
+            p += size_problems(fam, tg.get("size"))
+        else:
+            sp = strata_problems(tg, ids)
+            p += sp
+            if not sp:
+                for x in tg["strata"]:
+                    p += [f"taskgen.strata {x['id']}: {m}" for m in size_problems(fam, x["size"])]
     r = replicates_of(spec)
     if isinstance(r, bool) or not isinstance(r, int) or not 1 <= r <= MAX_REPLICATES:
         p.append(f"replicates: a whole number from 1 to {MAX_REPLICATES} (default 1)")
-    if not isinstance(tg.get("seed"), int) or not isinstance(tg.get("n"), int):
+    if (tg.get("strata") is None and not isinstance(tg.get("seed"), int)) or not isinstance(tg.get("n"), int):
         p.append("taskgen.seed and taskgen.n are whole numbers")
     elif not spec.get("pilot") and tg["n"] < 50:
         p.append("taskgen.n: at least 50 tasks (D-030, min_units)")
@@ -388,13 +533,21 @@ def harness_sha():
     return h.hexdigest()
 
 
-def trial_order(cells, tasks, seed, replicates=1):
+def trial_order(cells, tasks, seed, replicates=1, allowed=None, blocks=None):
     """The seeded order of all (task, cell) trials: the same seed gives the same order (pass 12). With replicates > 1,
     replicate r is its own block in its own seeded order (block 1 has the order of a design without replicates), and
-    each entry carries its replicate (1 to replicates). With replicates 1 the entries are as before, without the key."""
+    each entry carries its replicate (1 to replicates). With replicates 1 the entries are as before, without the key.
+    allowed ({task: cell ids}) drops the other pairs. blocks ({task: block}) puts block 1 first, then block 2, each in its
+    own seeded shuffle, and adds `block` to every entry."""
+    if blocks:
+        out = []
+        for b in sorted(set(blocks.values())):
+            part = trial_order(cells, [t for t in tasks if blocks[t] == b], f"{seed}:block:{b}", replicates, allowed)
+            out += [dict(e, index=len(out) + k, block=b) for k, e in enumerate(part)]
+        return out
     out = []
     for r in range(1, replicates + 1):
-        pairs = [(t, c) for t in sorted(tasks) for c in sorted(cells)]
+        pairs = [(t, c) for t in sorted(tasks) for c in sorted(cells) if allowed is None or c in allowed[t]]
         random.Random(f"order:{seed}" if r == 1 else f"order:{seed}:replicate:{r}").shuffle(pairs)
         for t, c in pairs:
             e = {"index": len(out), "task": t, "cell": c}
@@ -410,7 +563,8 @@ def build(spec, tasks):
     d["tasks"] = tasks
     d["harness_sha"] = harness_sha()
     d["prompt_lengths"] = prompt_lengths(d["cells"])
-    d["order"] = trial_order([c["id"] for c in d["cells"]], [t["id"] for t in tasks], d["order_seed"], replicates_of(d))
+    d["order"] = trial_order([c["id"] for c in d["cells"]], [t["id"] for t in tasks], d["order_seed"], replicates_of(d),
+                             allowed_cells(d, tasks), blocks_of(d, tasks))
     d["format"] = "factory-experiment-design-v1"
     return d
 
@@ -427,14 +581,16 @@ def render_md(d, s):
     L = [f"# Design {d['id']}{' (pilot)' if d.get('pilot') else ''}", "",
          f"Design sha256: `{s}`", f"Question: {d['question']}", "",
          f"Claude Code {d['claude']['version']} at `{d['claude']['binary']}`. Window {d['window_tokens']} tokens.", "",
-         "## Cells", "", "| cell | model | effort | autocompact | subagents | subagent model | env | appended prompt |",
-         "|---|---|---|---|---|---|---|---|"]
+         "## Cells", "", "| cell | model | effort | autocompact | subagents | subagent model | env | appended prompt |"
+         + (" worker access |" if any("worker_access" in c for c in d["cells"]) else ""),
+         "|---|---|---|---|---|---|---|---|" + ("---|" if any("worker_access" in c for c in d["cells"]) else "")]
     lens = d.get("prompt_lengths") or {}
     for c in d["cells"]:
         pl = lens.get(c["id"]) or {}
         L.append(f"| {c['id']} | {c['model']} | {c['effort']} | {c['autocompact']} | {c['subagents']} | {c.get('subagent_model') or ''} "
                  f"| {json.dumps(c.get('env') or {}, sort_keys=True)} "
-                 f"| {str(pl.get('chars', 0)) + ' chars, sha ' + pl['sha256'][:12] if pl.get('chars') else 'none'} |")
+                 f"| {str(pl.get('chars', 0)) + ' chars, sha ' + pl['sha256'][:12] if pl.get('chars') else 'none'} |"
+                 + (f" {c.get('worker_access', 'docs')} |" if any("worker_access" in x for x in d["cells"]) else ""))
     named = [c for c in d["cells"] if cell_system_prompt(c)]
     if named:
         L += ["", "## Appended system prompts", ""]
@@ -449,8 +605,12 @@ def render_md(d, s):
     L += ["", f"Mediators: {', '.join(d.get('mediators') or [])}", "", "## Outcomes", "", f"- primary: {d['outcomes']['primary']}"]
     L += [f"- {k}: {v}" for k, v in d["outcomes"]["secondary"].items()]
     L += ["", f"Fill: {d['fill']}", "", "## Tasks", "",
-          f"{len(d['tasks'])} tasks from {d['tasks'][0]['source'] if d['tasks'] else '-'}, seed {d['taskgen']['seed']}, size "
-          f"{json.dumps(d['taskgen']['size'], sort_keys=True)}, licence {d['licence']}, register row {d['register_row']}. " +
+          f"{len(d['tasks'])} tasks from {d['tasks'][0]['source'] if d['tasks'] else '-'}, "
+          + (f"seed {d['taskgen']['seed']}, size {json.dumps(d['taskgen']['size'], sort_keys=True)}, " if not d["taskgen"].get("strata") else
+             "strata " + "; ".join(f"{x['id']} (seed {x['seed']}, n {x['n']}, size {json.dumps(x['size'], sort_keys=True)}"
+                                   + (f", block {x['block']}" if "block" in x else "")
+                                   + (f", cells {', '.join(x['cells'])}" if x.get("cells") else "") + ")" for x in d["taskgen"]["strata"]) + ", ")
+          + f"licence {d['licence']}, register row {d['register_row']}. " +
           (f"Task family {family_of(d['taskgen'])}. " if "family" in d["taskgen"] else "")
           + (f"{replicates_of(d)} replicates per task and cell, each replicate in its own seeded order block. "
              if replicates_of(d) > 1 else "One replicate per task and cell. ")

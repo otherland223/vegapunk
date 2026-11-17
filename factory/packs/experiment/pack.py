@@ -349,7 +349,8 @@ CSV_COLUMNS = ["design_id", "design_sha", "cell_id", "model", "effort", "autocom
                "subagent_calls", "limit", "outcome", "tests_passed", "tests_total", "share_passed", "all_pass",
                "last_input_tokens", "fill_pct_last", "trajectory_sha", "work_diff_sha",
                "append_system_prompt_chars", "append_system_prompt_chars_div4", "append_system_prompt_sha256", "agent_names",
-               "replicate"]   # last: the columns before it keep their positions of the version without replicates
+               "replicate",   # the columns before it keep their positions of the version without replicates
+               "worker_access", "stratum", "worker_docs_reads", "worker_docs_lines_seen", "guard_denied"]   # the main study, at the end
 USAGE_KEYS = (("input_tokens", "input_tokens"), ("output_tokens", "output_tokens"), ("cache_read_tokens", "cache_read_input_tokens"),
               ("cache_write_tokens", "cache_creation_input_tokens"))
 
@@ -362,7 +363,11 @@ def csv_row(t):
                effort_proxy=";".join(t["effort_proxy"]), limit=t.get("limit") or "", replicate=t.get("replicate", 1),
                agent_names=json.dumps(t.get("agent_names") or {}, sort_keys=True),
                compaction_pre_tokens=";".join(str(x.get("pre_tokens")) for x in t["compactions"]),
-               compaction_fill_pct=";".join(str(x.get("fill_pct")) for x in t["compactions"]))
+               compaction_fill_pct=";".join(str(x.get("fill_pct")) for x in t["compactions"]),
+               worker_access=t.get("worker_access") or "", stratum=t.get("stratum") or "",
+               worker_docs_reads=(t.get("worker_activity") or {}).get("docs_reads", ""),
+               worker_docs_lines_seen=(t.get("worker_activity") or {}).get("docs_lines_seen", ""),
+               guard_denied=(t.get("guard") or {}).get("denied", ""))
     for name, key in USAGE_KEYS:
         row[f"{name}_main"] = t["usage_main"].get(key, 0)
         row[f"{name}_sub"] = t["usage_subagents"].get(key, 0)
@@ -488,7 +493,11 @@ def add_design(con, pid, spec, writer="cli"):
     if ts.exists():
         raise SystemExit(f"task set folder {ts} exists: give a new id")
     tg = spec["taskgen"]
-    tasks = D.generator(tg).write_taskset(ts, tg["seed"], tg["n"], tg["size"], spec["licence"], spec["register_row"])
+    try:
+        tasks = D.write_taskset(tg, ts, spec["licence"], spec["register_row"])
+    except ValueError as e:
+        shutil.rmtree(ts, ignore_errors=True)
+        raise SystemExit(f"design refused:\n- {e}")
     hidden = {x["name"] for t in tasks for x in grading.load_cases(ts / t["id"] / "hidden")}
     leak = D.leak_problems(spec["cells"], hidden)
     if leak:   # the prompt names a hidden test of this task set (E3): no design, no task set left behind
