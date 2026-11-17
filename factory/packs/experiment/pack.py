@@ -350,7 +350,8 @@ CSV_COLUMNS = ["design_id", "design_sha", "cell_id", "model", "effort", "autocom
                "last_input_tokens", "fill_pct_last", "trajectory_sha", "work_diff_sha",
                "append_system_prompt_chars", "append_system_prompt_chars_div4", "append_system_prompt_sha256", "agent_names",
                "replicate",   # the columns before it keep their positions of the version without replicates
-               "worker_access", "stratum", "worker_docs_reads", "worker_docs_lines_seen", "guard_denied"]   # the main study, at the end
+               "worker_access", "stratum", "worker_docs_reads", "worker_docs_lines_seen", "guard_denied",
+               "worker_docs_lines_in_work"]   # the main study, at the end
 USAGE_KEYS = (("input_tokens", "input_tokens"), ("output_tokens", "output_tokens"), ("cache_read_tokens", "cache_read_input_tokens"),
               ("cache_write_tokens", "cache_creation_input_tokens"))
 
@@ -367,7 +368,8 @@ def csv_row(t):
                worker_access=t.get("worker_access") or "", stratum=t.get("stratum") or "",
                worker_docs_reads=(t.get("worker_activity") or {}).get("docs_reads", ""),
                worker_docs_lines_seen=(t.get("worker_activity") or {}).get("docs_lines_seen", ""),
-               guard_denied=(t.get("guard") or {}).get("denied", ""))
+               guard_denied=(t.get("guard") or {}).get("denied", ""),
+               worker_docs_lines_in_work=(t.get("worker_activity") or {}).get("docs_lines_in_work", ""))
     for name, key in USAGE_KEYS:
         row[f"{name}_main"] = t["usage_main"].get(key, 0)
         row[f"{name}_sub"] = t["usage_subagents"].get(key, 0)
