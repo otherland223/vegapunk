@@ -49,6 +49,8 @@ Then plan the next round in `next_tasks`, in order, from: scout (frontier scan),
 
 The context gives `cards`, `allowed_tasks`, `stage`, maybe `novelty` and `last_critic_verdict`, and the input `after`: "REVISE" or "REJECT" after a critic verdict, "idle" when the owner asked for one more round, or empty after a round you planned yourself (then the critic accepted or the work is done). Drop only when `after` is "REJECT". `shortlist` and `exploratory_approved` are empty lists here.
 
+In an exploratory project the context may hold `latest_result`: the numbers and figure facts (name, kind, labels, counts) of the newest script run, an analysis run or an explore scan. Use it to check what a run you planned produced. The figure images themselves are not readable.
+
 Read the critic's findings first. You do not change the stage order. You choose only the route:
 - **After REVISE**: plan the tasks that fix the findings, only from `allowed_tasks`. Each reason names the finding it answers. End with a critic task: each revision needs a new critic run. After two REVISE rounds in one stage the runner raises an owner item. Do not work around it.
 - **After ACCEPT** (the newest critic verdict at this stage is ACCEPT and no critical or major finding is open): plan no more tasks at this stage. Set `status` "continue" with an empty `next_tasks`. The runner then checks the gate and moves the project to the next stage. Minor findings and gates for later stages go into your handoff, so the next stage's tasks and critic see them. Plan work at this stage only if the next stage cannot start without it.

@@ -82,6 +82,10 @@ class P3(unittest.TestCase):
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND stage='5-analysis' AND status='queued'", (pid,))
         self.assertEqual(self.proj(pid)["stage"], "5-analysis", [(r["type"], r["outcome"], r["reason"]) for r in self.runs(pid)])
 
+    def ctx_of(self, run):
+        prompt = (runner.RUNS_ROOT / run["id"] / "prompt.md").read_text()
+        return json.loads(prompt.split("## Context (from the ledger)\n```json\n", 1)[1].rsplit("\n```", 1)[0])
+
     def one(self, pid, ttype):
         st = self.proj(pid)["stage"]
         self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES(?,?,?,?,?)", (pid, ttype, st, "{}", time.time()))
@@ -189,6 +193,8 @@ class P3(unittest.TestCase):
         r = self.one("a-miss", "interpret")
         self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))
         self.assertIn("cites the primary number mean_choice, which is tagged", r["reason"])
+        first = r
+        self.assertNotIn("previous_check_failure", self.ctx_of(r))   # a first run has none
         os.environ["FAKE_REFS"] = '["n_persons", "mean_choice"]'   # a count first never carries a claim (fix check)
         r = self.one("a-miss", "interpret")
         self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))
@@ -197,6 +203,19 @@ class P3(unittest.TestCase):
         prompt = (runner.RUNS_ROOT / r["id"] / "prompt.md").read_text()
         self.assertIn('"carried_tags"', prompt)                    # stage 6 by stage_index, the full list with its count
         self.assertIn('"count": 1', prompt)
+        # the retry sees why the last run failed and which key numbers the re-derivation confirmed (one task)
+        ctx = self.ctx_of(r)
+        self.assertEqual(ctx["previous_check_failure"]["run"], first["id"])
+        self.assertIn("cites the primary number mean_choice, which is tagged", ctx["previous_check_failure"]["reason"])
+        conf = ctx["carried_tags"]["confirmed"]
+        self.assertEqual(conf, sorted(k.split(":", 1)[1] for k in pack.confirmed_keys(self.con, "a-miss")))
+        self.assertNotIn("mean_choice", conf)                       # tagged
+        self.assertNotIn("n_persons", conf)                         # a count
+        tid = self.con.execute("SELECT task FROM runs WHERE id=?", (r["id"],)).fetchone()[0]
+        cli.main(["task", str(tid), "requeue", "--reason", "retry with the hold reason", "--writer", "owner:test"])
+        self.assertEqual(self.con.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "queued")
+        r3 = self.one("a-miss", "interpret")                        # an owner requeue overwrites the note: the reason comes from the run
+        self.assertEqual(self.ctx_of(r3)["previous_check_failure"]["run"], r["id"])
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM records WHERE project='a-miss' AND kind='rederivation_tags'").fetchone()[0], 1)
         self.assertFalse(self.con.execute("SELECT 1 FROM records WHERE project='a-miss' AND kind='claim'").fetchone())
 

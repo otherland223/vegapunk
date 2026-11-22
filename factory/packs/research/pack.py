@@ -478,7 +478,7 @@ TASK_TYPES["analysis_plan"] = {
                      "fallback_test", "correction_method", "robustness"]}}
 TASK_TYPES["analysis_script"] = {
     "role": "analyst", "tools": ["Read", "Write", "Edit", "Glob", "Grep"], "scope": ["analysis/*.py", "analysis/vocabulary.csv"], "read_scoped": True,
-    "max_turns": 40, "max_budget_usd": 6, "est_cost_usd": 1.2,
+    "max_turns": 70, "max_budget_usd": 10, "est_cost_usd": 1.2,
     "schema": {"type": "object", "properties": {
         "handoff": {"type": "string"}, "script": {"type": "string"}, "numbers": {"type": "array", "items": {"type": "string"}},
         "deviations": {"type": "array", "items": {"type": "object", "properties": {"from_plan": {"type": "string"}, "reason": {"type": "string"}},
@@ -2036,6 +2036,9 @@ def report_context(con, proj):
     nh_line = no_holdout_line(con, pid)
     if nh_line:
         limits.append(nh_line)
+    for _, b in design_send_backs(con, pid):   # an owner send back to design: the plan changed after stage 5 output
+        limits.append(f"The analysis plan was amended after stage 5 output was seen (owner decision {b['decision']}, point {b['point']}): "
+                      "the amended plan is not a plan fixed before the analysis.")
     sb = send_back_event(con, pid) if mode != "confirmatory" else None
     added = added_numbers(con, pid, sb) if sb else []
     if sb:   # M6: numbers of a send back pass are post hoc
@@ -2175,6 +2178,83 @@ def analysis_reentry_point(con, pid):
     """Record id of the owner's point that sent the project back to analysis (newest), else 0."""
     evs = send_back_events(con, pid)
     return int(evs[-1][1]["point"]) if evs else 0
+
+
+BACK_TO_DESIGN = "send back to design for one plan amendment"
+DESIGN_AMENDMENT_RULE = (
+    "The owner sent this project back from stage 5 to stage 3 for one plan amendment. owner_note is the owner's own text: "
+    "it says what the amendment must change. Start from the current plan (analysis/plan.md and the plan record), change "
+    "what the owner asks and what the earlier critic findings need, and keep the other parts and the key number names "
+    "where their meaning stays. In analysis/plan.md add a section 'Amendment after stage 5' that lists every change and "
+    "says it was made after stage 5 output was seen. After the critic accepts, stages 4 and 5 run again on the amended "
+    "plan: no earlier result, re-derivation or verdict counts for the stage 5 gate.")
+
+
+def design_send_backs(con, pid):
+    """(event id, body) of every owner send back from 5-analysis to 3-design of the project, oldest first."""
+    out = []
+    for e in con.execute("SELECT id, body FROM events WHERE project=? AND kind='advanced' ORDER BY id", (pid,)):
+        b = json.loads(e["body"] or "{}")
+        if (b.get("frm"), b.get("to")) == ("5-analysis", "3-design") and b.get("point") and b.get("decision"):
+            out.append((e["id"], b))
+    return out
+
+
+def design_reentry_point(con, pid):
+    """Record id of the owner's point that sent the project back to design (newest), else 0."""
+    evs = design_send_backs(con, pid)
+    return int(evs[-1][1]["point"]) if evs else 0
+
+
+def send_back_to_design(con, pid, note, by, point, decision):
+    """Owner answer on a lab head wait point at stage 5 (exploratory only): the project goes back to stage 3 for one plan
+    amendment round (analysis_plan, then critic) with the owner's note in both inputs. The normal gates then move it
+    through stages 4 and 5 again. The re-entered gates count only records made after this move (gates.stage_entered),
+    so the old analysis runs never open stage 5 on their own. Checkpoint folders are not touched: they are keyed by
+    script, inputs and budget, not by stage. Nothing in the ledger is changed or deleted, open tasks are cancelled."""
+    assert mode_of(con, pid) != "confirmatory", "a confirmatory project is never sent back to design"
+    now = time.time()
+    amend = {"point": point, "decision": decision, "owner_note": str(note)[:4000], "rule": DESIGN_AMENDMENT_RULE}
+    con.execute("UPDATE tasks SET status='cancelled', note='the owner sent the project back to design' "
+                "WHERE project=? AND status IN ('queued','ready')", (pid,))
+    con.execute("UPDATE projects SET stage='3-design', status='active' WHERE id=?", (pid,))
+    db.event(con, "advanced", pid, frm="5-analysis", to="3-design", by=by, point=point, decision=decision,
+             owner_note=amend["owner_note"])
+    for i, t in enumerate(STAGE_PLANS["3-design"]):
+        con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                    (pid, t, "3-design", json.dumps({"design_amendment": amend}), by, now + i * 0.001))
+
+
+def back_to_design_answer(con, rec, body, choice, proj):
+    """The owner's choice BACK_TO_DESIGN on a lab head wait point. Refusals raise the point again."""
+    from ...core.owner_actions import is_owner
+    pid = rec["project"]
+
+    def refuse(why):
+        raise_again(con, rec, body, f"{choice} (refused: {why})")
+        return f"refused: {why}. The point is raised again"
+    d = con.execute("SELECT writer FROM decisions WHERE id=?", (body.get("decision"),)).fetchone() if body.get("decision") else None
+    if not d or not is_owner(d["writer"]):
+        return refuse("only the owner sends a project back to design (an owner writer)")
+    if not is_project(proj):
+        return refuse("only a project has a design stage")
+    if mode_of(con, pid) == "confirmatory":
+        return refuse("a confirmatory project is never sent back to design (its plan is signed)")
+    if (rec["stage"], proj["stage"]) != ("5-analysis", "5-analysis"):
+        return refuse(f"the point is at {rec['stage']} and the project at {proj['stage']}: a send back to design starts at 5-analysis")
+    if con.execute("SELECT 1 FROM records WHERE project=? AND kind='interaction_point' AND id>? AND body LIKE '%\"lab_head_wait\"%'",
+                   (pid, rec["id"])).fetchone():
+        return "a newer lab head wait point replaces this one: nothing changed"
+    busy = con.execute("SELECT id, type, status FROM tasks WHERE project=? AND status IN ('running','hold','quarantine') ORDER BY id",
+                       (pid,)).fetchall()
+    if busy:
+        return refuse("open tasks (" + ", ".join(f"task {t['id']} {t['type']} ({t['status']})" for t in busy) + "), finish or cancel them first")
+    note = str(body.get("note") or "").strip()
+    if not note:
+        return refuse("write what the amendment must change in --note: the agents get the owner's own words")
+    send_back_to_design(con, pid, note, f"owner answer record {rec['id']}", rec["id"], body.get("decision"))
+    return ("project sent back to 3-design: one plan amendment round (analysis_plan, then critic) with the owner's note, "
+            "then stages 4 and 5 run again on the amended plan")
 
 
 def sections_of(text):
@@ -2554,7 +2634,8 @@ def extensions(con, project, action, since_id=0, per=1):
 
 def revise_state(con, pid, st):
     """(REVISE verdicts since the newest ACCEPT at this stage, verdicts allowed with the owner's extensions)."""
-    reset = analysis_reentry_point(con, pid) if stage_index(st) >= 5 else 0   # a send back to analysis starts a new pass
+    reset = max(analysis_reentry_point(con, pid) if stage_index(st) >= 5 else 0,   # a send back to analysis starts a new pass
+                design_reentry_point(con, pid) if stage_index(st) >= 3 else 0)    # so does a send back to design
     rows = [r for r in records(con, pid, "verdict") if r["stage"] == st and r["writer"] == "runner" and r["id"] > reset]
     vs = [json.loads(r["body"]).get("verdict") for r in rows]
     last_accept = max((i for i, v in enumerate(vs) if v == "ACCEPT"), default=-1)
@@ -2749,6 +2830,8 @@ def apply_answer(con, rec, body, choice):
         proj = con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
         if c == "stop the lab loop":
             return "lab loop stopped"   # a project stays waiting
+        if c.startswith("send back to design"):
+            return back_to_design_answer(con, rec, body, choice, proj)
         if c != "continue with the planned tasks":
             return raise_again(con, rec, body, choice)
         if proj["stage"] != rec["stage"]:
@@ -2851,7 +2934,10 @@ def plan_next(con, proj, task, run_id, out):
                         "type": "decision", "blocking": False, "raised_by": "lab_head", "action": "lab_head_wait",
                         "short": f"{proj['title']}: the lab head waits for the owner",
                         "question": (out.get("owner_question") or "").strip()[:3000] or out.get("handoff", "")[:3000], "planned_tasks": steps,
-                        "options": ["continue with the planned tasks", "stop the lab loop"], "default": "stop the lab loop"}),
+                        "options": ["continue with the planned tasks"]
+                                   + ([BACK_TO_DESIGN] if is_project(proj) and task["stage"] == "5-analysis"
+                                      and mode_of(con, proj) != "confirmatory" else [])
+                                   + ["stop the lab loop"], "default": "stop the lab loop"}),
                      run_id, "runner", time.time()))
         return
     if status != "continue" or not steps:
@@ -3003,6 +3089,12 @@ def build_prompt(con, proj, task, inp):
         ctx["owner_decisions"], omitted = owner_decisions(con, proj)
         if omitted:
             ctx["owner_decisions_omitted"] = omitted
+        res_rows = [r for r in records(con, proj["id"], "result") if r["writer"] == "runner"] \
+            if is_project(proj) and mode_of(con, proj) != "confirmatory" else []
+        if res_rows:   # the newest script run (analysis or explore scan), so the lab head can check what it planned
+            b = json.loads(res_rows[-1]["body"])
+            ctx["latest_result"] = {"run": res_rows[-1]["run"], **{k: b[k] for k in ("script", "source", "numbers", "figures") if k in b}}
+            ids.append(res_rows[-1]["id"])
     if is_project(proj) and tt not in ("panel_unprimed", "adjudicator", "critic_rederive") and stage_index(task["stage"]) >= 3:
         cc = carried_in_project(con, proj["id"])
         if cc:   # findings an earlier stage left for this or a later stage (D-022, D-023)
@@ -3012,7 +3104,16 @@ def build_prompt(con, proj, task, inp):
             ctx["carried_tags"] = {"rule": "a tagged key number is labelled in the report. No claim may cite the plan's primary "
                                            "number when it is tagged, a claim's first number is never a count, and each claim "
                                            "needs at least one key number that the re-derivation confirmed and that is not a count (D-037).",
-                                   "count": len(tag_map), "tags": [{"name": n, "status": st} for n, st in sorted(tag_map.items())]}
+                                   "count": len(tag_map), "tags": [{"name": n, "status": st} for n, st in sorted(tag_map.items())],
+                                   "confirmed": sorted(k.split(":", 1)[1] for k in confirmed_keys(con, proj["id"]))}
+    if tt == "interpret" and is_project(proj) and "id" in task.keys():
+        last = con.execute("SELECT id, outcome, failure_class, reason FROM runs WHERE task=? AND outcome IS NOT NULL "
+                           "ORDER BY started DESC, id DESC LIMIT 1", (task["id"],)).fetchone()
+        if last and last["outcome"] == "failed" and last["failure_class"] == "check" and last["reason"]:
+            ctx["previous_check_failure"] = {   # a check retry or an owner requeue: say what failed, not three equal retries
+                "run": last["id"], "reason": last["reason"][:4000],
+                "rule": "The last run of this task failed the runner's check for this reason. If it names claims, fix each one: "
+                        "drop the claim, or cite a key number from carried_tags.confirmed that is not a count."}
     if tt == "critic" and inp.get("amendment") and is_project(proj):   # the diff and the error class only (6.4)
         from ...core.runner import git
         plan = newest_runner(con, proj["id"], "plan")

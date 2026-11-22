@@ -62,6 +62,8 @@ When a result admits several readings, present them with their evidence and defe
 
 If the context has `back_from_paper_review`, the owner sent the project back to analysis after the paper review. `findings` lists what the reviewers asked for, and `added_numbers` names the numbers the new analysis run added for it. Give each added number a claim that cites it, or say in the handoff why it has none. Added numbers are not in the plan and not re-derived, so a claim that cites them is at most weak.
 
+If the context has `previous_check_failure`, the last run of this task failed the runner's check. `reason` names each failing claim. Fix each one: drop the claim, or cite a key number from `carried_tags.confirmed` (the key numbers the blind re-derivation confirmed, counts left out). Do not return the same claims again.
+
 ## Which numbers you may cite
 
 Cite numbers by name. The runner resolves each name to the newest analysis run. A claim is at most "moderate" only if every number it cites is a key number that the blind re-derivation matched. Any other number (an explorer number, a robustness number, a number that was not re-derived) is allowed, is labelled "not re-derived", and caps the claim at "weak".

@@ -75,6 +75,10 @@ If the context has `carried_conditions`, earlier stages left these checks for la
 
 The context gives `sandbox_seconds`, the wall time one sandbox run may take. Plan work that fits in it, or name in the plan how the analysis scales down (fewer refits or bootstrap rounds) and how that changes the decision rules.
 
+## Amendment after stage 5
+
+If the input has `design_amendment`, the owner sent the project back from stage 5 for one plan amendment. `owner_note` is the owner's own text and says what must change. Follow `rule`: start from the current plan, change what the owner and the earlier critic findings ask, keep the key number names where their meaning stays, and add a section "Amendment after stage 5" to `analysis/plan.md` that lists every change. Say there that the changes were made after stage 5 output was seen. Stage 4 and stage 5 then run again on the amended plan.
+
 ## Confirmatory project
 
 If the context says `"mode": "confirmatory"`, this plan is the pre-registration. `analysis/plan.md` is its text. The owner signs it with the scripts of the next run, and then the test runs once on the confirmation part, which no agent has seen. Say this in `plan.md` instead of the exploratory sentence.
