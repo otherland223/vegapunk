@@ -314,6 +314,10 @@ def docs_lines(files_dir):
     return out
 
 
+REAL_TOOLS = frozenset({"Read", "Write", "Edit", "MultiEdit", "Bash", "Glob", "Grep", "Agent", "Task", "NotebookEdit",
+                        "WebFetch", "WebSearch", "TodoWrite"})   # a refused call to one of these is never "unknown"
+
+
 def worker_activity(path, lines=frozenset()):
     """What the workers (subagents) did with files, from the stream-json trajectory (the main study compliance check).
     Per trial: worker tool calls (and their ids and tools, for the guard match), calls that name docs/ or TASK.md
@@ -362,6 +366,10 @@ def worker_activity(path, lines=frozenset()):
                     c["error"] = bool(b.get("is_error"))
                     c["denied"] = "factory guard" in text
                     c["bwrap"] = c["tool"] == "Bash" and "bwrap:" in text
+                    # Claude Code refuses a call to a tool that does not exist (for example "bash") before any hook
+                    # runs, so the guard cannot log it. Such a call never ran.
+                    c["unknown_tool"] = (bool(b.get("is_error")) and c["tool"] not in REAL_TOOLS
+                                         and text.lstrip().startswith("<tool_use_error>") and "No such tool available" in text)
                     results.append(text)
     except OSError:
         pass
@@ -379,7 +387,9 @@ def worker_activity(path, lines=frozenset()):
     out["worker_tool_calls"] = len(calls)
     out["workers"] = len(by_parent)
     for i, c in calls.items():
-        out["calls"][str(i)] = {"tool": c["tool"], "denied": bool(c.get("denied")), "has_result": "error" in c}
+        out["calls"][str(i)] = {"tool": c["tool"], "denied": bool(c.get("denied")), "has_result": "error" in c,
+                                "unknown_tool": bool(c.get("unknown_tool"))}
+        out["unknown_tool_calls"] = out.get("unknown_tool_calls", 0) + bool(c.get("unknown_tool"))
         out["denied"] += bool(c.get("denied"))
         out["bwrap_errors"] += bool(c.get("bwrap"))
         if c["docs"]:
@@ -438,7 +448,7 @@ def access_problems(cell, activity, guard_log):
         if e.get("worker") and e.get("tool_use_id"):
             g.setdefault(e["tool_use_id"], []).append(e)
     calls = activity.get("calls") or {}
-    missing = sorted(i for i in calls if i not in g)
+    missing = sorted(i for i, c in calls.items() if i not in g and not c.get("unknown_tool"))   # a refused unknown tool never ran
     if missing:
         p.append(f"{len(missing)} worker tool calls have no guard log entry (first {missing[0][:40]})")
     no_rw = sorted(i for i, c in calls.items() if c["tool"] == "Bash" and i in g and not any(e.get("decision") == "rewrite" for e in g[i]))
