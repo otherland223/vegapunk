@@ -92,8 +92,51 @@ def signature(con, pid, design_id, s):
                        (pid, D.sign_item(design_id, s))).fetchone()
 
 
-def design_state(con, proj, design_id):
-    """(design, sha, problems): problems is empty only for a reviewed, signed and unchanged design (pass 1)."""
+SMALL_RUN_USD = 20.0        # D-053: a pilot design with a spend stop at most this may start without the owner signature
+SMALL_RUN_WEEK_USD = 60.0   # D-053: sum of the spend stops of unsigned small runs in 7 days, all projects
+SMALL_RUN_WINDOW_S = 7 * 86400
+
+
+def small_run(con, pid, design_id, s):
+    """The small_run record for this exact design sha (D-053), or None."""
+    for r in con.execute("SELECT body FROM records WHERE project=? AND kind='small_run' ORDER BY id DESC", (pid,)):
+        b = json.loads(r["body"])
+        if b.get("design_id") == design_id and b.get("design_sha") == s:
+            return b
+    return None
+
+
+def small_run_problems(con, proj, d, now=None):
+    """Why this design may not start as an unsigned small run (D-053). Empty list: it may."""
+    from ...core import gates
+    p = []
+    if not d.get("pilot"):
+        p.append("not a pilot design")
+    stop = (d.get("stop") or {}).get("spend_usd")
+    if not isinstance(stop, (int, float)) or isinstance(stop, bool) or stop <= 0:
+        p.append("no spend stop")
+    elif stop > SMALL_RUN_USD:
+        p.append(f"spend stop {stop} USD is above {SMALL_RUN_USD} USD")
+    if gates.effective_mode(con, proj["id"]) == "confirmatory":
+        p.append("the project is confirmatory")
+    if not p:
+        since = (now or time.time()) - SMALL_RUN_WINDOW_S
+        week = sum(json.loads(r["body"]).get("stop_usd") or 0
+                   for r in con.execute("SELECT body FROM records WHERE kind='small_run' AND created>=?", (since,)))
+        if week + stop > SMALL_RUN_WEEK_USD:
+            p.append(f"unsigned small runs in 7 days would reach {week + stop:.2f} USD, above {SMALL_RUN_WEEK_USD} USD")
+    return p
+
+
+def signature_ok(con, pid, design_id, s):
+    v = signature(con, pid, design_id, s)
+    return bool(v and v["verdict"] == "approve" and v["reviewed"])
+
+
+def design_state(con, proj, design_id, allow_small=False):
+    """(design, sha, problems): problems is empty only for a reviewed, unchanged design that is signed by the owner
+    or has a small_run record for its sha (D-053). allow_small: a missing signature is not a problem if the design
+    qualifies as a small run now (the schedule call then writes the record)."""
     d, s, p = load_design(con, proj, design_id)
     if p:
         return d, s, p
@@ -103,11 +146,22 @@ def design_state(con, proj, design_id):
     elif rv.get("verdict") != "ACCEPT":
         p.append(f"the critic review of design {design_id} says {rv.get('verdict')}, not ACCEPT")
     v = signature(con, proj["id"], design_id, s)
-    if not v or v["verdict"] != "approve" or not v["reviewed"]:
-        p.append(f"design {design_id} ({s[:12]}) is not signed by the owner: "
-                 f"factory sign {proj['id']} design {D.sign_item(design_id, s)} approve")
-    elif rv_at and v["created"] < rv_at:
-        p.append("the owner signature is older than the critic review: sign again")
+    if v and v["verdict"] == "approve" and v["reviewed"]:
+        if rv_at and v["created"] < rv_at:
+            p.append("the owner signature is older than the critic review: sign again")
+        return d, s, p
+    if v and v["verdict"] != "approve":   # an owner rejection beats a small run record
+        p.append(f"the owner said {v['verdict']} on design {design_id} ({s[:12]})")
+        return d, s, p
+    sr = small_run(con, proj["id"], design_id, s)
+    if sr and sr.get("stop_usd") == (d.get("stop") or {}).get("spend_usd") and d.get("pilot"):
+        return d, s, p
+    why = small_run_problems(con, proj, d) if allow_small else None
+    if why == []:
+        return d, s, p
+    p.append(f"design {design_id} ({s[:12]}) is not signed by the owner: "
+             f"factory sign {proj['id']} design {D.sign_item(design_id, s)} approve"
+             + (f" (not a small run: {'; '.join(why)})" if why else ""))
     return d, s, p
 
 
@@ -534,13 +588,20 @@ def add_design(con, pid, spec, writer="cli"):
     return did, s
 
 
-def schedule(con, pid, design_id, cells=None, limit=None):
-    """Queue the design's trials in its seeded order (pass 12), only for a signed design. Returns the new task ids."""
+def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="owner"):
+    """Queue the design's trials in its seeded order (pass 12), only for a signed design, or with small=True for an
+    unsigned small run (D-053). Returns the new task ids."""
     _refuse_in_agent()
     proj = con.execute("SELECT * FROM projects WHERE id=? AND pack=?", (pid, NAME)).fetchone()
-    d, s, p = design_state(con, proj, design_id)
+    d, s, p = design_state(con, proj, design_id, allow_small=small)
     if p:
         raise SystemExit("schedule refused: " + "; ".join(p))
+    if small and not signature_ok(con, pid, design_id, s) and not small_run(con, pid, design_id, s):
+        stop = d["stop"]["spend_usd"]
+        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                    (pid, "small_run", STAGE, json.dumps({"design_id": design_id, "design_sha": s, "stop_usd": stop,
+                                                          "trials": len(d["order"]), "rule": "D-053"}), writer, time.time()))
+        db.event(con, "small_run_scheduled", pid, design=design_id, sha=s, stop_usd=stop)
     have = set()
     for t in con.execute("SELECT input FROM tasks WHERE project=? AND type='trial' AND status!='cancelled'", (pid,)):
         i = json.loads(t["input"])

@@ -128,6 +128,83 @@ class Base(unittest.TestCase):
         return json.loads((xp.EXP_ROOT / self.PID / "trials" / did / run_id / "record.json").read_text())
 
 
+class SmallRun(Base):
+    """D-053: an unsigned pilot design with a spend stop of at most 20 USD may be scheduled with small=True."""
+    def _spec(self, did, stop=10.0, pilot=True):
+        s = spec(did, cells=["ac-100k-sub-off"])
+        s["stop"]["spend_usd"] = stop
+        s["pilot"] = pilot
+        return s
+
+    def setUp(self):   # records are append-only: other tests' small runs must not count against the weekly cap
+        cap = mock.patch.object(xp, "SMALL_RUN_WEEK_USD", 1e9)
+        cap.start()
+        self.addCleanup(cap.stop)
+
+    def _small_records(self, did):
+        return [r for r in self.con.execute("SELECT body, writer FROM records WHERE kind='small_run'").fetchall()
+                if json.loads(r["body"])["design_id"] == did]
+
+    def test_small_run_schedules_and_runs(self):
+        did, sha = self.ready(self._spec("sr-ok"), sign=False)
+        with self.assertRaises(SystemExit):
+            xp.schedule(self.con, self.PID, did)   # without --small the signature is still needed
+        ids = xp.schedule(self.con, self.PID, did, small=True, writer="builder")
+        self.assertTrue(ids)
+        rec = self._small_records(did)
+        self.assertEqual(len(rec), 1)
+        self.assertEqual((json.loads(rec[0]["body"])["design_sha"], rec[0]["writer"]), (sha, "builder"))
+        self.work(len(ids))
+        r = self.con.execute("SELECT * FROM runs WHERE task=?", (ids[0],)).fetchone()
+        self.assertNotEqual(r["failure_class"], "policy", r["reason"])
+        self.assertEqual(xp.schedule(self.con, self.PID, did, small=True), [])   # no second record, no duplicates
+        self.assertEqual(len(self._small_records(did)), 1)
+
+    def test_too_expensive_or_not_pilot_refused(self):
+        for did, kw, msg in (("sr-big", {"stop": 20.01}, "above 20.0 USD"), ("sr-main", {"pilot": False}, "not a pilot"),
+                             ("sr-nostop", {"stop": None}, "no spend stop")):
+            s = self._spec(did, **kw)
+            if kw.get("pilot") is False:
+                s["stop"]["spend_usd"] = 10.0
+            try:
+                d2, sha = self.ready(s, sign=False)
+            except SystemExit:
+                continue   # add_design itself refuses the shape: also fine
+            with self.assertRaises(SystemExit) as e:
+                xp.schedule(self.con, self.PID, d2, small=True)
+            self.assertIn(msg, str(e.exception))
+
+    def test_weekly_cap(self):
+        ids = [self.ready(self._spec(f"sr-week{i}", stop=20.0), sign=False)[0] for i in range(4)]
+        t0 = time.time() + 30 * 86400   # a clean 7 day window after the other tests' small runs
+        with mock.patch.object(xp, "SMALL_RUN_WEEK_USD", 60.0), mock.patch.object(xp.time, "time", return_value=t0):
+            for did in ids[:3]:
+                xp.schedule(self.con, self.PID, did, small=True)
+                self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND type='trial' AND status='queued'", (self.PID,))
+            with self.assertRaises(SystemExit) as e:
+                xp.schedule(self.con, self.PID, ids[3], small=True)
+            self.assertIn("above 60.0 USD", str(e.exception))
+        with mock.patch.object(xp, "SMALL_RUN_WEEK_USD", 60.0), mock.patch.object(xp.time, "time", return_value=t0 + 8 * 86400):
+            self.assertTrue(xp.schedule(self.con, self.PID, ids[3], small=True))   # the older runs left the window
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND type='trial' AND status='queued'", (self.PID,))
+
+    def test_owner_reject_beats_small_run(self):
+        did, sha = self.ready(self._spec("sr-reject"), sign=False)
+        xp.schedule(self.con, self.PID, did, small=True)
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND type='trial' AND status='queued'", (self.PID,))
+        self.sign(did, sha, verdict="reject")
+        _, _, p = xp.design_state(self.con, self.proj(), did)
+        self.assertTrue(any("reject" in x for x in p), p)
+
+    def test_confirmatory_refused(self):
+        did, sha = self.ready(self._spec("sr-conf"), sign=False)
+        from factory.core import gates
+        with mock.patch.object(gates, "effective_mode", return_value="confirmatory"):
+            with self.assertRaises(SystemExit) as e:
+                xp.schedule(self.con, self.PID, did, small=True)
+        self.assertIn("confirmatory", str(e.exception))
+
+
 class P1Signature(Base):
     def _queue(self, did, sha, cell="ac-100k-sub-off", **over):
         d = json.loads((Path(self.proj()["repo"]) / xp.design_path(did)).read_text())

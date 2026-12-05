@@ -111,6 +111,7 @@ def _main(argv=None):
     a.add_argument("--title", default="Lab C agent trials"); a.add_argument("--pilot", action="store_true")
     a.add_argument("--binary", default=""); a.add_argument("--version", default="")
     a.add_argument("--cells", default="", help="comma-separated cell ids (schedule)"); a.add_argument("--limit", type=int)
+    a.add_argument("--small", action="store_true", help="schedule an unsigned small pilot run (D-053: spend stop at most 20 USD, 60 USD per 7 days)")
     args = ap.parse_args(argv)
     if from_web():
         why = web_refusal(args)
@@ -489,7 +490,7 @@ def dispatch(con, args):
 def experiment_cmd(con, args):
     """The experiment pack's operations (EXPERIMENT-PACK-PLAN). The design is signed with `factory sign`, not here."""
     from .packs.experiment import pack as experiment, design as xd
-    if os.environ.get("CLAUDECODE") and args.action in ("schedule", "export"):
+    if os.environ.get("CLAUDECODE") and args.action in ("schedule", "export") and not (args.action == "schedule" and args.small):
         raise SystemExit(f"experiment {args.action} refused: queue trials yourself in a terminal, not from a Claude session")
     if args.action == "template":
         print(xd.dumps(xd.c1_template(args.arg or ("c1-pilot" if args.pilot else "c1-v1"), args.pilot, args.binary, args.version)), end="")
@@ -500,7 +501,8 @@ def experiment_cmd(con, args):
         print(f"design {did} frozen, sha256 {sha}; critic review queued. After it: "
               f"factory sign {args.project} design {xd.sign_item(did, sha)} approve")
     elif args.action == "schedule":
-        ids = experiment.schedule(con, args.project, args.arg, [c for c in args.cells.split(",") if c] or None, args.limit)
+        ids = experiment.schedule(con, args.project, args.arg, [c for c in args.cells.split(",") if c] or None, args.limit,
+                                  small=args.small, writer="builder" if os.environ.get("CLAUDECODE") else "owner")
         print(f"{len(ids)} trials queued")
     elif args.action == "export":
         print("export task", experiment.enqueue_export(con, args.project, args.arg))
