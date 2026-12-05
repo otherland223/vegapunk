@@ -106,7 +106,7 @@ def small_run(con, pid, design_id, s):
     return None
 
 
-def small_run_problems(con, proj, d, now=None):
+def small_run_problems(con, proj, d, now=None, week=True):
     """Why this design may not start as an unsigned small run (D-053). Empty list: it may."""
     from ...core import gates
     p = []
@@ -119,7 +119,7 @@ def small_run_problems(con, proj, d, now=None):
         p.append(f"spend stop {stop} USD is above {SMALL_RUN_USD} USD")
     if gates.effective_mode(con, proj["id"]) == "confirmatory":
         p.append("the project is confirmatory")
-    if not p:
+    if not p and week:
         since = (now or time.time()) - SMALL_RUN_WINDOW_S
         week = sum(json.loads(r["body"]).get("stop_usd") or 0
                    for r in con.execute("SELECT body FROM records WHERE kind='small_run' AND created>=?", (since,)))
@@ -154,7 +154,11 @@ def design_state(con, proj, design_id, allow_small=False):
         p.append(f"the owner said {v['verdict']} on design {design_id} ({s[:12]})")
         return d, s, p
     sr = small_run(con, proj["id"], design_id, s)
-    if sr and sr.get("stop_usd") == (d.get("stop") or {}).get("spend_usd") and d.get("pilot"):
+    if sr and sr.get("stop_usd") == (d.get("stop") or {}).get("spend_usd"):
+        why = small_run_problems(con, proj, d, week=False)   # pilot, stop and mode are checked again before each trial
+        if why:
+            p.append(f"design {design_id} ({s[:12]}) is no longer a small run ({'; '.join(why)}): the owner must sign it: "
+                     f"factory sign {proj['id']} design {D.sign_item(design_id, s)} approve")
         return d, s, p
     why = small_run_problems(con, proj, d) if allow_small else None
     if why == []:
@@ -370,6 +374,10 @@ def apply_answer(con, rec, body, choice):
         if c != "resume":
             raise ValueError("answer 'resume' or 'stop'")
         if action.startswith("spend_stop:"):
+            from ...core import owner_actions
+            import os
+            if os.environ.get("CLAUDECODE") or os.environ.get("FACTORY_RUN_ID") or not owner_actions.is_owner(body.get("writer")):
+                raise ValueError("a new spend ceiling is set only by the owner, in the owner's own terminal or the web view (D-053)")
             m = re.search(r"ceiling\s+([0-9]+(?:\.[0-9]+)?)", body.get("note") or "")
             if not m or float(m.group(1)) <= spent(con, pid, design_id):
                 raise ValueError(f"resume needs --note 'ceiling <USD>' above the spend of {spent(con, pid, design_id):.2f} USD")
@@ -588,7 +596,7 @@ def add_design(con, pid, spec, writer="cli"):
     return did, s
 
 
-def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="owner"):
+def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="operator:cli"):
     """Queue the design's trials in its seeded order (pass 12), only for a signed design, or with small=True for an
     unsigned small run (D-053). Returns the new task ids."""
     _refuse_in_agent()
@@ -596,12 +604,10 @@ def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="o
     d, s, p = design_state(con, proj, design_id, allow_small=small)
     if p:
         raise SystemExit("schedule refused: " + "; ".join(p))
-    if small and not signature_ok(con, pid, design_id, s) and not small_run(con, pid, design_id, s):
-        stop = d["stop"]["spend_usd"]
-        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
-                    (pid, "small_run", STAGE, json.dumps({"design_id": design_id, "design_sha": s, "stop_usd": stop,
-                                                          "trials": len(d["order"]), "rule": "D-053"}), writer, time.time()))
-        db.event(con, "small_run_scheduled", pid, design=design_id, sha=s, stop_usd=stop)
+    if small:   # --small never queues a design that is not a small run, signed or not (D-053)
+        why = small_run_problems(con, proj, d, week=False)
+        if why:
+            raise SystemExit("schedule --small refused: not a small run: " + "; ".join(why))
     have = set()
     for t in con.execute("SELECT input FROM tasks WHERE project=? AND type='trial' AND status!='cancelled'", (pid,)):
         i = json.loads(t["input"])
@@ -613,6 +619,15 @@ def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="o
     new = []
     con.execute("BEGIN IMMEDIATE")
     try:
+        if small and not signature_ok(con, pid, design_id, s) and not small_run(con, pid, design_id, s):
+            why = small_run_problems(con, proj, d)   # the weekly cap, read again inside the write lock
+            if why:
+                raise SystemExit("schedule --small refused: " + "; ".join(why))
+            stop = d["stop"]["spend_usd"]
+            con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                        (pid, "small_run", STAGE, json.dumps({"design_id": design_id, "design_sha": s, "stop_usd": stop,
+                                                              "trials": len(d["order"]), "rule": "D-053"}), writer, time.time()))
+            db.event(con, "small_run_scheduled", pid, design=design_id, sha=s, stop_usd=stop)
         for o in d["order"]:
             if (cells and o["cell"] not in cells) or (o["task"], o["cell"], o.get("replicate", 1)) in have:
                 continue

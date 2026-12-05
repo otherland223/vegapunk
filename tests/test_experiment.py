@@ -196,6 +196,45 @@ class SmallRun(Base):
         _, _, p = xp.design_state(self.con, self.proj(), did)
         self.assertTrue(any("reject" in x for x in p), p)
 
+    def test_small_flag_never_queues_a_main_design(self):
+        did, sha = self.ready(self._spec("sr-signed-big", stop=50.0), sign=True)
+        with self.assertRaises(SystemExit) as e:
+            xp.schedule(self.con, self.PID, did, small=True)   # signed, but its stop is above 20 USD
+        self.assertIn("not a small run", str(e.exception))
+        s = self._spec("sr-signed-main", stop=10.0, pilot=False)
+        try:
+            did, sha = self.ready(s, sign=True)
+        except SystemExit:
+            return   # add_design refuses a non-pilot test design: nothing to queue
+        with self.assertRaises(SystemExit) as e:
+            xp.schedule(self.con, self.PID, did, small=True)
+        self.assertIn("not a pilot", str(e.exception))
+
+    def test_queued_trial_refused_after_reject_or_confirmatory(self):
+        from factory.core import gates
+        did, sha = self.ready(self._spec("sr-lease"), sign=False)
+        ids = xp.schedule(self.con, self.PID, did, small=True)
+        with mock.patch.object(gates, "effective_mode", return_value="confirmatory"):
+            self.work(1)
+        r = self.con.execute("SELECT * FROM runs WHERE task=?", (ids[0],)).fetchone()
+        self.assertEqual(r["failure_class"], "policy")
+        self.assertIn("no longer a small run", r["reason"])
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND type='trial' AND status!='done'", (self.PID,))
+        did, sha = self.ready(self._spec("sr-lease2"), sign=False)
+        ids = xp.schedule(self.con, self.PID, did, small=True)
+        self.sign(did, sha, verdict="reject")
+        self.work(1)
+        r = self.con.execute("SELECT * FROM runs WHERE task=?", (ids[0],)).fetchone()
+        self.assertEqual(r["failure_class"], "policy")
+        self.assertIn("reject", r["reason"])
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND type='trial' AND status!='done'", (self.PID,))
+
+    def test_agent_run_cannot_schedule(self):
+        did, sha = self.ready(self._spec("sr-agent"), sign=False)
+        with mock.patch.dict(os.environ, {"FACTORY_RUN_ID": "run-x"}):
+            with self.assertRaises(SystemExit):
+                xp.schedule(self.con, self.PID, did, small=True)
+
     def test_confirmatory_refused(self):
         did, sha = self.ready(self._spec("sr-conf"), sign=False)
         from factory.core import gates
@@ -671,7 +710,15 @@ class P9SpendStop(Base):
         with self.assertRaises(ValueError):
             owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "owner:cli", "test")
         self.assertEqual(self.proj()["status"], "paused_spend")
-        res = owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "owner:cli", "test", note="ceiling 5")
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):   # D-053: no new ceiling from a Claude session
+            with self.assertRaises(ValueError):
+                owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "owner, relayed by claude", "test", note="ceiling 500")
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_RUN_ID")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(ValueError):   # nor from a writer that is not the owner
+                owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "builder", "test", note="ceiling 500")
+            self.assertEqual(self.proj()["status"], "paused_spend")
+            res = owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "owner:cli", "test", note="ceiling 5")
         self.assertEqual(res["status"], "applied")
         self.assertEqual(self.proj()["status"], "active")
         self.assertEqual(xp.status(self.con, self.PID, did)["ceiling_usd"], 5.0)

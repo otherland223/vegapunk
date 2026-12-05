@@ -124,7 +124,7 @@ def answer(con, pack, record, choice, writer, source, note="", request=None, exp
             return {"status": REFUSED, "why": f"choice must be one of {opts}"}
         did = _decide(con, r["project"], f"{b.get('short') or b['question'][:120]}: {choice}" + (f" ({note})" if note else ""),
                       "interaction point", f"record {r['id']}", writer, source, request, record=r["id"], run=r["run"])
-        b.update({"status": "applied", "answer": choice, "note": note, "decision": did})
+        b.update({"status": "applied", "answer": choice, "note": note, "decision": did, "writer": writer})
         con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
         # the lab definition decides what an answer does: a free "other ..." note has no effect unless it clearly allows or stops
         effect = pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") else ""

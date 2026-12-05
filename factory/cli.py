@@ -502,7 +502,7 @@ def experiment_cmd(con, args):
               f"factory sign {args.project} design {xd.sign_item(did, sha)} approve")
     elif args.action == "schedule":
         ids = experiment.schedule(con, args.project, args.arg, [c for c in args.cells.split(",") if c] or None, args.limit,
-                                  small=args.small, writer="builder" if os.environ.get("CLAUDECODE") else "owner")
+                                  small=args.small, writer="builder" if os.environ.get("CLAUDECODE") else "operator:cli-small")
         print(f"{len(ids)} trials queued")
     elif args.action == "export":
         print("export task", experiment.enqueue_export(con, args.project, args.arg))
