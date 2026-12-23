@@ -248,3 +248,10 @@ test("the shell: login pages load no app script, the style respects reduced moti
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "static", "style.css"), "utf8");
   assert.ok(css.includes("prefers-reduced-motion:reduce") && !/url\(|@import/.test(css));
 });
+
+test("a stopped lab leaves the floor, and a lab at work on its ideas says so", () => {
+  const db = ledger(); addProject(db, "labA-one", { kind: "lab", title: "Lab A" }); addProject(db, "labA-old", { kind: "lab", title: "Lab A", status: "stopped" }); addProject(db, "labA-a1");
+  const pg = pagesFor(db, [], [{ project: "labA-one", role: "critic", id: "r1" }]), labs = JSON.parse(pg.scene())[0].labs;
+  assert.equal(labs.length, 1); assert.equal(labs[0].busy, true); assert.equal(labs[0].items.length, 1);
+  assert.ok(pg.overview().includes("works on its ideas."));
+});

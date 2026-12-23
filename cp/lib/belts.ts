@@ -3,7 +3,7 @@
 import { esc } from "./html.ts";
 import { STAGES, stageWord, TYPES, type Kind, type Model, type Proj, type State } from "./model.ts";
 
-export type Lab = { name: string; sub: string; items: Proj[]; done: Proj[] };
+export type Lab = { name: string; sub: string; items: Proj[]; done: Proj[]; busy?: boolean };
 export type Block = { kind: Kind; labs: Lab[] };
 
 const X0 = 184, SPAN = 1000, ROW = 46;
@@ -15,8 +15,9 @@ export function blocks(models: Model[], projects: Map<Model, Proj[]>): Block[] {
   const out: Block[] = (["r", "e", "s"] as Kind[]).map((kind) => ({ kind, labs: [] }));
   for (const m of models) {
     const ps = projects.get(m) || [], words = m.words.labs, soft = m.views.overview?.pack === "software";
-    const labs = m.ledgerProjects().filter((p) => p.kind === "lab").map((p) => p.lab as string);
-    const add = (kind: Kind, lab: string, sub: string, mine: Proj[]) => out.find((b) => b.kind === kind)!.labs.push({ name: m.labName(lab), sub,
+    const labs = [...new Set(m.ledgerProjects().filter((p) => p.kind === "lab" && !["stopped", "dropped"].includes(p.status)).map((p) => p.lab as string))];
+    const own = (lab: string) => m.running().some((r) => m.ledgerProjects().some((p) => p.id === r.project && p.kind === "lab" && p.lab === lab));   // the lab itself works, on ideas
+    const add = (kind: Kind, lab: string, sub: string, mine: Proj[]) => out.find((b) => b.kind === kind)!.labs.push({ name: m.labName(lab), sub, busy: kind !== "e" && own(lab),
       items: mine.filter((p) => p.state !== "done").sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.last - a.last), done: mine.filter((p) => p.state === "done").sort((a, b) => a.reported - b.reported) });
     for (const lab of [...labs, ...new Set(ps.filter((p) => p.belt !== "e" && !labs.includes(p.lab)).map((p) => p.lab))]) add(soft ? "s" : "r", lab, words[lab]?.sub || "", ps.filter((p) => p.belt !== "e" && p.lab === lab));
     for (const lab of new Set(ps.filter((p) => p.belt === "e").map((p) => p.lab))) add("e", lab, words[lab]?.tests || "", ps.filter((p) => p.belt === "e" && p.lab === lab));
@@ -137,7 +138,7 @@ export function legend(bs: Block[]): string {
 export function scene(bs: Block[]): unknown {
   const item = (p: Proj) => ({ id: p.code, pid: p.id, name: p.title, state: p.state, stage: p.at, count: p.count });
   return bs.filter((b) => b.labs.length).map((b) => ({ kind: b.kind, name: TYPES[b.kind].name, end: TYPES[b.kind].end, stages: STAGES[b.kind],
-    labs: b.labs.map((l) => ({ name: l.name, short: l.name.replace(/ Lab$/, ""), items: l.items.map(item), done: l.done.slice(-4).map(item), reports: l.done.length })) }));
+    labs: b.labs.map((l) => ({ name: l.name, short: l.name.replace(/ Lab$/, ""), busy: !!l.busy, items: l.items.map(item), done: l.done.slice(-4).map(item), reports: l.done.length })) }));
 }
 export function floor3d(bs: Block[]): string {
   const b = (a: string, t: string) => `<button type="button" ${a}>${t}</button>`;

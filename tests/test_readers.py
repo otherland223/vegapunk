@@ -706,6 +706,8 @@ class LabAUrls(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        if TMP not in db.STATE.parents:   # the factory was imported before this file set its state: never write to a real ledger
+            raise RuntimeError(f"refused: the ledger is {db.STATE}, not the test folder")
         cls.con = db.connect()
         ch = TMP / "charter.md"
         ch.write_text("Lab A charter\n")
