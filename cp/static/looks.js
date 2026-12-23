@@ -1,6 +1,6 @@
 // Loads the 3D floor in the look you picked. The switch is here only while the looks are compared.
 (() => {
-  const LOOKS = [["", "Workshop"], ["line", "Robot line"], ["plant", "Modular plant"]];
+  const LOOKS = [["", "Workshop"], ["line", "Robot line"], ["works", "Steel works"], ["plant", "Modular plant"]];
   const root = document.getElementById("floor3d"), bar = root && root.querySelector(".bar3"); if (!root) return;
   let now = ""; try { now = localStorage.getItem("look") || ""; } catch { /* private window */ }
   if (!LOOKS.some((l) => l[0] === now)) now = "";
