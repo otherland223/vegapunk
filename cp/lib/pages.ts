@@ -13,6 +13,8 @@ import type { Figure, Other } from "./words.ts";
 const RUN_ID = /^r[0-9]{14}-[0-9a-f]{6}$/;
 export const WEB_TASK = { requeue: ["failed", "quarantine"], cancel: ["queued", "ready", "hold"] };   // owner_actions.py task()
 const PLANNED = "u.outcome='failed' AND u.reason LIKE '%TIME BUDGET%'";   // a long analysis that stopped at its time limit and went on from its saved state
+// the stages of the software lab as the factory names them, in the order of STAGES.s
+const SOFT = ["0-requirements", "1-design", "2-tests", "3-build", "4-verify", "5-release"];
 const LEVEL = { weak: 1, moderate: 2, strong: 3 } as const;
 const TASK_WORD: Record<string, string> = { trial: "test run", design_review: "design review", meta_audit: "self-check" };
 
@@ -94,8 +96,18 @@ export class Pages {
     }
     const ans = (choice: string, label: string, main: boolean, note = "", confirm = "") => `<button${main ? ' class="go"' : ""} data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(choice)}" data-sha="${esc(pt.body_sha || "")}"${note ? ` data-note="${esc(note)}"` : ""}${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${f}>${esc(label)}</button>`;
     if (w?.buttons?.length && pt.options?.length && w.buttons.every((b) => pt.options.includes(b.choice)))
-      return `<article class="point q" data-key="${esc(key)}">${top}<h3>${esc(w.title)}</h3><p>${esc(w.text)}</p><dl>${w.buttons.map((b) => `<dt>${ans(b.choice, b.label, !!b.main, b.note, b.confirm)}</dt><dd>${esc(b.help)}${esc(again)}</dd>`).join("")}</dl></article>`;
+      return `<article class="point q" data-key="${esc(key)}">${top}<h3>${esc(w.title)}</h3><p>${esc(w.text)}</p><dl>${w.buttons.map((b) => `<dt>${ans(b.choice, b.label, !!b.main, b.note, b.confirm)}</dt><dd>${esc(b.help)}${esc(again)}</dd>`).join("")}</dl>${this.direction(v.m, pt, key, w.example)}</article>`;
     return this.plainPoint(v.m, pt, top, key, again);
+  }
+
+  // neither option fits: your own words, and the stage from which the work goes on with them (software lab)
+  direction(m: Model, pt: any, key: string, example = ""): string {
+    const p = m.ledgerProjects().find((x) => x.id === pt.project), at = p ? SOFT.indexOf(p.stage) : -1;
+    if (m.views.overview?.pack !== "software" || !pt.record || !pt.options?.length || p?.status !== "active" || at < 0) return "";
+    const from = SOFT.slice(0, Math.min(at, 3) + 1).map((s, i) => `<option value="${s}"${i === Math.min(at, 3) ? " selected" : ""}>${esc(STAGES.s[i].name)}</option>`).join("");
+    return `<details class="dir" data-key="${esc(key)}-dir"><summary>Give another direction</summary><textarea class="note" data-key="${esc(key)}-text" maxlength="2000" rows="4" aria-label="Your direction" placeholder="${esc(example || "What should the lab do instead?")}"></textarea>
+      <div class="opts"><label>Go on from <select data-key="${esc(key)}-from">${from}</select></label><button data-action="answer" data-direct data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${this.fac(m)}>Send direction</button></div>
+      <p class="mut">The lab works on from that stage with your words and the open problems. An earlier stage repeats more of the work. A new wish belongs to Requirements.</p></details>`;
   }
 
   // a question as the factory wrote it, with every button that the factory accepts
@@ -107,6 +119,7 @@ export class Pages {
     return `<article class="point q${pt.live ? "" : " gone"}" data-key="${esc(key)}">${top}<h3>${esc(short)}</h3>${pt.live ? "" : `<p class="mut">Probably settled: ${esc(pt.why)}.</p>`}${q && q !== short ? `<p>${esc(firstLine(q, 420))}</p>${q.length > 420 ? `<details data-key="${esc(key)}-q"><summary>Full text</summary><p class="pre">${esc(q)}</p></details>` : ""}` : ""}${
       pt.default ? `<p class="mut">The factory would choose: ${esc(pt.default)}</p>` : ""}${again ? `<p class="mut">${esc(again.trim())}</p>` : ""}${
       pt.record ? `<div class="opts">${opts}${tasks}<input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(short)}" placeholder="${said ? "Note (optional)" : "Your note"}">${free}</div>` : ""}${
+      this.direction(m, pt, key)}${
       pt.sign_command ? `<p>Sign it in your own terminal.<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code></p>` : ""}</article>`;
   }
 

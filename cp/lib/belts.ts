@@ -145,5 +145,5 @@ export function floor3d(bs: Block[]): string {
   return `<div id="floor3d" hidden><canvas tabindex="0" data-m="move" role="img" aria-label="The factory floor in 3D. Arrow keys move it, Shift and arrow keys turn it, plus and minus zoom, 0 resets. The flat view shows the same as text."></canvas>
     <div class="bar3"><span class="grp3">${b('data-mode="move" aria-pressed="true"', "Move")}${b('data-mode="turn" aria-pressed="false"', "Turn")}</span><span class="grp3">${b('data-view="corner"', "Corner")}${b('data-view="front"', "Front")}${b('data-view="top"', "Top")}</span><span class="grp3">${b('data-zoom="0.8" aria-label="Zoom out"', "−")}${b('data-zoom="1.25" aria-label="Zoom in"', "+")}${b("data-full", "Full screen")}</span></div>
     <p class="hint">Drag to move. Right-drag or Shift-drag to turn and tilt. Click, then scroll to zoom. Click a crate to open it.</p><div class="tip3" hidden></div></div>
-    <script type="application/json" id="floor3d-data">${JSON.stringify(scene(bs)).replace(/</g, "\\u003c")}</script><script src="/static/floor3d.js" defer></script>`;
+    <script type="application/json" id="floor3d-data">${JSON.stringify(scene(bs)).replace(/</g, "\\u003c")}</script><script src="/static/looks.js" defer></script>`;
 }

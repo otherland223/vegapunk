@@ -21,6 +21,7 @@ export type ProjectWords = {
 // a study that ran outside the factory: its report lies in STATE/control/studies/<id>.md
 export type Other = ProjectWords & { lab?: string; cost?: string; date?: string; runs?: string };
 export type CardWords = { title: string; text: string; line?: string; start?: string; later?: string;
+  example?: string;   // what an own direction could say
   buttons?: { choice: string; label: string; help: string; note?: string; main?: boolean; confirm?: string }[] };
 export type Words = { labs: Record<string, { name?: string; sub?: string; tests?: string; points?: ProjectWords["points"] }>; projects: Record<string, ProjectWords>; cards: Record<string, CardWords>; foot?: string; others: Record<string, Other> };
 

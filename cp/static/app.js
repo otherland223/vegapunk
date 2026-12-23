@@ -39,10 +39,11 @@
     }
     for (const o of box.querySelectorAll("ol.how:not([hidden])")) show(root, o.id, true);
     const kept = [];
-    for (const i of box.querySelectorAll("input.note")) {
+    for (const i of box.querySelectorAll("input.note,textarea.note,select[data-key]")) {
       if (!i.value) continue;
       const n = find(root, keyOf(i));
       if (n) { n.value = i.value; continue; }
+      if (i.tagName === "SELECT") continue;   // a choice alone is no text to keep
       const card = i.closest(".point");   // the point closed while you typed: keep the card and the text, without its buttons
       if (!card) continue;
       card.querySelectorAll("button[data-action]").forEach((b) => b.remove());
@@ -132,11 +133,12 @@
     const action = b.dataset.action, args = {};
     for (const k of ["record", "choice", "task", "project", "note", "item"]) if (b.hasAttribute("data-" + k)) args[k] = b.getAttribute("data-" + k);
     if (b.hasAttribute("data-sha")) args.body_sha = b.getAttribute("data-sha");
-    const box = b.closest(".point"), note = box ? box.querySelector("input.note") : null, text = note ? note.value.trim() : "";
+    const box = b.closest(".point"), note = box ? box.querySelector(b.hasAttribute("data-direct") ? "textarea.note" : "input.note") : null, text = note ? note.value.trim() : "";
     if (action === "answer") {
-      const needsText = b.hasAttribute("data-free") || /write a note/i.test(args.choice || "");
-      if (needsText && !text) { note.focus(); say("Write a note first, then press the button.", "bad"); return; }
-      if (b.hasAttribute("data-free")) args.choice = text; else if (text) args.note = text;
+      const direct = b.hasAttribute("data-direct"), needsText = direct || b.hasAttribute("data-free") || /write a note/i.test(args.choice || "");
+      if (needsText && !text) { note.focus(); say(direct ? "Write your direction first." : "Write a note first, then press the button.", "bad"); return; }
+      if (direct) { args.choice = "other: direction from " + box.querySelector(".dir select").value; args.note = text; }
+      else if (b.hasAttribute("data-free")) args.choice = text; else if (text) args.note = text;
     }
     if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
     if (b.dataset.type) {
