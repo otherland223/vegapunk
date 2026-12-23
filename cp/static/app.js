@@ -117,6 +117,13 @@
   }
 
   // ---------- owner actions ----------
+  // crypto.randomUUID exists only on https and localhost; the page is also used over plain http on the tailnet
+  function uuid() {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+    return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join("-");
+  }
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("button[data-action]");
     if (!b) return;
@@ -142,16 +149,19 @@
     const all = (box || document).querySelectorAll("button[data-action]");
     all.forEach((x) => (x.disabled = true));
     acting++;
+    let sent = false;
     try {
+      const body = JSON.stringify({ action, args, request: uuid() });
+      sent = true;
       const r = await fetch("/api/action", { method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-Factory-CP": "1" },
-        body: JSON.stringify({ action, args, request: crypto.randomUUID() }) });
+        body });
       const d = await r.json();
       const why = (d.out && (d.out.why || d.out.effect)) || d.why || "";
       say(action + ": " + d.status + (why ? " (" + why + ")" : ""), d.status === "applied" ? "ok" : "bad");
       if (note && d.status === "applied") note.value = "";
     } catch (e) {
-      say(action + ": no answer from the server", "bad");
+      say(action + (sent ? ": no answer from the server" : ": not sent, the page has an error (" + e.message + ")"), "bad");
     }
     acting--;
     all.forEach((x) => (x.disabled = false));

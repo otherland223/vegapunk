@@ -277,3 +277,12 @@ test("the server starts through a symlinked path", async () => {
   child.kill();
   assert.match(out, /control plane on http:\/\/factory\.localhost/);
 });
+
+test("the page script uses nothing that plain http on the tailnet lacks", async () => {
+  // crypto.randomUUID, crypto.subtle and navigator.clipboard exist only on https and localhost
+  const { readFileSync: read } = await import("node:fs");
+  for (const f of ["app.js", "floor.js"]) {
+    const code = read(new URL(`../static/${f}`, import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+    assert.ok(!/randomUUID|crypto\.subtle|navigator\.clipboard/.test(code), f);
+  }
+});
