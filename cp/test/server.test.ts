@@ -5,7 +5,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,6 +74,7 @@ for st in ("failed", "quarantine", "queued", "ready", "hold", "done", "cancelled
   await sleep(300);
 });
 after(async () => { await srv.close(); });
+process.on("exit", () => rmSync(TMP, { recursive: true, force: true, maxRetries: 3 }));   // 340 MB each time: 34 of them once filled the disk
 
 test("own host name only, and login", async () => {
   assert.equal((await raw("GET", "/", { Host: "evil.example:80" })).status, 421);
