@@ -443,7 +443,7 @@ class P2(unittest.TestCase):
 
     def test_data_plan_checks(self):
         self.project("d-plan")
-        for bad, why in ((spec(ds_id="bad-human", new_human_data=True), "D-018"), (spec(ds_id="figs", host="figshare"), "no fetch adapter"),
+        for bad, why in ((spec(ds_id="bad-human", new_human_data=True), "D-018"), (spec(ds_id="figs", host="other"), "no fetch adapter"),
                          (spec(ds_id="Bad Id"), "lowercase slug")):
             os.environ["FAKE_DATASET"] = json.dumps(bad)
             r = self.run_one("d-plan", "data_plan", "data_plan_ok")

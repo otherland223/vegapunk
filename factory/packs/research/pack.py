@@ -206,10 +206,10 @@ TASK_TYPES["meta_audit"] = {
         "required": ["handoff", "proposal_file", "issues", "changes", "not_recommended", "metrics"]}}
 
 # ---- data path (Phase 2): the data engineer plans, the runner fetches and splits ----
-DATA_POLICY = {"hosts": ["dataverse", "zenodo", "local"], "licences": ["CC0-1.0", "CC-BY-4.0", "Apache-2.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"], "size_cap": 4 * 1024 ** 3,
+DATA_POLICY = {"hosts": ["dataverse", "zenodo", "openneuro", "figshare", "osf", "dryad", "local"], "licences": ["CC0-1.0", "CC-BY-4.0", "Apache-2.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"], "size_cap": 4 * 1024 ** 3,
                "split_ratio": 0.6, "min_units": 50}   # the ratio is policy, never set by an agent. Size cap 4 GB by D-033
-# Hosts on the allow list without an adapter yet (fetch refuses them, the guard blocks their download paths)
-LATER_HOSTS = ["figshare", "dryad", "osf"]
+# Any other source: a plan may name it, the runner then says that no adapter exists (agents never download themselves)
+LATER_HOSTS = ["other"]
 MODEL_CUTOFF = "2026-06"   # training data cutoff of the agents' model (memorisation check)
 BLOCKED_URLS = [r"/api/(v1/)?access/", r"zipdownload", r"/api/(v1/)?datasets/export", r"zenodo\.org/(api/)?records?/[^/]+/files", r"zenodo\.org/api/files/",
                 r"figshare\.com/ndownloader", r"ndownloader\.figshare", r"datadryad\.org/(api/v2/|stash/)?(files|downloads?)",
@@ -293,6 +293,10 @@ def fetch_task(ctx, wt):
 
 DOI_PATTERNS = (("dataverse", re.compile(r"(?:doi:?\s*|doi\.org/)(10\.7910/DVN/[A-Z0-9]+)", re.I)),
                 ("zenodo", re.compile(r"(?:10\.5281/zenodo\.|zenodo\.org/records?/)([0-9]+)", re.I)),
+                ("openneuro", re.compile(r"(?:10\.18112/openneuro\.|openneuro\.org/datasets/)(ds[0-9]{6}(?:\.v[0-9.]*[0-9])?)", re.I)),
+                ("figshare", re.compile(r"(10\.(?:6084/m9\.figshare\.|26180/)[0-9]{5,10}(?:\.v[0-9]+)?)", re.I)),
+                ("osf", re.compile(r"(?:10\.17605/osf\.io/|(?<![\w.])osf\.io/)([a-z0-9]{5})(?![a-z0-9])", re.I)),
+                ("dryad", re.compile(r"(10\.5061/dryad\.[a-z0-9]+)", re.I)),
                 # an experiment pack export by its manifest sha256 (E10): "local:<64 hex>", fetched only with the owner's signature
                 ("local", re.compile(r"\blocal:(?:sha256:)?([0-9a-f]{64})\b")),
                 # a bare "Zenodo 10000004", "Zenodo: N", "Zenodo ID N", "Zenodo record no. N" too, not counts (PHASE4-LOG 25)
@@ -917,6 +921,8 @@ def on_check_failure(con, proj, task, reason, run_id):
         return "hold"
     if task["type"] == "build_report" and "a confirmatory report" in reason:
         return None   # no writer round can fix this: the task holds
+    if task["type"] == "fetch" and re.search("No plan edit can fix this|not signed by the owner", reason):   # Z16 paid for four equal refusals (2026-12-23)
+        return "hold"
     if task["type"] == "fetch":   # a refused data plan goes back to its author with the reason, not three equal retries
         author, tail, inp = "data_plan", ["fetch", "data_units", "split", "memorisation", "critic"], {"fetch_error": reason[-2800:]}
     elif task["type"] == "split":   # a reader code or a wrong unit goes back to the data engineer (DATA-READERS-PLAN)

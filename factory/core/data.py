@@ -15,6 +15,7 @@ read of data docs is logged in data_access.
 import contextlib
 import csv
 import fcntl
+import fnmatch
 import hashlib
 import ipaddress
 import json
@@ -79,10 +80,25 @@ def safe_version(v):
 
 def norm_record(host, record):
     r = str(record).strip().lower()
+    if host in RECORD_ID:   # one id for a DOI, a page address or the bare id, so a record has one store key
+        m = RECORD_ID[host].search(r)
+        return next(g for g in m.groups() if g) if m else r
     for p in ("https://doi.org/", "http://doi.org/", "doi:", "https://zenodo.org/records/", "zenodo.", "local:", "sha256:"):
         if r.startswith(p):
             r = r[len(p):]
     return r
+
+
+# OpenNeuro dsNNNNNN, Figshare article number (also on university portals), OSF five-character id, Dryad DOI
+RECORD_ID = {"openneuro": re.compile(r"(?<![a-z0-9])(ds[0-9]{6})(?![0-9])"),
+             "figshare": re.compile(r"(?:/articles/(?:[^/]+/)*?([0-9]{5,10})(?:/[0-9]+)?|(?<![0-9])([0-9]{5,10})(?:\.v[0-9]+)?)/?$"),
+             "osf": re.compile(r"(?:^|osf\.io/)([a-z0-9]{5})/?$"),
+             "dryad": re.compile(r"(10\.[0-9]{4,5}/[a-z0-9./_-]*[a-z0-9])")}
+
+
+def flat_name(path):
+    """A host path as one safe file name: folders joined by "__", other signs as "_"."""
+    return safe_name(re.sub(r"[^A-Za-z0-9._ -]", "_", str(path).strip("/").replace("/", "__")))
 
 
 def vnorm(v):
@@ -157,8 +173,11 @@ def check_url(url, base):
     return url
 
 
-def get_json(url, base):
+def get_json(url, base, post=None):
     req = urllib.request.Request(check_url(url, base), headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    if post is not None:
+        req.data = json.dumps(post).encode()
+        req.add_header("Content-Type", "application/json")
     try:
         with opener(base).open(req, timeout=60) as r:
             return json.loads(r.read().decode())
@@ -271,8 +290,152 @@ class Local:
         return dest
 
 
-ADAPTERS = {"dataverse": Dataverse(), "zenodo": Zenodo(), "local": Local()}
-LICENCE_ALIASES = {"cc0": "CC0-1.0", "cc0 1.0": "CC0-1.0", "cc0-1.0": "CC0-1.0", "cc-zero": "CC0-1.0",
+class OpenNeuro:
+    """Brain recordings in BIDS folders. A dataset can hold hundreds of GB, so a plan always names its files (patterns
+    allowed) and never gets all of them by an empty list. Every file link carries its S3 version, so a snapshot stays fixed."""
+    name = "openneuro"
+    default = "https://openneuro.org"
+    must_name_files = True
+
+    def listing(self, record, version=None):
+        b, s3 = base_url(self.name, self.default), base_url("openneuro_files", "https://s3.amazonaws.com")
+        ds = norm_record(self.name, record)
+        if not re.fullmatch(r"ds[0-9]{6}", ds):
+            raise DataError(f"OpenNeuro record {record!r} names no dataset id (dsNNNNNN)")
+        m = re.search(r"\.v([0-9]+(?:\.[0-9]+)*)$|/versions/([0-9.]+)", str(record).strip().lower())
+        tag = (m.group(1) or m.group(2)) if m else version if re.fullmatch(r"[0-9]+(\.[0-9]+)*", str(version or "")) else None
+        if not tag:
+            d = self.ask(b, "query($d:ID!){dataset(id:$d){latestSnapshot{tag}}}", {"d": ds}).get("dataset")
+            tag = ((d or {}).get("latestSnapshot") or {}).get("tag")
+        s = tag and self.ask(b, "query($d:ID!,$t:String!){snapshot(datasetId:$d,tag:$t){tag created description{License} "
+                             "files(recursive:true){id filename size directory urls}}}", {"d": ds, "t": tag}).get("snapshot")
+        if not s:
+            raise DataError(f"OpenNeuro has no snapshot {tag!r} of {ds}")
+        files = []
+        for f in s["files"]:
+            if f.get("directory") or any(x.startswith(".") for x in f["filename"].split("/")) or not f.get("urls"):
+                continue
+            annex = re.match(r"(SHA256|MD5)E?-(?:[a-z][0-9]+-)*-([0-9a-f]+)", f.get("id") or "")
+            ck = (annex.group(1).lower(), annex.group(2)) if annex else ("git-blob-sha1", f.get("id"))
+            if not urllib.parse.urlsplit(f["urls"][0]).path.startswith(f"/openneuro.org/{ds}/"):
+                raise DataError(f"file link of {f['filename'][:80]} is outside the dataset")
+            files.append({"name": flat_name(f["filename"]), "path": f["filename"], "size": f.get("size"), "restricted": False,
+                          "url": check_url(f["urls"][0], s3), "base": s3, "checksum": ck})
+        return {"licence": (s.get("description") or {}).get("License") or "", "version": safe_version(s["tag"]),
+                "release_date": (s.get("created") or "")[:10], "files": files, "landing": f"{b}/datasets/{ds}/versions/{s['tag']}", "base": b}
+
+    def ask(self, b, query, variables):
+        return get_json(f"{b}/crn/graphql", b, {"query": query, "variables": variables}).get("data") or {}
+
+
+class Figshare:
+    """Figshare and the university portals that run on it (Monash Bridges and others): one article per record."""
+    name = "figshare"
+    default = "https://api.figshare.com"
+
+    def listing(self, record, version=None):
+        b, dl = base_url(self.name, self.default), base_url("figshare_files", "https://ndownloader.figshare.com")
+        if re.search(r"figshare\.c\.|/collections/", str(record).lower()):
+            raise DataError(f"{record} is a Figshare collection: name each of its articles as an own dataset")
+        rid = norm_record(self.name, record)
+        if not rid.isdigit():
+            raise DataError(f"Figshare record {record!r} names no article number")
+        m = re.search(r"\.v([0-9]+)$|/articles/.*/[0-9]{5,10}/([0-9]+)/?$", str(record).strip().lower())
+        v = (m.group(1) or m.group(2)) if m else vnorm(version) if re.fullmatch(r"[vV]?[0-9]+(\.0)*", str(version or "")) else None
+        d = get_json(f"{b}/v2/articles/{rid}" + (f"/versions/{v}" if v else ""), b)
+        files = [{"name": flat_name(f["name"]), "path": f["name"], "size": f.get("size"), "restricted": False,
+                  "url": check_url(f["download_url"], dl), "base": dl, "checksum": ("md5", f.get("computed_md5") or f.get("supplied_md5"))}
+                 for f in d.get("files") or [] if not f.get("is_link_only")]
+        return {"licence": (d.get("license") or {}).get("name") or "", "version": safe_version(d.get("version") or 1),
+                "release_date": (d.get("published_date") or "")[:10], "files": files,
+                "landing": d.get("url_public_html") or f"https://doi.org/{d.get('doi', '')}", "base": b}
+
+
+class Osf:
+    """Open Science Framework, the files a project or registration keeps in OSF storage. OSF gives a project no version:
+    the day of its newest file change stands in for one."""
+    name = "osf"
+    default = "https://api.osf.io"
+    MAX_REQUESTS = 300
+
+    def listing(self, record, version=None):
+        b, dl = base_url(self.name, self.default), base_url("osf_files", "https://osf.io")
+        rid = norm_record(self.name, record)
+        if not re.fullmatch(r"[a-z0-9]{5}", rid):
+            raise DataError(f"OSF record {record!r} names no five-character id")
+        kind = "nodes"
+        try:
+            d = get_json(f"{b}/v2/nodes/{rid}/?embed=license", b)["data"]
+        except DataError:
+            kind, d = "registrations", get_json(f"{b}/v2/registrations/{rid}/?embed=license", b)["data"]
+        lic = ((((d.get("embeds") or {}).get("license") or {}).get("data") or {}).get("attributes") or {}).get("name") or ""
+        files, todo, asked = [], [f"{b}/v2/{kind}/{rid}/files/osfstorage/?page[size]=100"], 0
+        while todo:
+            asked += 1
+            if asked > self.MAX_REQUESTS:
+                raise DataError(f"OSF {rid} has too many folders to list")
+            page = get_json(todo.pop(), b)
+            for f in page.get("data") or []:
+                a = f["attributes"]
+                if a["kind"] == "folder":
+                    todo.append(check_url(f["relationships"]["files"]["links"]["related"]["href"], b))
+                elif not a["name"].startswith("."):
+                    h = (a.get("extra") or {}).get("hashes") or {}
+                    files.append({"name": flat_name(a["materialized_path"]), "path": a["materialized_path"].strip("/"), "size": a.get("size"),
+                                  "restricted": False, "url": check_url(f["links"]["download"], dl), "base": dl,
+                                  "checksum": ("sha256", h["sha256"]) if h.get("sha256") else ("md5", h.get("md5")), "changed": a.get("date_modified") or ""})
+            nxt = (page.get("links") or {}).get("next")
+            if nxt:
+                todo.append(check_url(nxt, b))
+        day = max([f["changed"] for f in files] or [d["attributes"].get("date_modified") or ""])[:10]
+        return {"licence": lic, "version": safe_version(day or "1"), "release_date": day, "files": files,
+                "landing": f"https://osf.io/{rid}/", "base": b}
+
+
+class Dryad:
+    """Dryad lists its data openly but gives files only to a registered client. The owner's token lies in a file that
+    only the runner reads. It goes to Dryad itself, never to the storage server a download is sent on to."""
+    name = "dryad"
+    default = "https://datadryad.org"
+
+    def token(self):
+        p = Path(os.environ.get("FACTORY_DRYAD_TOKEN_FILE") or Path.home() / ".config" / "factory" / "dryad.token")
+        return p.read_text().strip() if p.is_file() else ""
+
+    def listing(self, record, version=None):
+        b = base_url(self.name, self.default)
+        doi = norm_record(self.name, record)
+        if not doi.startswith("10."):
+            raise DataError(f"Dryad record {record!r} names no DOI")
+        d = get_json(f"{b}/api/v2/datasets/{urllib.parse.quote('doi:' + doi, safe='')}", b)
+        url, files = f"{b}{d['_links']['stash:version']['href']}/files?per_page=100", []
+        for _ in range(50):
+            page = get_json(url, b)
+            for f in page["_embedded"]["stash:files"]:
+                files.append({"name": flat_name(f["path"]), "path": f["path"], "size": f.get("size"), "restricted": False,
+                              "url": check_url(b + f["_links"]["stash:download"]["href"], b), "auth": True,
+                              "checksum": ((f.get("digestType") or "").replace("sha-", "sha"), f.get("digest"))})
+            nxt = (page["_links"].get("next") or {}).get("href")
+            if not nxt:
+                break
+            url = b + nxt
+        return {"licence": d.get("license") or "", "version": safe_version(d.get("versionNumber") or 1),
+                "release_date": d.get("publicationDate") or "", "files": files, "landing": f"{b}/dataset/doi:{doi}", "base": b}
+
+    def get(self, f, dest, budget):
+        tok = self.token()
+        if not tok:
+            raise DataError("Dryad gives files only to a registered client: the owner puts a free API token into "
+                            "~/.config/factory/dryad.token. No plan edit can fix this")
+        return download(f["url"], dest, base_url(self.name, self.default), budget, f.get("size"), auth=tok)
+
+
+ADAPTERS = {"dataverse": Dataverse(), "zenodo": Zenodo(), "local": Local(), "openneuro": OpenNeuro(), "figshare": Figshare(),
+            "osf": Osf(), "dryad": Dryad()}
+LICENCE_ALIASES = {"cc0": "CC0-1.0", "cc0 1.0 universal": "CC0-1.0", "https://spdx.org/licenses/cc0-1.0.html": "CC0-1.0",
+                   "cc-by attribution 4.0 international": "CC-BY-4.0", "https://spdx.org/licenses/cc-by-4.0.html": "CC-BY-4.0",
+                   "cc-by attribution-noncommercial 4.0 international": "CC-BY-NC-4.0",
+                   "cc-by attribution-noncommercial-sharealike 4.0 international": "CC-BY-NC-SA-4.0", "cc0 1.0": "CC0-1.0", "cc0-1.0": "CC0-1.0", "cc-zero": "CC0-1.0",
                    "cc-by-4.0": "CC-BY-4.0", "cc by 4.0": "CC-BY-4.0",   # no bare "cc-by": it names no version (D-031 adjudication)
                    "apache-2.0": "Apache-2.0", "apache 2.0": "Apache-2.0", "apache license 2.0": "Apache-2.0",   # Apache-2.0 by D-031
                    "apache license, version 2.0": "Apache-2.0", "apache license version 2.0": "Apache-2.0",
@@ -296,6 +459,12 @@ def sha256(p):
 
 
 def digest(p, algo):
+    if algo == "git-blob-sha1":   # OpenNeuro's small files: the git id of the content
+        h = hashlib.sha1(b"blob %d\0" % Path(p).stat().st_size)
+        with open(p, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+        return h.hexdigest()
     try:
         h = hashlib.new(algo)
     except ValueError:
@@ -318,11 +487,13 @@ class Budget:
             raise DataError(f"dataset is larger than the cap of {self.cap} bytes (at {name})")
 
 
-def download(url, dest, base, budget, expect_size=None, pause=2.0):
+def download(url, dest, base, budget, expect_size=None, pause=2.0, *, auth=None):
     """One request every `pause` seconds (host rate limits). 4xx answers are DataError (no retry)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     check_url(url, base)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    if auth:   # not sent on after a redirect
+        req.add_unredirected_header("Authorization", f"Bearer {auth}")
     time.sleep(pause)
     part = dest.with_name(dest.name + ".part")
     try:
@@ -1146,13 +1317,34 @@ def store_dir(key):
     return DATA_ROOT / "store" / key
 
 
+def chosen(wanted, by_name):
+    """The host's file names for the names of a plan: a listed name, a host path, or a pattern with * or ?. A plan may
+    name a file with the deposit's folder path where the host lists the bare name, which must then be unique."""
+    paths, out = {f.get("path", n): n for n, f in by_name.items()}, []
+    for w in wanted:
+        p = w.replace("\\", "/").strip("/")
+        if w in by_name:
+            hit = [w]
+        elif p in paths:
+            hit = [paths[p]]
+        elif "*" in w or "?" in w:
+            hit = [n for q, n in paths.items() if fnmatch.fnmatchcase(q, p) or fnmatch.fnmatchcase(n, p)] or [w]
+        else:
+            hit = [p.rsplit("/", 1)[-1]]
+        out += [n for n in hit if n not in out]
+    return out
+
+
 def fetch(spec, policy, wt):
     """Fetch one dataset of a data plan into the read-only store. spec: {id, host, record, version, licence, files?}.
     Returns the public record (no values, no seed)."""
     host = spec["host"]
     if host not in policy["hosts"] or host not in ADAPTERS:
         raise DataError(f"host {host!r} is not on the allow list {sorted(policy['hosts'])}")
-    meta = ADAPTERS[host].listing(spec["record"], policy) if host == "local" else ADAPTERS[host].listing(spec["record"])
+    if getattr(ADAPTERS[host], "must_name_files", False) and not spec.get("files"):
+        raise DataError(f"a plan for {host} must name its files: patterns like sub-001/*_events.tsv are allowed, all files are not")
+    meta = ADAPTERS[host].listing(spec["record"], policy) if host == "local" else \
+        ADAPTERS[host].listing(spec["record"], spec.get("version")) if host in RECORD_ID else ADAPTERS[host].listing(spec["record"])
     lic = norm_licence(meta["licence"])
     if lic not in policy["licences"]:
         raise DataError(f"licence {meta['licence']!r} of {spec['record']} is unknown or not allowed (allowed: {sorted(policy['licences'])})")
@@ -1168,7 +1360,7 @@ def fetch(spec, policy, wt):
     wanted = [f["name"] if isinstance(f, dict) else f for f in (spec.get("files") or [])] or \
              [n for n, f in by_name.items() if not f["restricted"]]
     # a plan may name a file with the deposit's folder path: the host lists the bare name, which must then be unique
-    wanted = [n if n in by_name else n.replace("\\", "/").rsplit("/", 1)[-1] for n in wanted]
+    wanted = chosen(wanted, by_name)
     missing = [n for n in wanted if n not in by_name]
     if missing:
         raise DataError(f"files not in the host listing: {missing[:5]}. The host lists: {sorted(by_name)[:60]}")
@@ -1179,6 +1371,8 @@ def fetch(spec, policy, wt):
         raise DataError(f"dataset size {sum(sizes.values())} bytes is over the cap {policy['size_cap']}: "
                         + ", ".join(f"{n} {s}" for n, s in sorted(sizes.items(), key=lambda x: -x[1])[:10]))
     key = store_key(host, spec["record"], meta["version"])
+    if getattr(ADAPTERS[host], "must_name_files", False):   # a part of a huge dataset: another choice of files is another store entry
+        key += "-" + hashlib.sha256("\n".join(sorted(wanted)).encode()).hexdigest()[:10]
     root = store_dir(key)
     if (root / "catalogue.json").exists():   # fetched before: same files and, later, the same split for every project
         rec = json.loads((root / "catalogue.json").read_text())
@@ -1213,7 +1407,7 @@ def fetch(spec, policy, wt):
             entry["checksum_note"] = "host checksum verified on the original upload, this file is the host's archival export"
         else:
             p = ADAPTERS[host].get(f, tmp / "raw" / n, budget) if hasattr(ADAPTERS[host], "get") else \
-                download(f["url"], tmp / "raw" / n, base, budget, f.get("size"))
+                download(f["url"], tmp / "raw" / n, f.get("base", base), budget, f.get("size"))
             if algo and val and digest(p, algo) != val:
                 raise DataError(f"{n}: {algo} differs from the host's checksum")
             if not (algo and val):
