@@ -1042,12 +1042,12 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
     return done
 
 
-def work_parallel(pack, max_tasks=50):
-    """One worker process per active project with waiting tasks."""
+def work_parallel(pack, max_tasks=50, project=None):
+    """One worker process per active project with waiting tasks, or only for the one project."""
     con = db.connect()
     tick(con, pack)
     projects = [r[0] for r in con.execute("SELECT DISTINCT t.project FROM tasks t JOIN projects p ON p.id=t.project "
-                                          "WHERE t.status IN ('queued','ready') AND p.status='active'")]
+                                          "WHERE t.status IN ('queued','ready') AND p.status='active' AND (? IS NULL OR t.project=?)", (project, project))]
     procs = []
     t0 = time.time()
     for p in projects:
@@ -1058,4 +1058,4 @@ def work_parallel(pack, max_tasks=50):
         db.event(con, "worker_started", p, pid=procs[-1][1].pid, disk_floor=disk_floor())
     for p, pr in procs:
         pr.wait()
-    return con.execute("SELECT COUNT(*) FROM runs WHERE started>=?", (t0,)).fetchone()[0]
+    return con.execute("SELECT COUNT(*) FROM runs u JOIN tasks t ON t.id=u.task WHERE u.started>=? AND (? IS NULL OR t.project=?)", (t0, project, project)).fetchone()[0]

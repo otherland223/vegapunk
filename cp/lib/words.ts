@@ -14,7 +14,7 @@ export type ProjectWords = {
   state?: string; ended?: boolean; line?: string;
   groups?: { label: string; design: string; cells: string[] }[];
 };
-export type CardWords = { title: string; text: string; line?: string; how?: string; later?: string;
+export type CardWords = { title: string; text: string; line?: string; start?: string; later?: string;
   buttons?: { choice: string; label: string; help: string; note?: string; main?: boolean; confirm?: string }[] };
 export type Words = { labs: Record<string, { name?: string; sub?: string; tests?: string }>; projects: Record<string, ProjectWords>; cards: Record<string, CardWords>; foot?: string };
 

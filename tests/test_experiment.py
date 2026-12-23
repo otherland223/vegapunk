@@ -26,7 +26,7 @@ os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
 os.environ["FAKE_TASKS"] = json.dumps({"design_review": "critic_ok"})
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from factory.core import data, db, runner  # noqa: E402
+from factory.core import data, db, gates, runner  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
 from factory.packs.experiment import design as xd, grading, harness, pack as xp, proxy, taskgen  # noqa: E402
 
@@ -242,6 +242,92 @@ class SmallRun(Base):
             with self.assertRaises(SystemExit) as e:
                 xp.schedule(self.con, self.PID, did, small=True)
         self.assertIn("confirmatory", str(e.exception))
+
+
+class StartDesign(Base):
+    """A main design started from the control plane: approval and runs together, only for exploratory projects."""
+    def setUp(self):
+        self.old = os.environ.pop("CLAUDECODE", None)
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND status IN ('queued','ready')", (self.PID,))
+
+    def tearDown(self):
+        if self.old is not None:
+            os.environ["CLAUDECODE"] = self.old
+
+    def main_design(self, did, **upd):
+        return self.ready(spec(did, n=2, **upd), sign=False)
+
+    def go(self, did, sha, **kw):
+        a = {"limit": 50, "confirm": self.PID, "writer": "owner:web", "source": "control-plane", "request": None, **kw}
+        return xp.start_design(self.con, self.PID, did, sha, **a)
+
+    def state(self, did):
+        q = lambda sql, *a: self.con.execute(sql, a).fetchone()[0]
+        return (q("SELECT COUNT(*) FROM owner_verdicts WHERE project=? AND item LIKE ?", self.PID, f"design:{did}:%"),
+                q("SELECT COUNT(*) FROM tasks WHERE project=? AND type='trial' AND status='queued' AND json_extract(input,'$.design_id')=?", self.PID, did))
+
+    def as_main(self, sha):   # the small test spec counts as a main design here: only the flag differs
+        real = xp.load_design
+
+        def load(con, proj, did):
+            d, s, p = real(con, proj, did)
+            return ({**d, "pilot": False} if d else d), s, p
+        return mock.patch.object(xp, "load_design", load)
+
+    def test_start_approves_and_queues_once(self):
+        did, sha = self.main_design("sd-ok")
+        with self.as_main(sha):
+            r = self.go(did, sha, limit=1, request="r-1")
+            self.assertEqual((r["status"], r["queued"], self.state(did)), ("applied", 1, (1, 1)))
+            self.assertEqual(xp.design_state(self.con, self.proj(), did)[2], [])
+            self.assertEqual(self.go(did, sha, limit=1, request="r-1")["status"], "already")
+            self.assertEqual(self.go(did, sha, limit=1, request="r-2")["status"], "conflict")   # runs still wait
+            self.con.execute("UPDATE tasks SET status='done' WHERE project=? AND type='trial' AND status='queued'", (self.PID,))
+            self.assertEqual(self.go(did, sha, limit=1, request="r-3")["status"], "applied")    # the next part, no second approval
+            self.assertEqual(self.state(did), (1, 1))
+        d = self.con.execute("SELECT * FROM decisions WHERE request='r-1'").fetchone()
+        self.assertEqual((d["writer"], d["source"], d["project"]), ("owner:web", "control-plane", self.PID))
+
+    def test_refusals_change_nothing(self):
+        did, sha = self.main_design("sd-no")
+        self.assertIn("small test", self.go(did, sha)["why"])   # a pilot design has its own rule (D-053)
+        with self.as_main(sha):
+            for kw, word in (({"confirm": "yes"}, "type"), ({"limit": 51}, "1 to 50"), ({"limit": 0}, "1 to 50"), ({"writer": "claude-session"}, "no owner writer")):
+                self.assertIn(word, self.go(did, sha, **kw)["why"])
+            self.assertEqual(self.go(did, "0" * 64)["status"], "conflict")
+            for k in ("CLAUDECODE", "FACTORY_RUN_ID"):
+                with mock.patch.dict(os.environ, {k: "1"}):
+                    self.assertEqual(self.go(did, sha)["status"], "refused")
+            with mock.patch.object(gates, "effective_mode", lambda *a: "confirmatory"):
+                self.assertIn("own terminal", self.go(did, sha)["why"])
+            with mock.patch.object(xp, "review_record", lambda *a: ({"verdict": "REVISE"}, 0)):
+                self.assertIn("not accepted", self.go(did, sha)["why"])
+            with mock.patch.object(xp, "design_state", lambda *a, **k: (None, sha, ["late problem"])):
+                self.assertIn("late problem", self.go(did, sha)["why"])   # after the insert: everything is rolled back
+            self.assertEqual(self.state(did), (0, 0))
+            self.assertFalse(self.con.in_transaction)
+            self.sign(did, sha, verdict="reject")
+            self.assertIn("reject", self.go(did, sha)["why"])
+            self.assertEqual(self.state(did)[1], 0)
+
+    def test_web_needs_a_request_id_and_a_pilot_can_run_one_project(self):
+        from factory import cli
+        with mock.patch.dict(os.environ, {"FACTORY_CHANNEL": "web"}):
+            self.assertEqual(cli.main(["start-design", self.PID, "x", "0" * 64, "--limit", "1", "--confirm", self.PID, "--json"]), 4)
+        started = []
+
+        class P:
+            pid = 1
+            def __init__(self, argv, **k): started.append(argv[-1])
+            def wait(self): return 0
+        for pid in ("pp-a", "pp-b"):
+            cli.cmd_project(self.con, pid, pid, "labC", "0-question", "exploratory", "charter")
+            self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES(?,'critic','0-question','{}',?)", (pid, time.time()))
+        with mock.patch.object(runner.subprocess, "Popen", P), mock.patch.object(runner, "tick", lambda *a: None):
+            runner.work_parallel(research, 1, "pp-a")
+        self.assertEqual(len(started), 1)
+        self.assertIn("pp-a", started[0])
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project IN ('pp-a','pp-b')")
 
 
 class P1Signature(Base):

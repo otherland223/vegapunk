@@ -11,6 +11,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import stat
@@ -608,15 +609,6 @@ def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="o
         why = small_run_problems(con, proj, d, week=False)
         if why:
             raise SystemExit("schedule --small refused: not a small run: " + "; ".join(why))
-    have = set()
-    for t in con.execute("SELECT input FROM tasks WHERE project=? AND type='trial' AND status!='cancelled'", (pid,)):
-        i = json.loads(t["input"])
-        if i.get("design_sha") == s:
-            have.add((i["task_id"], i["cell_id"], i.get("replicate", 1)))
-    cellmap = {c["id"]: c for c in d["cells"]}
-    if cells and set(cells) - set(cellmap):
-        raise SystemExit(f"unknown cells {sorted(set(cells) - set(cellmap))}")
-    new = []
     con.execute("BEGIN IMMEDIATE")
     try:
         if small and not signature_ok(con, pid, design_id, s) and not small_run(con, pid, design_id, s):
@@ -628,25 +620,100 @@ def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="o
                         (pid, "small_run", STAGE, json.dumps({"design_id": design_id, "design_sha": s, "stop_usd": stop,
                                                               "trials": len(d["order"]), "rule": "D-053"}), writer, time.time()))
             db.event(con, "small_run_scheduled", pid, design=design_id, sha=s, stop_usd=stop)
-        for o in d["order"]:
-            if (cells and o["cell"] not in cells) or (o["task"], o["cell"], o.get("replicate", 1)) in have:
-                continue
-            if limit is not None and len(new) >= limit:
-                break
-            c = cellmap[o["cell"]]
-            inp = {"design_id": design_id, "design_sha": s, "task_id": o["task"], "cell_id": o["cell"], "order_index": o["index"],
-                   "model": c["model"], "subagent_model": c.get("subagent_model")}
-            if "replicate" in o:
-                inp["replicate"] = o["replicate"]
-            cur = con.execute("INSERT INTO tasks(project, type, stage, input, created, created_by) VALUES(?,?,?,?,?,?)",
-                              (pid, "trial", STAGE, json.dumps(inp), time.time(), "experiment"))
-            new.append(cur.lastrowid)
-        db.event(con, "trials_scheduled", pid, design=design_id, n=len(new))
+        new = _queue_trials(con, pid, d, s, cells, limit)
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
         raise
     return new
+
+
+def _queue_trials(con, pid, d, s, cells=None, limit=None):
+    """The next trials of the design in its order, without the ones it already has. Inside the caller's transaction."""
+    have = set()
+    for t in con.execute("SELECT input FROM tasks WHERE project=? AND type='trial' AND status!='cancelled'", (pid,)):
+        i = json.loads(t["input"])
+        if i.get("design_sha") == s:
+            have.add((i["task_id"], i["cell_id"], i.get("replicate", 1)))
+    cellmap = {c["id"]: c for c in d["cells"]}
+    if cells and set(cells) - set(cellmap):
+        raise SystemExit(f"unknown cells {sorted(set(cells) - set(cellmap))}")
+    new = []
+    for o in d["order"]:
+        if (cells and o["cell"] not in cells) or (o["task"], o["cell"], o.get("replicate", 1)) in have:
+            continue
+        if limit is not None and len(new) >= limit:
+            break
+        c = cellmap[o["cell"]]
+        inp = {"design_id": d["id"], "design_sha": s, "task_id": o["task"], "cell_id": o["cell"], "order_index": o["index"],
+               "model": c["model"], "subagent_model": c.get("subagent_model")}
+        if "replicate" in o:
+            inp["replicate"] = o["replicate"]
+        cur = con.execute("INSERT INTO tasks(project, type, stage, input, created, created_by) VALUES(?,?,?,?,?,?)",
+                          (pid, "trial", STAGE, json.dumps(inp), time.time(), "experiment"))
+        new.append(cur.lastrowid)
+    db.event(con, "trials_scheduled", pid, design=d["id"], n=len(new))
+    return new
+
+
+START_BATCH = 50   # the most trials one start from the control plane may queue
+
+
+def start_design(con, pid, design_id, sha, limit, confirm, writer, source, request=None):
+    """The owner starts a reviewed main design from the control plane: one approval of this exact design sha (when it has
+    none yet) and its next trials, together or not at all. Only exploratory projects: a confirmatory signature needs the
+    owner key in a terminal. The owner types the project id, as `factory sign` asks. An earlier rejection stands."""
+    from ...core import gates, owner_actions as oa
+    refuse = lambda why, status=oa.REFUSED: {"status": status, "why": why}
+    if gates.in_agent() or os.environ.get("CLAUDECODE"):
+        return refuse("only the owner starts a main study, not an agent or a Claude session")
+    if not oa.is_owner(writer):
+        return refuse(f"writer {writer!r} is no owner writer")
+
+    def go():
+        if (seen := oa._seen(con, request)):
+            return {"status": oa.ALREADY, "decision": seen}
+        proj = con.execute("SELECT * FROM projects WHERE id=? AND pack=?", (pid, NAME)).fetchone()
+        if not proj or proj["status"] != "active":
+            return refuse("no active experiment with this id")
+        if str(confirm).strip().lower() != pid.lower():
+            return refuse(f"not confirmed: type {pid}")
+        if gates.effective_mode(con, pid) == "confirmatory":
+            return refuse("a confirmatory study is signed with your key in your own terminal")
+        if not 1 <= limit <= START_BATCH:
+            return refuse(f"one start queues 1 to {START_BATCH} runs")
+        d, s, p = load_design(con, proj, design_id)
+        if p:
+            return refuse("; ".join(p))
+        if s != sha:
+            return refuse("the plan changed since you read it", oa.CONFLICT)
+        if d.get("pilot"):
+            return refuse("this is a small test, not a main study")
+        rv, rv_at = review_record(con, pid, design_id, s)
+        if not rv or rv.get("verdict") != "ACCEPT":
+            return refuse("the AI reviewer has not accepted this plan")
+        if con.execute("SELECT 1 FROM tasks WHERE project=? AND type='trial' AND status NOT IN ('done','failed','cancelled')", (pid,)).fetchone():
+            return refuse("runs of this study are still waiting or running", oa.CONFLICT)
+        v = signature(con, pid, design_id, s)
+        if v and v["verdict"] != "approve":
+            return refuse(f"you said {v['verdict']} to this plan: change that in your own terminal")
+        new = _queue_trials(con, pid, d, s, None, limit)
+        if not new:
+            return refuse("every run of this plan is already queued or done")
+        did = oa._decide(con, pid, f"start {design_id}: {len(new)} runs", "design", D.sign_item(design_id, s), writer, source, request)
+        if not (v and v["reviewed"] and v["created"] >= (rv_at or 0)):
+            con.execute("INSERT INTO owner_verdicts(project, stage, item, verdict, reviewed, note, created) VALUES(?,?,?,?,?,?,?)",
+                        (pid, "design", D.sign_item(design_id, s), "approve", 1, f"approved in the control plane, decision {did}", time.time()))
+            db.event(con, "owner_signed", pid, stage="design", item=D.sign_item(design_id, s), verdict="approve", decision=did, request=request)
+        _, _, left = design_state(con, proj, design_id)
+        if left:   # the same check that every trial makes before it runs
+            raise SystemExit("; ".join(left))
+        return {"status": oa.APPLIED, "decision": did, "queued": len(new)}
+    try:
+        return oa._tx(con, go)
+    except SystemExit as e:
+        con.execute("ROLLBACK")   # _tx rolls back on Exception only
+        return refuse(str(e))
 
 
 def enqueue_export(con, pid, design_id):

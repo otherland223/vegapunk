@@ -73,7 +73,13 @@ export function argvFor(action: string, a: Record<string, unknown>, request: str
       return ["remark", ...tail, `--page=${text(a.page, 200)}`, `--anchor=${text(a.anchor, 500)}`, `--quote=${text(a.quote, 1000)}`,
               `--body=${text(a.body, 4000)}`, "--", "add"];
     case "pilot":
-      return ["pilot", "--writer=owner:web", "--source=control-plane", `--request=${request}`];
+      if (a.project !== undefined && !ID.test(String(a.project))) throw new Error("bad project id");
+      return ["pilot", "--writer=owner:web", "--source=control-plane", `--request=${request}`, ...(a.project !== undefined ? [`--project=${a.project}`] : [])];
+    case "start": {   // a main study: the factory records the approval and queues its next runs in one step
+      const m = /^design:([A-Za-z0-9._-]{1,80}):([0-9a-f]{64})$/.exec(String(a.item));
+      if (!ID.test(String(a.project)) || !m) throw new Error("bad plan");
+      return ["start-design", ...tail, "--limit=50", `--confirm=${text(a.typed, 80)}`, "--", String(a.project), m[1], m[2]];
+    }
     default:
       throw new Error(`action ${action} is not allowed from the web`);
   }

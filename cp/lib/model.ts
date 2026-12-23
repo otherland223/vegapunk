@@ -164,9 +164,10 @@ export class Model {
     for (const p of this.ledgerProjects()) {
       if (p.kind !== "experiment" || p.status !== "active" || out.some((c) => c.project === p.id)) continue;
       const { now, at } = this.design(p.id);
-      if (at !== 3 || !now) continue;
+      // the plan is ready, or a part of it ran and the next part waits for the owner
+      if (!now || !(at === 3 || (at === 4 && !now.open && now.done < now.trials && now.accepted))) continue;
       const key = `design:${now.id}:${now.sha}`;
-      out.push({ key, project: p.id, point: null, design: now, words: words[key] || null, repeats: [], created: 0 });
+      out.push({ key, project: p.id, point: null, design: now, words: now.done ? null : words[key] || null, repeats: [], created: 0 });
     }
     return out.filter((c) => !this.later()[c.key]);
   }

@@ -57,7 +57,7 @@ Each owner action is counted in the digest with its channel (CLI, control plane,
 | Command | What it does |
 |---|---|
 | `factory answer <point id> "<choice>" --writer owner:cli --source "<where>" [--note ...] [--minutes n]` | Answers an interaction point. The choice must be one of its options or start with "other". |
-| `factory sign <project> <stage> <item> approve\|reject\|veto\|correct [--note ...] [--minutes n]` | Owner checkpoint. Only in your own terminal (needs a tty, refused in a Claude session, an agent run and the control plane). In a confirmatory project it signs a statement with your owner key. |
+| `factory sign <project> <stage> <item> approve\|reject\|veto\|correct [--note ...] [--minutes n]` | Owner checkpoint. Only in your own terminal (needs a tty, refused in a Claude session, an agent run and the control plane). One exception: the control plane can approve and start a reviewed main design of an exploratory experiment (`factory start-design`), at most 50 runs at a time, after you type the project id. In a confirmatory project it signs a statement with your owner key. |
 | `factory budget <project> --sandbox-hours h --source "<where>" [--minutes n]` | Compute budget for one sandbox run of a project (0.1 to 48 h). Fixed after stage 3 in a confirmatory project. |
 | `factory resolve <forecast id> 0\|1\|void --source "<where>" [--correct "<reason>"] [--minutes n]` | Resolves a forecast. Only in your own terminal. |
 | `factory stop --reason ...` and `factory resume --reason ...` | See above. |

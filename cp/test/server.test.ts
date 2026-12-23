@@ -251,6 +251,20 @@ test("pilot: a second one is refused, a broken binary is an error and the server
   assert.equal((await raw("GET", "/", H())).status, 200);
 });
 
+test("starting a main study: the plan and the typed name reach the factory as values, never as options", async () => {
+  const item = `design:x-main:${"a".repeat(64)}`, id = crypto.randomUUID();
+  const argv = factory.argvFor("start", { project: "x", item, typed: "--force" }, id);
+  assert.deepEqual(argv.slice(-4), ["--", "x", "x-main", "a".repeat(64)]);
+  assert.ok(argv.includes("--confirm=--force") && argv.includes("--limit=50"));
+  assert.deepEqual(factory.argvFor("pilot", { project: "x" }, id).at(-1), "--project=x");
+  for (const bad of [{ project: "../x", item }, { project: "x", item: "design:x:1" }, { project: "x" }]) assert.throws(() => factory.argvFor("start", bad, id));
+  assert.throws(() => factory.argvFor("pilot", { project: "-x y" }, id));
+  assert.throws(() => factory.argvFor("sign", { project: "x" }, id), /not allowed/);
+  const r = await act("start", { project: "w-proj", item, typed: "w-proj" });
+  assert.equal(r.status, "refused");
+  assert.match(r.out.why, /no active experiment/);
+});
+
 test("a web-started pilot runs a queued task with the fake claude", async () => {
   py(`from factory.core import db\nc = db.connect()\nc.execute("UPDATE projects SET status='active' WHERE id='w-proj'")
 c.execute("UPDATE tasks SET status='cancelled' WHERE project='w-proj' AND status IN ('queued','ready','failed','hold','quarantine')")

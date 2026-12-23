@@ -110,11 +110,13 @@ test("an experiment stands where its designs and runs say, and an accepted main 
   addRec(db, "c1", "design_review", { design_id: "main", design_sha: "c".repeat(64), verdict: "ACCEPT" }); assert.equal(at()[0], 2, "the review of another version does not count");
   addRec(db, "c1", "design_review", { design_id: "main", design_sha: sha, verdict: "ACCEPT" }); assert.equal(at()[0], 3);
   const h = new Pages([m]).overview();
-  assert.ok(h.includes(`factory sign c1 design design:main:${sha} approve`) && h.includes('data-action="later"') && !/data-action="(sign|experiment)"/.test(h));
+  assert.ok(h.includes(`data-action="start" data-project="c1" data-item="design:main:${sha}"`) && h.includes("Start 2 runs") && h.includes('data-action="later"') && !/data-action="(sign|experiment)"/.test(h));
   writeFileSync(join(m.cfg.control, "later.json"), JSON.stringify({ [`design:main:${sha}`]: 1 }));
   const put = new Pages([m]).overview();
   assert.ok(/Nothing needs you/.test(put) && put.includes('data-action="back"'), "put off is still visible, with a way back");
   trial(3, "main", "done"); assert.deepEqual(at(), [4, 1, false]);
+  writeFileSync(join(m.cfg.control, "later.json"), "{}");
+  assert.match(new Pages([m]).overview(), /1 of 2 runs are done[^]*Run 1 run</, "the next part waits for the owner again");
   trial(4, "main", "done"); assert.deepEqual(at(), [4, 2, true]);
 });
 

@@ -139,6 +139,12 @@
       if (b.hasAttribute("data-free")) args.choice = text; else if (text) args.note = text;
     }
     if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+    if (b.dataset.type) {
+      const t = prompt(b.dataset.type, "");
+      if (t === null) return;
+      if (t.trim().toLowerCase() !== args.project.toLowerCase()) { say("Not started. You have to type " + args.project + ".", "bad"); return; }
+      args.typed = t.trim();
+    }
     if (b.dataset.reason) args.reason = b.dataset.reason;
     else if (["stop", "cancel", "pause"].includes(action)) {
       const reason = text && action === "cancel" ? text : prompt("Why? It goes into the record. You can leave it empty.", "");
@@ -154,7 +160,8 @@
       sent = true;
       const r = await fetch("/api/action", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Factory-CP": "1" }, body });
       const d = await r.json(), ok = d.status === "applied", why = d.why || (d.out && (d.out.why || (d.status === "no effect" ? d.out.effect.replace(/^REFUSED: /, "") : ""))) || "";
-      if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? " It goes on when you start the factory." : "")), "ok");
+      if (ok && action === "start") say(d.out.queued + " runs are queued. " + (d.out.running ? "The study runs now." : d.out.busy ? "The factory is already running and takes them next." : "But it did not start: " + d.out.why + "."), d.out.running || d.out.busy ? "ok" : "bad");
+      else if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? " It goes on when you start the factory." : "")), "ok");
       else say((WORD[d.status] || "Not accepted") + (why ? ": " + why : ""), "bad");
       if (note && ok) note.value = "";
     } catch (e) {

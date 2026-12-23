@@ -1,6 +1,7 @@
 // Vegapunk control plane (D-019): a local web server for the owner. Node 26, no dependencies.
 // Reads the ledger read-only, takes computed data from `factory view`, and changes state only by
-// running allow-listed `factory` commands. Binds to loopback (more addresses only by config). Never signs a checkpoint.
+// running allow-listed `factory` commands. Binds to loopback (more addresses only by config). The one approval it
+// can give is the start of an exploratory main study (`factory start-design`), other signatures need a terminal.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -132,6 +133,11 @@ export function start(cfg: Config = loadConfig()) {
     const effect = String(r.out?.effect || "");
     if (r.status === "applied" && !effect.startsWith("REFUSED")) {
       for (const n of repeats) await factory.run(m.cfg, "answer", { record: n, choice: `other: the same question, answered as record ${b.args.record}` }, randomUUID());
+    }
+    // a started study runs at once, alone: the other waiting work of the factory stays where it is
+    if (b.action === "start" && r.status === "applied") {
+      const p = await factory.run(m.cfg, "pilot", { project: b.args.project }, randomUUID());
+      r.out = { ...r.out, running: p.status === "applied", busy: p.code === 4, why: p.status === "applied" ? "" : p.out?.why };
     }
     s.lastRefresh = 0;
     poll(s);

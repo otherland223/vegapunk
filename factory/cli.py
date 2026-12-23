@@ -74,7 +74,10 @@ def _main(argv=None):
     a = sub.add_parser("freeze"); a.add_argument("project"); a.add_argument("path"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("work"); a.add_argument("--max", type=int, default=1); a.add_argument("--project"); a.add_argument("--wait", action="store_true")
     a = sub.add_parser("work-parallel"); a.add_argument("--max", type=int, default=50)
-    a = sub.add_parser("pilot"); a.add_argument("--max", type=int, default=50); a.add_argument("--writer", default=""); a.add_argument("--source", default="factory pilot"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("pilot"); a.add_argument("--project", help="run only the tasks of this project"); a.add_argument("--max", type=int, default=50); a.add_argument("--writer", default=""); a.add_argument("--source", default="factory pilot"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("start-design", help="control plane: approve a reviewed exploratory main design and queue its next runs")
+    a.add_argument("project"); a.add_argument("design"); a.add_argument("sha"); a.add_argument("--limit", type=int, required=True); a.add_argument("--confirm", required=True)
+    a.add_argument("--writer", default=""); a.add_argument("--source", default="factory start-design"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("doc-url", help="add a document URL for a lab (owner only, https)"); a.add_argument("lab"); a.add_argument("url"); a.add_argument("--licence", required=True, help="the licence or terms as you saw them"); a.add_argument("--note", default="")
     a = sub.add_parser("trace"); a.add_argument("project")
     sub.add_parser("status")
@@ -154,7 +157,7 @@ def _main(argv=None):
 
 # Actions counted in the digest with their channel (8.3): owner actions when the writer is an owner writer, operator
 # actions otherwise. `pilot` is counted in its branch, `decide` and `enqueue` are records, not actions.
-COUNTED = {"answer", "sign", "budget", "resolve", "stop", "resume", "task", "project", "remark", "freeze", "spawn", "adopt"}
+COUNTED = {"answer", "sign", "budget", "resolve", "stop", "resume", "task", "project", "remark", "freeze", "spawn", "adopt", "start-design"}
 
 
 def count_owner_action(con, args):
@@ -168,6 +171,8 @@ def count_owner_action(con, args):
         project, ref = (r["project"] if r else None), f"record {args.record}"
     elif args.cmd == "sign":
         ref = f"{args.stage} {args.item} {args.verdict}"
+    elif args.cmd == "start-design":
+        ref = f"design {args.design} {args.sha[:12]}"
     elif args.cmd == "resolve":
         ref = f"forecast {args.forecast}"
     elif args.cmd == "task":
@@ -199,8 +204,9 @@ def safe_count(con, action, writer, minutes=None, project=None, ref=None):
 
 
 # The only commands the control plane may run (D-019). Everything else is refused under FACTORY_CHANNEL=web.
-WEB_ALLOWED = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "view"}
-WEB_WRITES = {"answer", "task", "project", "stop", "resume", "pilot", "remark"}
+# start-design (owner, 2026-12-23) approves an exploratory main design. Every other signature stays terminal-only.
+WEB_ALLOWED = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "view", "start-design"}
+WEB_WRITES = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "start-design"}
 
 
 def web_refusal(args):
@@ -342,8 +348,11 @@ def dispatch(con, args):
         analysis.ensure_env(research.ANALYSIS_LOCK)   # the pinned environment exists before the first task is leased
         # keep one worker per project running while any work is queued (the lab head keeps adding rounds)
         while True:   # stop when a round starts no run (all waiting work is blocked or held)
-            if not runner.work_parallel(research, args.max):
+            if not runner.work_parallel(research, args.max, args.project):
                 break
+    elif args.cmd == "start-design":
+        from .packs.experiment import pack as experiment
+        out(args, experiment.start_design(con, args.project, args.design, args.sha, args.limit, args.confirm, writer_of(args), args.source, args.request))
     elif args.cmd == "work-parallel":
         print(runner.work_parallel(research, args.max), "runs started")
     elif args.cmd == "trace":

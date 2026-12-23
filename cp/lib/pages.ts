@@ -54,7 +54,7 @@ export class Pages {
   }
   cardLine(v: View, c: Card): string {
     const p = v.projects.find((x) => x.id === c.project);
-    return `${p?.code || c.project} ${c.design ? "is ready for its main study." : "has a question."}`;
+    return `${p?.code || c.project} ${c.design ? (c.design.done ? "can go on with its main study." : "is ready for its main study.") : "has a question."}`;
   }
 
   // what would run, and what it would cost, before anything starts
@@ -85,11 +85,10 @@ export class Pages {
     const top = `<p class="lb">${esc(lab)} · <a href="/project/${esc(c.project)}">${esc(p?.code || c.project)}</a></p>`;
     const again = c.repeats.length ? ` It also closes ${c.repeats.length === 1 ? "one older copy" : `${c.repeats.length} older copies`} of this question.` : "";
     if (d) {
-      const sign = `factory sign ${c.project} design ${c.key} approve`, plan = `factory experiment schedule ${c.project} ${d.id} --limit 50`, cmd = (x: string) => `<code class="cmd" tabindex="0">${esc(x)}</code>`;
-      const steps = [...(d.signed ? [] : [`<li>Sign the plan in your own terminal. It asks you to confirm.${cmd(sign)}</li>`]), `<li>Queue the first 50 of ${num(d.trials)} runs.${cmd(plan)}</li>`, `<li>Open “ready to run” at the top of this page and start the factory.</li>`];
-      return `<article class="point q" data-key="${esc(key)}">${top}<h3>${esc(w?.title || `Start the main study of ${p?.code || c.project}?`)}</h3><p>${esc(w?.text || `The plan has ${num(d.trials)} runs and the AI reviewer accepted it. ${d.signed ? "You signed it. No run is queued yet." : "It needs your signature."}`)}</p>
-        <dl><dt><button class="go" data-show="how-${esc(d.id)}" aria-expanded="false">Show how</button></dt><dd>${esc(w?.how || "Signing works only in your own terminal, never from this page.")}</dd><dt><button data-action="later" data-item="${esc(c.key)}"${f}>Not now</button></dt><dd>${esc(w?.later || "Nothing runs and nothing waits for it. It moves to the list of waiting projects.")}</dd></dl>
-        <ol class="how" id="how-${esc(d.id)}" hidden>${steps.join("")}</ol></article>`;
+      const n = Math.min(50, d.trials - d.done), id = c.project, more = d.done > 0;
+      const ask = `This approves the plan and starts ${plural(n, "run")} now. ${w?.start || "They cost real money."}\n\nType ${id} to start.`;
+      return `<article class="point q" data-key="${esc(key)}">${top}<h3>${esc(w?.title || (more ? `Run the next ${plural(n, "run")} of ${p?.code || id}?` : `Start the main study of ${p?.code || id}?`))}</h3><p>${esc(w?.text || (more ? `${num(d.done)} of ${num(d.trials)} runs are done. Nothing more runs until you say so.` : `The plan has ${num(d.trials)} runs and the AI reviewer accepted it.`))}</p>
+        <dl><dt><button class="go" data-action="start" data-project="${esc(id)}" data-item="${esc(c.key)}" data-type="${esc(ask)}"${f}>${more ? "Run" : "Start"} ${plural(n, "run")}</button></dt><dd>${esc(`${w?.start ? w.start + " " : ""}Only this study runs, and it stops after ${n === 1 ? "it" : `these ${num(n)}`}. You type ${id} to confirm.`)}</dd><dt><button data-action="later" data-item="${esc(c.key)}"${f}>Not now</button></dt><dd>${esc(w?.later || "Nothing runs and nothing waits for it. It moves to the list of waiting projects.")}</dd></dl></article>`;
     }
     const ans = (choice: string, label: string, main: boolean, note = "", confirm = "") => `<button${main ? ' class="go"' : ""} data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(choice)}" data-sha="${esc(pt.body_sha || "")}"${note ? ` data-note="${esc(note)}"` : ""}${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${f}>${esc(label)}</button>`;
     if (w?.buttons?.length && pt.options?.length && w.buttons.every((b) => pt.options.includes(b.choice)))
