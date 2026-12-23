@@ -255,7 +255,7 @@ def ckpt_usage(folder):
 def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb=8192, extra=None, logs_to=None,
         ckpt=None, ckpt_cap=None, meta=None, fsize=1 << 30, tmp_bytes=1 << 30):
     """Run one script. mounts: {name: host dir} mounted read-only at /data/<name>. Returns the run report.
-    extra: {sandbox path under /job: host file} more read-only files (the confirm harness). logs_to: a directory
+    extra: {sandbox path: host file} more read-only files (the confirm harness under /job, the analyst's checking files under /data/analyst_out). logs_to: a directory
     that keeps the full stdout and stderr (confirm runs: for the owner only). ckpt: a host folder bound writable at
     /ckpt (FACTORY_CKPT=/ckpt), measured every CKPT_POLL_S: over ckpt_cap bytes the run is stopped and fails.
     FACTORY_CKPT_RUN names this sandbox run for the unit name markers of factoryplot (one name, one unit, across all

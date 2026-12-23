@@ -1,0 +1,17 @@
+/* The dim look of the control plane: slate layers with a visible step between them, never black, also when the system
+   is set to light. Colour is only for state: blue = agent works, amber = waits for a human, green = passed, red = failed. */
+:root{color-scheme:dark;
+  --bg:#1a202d;--surface:#232b3b;--sunk:#1e2533;--line:#364158;--grid:#303a4f;--fg:#e8edf5;--muted:#9aa7bd;
+  --agent:#5b93ff;--agent-soft:#21345a;--agent-text:#a3c3ff;--human:#f2ae3d;--human-soft:#3b3020;--human-text:#f7c670;
+  --ok:#3cc48a;--ok-soft:#1c3b36;--ok-text:#6fdcab;--fail:#f0596b;--fail-soft:#40252f;--fail-text:#ff9aa6;
+  --plan:#76839c;--quiet:#46536b;--time:#76839c;--shadow:none;--focus:#a3c3ff}
+.deep,#tip{--bg:#1e2533;--surface:#283143;--sunk:#1e2533;--line:#364158;--grid:#364158;--fg:#e8edf5;--muted:#9aa7bd;
+  --agent:#5b93ff;--agent-soft:#21345a;--agent-text:#a3c3ff;--human:#f2ae3d;--human-soft:#3b3020;--human-text:#f7c670;
+  --ok:#3cc48a;--ok-soft:#1c3b36;--ok-text:#6fdcab;--fail:#f0596b;--fail-soft:#40252f;--fail-text:#ff9aa6;--plan:#76839c;--quiet:#46536b;--time:#76839c;--focus:#a3c3ff}
+.bar{background:#1e2533;border-color:#303a4f}.bar nav a.on{background:#36435c;color:#fff}
+.hero{background:none;border:0!important}.hero .ghost{display:none}
+.tile{background:#232b3b;box-shadow:none}.logs,.log .d{background:#232b3b}
+button.main{background:var(--human);border-color:var(--human);color:#1c1405}
+.point{background:#292729;box-shadow:inset 0 0 0 1px #4a3d27}
+.arctag{background:#b8384c}.arctag.human{background:var(--human);color:#1c1405}.node{color:#0c1a14!important}
+.track :is(.back,.todo,.nodata) .node{color:var(--muted)!important}

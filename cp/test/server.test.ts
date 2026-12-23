@@ -103,6 +103,16 @@ test("pages render with a strict CSP and inert agent text", async () => {
   assert.match((await raw("GET", "/", H())).body, /Web &lt;b&gt;test&lt;\/b&gt; project/);
 });
 
+test("the floor needs a session and renders inert text under the same CSP", async () => {
+  assert.equal((await raw("GET", "/frag/floor", { Host: HOST })).status, 401);
+  for (const p of ["/floor", "/frag/floor"]) {
+    const r = await raw("GET", p, H());
+    assert.equal(r.status, 200);
+    assert.match(r.headers["content-security-policy"], /script-src 'self';/);
+    assert.ok(r.body.includes('href="/project/w-proj"') && !r.body.includes("<script>alert(1)</script>") && !r.body.includes("Demo data"));
+  }
+});
+
 test("the spec page has its diagrams and no actions", async () => {
   const s = await raw("GET", "/spec", H());
   assert.equal(s.status, 200);

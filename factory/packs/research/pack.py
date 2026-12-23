@@ -5,6 +5,7 @@ the adoption of an existing project at stage 3. Later stages are declared
 so that `factory advance` knows the gates, but have no task types yet.
 """
 import json
+import math
 import os
 import re
 import time
@@ -585,9 +586,11 @@ def current_tags(con, project):
 
 
 def main_tags(con, project):
-    """(main result run, {name: status}, re-derivation attempts) for the carried gate (D-037 adjudication). The tags are the
-    union over every runner re-derivation of the main result and every runner tag record of it, so a newer attempt never
-    removes a tag. After a send back to analysis the tags of the main result before it are carried too (M3). "mismatch" wins over "not re-derived". attempts: one line per re-derivation of the project."""
+    """(main result run, {name: status}, re-derivation attempts) for the carried gate (D-037 adjudication, D-054). The
+    runner's re-derivations and tag records of the main result (and, after a send back, of the results before it, M3)
+    are read in record order. A "mismatch" tag is never removed, so a newer attempt cannot shop away a failed check.
+    A "not re-derived" tag means unchecked: a newer re-derivation that derives the number and matches it removes it,
+    an older match never does (D-054). "mismatch" wins over "not re-derived". attempts: one line per re-derivation."""
     res = main_result(con, project)
     if not res:
         return None, {}, []
@@ -600,22 +603,28 @@ def main_tags(con, project):
         for t in lst:
             if tags.get(t["name"]) != "mismatch":
                 tags[t["name"]] = t["status"]
-    for r in records(con, project, "rederivation"):
+    rows = sorted([("rederivation", r) for r in records(con, project, "rederivation")]
+                  + [("rederivation_tags", r) for r in records(con, project, "rederivation_tags")], key=lambda x: x[1]["id"])
+    for kind, r in rows:
         if r["writer"] != "runner":
             continue
         b = json.loads(r["body"])
+        rr = b.get("result_run")
+        if kind == "rederivation_tags":
+            if rr in runs:
+                add(b.get("tags", []))
+            continue
         t = rederivation_tags(b, keys)
         mis = sum(1 for x in t if x["status"] == "mismatch")
-        rr = b.get("result_run")
         attempts.append(f"re-derivation record {r['id']} of run {rr}: {mis} differ, {len(t) - mis} not re-derived"
                         + ("" if rr == res["run"] else f" (carried from the result before send back {carried[rr]})" if rr in carried
                            else " (an earlier result, not the main one)"))
         if rr in runs:
             add(t)
-    for r in records(con, project, "rederivation_tags"):
-        b = json.loads(r["body"])
-        if r["writer"] == "runner" and b.get("result_run") in runs:
-            add(b.get("tags", []))
+        if rr == res["run"]:   # D-054: only a match on the main result, newer than the tag, checks the number
+            for x in b.get("comparison", []):
+                if x.get("match") and x.get("derived") is not None and tags.get(x["name"]) == "not re-derived":
+                    del tags[x["name"]]
     return res["run"], tags, attempts
 
 
@@ -933,6 +942,9 @@ def on_check_failure(con, proj, task, reason, run_id):
         prev = json.loads(src["body"])["script"] if src else ""
         text = (Path(proj["repo"]) / prev).read_text()[:6000] if prev and (Path(proj["repo"]) / prev).is_file() else ""
         inp = {"previous_script_text": text, "error": reason[-2000:]}   # its own earlier script, it cannot read the old path
+        ao = analyst_out_context(con, proj, main_result(con, pid))
+        if ao and not ao.get("missing"):   # the script read analyst-side files: no value of them reaches the blind critic
+            inp["error"] = scrub_numbers(inp["error"])
     from ...core import gates
     rounds = con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND stage=? AND type=? AND created_by LIKE 'fix loop %' "
                          "AND created>=?", (pid, st, author, gates.stage_entered(con, pid, st))).fetchone()[0]   # M7: per entry
@@ -1001,6 +1013,126 @@ def confirm_gate_checks(con, project, stage):
 def _grants(ctx):
     from ...core import data
     return {g["id"]: str(data.part_path(g["key"], "explore", g.get("withhold") or [], g.get("pilot_units"))) for g in ctx["grants"]}
+
+
+ANALYST_OUT = "analyst_out"   # exploratory re-derivation: the checking files of the main result's run, read-only at /data/analyst_out
+ANALYST_OUT_NAMES = ("dump_manifest.json", "result_notes.json")   # plus every top-level dump_*.npy file
+MANIFEST_TEXT_CAP = 600   # characters of one text field of the dump manifest the blind critic is shown
+
+
+def analyst_out_dir(res):
+    """The stored /out folder of the result run res (a result record), or None. A restore into another state finds the run
+    under RESULTS_ROOT, as reproduce does."""
+    from ...core import analysis
+    if not res:
+        return None
+    b = json.loads(res["body"])
+    stored = analysis.RESULTS_ROOT / res["run"]
+    if not stored.is_dir() and b.get("store"):
+        stored = Path(b["store"])
+    return stored / "out" if (stored / "out").is_dir() else None
+
+
+def analyst_out_files(out_dir):
+    """{file name: host path} of the files the analysis exposes for checking: every top-level regular dump_*.npy file, the
+    dump manifest and the result notes. Never results.json, gates.json, figures or another dump type (a dump_*.json could
+    carry the claimed numbers): the re-deriver stays blind to them. Links and subfolders are left out."""
+    import stat
+    files = {}
+    for p in sorted(Path(out_dir).iterdir()):
+        if ((p.name.startswith("dump_") and p.name.endswith(".npy")) or p.name in ANALYST_OUT_NAMES) \
+                and stat.S_ISREG(os.lstat(p).st_mode):
+            files[p.name] = p
+    return files
+
+
+def analyst_out_context(con, proj, res):
+    """For an exploratory project: the main result's checking files, as run_rederive mounts them and as the blind critic is
+    told about them ({run, dir, files, sha256}). sha256 is each file's hash in the result record: a stored file that differs
+    is refused. A confirmatory project gets none: its re-derivation is on the confirmation part."""
+    if mode_of(con, proj) == "confirmatory" or not res:
+        return None
+    d = analyst_out_dir(res)
+    if d is None:   # run_rederive refuses this with a clear error, the critic is told nothing
+        return {"run": res["run"], "missing": True}
+    b = json.loads(res["body"])
+    files = analyst_out_files(d)
+    claimed = claimed_values(b.get("numbers") or {})
+    withheld = sorted(n for n, p in files.items() if holds_claimed(p, claimed))
+    names = sorted(n for n in files if n not in withheld)
+    shas = b.get("files") or {}
+    return {"run": res["run"], "dir": str(d), "files": names, "sha256": {n: shas.get(n) for n in names},
+            **({"withheld": withheld} if withheld else {})} if names else None
+
+
+NUMBER_TEXT = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?|[-+]?\d+[eE][-+]?\d+")
+
+
+def scrub_numbers(text):
+    """A text with every decimal or exponent number replaced: what the blind critic may read of analyst-side text."""
+    return NUMBER_TEXT.sub("<number>", str(text))
+
+
+def claimed_values(numbers):
+    """The result's values that are not whole numbers: a checking file that holds one of them is not mounted."""
+    out = []
+    for v in numbers.values():
+        x = v.get("value") if isinstance(v, dict) else v
+        if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and not float(x).is_integer():
+            out.append(float(x))
+    return out
+
+
+def holds_claimed(path, claimed):
+    """True when a checking file could hand the re-deriver a claimed value: a JSON file with a number equal to one (relative
+    1e-9), unreadable JSON, or a .npy array with one element or less (a scalar dump is an aggregate, not per-unit values)."""
+    path = Path(path)
+    if path.suffix == ".npy":
+        return npy_size(path) <= 1
+    try:
+        found = []
+        json.loads(path.read_text(encoding="utf-8"), parse_float=lambda t: found.append(float(t)) or 0.0)
+    except (ValueError, OSError):
+        return True
+    return any(abs(f - c) <= 1e-9 * max(1.0, abs(c)) for f in found for c in claimed)
+
+
+def npy_size(path):
+    """The element count of a .npy file from its header, without numpy; -1 for a file that is not a valid .npy."""
+    import ast
+    try:
+        with open(path, "rb") as f:
+            head = f.read(10)
+            if head[:6] != b"\x93NUMPY":
+                return -1
+            n = int.from_bytes(head[8:10], "little") if head[6] == 1 else int.from_bytes(head[8:10] + f.read(2), "little")
+            hdr = ast.literal_eval(f.read(n).decode("latin1"))
+        size = 1
+        for k in hdr["shape"]:
+            size *= int(k)
+        return size
+    except (OSError, ValueError, SyntaxError, KeyError, TypeError):
+        return -1
+
+
+def manifest_view(man):
+    """The dump manifest as the blind critic sees it: per file only shape, dtype and sha256; other fields only as short
+    texts or lists of short texts and whole numbers. No other number reaches the prompt (a claimed value could hide there)."""
+    def short(v):
+        return isinstance(v, str) or (isinstance(v, int) and not isinstance(v, bool))
+    out = {}
+    if not isinstance(man, dict):
+        return out
+    for k, v in man.items():
+        if k == "files" and isinstance(v, dict):
+            out["files"] = {str(n): {f: x[f] for f in ("shape", "dtype", "sha256") if f in x
+                                     and (isinstance(x[f], str) or (isinstance(x[f], list) and all(short(i) for i in x[f])))}
+                            for n, x in v.items() if isinstance(x, dict)}
+        elif isinstance(v, str):
+            out[str(k)] = scrub_numbers(v)[:MANIFEST_TEXT_CAP]
+        elif isinstance(v, list) and all(short(i) for i in v):
+            out[str(k)] = [scrub_numbers(i)[:MANIFEST_TEXT_CAP] if isinstance(i, str) else i for i in v[:100]]
+    return out
 
 
 def access_task(ctx, wt):
@@ -1083,7 +1215,9 @@ def task_timeout(con, proj, task, tt):
 
 def _run(ctx, wt, script_rel, vocabulary=True, required=(), kind="run_script"):
     """One exploratory sandbox run of a script in the project repo. kind (run_script or run_rederive) keys its
-    checkpoint folder with the project, the script, the lock and the inputs (D-024, K1)."""
+    checkpoint folder with the project, the script, the lock and the inputs (D-024, K1). An exploratory run_rederive
+    whose context names analyst_out also gets those checking files of the result run read-only at /data/analyst_out;
+    their hashes are part of the inputs and so of the checkpoint key."""
     import os, posixpath
     from ...core import analysis, data
     if posixpath.normpath(script_rel) != script_rel or ".." in script_rel.split("/"):
@@ -1097,11 +1231,36 @@ def _run(ctx, wt, script_rel, vocabulary=True, required=(), kind="run_script"):
     mounts = _grants(ctx)
     vocab = Path(wt) / "analysis" / "vocabulary.csv" if vocabulary else None   # the blind critic gets no vocabulary file
     inputs = analysis.input_hashes(mounts)
+    extra, aout = {}, None
+    if kind == "run_rederive" and ctx.get("mode") != "confirmatory" and ctx.get("analyst_out"):
+        aout = ctx["analyst_out"]
+        if aout.get("missing"):
+            raise data.DataError(f"the stored /out folder of run {aout.get('run')} is gone: no checking files to mount")
+        if ANALYST_OUT in mounts:
+            raise data.DataError(f"a dataset id {ANALYST_OUT!r} hides the analyst's checking files at /data/{ANALYST_OUT}")
+        if aout.get("run") != ctx.get("result_run"):
+            raise data.DataError(f"the checking files are of run {aout.get('run')}, the comparison is with {ctx.get('result_run')}")
+        if not Path(aout["dir"]).is_dir():
+            raise data.DataError(f"the stored /out folder of run {aout['run']} is gone: {aout['dir']}")
+        found = analyst_out_files(aout["dir"])
+        if not set(aout["files"]) <= set(found):
+            raise data.DataError(f"the checking files of run {aout['run']} changed since the context was built")
+        files = {n: found[n] for n in sorted(aout["files"])}   # the context's list: a withheld file is never mounted
+        for name, host in files.items():
+            sha = analysis.sha_file(host)
+            if sha != (aout.get("sha256") or {}).get(name):
+                raise data.DataError(f"the stored checking file {name} of run {aout['run']} differs from its hash in the result record")
+            extra[f"/data/{ANALYST_OUT}/{name}"] = str(host)
+            inputs[f"{ANALYST_OUT}/{name}"] = sha
+        aout = {"run": aout["run"], "mount": f"/data/{ANALYST_OUT}", "files": sorted(files)}
     key = analysis.ckpt_key(kind, ctx["project"], analysis.sha_file(script), env["lock_sha"], inputs,
                             int(ctx.get("sandbox_seconds") or SANDBOX_SECONDS))
     ckpt = analysis.ckpt_dir(key, kind, ctx["project"], run=run_id)   # kept after a failure: the next run with this key resumes
     try:
-        return _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required, key, ckpt)
+        r = _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required, key, ckpt, extra=extra)
+        if aout:
+            r["analyst_out"] = aout
+        return r
     finally:
         import shutil
         shutil.rmtree(out, ignore_errors=True)   # a failed run leaves no temporary folder
@@ -1131,10 +1290,10 @@ def key_problems(numbers, required, primary):
     return None
 
 
-def _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required, key, ckpt):
+def _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_id, required, key, ckpt, extra=None):
     from ...core import analysis, data
     rep = analysis.run(script, mounts, out, env, vocabulary=vocab, timeout=int(ctx.get("sandbox_seconds") or SANDBOX_SECONDS), ckpt=ckpt,
-                       meta=ckpt.parent / "meta.json")
+                       meta=ckpt.parent / "meta.json", extra=extra or None)
     total = analysis.ckpt_seconds(key)   # this run and every killed run of the key before it: the reproduce timeout (8.1)
     if rep.get("timed_out"):   # a resume is for restarts, not for more time than the owner's budget (review F10)
         analysis.drop_ckpt(key)
@@ -3028,7 +3187,7 @@ def build_prompt(con, proj, task, inp):
             claimed = {k: v for k, v in (json.loads(res["body"])["numbers"] if res else {}).items() if k in keys}
             body = {"script": json.loads(red["body"])["script"] if red else "", "grants": grants, "claimed": claimed,
                     "tolerances": plan_tolerances(plan), "result_run": res["run"] if res else None, "mode": mode_of(con, proj),
-                    "project": proj["id"], "sandbox_seconds": sb}
+                    "project": proj["id"], "sandbox_seconds": sb, "analyst_out": analyst_out_context(con, proj, res)}
             return json.dumps(body), [x["id"] for x in (acc, res, red) if x]
         if tt == "build_report":
             ctx = report_context(con, proj)
@@ -3100,7 +3259,7 @@ def build_prompt(con, proj, task, inp):
         if cc:   # findings an earlier stage left for this or a later stage (D-022, D-023)
             ctx["carried_conditions"] = cc
         _, tag_map, _ = main_tags(con, proj["id"]) if stage_index(task["stage"]) >= 6 else (None, {}, [])
-        if tag_map:   # D-037: binding tags, the union over every re-derivation of the main result, never cut
+        if tag_map:   # D-037: binding tags, mismatches of every re-derivation, never cut, "not re-derived" until a newer match (D-054)
             ctx["carried_tags"] = {"rule": "a tagged key number is labelled in the report. No claim may cite the plan's primary "
                                            "number when it is tagged, a claim's first number is never a count, and each claim "
                                            "needs at least one key number that the re-derivation confirmed and that is not a count (D-037).",
@@ -3133,6 +3292,15 @@ def build_prompt(con, proj, task, inp):
                "plan": json.loads(plan["body"]) if plan else None, "number_names": sorted(key_numbers(plan, res)),
                "mounts": [f"/data/{g['id']}" for g in json.loads(acc["body"])["grants"]] if acc else [], "readable": read_scope(task, inp),
                "input": inp, "sandbox_seconds": sandbox_seconds(con, proj["id"])}
+        ao = analyst_out_context(con, proj, res)
+        if ao and not ao.get("missing"):   # the names and the dump manifest only: results.json, gates.json and figures are never mounted or shown
+            ctx["analyst_out"] = {"mount": f"/data/{ANALYST_OUT}", "run": ao["run"], "files": ao["files"]}
+            if "dump_manifest.json" in ao["files"]:   # filtered: the analyst writes this file, the blind critic reads it
+                try:
+                    with open(Path(ao["dir"]) / "dump_manifest.json", encoding="utf-8") as f:
+                        ctx["analyst_out"]["dump_manifest"] = manifest_view(json.loads(f.read(200001)))
+                except ValueError:
+                    ctx["analyst_out"]["dump_manifest"] = "(not valid JSON, or over 200000 characters: read it in the script)"
         base = (PROMPTS / "common.md").read_text() + "\n\n" + (PROMPTS / "critic_rederive.md").read_text()
         return base + "\n\n## Context (from the ledger)\n```json\n" + json.dumps(ctx, indent=2) + "\n```\n", [x["id"] for x in (plan, res) if x]
     if tt in ("panel_unprimed", "adjudicator"):
@@ -3644,7 +3812,7 @@ def ingest(con, proj, task, run_id, out):
     if task["type"] in ("run_script", "run_rederive"):
         from ...core import data as _data
         body = {k: out[k] for k in ("script", "script_sha", "env", "input_hashes", "mounts", "numbers", "figures", "files", "store",
-                                    "seconds", "source", "role", "harness", "confirm", "ckpt", "ckpt_files_at_start", "ckpt_seconds") if k in out}
+                                    "seconds", "source", "role", "harness", "confirm", "ckpt", "ckpt_files_at_start", "ckpt_seconds", "analyst_out") if k in out}
         if task["type"] == "run_script":
             rec("result", body)
             plan = con.execute("SELECT body FROM records WHERE project=? AND kind='plan' AND writer='runner' ORDER BY id DESC LIMIT 1", (pid,)).fetchone()

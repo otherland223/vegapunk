@@ -241,6 +241,28 @@ class P3(unittest.TestCase):
         self.assertIn("1 of 2 key numbers are not confirmed", ctx["summary_line"])
         self.assertEqual(len(ctx["rederivations"]), 2)
 
+    def test_a_later_match_clears_not_rederived_only(self):
+        """D-054: a "not re-derived" tag of an earlier attempt goes when a later attempt derives and matches the number.
+        A mismatch tag stays."""
+        self.mismatch("a-clear")
+        red = self.con.execute("SELECT * FROM records WHERE project='a-clear' AND kind='rederivation'").fetchone()
+        b = json.loads(red["body"])
+        def add(rows):
+            self.con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
+                             ("a-clear", "rederivation", red["stage"], json.dumps(dict(b, comparison=b["comparison"] + rows)),
+                              red["run"], "runner", time.time()))
+        add([{"name": "extra_mean", "reported": 2.5, "derived": None, "match": False}])
+        self.assertEqual(pack.main_tags(self.con, "a-clear")[1].get("extra_mean"), "not re-derived")
+        add([{"name": "extra_mean", "reported": 2.5, "derived": 2.5, "match": True}])
+        run, tags, attempts = pack.main_tags(self.con, "a-clear")
+        self.assertNotIn("extra_mean", tags)
+        self.assertEqual(tags.get("mean_choice"), "mismatch")       # a mismatch never goes
+        self.assertEqual(len(attempts), 3)
+        self.assertIn(f"{run}:extra_mean", pack.confirmed_keys(self.con, "a-clear"))
+        add([{"name": "extra_mean", "reported": 2.5, "derived": None, "match": False}])   # a newer attempt that misses it
+        self.assertEqual(pack.main_tags(self.con, "a-clear")[1].get("extra_mean"), "not re-derived")   # an older match never clears
+        self.assertNotIn(f"{run}:extra_mean", pack.confirmed_keys(self.con, "a-clear"))
+
     def test_plan_primary_is_declared(self):
         """D-037 fix check, items 1 and 3: the plan check needs a declared primary that is a key number and no count, and
         primary_key reads the declared one, never the first key number."""

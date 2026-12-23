@@ -1,4 +1,4 @@
-// Factory control plane (D-019): a local web server for the owner. Node 26, no dependencies.
+// Vegapunk control plane (D-019): a local web server for the owner. Node 26, no dependencies.
 // Reads the ledger read-only, takes computed data from `factory view`, and changes state only by
 // running allow-listed `factory` commands. Binds to loopback (more addresses only by config). Never signs a checkpoint.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -126,8 +126,8 @@ export function start(cfg: Config = loadConfig()) {
       const path = url.pathname;
 
       if (path === "/login" && req.method === "GET")
-        return send(res, 200, layout("Log in", `<p id="msg">Logging in...</p><script src="/static/login.js"></script>`));
-      if (path === "/static/login.js" || path === "/static/style.css") return serveStatic(res, path);
+        return send(res, 200, layout("Log in", `<p id="msg">Logging in...</p><script src="/static/login.js"></script>`, "", "", true));
+      if (path === "/static/login.js" || path === "/static/style.css" || path === "/static/dim.css") return serveStatic(res, path);
 
       if (req.method === "POST") {   // CSRF: JSON only, own origin, custom header
         if (!(req.headers["content-type"] || "").startsWith("application/json") || req.headers.origin !== `http://${host}`
@@ -154,7 +154,7 @@ export function start(cfg: Config = loadConfig()) {
       const seen = sessions.get(sid);
       if (!noLogin && (!sid || !seen || Date.now() / 1000 - seen > SESSION_IDLE_S)) {
         if (sid) sessions.delete(sid);
-        return send(res, 401, layout("Log in", "<p>Not logged in. Run <code>factory-cp open</code> in a terminal.</p>"));
+        return send(res, 401, layout("Log in", "<p>Not logged in. Run <code>factory-cp open</code> in a terminal.</p>", "", "", true));
       }
       if (!noLogin) sessions.set(sid, Date.now() / 1000);
 
@@ -199,23 +199,19 @@ export function start(cfg: Config = loadConfig()) {
 
       if (!pages.lastRead) await refresh();
       if (path === "/") return send(res, 200, pages.overview());
-      if (path === "/frag/needs") return send(res, 200, pages.needs());
-      if (path === "/frag/projects") return send(res, 200, pages.projects());
-      if (path === "/frag/running") return send(res, 200, pages.running());
-      if (path === "/frag/runs") return send(res, 200, pages.recentRuns());
+      if (path === "/floor") return send(res, 200, pages.floorPage());
+      if (path === "/frag/floor") return send(res, 200, pages.floor());
       if (path === "/datasets") return send(res, 200, pages.datasets());
       if (path === "/spec") return send(res, 200, pages.spec());
       let m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})$/);
-      if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, layout("Not found", "<p>No such project.</p>")); }
-      m = path.match(/^\/frag\/project\/([A-Za-z0-9._-]{1,80})\/tasks$/);
-      if (m) {
-        const h = pages.project(m[1]);
-        const part = h?.match(/<div data-frag="\/frag\/project\/[^"]+\/tasks">([\s\S]*?)<\/div><\/section>/);
-        return send(res, 200, part ? part[1] : "");
-      }
+      if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such project.</p>")); }
+      m = path.match(/^\/frag\/project\/([A-Za-z0-9._-]{1,80})\/([a-z]{1,20})$/);
+      if (m) { const h = pages.projectFragment(m[1], m[2]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      m = path.match(/^\/frag\/([a-z]{1,20})$/);
+      if (m) { const h = pages.fragment(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/run\/([A-Za-z0-9-]{1,40})$/);
-      if (m) { const h = pages.run(m[1]); return h ? send(res, 200, h) : send(res, 404, layout("Not found", "<p>No such run.</p>")); }
-      return send(res, 404, layout("Not found", `<p>Nothing at ${esc(path)}.</p>`));
+      if (m) { const h = pages.run(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such run.</p>")); }
+      return send(res, 404, pages.page("Not found", `<p>Nothing at ${esc(path)}.</p>`));
     } catch (e) {
       return send(res, 500, `server error: ${esc((e as Error).message)}`, "text/plain");
     }
