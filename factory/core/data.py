@@ -346,7 +346,15 @@ class Figshare:
         files = [{"name": flat_name(f["name"]), "path": f["name"], "size": f.get("size"), "restricted": False,
                   "url": check_url(f["download_url"], dl), "base": dl, "checksum": ("md5", f.get("computed_md5") or f.get("supplied_md5"))}
                  for f in d.get("files") or [] if not f.get("is_link_only")]
-        return {"licence": (d.get("license") or {}).get("name") or "", "version": safe_version(d.get("version") or 1),
+        lic, seen = (d.get("license") or {}).get("name") or "", None
+        if not lic and re.fullmatch(r"10\.[0-9]{4,5}/[A-Za-z0-9._-]+", str(d.get("doi") or "")):
+            # Figshare sometimes answers without a licence: then the one it registered with the DOI counts, and says so
+            reg = base_url("datacite", "https://api.datacite.org")
+            rights = get_json(f"{reg}/dois/{d['doi']}", reg)["data"]["attributes"].get("rightsList") or []
+            ids = {r.get("rightsIdentifier") or "" for r in rights}
+            if len(ids) == 1 and (lic := ids.pop()):
+                seen = f"{lic} (DOI registry entry of {d['doi']}, Figshare's own answer names no licence)"
+        return {"licence": lic, "licence_seen": seen or lic, "version": safe_version(d.get("version") or 1),
                 "release_date": (d.get("published_date") or "")[:10], "files": files,
                 "landing": d.get("url_public_html") or f"https://doi.org/{d.get('doi', '')}", "base": b}
 
@@ -1425,7 +1433,7 @@ def fetch(spec, policy, wt):
             tables[e["name"]] = columns_of(tmp / "raw" / e["name"])
     surveyed = survey(tmp, tmp / "schema", key, tmp / "text")   # the shape of every non-table file, without values
     rec = {"id": spec["id"], "key": key, "host": host, "record": spec["record"], "version": meta["version"], "licence": lic,
-           "licence_as_seen": meta["licence"], "release_date": meta["release_date"], "landing": meta["landing"],
+           "licence_as_seen": meta.get("licence_seen") or meta["licence"], "release_date": meta["release_date"], "landing": meta["landing"],
            "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "files": files, "tables": tables,
            "research_only": lic in RESEARCH_ONLY}
     rec["docs"] = [{"name": n, "sha256": next(e["sha256"] for e in files if e["name"] == n)} for n in doc_files(tmp, files)]

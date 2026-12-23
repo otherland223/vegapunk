@@ -18,6 +18,7 @@ from factory.core import data   # noqa: E402
 A, B = b"onset\trating\n1\t5\n", b"hello\n"
 SEEN = []
 HOSTILE = {"link": False}
+RIGHTS = {"n": 0}
 
 
 def blob(b):
@@ -60,6 +61,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
             return self.out({"version": v, "license": {"name": "CC BY 4.0"}, "published_date": "2026-01-01T00:00:00Z", "doi": "x", "files": [
                 {"name": "Toy & Sample (2019).csv", "size": len(A), "is_link_only": False, "download_url": f"{BASE}/files/1", "computed_md5": hashlib.md5(A).hexdigest()},
                 {"name": "link", "size": 0, "is_link_only": True, "download_url": "http://evil.example/x"}]})
+        if p.startswith("/v2/articles/654321"):
+            return self.out({"version": 1, "license": {"name": None}, "doi": "10.6084/m9.figshare.654321", "files": [
+                {"name": "a.csv", "size": len(A), "download_url": f"{BASE}/files/1", "computed_md5": hashlib.md5(A).hexdigest()}]})
+        if p == "/dois/10.6084/m9.figshare.654321":
+            return self.out({"data": {"attributes": {"rightsList": [{"rightsIdentifier": "cc-by-4.0"}] * RIGHTS["n"]}}})
         if p == "/files/1":
             return self.out(A)
         if p == "/v2/nodes/abcde/":
@@ -88,7 +94,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
 SRV = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
 threading.Thread(target=SRV.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{SRV.server_address[1]}"
-KEYS = [f"FACTORY_HOST_{h}" for h in ("OPENNEURO", "OPENNEURO_FILES", "FIGSHARE", "FIGSHARE_FILES", "OSF", "OSF_FILES", "DRYAD")]
+KEYS = [f"FACTORY_HOST_{h}" for h in ("OPENNEURO", "OPENNEURO_FILES", "FIGSHARE", "FIGSHARE_FILES", "DATACITE", "OSF", "OSF_FILES", "DRYAD")]
 POLICY = {"hosts": ["openneuro", "figshare", "osf", "dryad"], "licences": ["CC0-1.0", "CC-BY-4.0"], "size_cap": 10 ** 6}
 
 
@@ -141,6 +147,14 @@ class Hosts(unittest.TestCase):
             self.assertEqual(data.norm_record("figshare", r), "10000041")
         with self.assertRaisesRegex(data.DataError, "collection"):
             self.fetch("figshare", "10.6084/m9.figshare.c.123456")
+
+    def test_figshare_without_a_licence_takes_the_doi_registry_and_says_so(self):
+        with self.assertRaisesRegex(data.DataError, "licence '' .* unknown or not allowed"):
+            self.fetch("figshare", "654321")
+        RIGHTS["n"] = 1
+        rec, _ = self.fetch("figshare", "654321")
+        self.assertEqual(rec["licence"], "CC-BY-4.0")
+        self.assertIn("DOI registry", rec["licence_as_seen"])
 
     def test_osf_walks_folders(self):
         rec, raw = self.fetch("osf", "https://osf.io/abcde/", ["raw/a.tsv"])
