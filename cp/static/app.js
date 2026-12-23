@@ -161,7 +161,7 @@
       const r = await fetch("/api/action", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Factory-CP": "1" }, body });
       const d = await r.json(), ok = d.status === "applied", why = d.why || (d.out && (d.out.why || (d.status === "no effect" ? d.out.effect.replace(/^REFUSED: /, "") : ""))) || "";
       if (ok && action === "start") say(d.out.queued + " runs are queued. " + (d.out.running ? "The study runs now." : d.out.busy ? "The factory is already running and takes them next." : "But it did not start: " + d.out.why + "."), d.out.running || d.out.busy ? "ok" : "bad");
-      else if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? " It goes on when you start the factory." : "")), "ok");
+      else if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? (b.hasAttribute("data-auto") ? " It goes on by itself within ten minutes." : " It goes on when you start the factory.") : "")), "ok");
       else say((WORD[d.status] || "Not accepted") + (why ? ": " + why : ""), "bad");
       if (note && ok) note.value = "";
     } catch (e) {
@@ -171,6 +171,18 @@
     all.forEach((x) => (x.disabled = false));
     refresh();
   });
+
+  // ---------- links into a folded part of the page ----------
+  function unfold() {
+    let el = null;
+    try { el = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null; } catch (e) { /* not an id */ }
+    if (!el || !document.querySelector(".rep")) return;
+    for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+    el.scrollIntoView();
+  }
+  addEventListener("hashchange", unfold);
+  document.addEventListener("click", (ev) => { const a = ev.target.closest('.rep a[href^="#"]'); if (a && a.hash === location.hash) unfold(); });   // the same link twice
+  unfold();
 
   // ---------- running clocks ----------
   function dur(s) {   // the same form as html.ts dur()

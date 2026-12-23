@@ -19,12 +19,13 @@ export type Config = {
   bind: string[];         // listen addresses; default loopback only. A tailnet address may be added (owner, 2026-11-17)
   langfuseProject: string;
   langfuseBase: string;
+  autostart: boolean;      // a watcher outside this repo starts queued research by itself; only changes what the page says
   extra: { name: string; state: string; bin: string }[];   // more factories on the same page, each with its own ledger and CLI
 };
 
 // the same server settings with the ledger, the runs and the CLI of another factory
 export function other(cfg: Config, e: { name: string; state: string; bin: string }): Config {
-  return { ...cfg, name: e.name, state: e.state, ledger: join(e.state, "ledger.sqlite"), runs: join(e.state, "runs"), control: join(e.state, "control"), factoryBin: e.bin, extra: [] };
+  return { ...cfg, name: e.name, state: e.state, ledger: join(e.state, "ledger.sqlite"), runs: join(e.state, "runs"), control: join(e.state, "control"), factoryBin: e.bin, autostart: false, extra: [] };
 }
 
 export function loadConfig(): Config {
@@ -41,6 +42,7 @@ export function loadConfig(): Config {
   else if (env.FACTORY_STATE) extra = [];   // another state than the default one: a test or a copy never sees the real second factory
   return {
     name: "main",
+    autostart: file.autostart === true,
     extra: (Array.isArray(extra) ? extra : []).filter((e: any) => /^[a-z]{1,20}$/.test(e?.name) && e.name !== "main" && typeof e.state === "string" && typeof e.bin === "string"),
     state,
     ledger: join(state, "ledger.sqlite"),

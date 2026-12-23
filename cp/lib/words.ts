@@ -13,23 +13,29 @@ export type ProjectWords = {
   answer?: string; why?: string; evidence?: "weak" | "moderate" | "strong"; check?: string; caption?: string; figure?: Figure;
   state?: string; ended?: boolean; line?: string;
   groups?: { label: string; design: string; cells: string[] }[];
+  points?: { h: string; t?: string; l?: string[]; see?: string[] }[];   // short texts under the answer; see: ids of related studies
+  letters?: [string, string][];           // what the short names in the report stand for
+  charts?: Record<string, string>;        // file name of an agents' chart -> caption
+  end?: { head: string; why?: string; not?: string; by: string; how?: string; chart?: { file: string; title: string; text: string } };   // why it ended; holds only for `stamp`
 };
+// a study that ran outside the factory: its report lies in STATE/control/studies/<id>.md
+export type Other = ProjectWords & { lab?: string; cost?: string; date?: string; runs?: string };
 export type CardWords = { title: string; text: string; line?: string; start?: string; later?: string;
   buttons?: { choice: string; label: string; help: string; note?: string; main?: boolean; confirm?: string }[] };
-export type Words = { labs: Record<string, { name?: string; sub?: string; tests?: string }>; projects: Record<string, ProjectWords>; cards: Record<string, CardWords>; foot?: string };
+export type Words = { labs: Record<string, { name?: string; sub?: string; tests?: string; points?: ProjectWords["points"] }>; projects: Record<string, ProjectWords>; cards: Record<string, CardWords>; foot?: string; others: Record<string, Other> };
 
 const cache = new Map<string, { at: number; words: Words }>();
 export function loadWords(control: string): Words {
   const f = join(control || "/nonexistent", "words.json");
   let at = 0;
-  try { at = statSync(f).mtimeMs; } catch { return { labs: {}, projects: {}, cards: {} }; }
+  try { at = statSync(f).mtimeMs; } catch { return { labs: {}, projects: {}, cards: {}, others: {} }; }
   const hit = cache.get(f);
   if (hit && hit.at === at) return hit.words;
-  let words: Words = { labs: {}, projects: {}, cards: {} };
+  let words: Words = { labs: {}, projects: {}, cards: {}, others: {} };
   try {
     const w = JSON.parse(readFileSync(f, "utf8"));
     const map = (v: any) => (v && typeof v === "object" && !Array.isArray(v) ? Object.assign(Object.create(null), v) : Object.create(null));
-    words = { labs: map(w.labs), projects: map(w.projects), cards: map(w.cards), foot: typeof w.foot === "string" ? w.foot : undefined };
+    words = { labs: map(w.labs), projects: map(w.projects), cards: map(w.cards), others: map(w.others), foot: typeof w.foot === "string" ? w.foot : undefined };
   } catch { /* half written or broken: the ledger's own words stand in */ }
   cache.set(f, { at, words });
   return words;

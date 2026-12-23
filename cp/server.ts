@@ -12,6 +12,7 @@ import { loadConfig, other, type Config } from "./lib/config.ts";
 import { Model } from "./lib/model.ts";
 import { Pages } from "./lib/pages.ts";
 import { layout, esc } from "./lib/html.ts";
+import { chartFile } from "./lib/study.ts";
 import * as factory from "./lib/factory.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -152,7 +153,7 @@ export function start(cfg: Config = loadConfig()) {
     return "";
   }
 
-  function send(res: ServerResponse, code: number, body: string, type = "text/html; charset=utf-8", extra: Record<string, string> = {}) {
+  function send(res: ServerResponse, code: number, body: string | Buffer, type = "text/html; charset=utf-8", extra: Record<string, string> = {}) {
     res.writeHead(code, { "Content-Type": type, "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
                           "Referrer-Policy": "no-referrer", "Cache-Control": "no-store", ...extra });
     res.end(body);
@@ -246,7 +247,11 @@ export function start(cfg: Config = loadConfig()) {
       m = path.match(/^\/frag\/project\/([A-Za-z0-9._-]{1,80})\/([a-z]{1,20})$/);
       if (m) { const h = pages.projectFragment(m[1], m[2]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/report\/([A-Za-z0-9._-]{1,80})$/);
-      if (m) { const h = pages.report(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No report here.</p>")); }
+      if (m) return send(res, 302, "", "text/plain", { Location: `/project/${m[1]}#report` });   // the report is part of the study page now
+      m = path.match(/^\/study\/([a-z0-9-]{1,40})$/);
+      if (m) { const h = pages.other(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such study.</p>")); }
+      m = path.match(/^\/chart\/([A-Za-z0-9._-]{1,80})\/([A-Za-z0-9._-]{1,90})$/);
+      if (m) { const o = pages.where(m[1]), b = o && chartFile(o, m[1], m[2]); return b ? send(res, 200, b, "image/png", { "Cache-Control": "private, max-age=300" }) : send(res, 404, "not found", "text/plain"); }
       m = path.match(/^\/frag\/([a-z]{1,20})$/);
       if (m) { const h = pages.fragment(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/run\/([A-Za-z0-9-]{1,40})$/);

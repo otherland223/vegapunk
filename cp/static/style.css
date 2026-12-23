@@ -174,15 +174,75 @@ td.n{text-align:right;color:var(--mut)}
 .kv td{overflow-wrap:anywhere}
 .acts{text-align:right;white-space:nowrap}
 .acts button{padding:3px 12px;font-size:14px}
-.md{max-width:74ch;padding:8px 0 40px;font-size:17px;line-height:28px;overflow-wrap:anywhere}
-.md h1{font-size:30px;line-height:38px;margin:24px 0}
-.md h2{color:var(--tx);font-size:22px;line-height:30px;margin:44px 0 12px}
-.md h3,.md h4{font-size:18px;line-height:26px;margin:28px 0 8px}
-.md p,.md ul,.md ol{margin:0 0 16px}
+/* a study: the question small, the answer large, then facts, the line of stages and the report */
+html{scroll-padding-top:24px}
+.sid{display:flex;justify-content:space-between;align-items:flex-start;gap:40px;margin-top:22px}
+.sid h1{font-size:22px;line-height:30px;letter-spacing:-.005em}
+.sid p{color:var(--mut);margin-top:2px}
+.sum{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:32px 88px;margin-top:28px;padding-top:32px;border-top:1px solid var(--line)}
+.sum.solo{grid-template-columns:minmax(0,1fr)}
+.sum figure{margin:0;min-width:0}
+.sum .lb{margin-bottom:8px}
+.sum figure .lb{margin-bottom:14px}
+.sum figcaption{font-size:13px;line-height:18px;color:var(--mut);margin-top:12px}
+.ans{font:600 34px/42px system-ui,"Inter",sans-serif;letter-spacing:-.016em;text-wrap:balance;max-width:22em;overflow-wrap:anywhere}
+.sum .why{font-size:18px;line-height:28px;margin-top:16px;max-width:60ch}
+.sum .from{margin-top:20px}
+.sum .from+p{max-width:70ch}
+.sum .then{margin-top:14px}
+.sum .btn{margin-top:24px}
+.btn:hover{border-color:var(--tx)}
+.sfacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 40px;margin:36px 0 0;padding:20px 0;border-top:1px solid var(--line)}
+.sfacts dt{font-size:13px;line-height:18px;color:var(--mut)}
+.sfacts dd{margin:4px 0 0;font-weight:600}
+.sfacts dd+dd{font-weight:400;font-size:13px;line-height:18px;color:var(--mut)}
+.path{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.path summary{border:0;padding:16px 0 18px;list-style:none;display:grid;grid-template-columns:repeat(var(--n,10),1fr);gap:4px}
+.path summary::-webkit-details-marker{display:none}
+.path summary span{font-size:13px;line-height:18px;color:var(--mut);padding-top:9px;border-top:4px solid var(--edge)}
+.path .now{border-color:var(--tx);color:var(--tx);font-weight:600}
+.path .no{border-top-style:dotted;border-color:var(--edge)}
+.path summary::after{content:attr(data-s);grid-column:1/-1;font-size:13px;line-height:18px;color:var(--mut);margin-top:8px;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:4px}
+.path table{max-width:640px;margin-bottom:16px}
+th.n{text-align:right}
+.pts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 56px;margin:36px 0 44px}
+.pts h2{font-size:17px;line-height:26px;color:var(--tx);margin-bottom:6px}
+.pts p,.pts li{color:#C9D1D8}
+.pts p+p{margin-top:8px}
+.pts ul{padding-left:18px;margin:0}
+.rep{display:grid;grid-template-columns:232px minmax(0,1fr);gap:0 80px;margin-top:64px;padding-top:40px;border-top:1px solid var(--line)}
+.toc{position:sticky;top:24px;align-self:start;font-size:15px;line-height:22px}
+.toc ol,.ptoc ol{list-style:none;padding:0;margin:0}
+.toc a,.ptoc a{display:block;padding:5px 0;color:var(--mut);text-decoration:none}
+.toc a:hover{color:var(--tx)}
+.ptoc{display:none}
+.md{font-size:17px;line-height:28px;overflow-wrap:anywhere;min-width:0}
+.md>*{max-width:70ch}
+.md>.wide,.md>.fold{max-width:none}
+.md h2{font-size:26px;line-height:34px;letter-spacing:-.012em;color:var(--tx);margin:64px 0 14px}
+.md h3,.md h4{font-size:17px;line-height:26px;margin:32px 0 6px}
+.md p,.md ul,.md ol{margin:0 0 18px}
 .md li{margin-bottom:8px}
-.md blockquote{margin:0 0 16px;padding-left:18px;border-left:2px solid var(--edge);color:var(--mut)}
+.md blockquote{margin:0 0 18px;padding-left:18px;border-left:2px solid var(--edge);color:var(--mut)}
 .md hr{border:0;border-top:1px solid var(--line);margin:32px 0}
 .md table{font-size:15px;line-height:22px;margin-bottom:20px}
+.md .fold{font-size:15px;line-height:24px;margin-top:0}
+.md>.fold{margin-top:56px}
+.md .fullt,.md .key{font-size:15px;line-height:24px}
+.md .key{color:var(--mut);padding-left:18px;border-left:2px solid var(--edge)}
+.md .key b{color:var(--tx)}
+.cl{font-size:13px;color:var(--mut);text-decoration:none;white-space:nowrap}
+a.cl:hover{color:var(--tx);text-decoration:underline}
+.nr{border-bottom:1px dotted var(--mut)}
+.nd{border-bottom:3px double var(--mut)}
+tr:target{background:var(--up)}
+.pic{margin:28px 0 32px}
+.sum .pic{margin:0}
+.sum .pic img{aspect-ratio:720/440;object-fit:cover;object-position:bottom}/* without the title that the script drew */
+.pic img{display:block;width:100%;max-width:600px;height:auto;filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen}
+.pic figcaption{font-size:14px;line-height:21px;color:var(--mut);margin-top:10px;max-width:600px}
+h3 a{text-decoration:none}
+h3 a:hover{text-decoration:underline;text-decoration-color:var(--ice)}
 #live.bad{color:var(--cor)}
 #toast{max-width:min(640px,calc(100vw - 32px));z-index:8}
 #toast.bad{border-color:var(--cor)}
@@ -228,7 +288,21 @@ h1{font-size:30px;line-height:36px}
 .facts{gap:4px 18px}
 .crumb{margin-top:8px}
 header nav{gap:20px}
+.sid{display:block;margin-top:16px}
+.sid h1{font-size:19px;line-height:26px}
+.sum{grid-template-columns:minmax(0,1fr);margin-top:20px;padding-top:22px}
+.ans{font-size:27px;line-height:34px}
+.sum .why{font-size:17px;line-height:26px}
+.sfacts{grid-template-columns:1fr 1fr;gap:20px 24px;margin-top:32px}
+.path summary{gap:3px}
+.path summary span{font-size:0;line-height:0;padding:0}
+.pts{grid-template-columns:minmax(0,1fr);gap:28px}
+.rep{display:block;margin-top:40px;padding-top:28px}
+.toc{display:none}
+.ptoc{display:block;margin-bottom:28px}
+.ptoc a{padding:8px 0}
 .md{font-size:16px;line-height:26px}
+.md h2{font-size:22px;line-height:30px;margin-top:48px}
 td,th{padding-right:14px}
 .start{margin-top:0}
 .findings{padding-left:18px}}

@@ -113,7 +113,9 @@ test("the 3D scene needs a session and is data, never markup", async () => {
   assert.ok(home.includes('href="/project/w-proj"') && !/<script(?! src="\/static\/| type="application\/json")/.test(home));
   for (const p of ["/floor", "/datasets"]) assert.equal((await raw("GET", p, H())).headers.location, "/");
   for (const p of ["/results", "/notes"]) assert.equal((await raw("GET", p, H())).status, 200);
-  assert.equal((await raw("GET", "/report/w-proj", H())).status, 404);
+  assert.equal((await raw("GET", "/report/w-proj", H())).headers.location, "/project/w-proj#report");   // the report moved to the study page
+  for (const p of ["/study/none", "/study/__proto__", "/chart/w-proj/x.png", "/chart/w-proj/..%2f..%2fledger.sqlite", "/chart/none/x.png"]) assert.equal((await raw("GET", p, H())).status, 404);
+  assert.equal((await raw("GET", "/chart/w-proj/x.png", { Host: HOST })).status, 401);
 });
 
 test("the spec page has its diagrams and no actions", async () => {

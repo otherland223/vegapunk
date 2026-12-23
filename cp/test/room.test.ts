@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { markdown } from "../lib/markdown.ts";
 import { codeOf, Model } from "../lib/model.ts";
 import { pointTask, sumCost, triage } from "../lib/stats.ts";
 import { broke, figure, Pages } from "../lib/pages.ts";
+import { chartFile } from "../lib/study.ts";
 
 const EVIL = `<img src=x onerror=alert(1)>"'`;
 const NOW = Date.now() / 1000;
@@ -135,13 +136,45 @@ test("plain words hold only for the state they were written for", () => {
 test("a finished report: its answer goes away when the report changes", () => {
   const db = ledger(); addProject(db, "labA-a1", { status: "reported", stage: "reported" });
   const words: any = { projects: { "labA-a1": { ask: "Why?", answer: "Because.", evidence: "moderate", report: "x" } } }, m = modelFor(db, [], [], words), pg = new Pages([m]);
-  assert.equal(pg.report("labA-a1"), null);
+  assert.ok(!pg.project("labA-a1")!.includes('id="report"'));
   mkdirSync(join(m.cfg.state, "projects", "labA-a1", "report"), { recursive: true }); writeFileSync(m.reportFile("labA-a1"), `# T ${EVIL}\n\ntext`);
   assert.ok(!pg.results().includes("Because.") && pg.results().includes("The report changed"));
   words.projects["labA-a1"].report = m.reportSha("labA-a1"); writeFileSync(join(m.cfg.control, "words.json"), JSON.stringify(words) + " ");
   const again = new Pages([new Model(m.cfg, db)]); again.main.views = m.views;
   assert.match(again.results(), /One answer so far, one of them on firmer ground/); assert.ok(again.results().includes("Because."));
-  assert.ok(!pg.report("labA-a1")!.includes("<img"));
+  assert.ok(again.project("labA-a1")!.includes('<p class="ans">Because.</p>') && !again.project("labA-a1")!.includes("<img"));
+});
+
+test("a study page holds the report: contents, claims, unchecked numbers, folded appendix, charts only from its own results", () => {
+  const db = ledger(); addProject(db, "labA-a1", { status: "reported", stage: "reported" });
+  const m = modelFor(db), dir = join(m.cfg.state, "projects", "labA-a1", "report"), run = rid(), figs = join(m.cfg.state, "results", run, "out", "figures");
+  mkdirSync(dir, { recursive: true }); mkdirSync(figs, { recursive: true });
+  writeFileSync(join(dir, "report.md"), `# Long title\n\n## Summary\n\nIt is 0.5 (not re-derived) and -0.25 (differs from the re-derivation) (differs) [C1], \`x [C1]\` [C9].\n\n## Results\n\ntext ${EVIL}\n\n\`\`\`\n## not a heading\n\`\`\`\n\n## Discussion\n\nIn plain language: it was a coin toss.\n\n## Appendix: provenance\n\n### Numbers\n\nn\n\n### Claims\n\n| Claim | Strength |\n|---|---|\n| C1 | weak |\n`);
+  db.prepare("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES('labA-a1','result','x','{}',?,'runner',?)").run(run, NOW);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  writeFileSync(join(figs, "a.png"), png); writeFileSync(join(figs, "fake.png"), "<svg onload=x>"); symlinkSync("/etc/hostname", join(figs, "link.png")); writeFileSync(join(figs, "a.json"), JSON.stringify({ labels: [EVIL, "count"] }));
+  const h = new Pages([m]).project("labA-a1")!;
+  for (const x of ['<a href="#s-results">Results</a>', '<a href="#s-charts">', '<h2 id="s-summary">Summary</h2>', '<span class="nr" title="Not re-checked">0.5</span>', '>-0.25</span>', 'href="#claim-C1" title="Claim C1, weak evidence"', '<span class="cl">C9</span>', "<code>x [C1]</code>", '<tr id="claim-C1">', "From the report", "it was a coin toss", 'src="/chart/labA-a1/a.png"']) assert.ok(h.includes(x), x);
+  assert.ok(!h.includes("<img src=x") && !h.includes('<h2 id="s-not-a-heading"') && h.indexOf('<details class="fold" id="s-appendix-provenance">') > h.indexOf("coin toss"));
+  assert.ok(chartFile(m, "labA-a1", "a.png")!.equals(png));
+  for (const n of ["fake.png", "link.png", "a.json", "../a.png", "none.png"]) assert.equal(chartFile(m, "labA-a1", n), null, n);
+  assert.equal(chartFile(m, "labA-a2", "a.png"), null);
+});
+
+test("an ended study says why, only while the reason fits its state, and else what the ledger says", () => {
+  const db = ledger(); addProject(db, "labA-a1", { status: "stopped" }); addTask(db, 1, "labA-a1"); addRun(db, 1);
+  db.prepare("INSERT INTO events(project, kind, body, created) VALUES('labA-a1','project_stopped',?,?)").run(JSON.stringify({ reason: `raw reason ${EVIL}`, writer: "owner" }), NOW);
+  const end = { head: "We could not measure it.", why: "No error was found.", not: "This does not show that it is harmless.", by: "The factory" }, words = (stamp: string) => ({ projects: { "labA-a1": { stamp, end } } });
+  const good = pagesFor(db, [], [], words("stopped|2-data|0")).project("labA-a1")!, old = pagesFor(db, [], [], words("stopped|2-data|9")).project("labA-a1")!;
+  assert.ok(good.includes("Ended early, no answer") && good.includes(end.head) && good.includes(end.not) && !good.includes("raw reason") && good.includes("Ended in Data, stage 3 of 10"));
+  assert.ok(!old.includes(end.head) && old.includes("raw reason") && !old.includes("<img") && old.includes("<dd>You</dd>"));
+});
+
+test("a study from outside the factory has its own page and is on Results", () => {
+  const db = ledger(), pg = pagesFor(db, [], [], { others: { z90: { code: "Z08", title: "Names", ask: "Do names matter?", answer: "Not here.", evidence: "weak" } } });
+  assert.ok(pg.results().includes("Outside the factory") && pg.results().includes('href="/study/z90"'));
+  mkdirSync(join(pg.main.cfg.control, "studies")); writeFileSync(join(pg.main.cfg.control, "studies", "z90.md"), `# T\n\n## Results\n\n${EVIL}`);
+  const h = pg.other("z90")!; assert.ok(h.includes("Not here.") && h.includes('id="s-results"') && !h.includes("<img")); assert.equal(pg.other("z91"), null);
 });
 
 test("before a start the page says what would run and what stays blocked", () => {
