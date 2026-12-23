@@ -78,7 +78,8 @@ def _main(argv=None):
     a = sub.add_parser("start-design", help="control plane: approve a reviewed exploratory main design and queue its next runs")
     a.add_argument("project"); a.add_argument("design"); a.add_argument("sha"); a.add_argument("--limit", type=int, required=True); a.add_argument("--confirm", required=True)
     a.add_argument("--writer", default=""); a.add_argument("--source", default="factory start-design"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
-    a = sub.add_parser("doc-url", help="add a document URL for a lab (owner only, https)"); a.add_argument("lab"); a.add_argument("url"); a.add_argument("--licence", required=True, help="the licence or terms as you saw them"); a.add_argument("--note", default="")
+    a = sub.add_parser("doc-url", help="add a document URL for a lab (the owner, or relayed on the owner's word; https)"); a.add_argument("lab"); a.add_argument("url"); a.add_argument("--licence", required=True, help="the licence or terms as you saw them"); a.add_argument("--note", default="")
+    a.add_argument("--writer", default=""); a.add_argument("--source", default="", help="where the owner asked for it; needed when it is relayed")
     a = sub.add_parser("trace"); a.add_argument("project")
     sub.add_parser("status")
     a = sub.add_parser("gate"); a.add_argument("project")
@@ -256,10 +257,15 @@ def dispatch(con, args):
                            Path(args.charter_file).read_text())
         con.execute("UPDATE projects SET kind='lab' WHERE id=?", (args.id,))
         print(repo)
-    elif args.cmd == "doc-url":   # Lab A documents: no agent names a URL (DATA-READERS-PLAN, owner decision 3)
+    elif args.cmd == "doc-url":   # Lab A documents: no agent names a URL (DATA-READERS-PLAN, owner decision 3, loosened 2026-12-23)
         from .core import data
-        if gates.in_agent() or os.environ.get("CLAUDECODE"):
-            raise SystemExit("doc-url refused: only the owner adds a document URL, from the owner's own terminal")
+        from .core import owner_actions
+        writer = writer_of(args)
+        if gates.in_agent() or not owner_actions.is_owner(writer) or owner_actions.owner_writer_refusal(writer):
+            raise SystemExit("doc-url refused: only the owner adds a document URL. A Claude session may relay it on the owner's word "
+                             "(--writer 'owner, relayed by claude from the chat' --source ...), an agent run never")
+        if os.environ.get("CLAUDECODE") and not args.source.strip():
+            raise SystemExit("doc-url refused: a relayed URL needs --source, where the owner asked for it")
         lab = con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (args.lab,)).fetchone()
         if not lab:
             raise SystemExit(f"doc-url refused: {args.lab} is not a lab")
@@ -268,8 +274,8 @@ def dispatch(con, args):
         except data.DataError as e:
             raise SystemExit(f"doc-url refused: {e}")
         con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
-                    (args.lab, "doc_url", lab["stage"], json.dumps({"url": args.url, "licence": args.licence, "note": args.note}),
-                     "owner:cli", time.time()))
+                    (args.lab, "doc_url", lab["stage"], json.dumps({"url": args.url, "licence": args.licence, "note": args.note, "source": args.source}),
+                     writer, time.time()))
         print(f"added {args.url} for {args.lab}. The next fetch_docs checks that {host} is a global address before the first request.\n"
               f"Reminder: add a row to docs/DATA-REGISTER.md in studies: URL, sha256 (in data/catalogue after the fetch), "
               f"licence as seen ({args.licence}), use: {data.DOC_URL_USE}.")

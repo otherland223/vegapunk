@@ -716,6 +716,23 @@ class LabAUrls(unittest.TestCase):
         url = "https://docs.example.org/files/codebook.pdf"
         with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}), self.assertRaises(SystemExit):
             cli.main(["doc-url", "labA-docs", url, "--licence", "CC-BY-4.0 as seen"])
+        # a Claude session relays the owner's word, with its source; an agent run or another writer never adds one
+        with mock.patch("sys.stdout", io.StringIO()):
+            cli.main(["lab", "labA-relay", "--title", "t", "--charter-file", str(TMP / "charter.md")])
+        lab = self.con.execute("SELECT * FROM projects WHERE id='labA-relay'").fetchone()
+        relay = ["--writer", "owner, relayed by claude from the chat"]
+        add = ["doc-url", "labA-relay", "https://docs.example.org/relayed.pdf", "--licence", "x"]
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            os.environ.pop("FACTORY_RUN_ID", None)
+            for bad in (add + relay, add + ["--writer", "owner:cli", "--source", "chat"], add + ["--writer", "builder", "--source", "chat"]):
+                with self.assertRaises(SystemExit):
+                    cli.main(bad)
+            with mock.patch.dict(os.environ, {"FACTORY_RUN_ID": "r1"}), self.assertRaises(SystemExit):
+                cli.main(add + relay + ["--source", "chat"])
+            self.assertEqual(pack.doc_urls(self.con, lab), [])
+            with mock.patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.main(add + relay + ["--source", "chat 2026-12-23"]), 0)
+        self.assertEqual([u["url"] for u in pack.doc_urls(self.con, lab)], ["https://docs.example.org/relayed.pdf"])
         env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_RUN_ID")}
         with mock.patch.dict(os.environ, env, clear=True):
             with self.assertRaises(SystemExit) as e:
