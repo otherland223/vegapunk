@@ -1,7 +1,7 @@
 // The only way the control plane changes anything: allow-listed `factory` commands, run without a shell,
 // with FACTORY_CHANNEL=web, one at a time, each logged before and after in STATE/control/requests.jsonl.
 import { execFile, spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, chmodSync, openSync, closeSync } from "node:fs";
+import { appendFileSync, mkdirSync, chmodSync, openSync, closeSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "./config.ts";
 
@@ -83,6 +83,17 @@ function journal(cfg: Config, entry: Record<string, unknown>) {
   mkdirSync(cfg.control, { recursive: true, mode: 0o700 });
   chmodSync(cfg.control, 0o700);
   appendFileSync(join(cfg.control, "requests.jsonl"), JSON.stringify({ t: Date.now() / 1000, ...entry }) + "\n", { mode: 0o600 });
+}
+
+// "Not now" on a card that the factory itself never asked: only this page remembers it, the ledger does not change
+export function putOff(cfg: Config, item: string, on: boolean, request: string) {
+  if (!UUID.test(request)) throw new Error("request id must be a UUID");
+  const f = join(cfg.control, "later.json");
+  let now: Record<string, number> = {};
+  try { now = JSON.parse(readFileSync(f, "utf8")) || {}; } catch { /* nothing put off yet */ }
+  if (on) now[item] = Date.now() / 1000; else delete now[item];
+  journal(cfg, { request, action: on ? "later" : "back", item, phase: "result", status: "applied" });
+  writeFileSync(f, JSON.stringify(now), { mode: 0o600 });
 }
 
 let queue: Promise<unknown> = Promise.resolve();   // one write at a time

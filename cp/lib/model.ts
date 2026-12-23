@@ -1,0 +1,193 @@
+// What one factory looks like right now: its projects with their place on the belt, the questions that need the owner,
+// and the work that would start. Every number comes from the read-only ledger or from `factory view`.
+import type { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Config } from "./config.ts";
+import { pointTask, Stats, triage, type Cost } from "./stats.ts";
+import { loadWords, type CardWords, type ProjectWords, type Words } from "./words.ts";
+
+export type State = "you" | "run" | "pause" | "stop" | "done";
+export type Kind = "r" | "e" | "s";
+export type Proj = {
+  id: string; code: string; title: string; ask: string; lab: string; kind: string; belt: Kind; status: string; stage: string; at: number; count: string; mode: string;
+  state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; view: any;
+};
+export type Design = { id: string; sha: string; pilot: boolean; trials: number; accepted: boolean; signed: boolean; done: number; open: number };
+export type Card = { key: string; project: string; point: any | null; design: Design | null; words: CardWords | null; repeats: number[]; created: number };
+export type Ready = { project: string; type: string; n: number; usd: number | null; known: boolean };
+
+export const TYPES: Record<Kind, { name: string; text: string; end: string }> = {
+  r: { name: "Research labs", text: "Study data that already exists. 10 stages, AI reviewers must accept 8 of them. Ends in a report.", end: "Reported" },
+  e: { name: "Experiment labs", text: "Run their own tests and grade them by machine. You sign every main study. Ends in a new data set.", end: "Finished" },
+  s: { name: "Software labs", text: "Turn a product brief into working software. 6 stages, each tested by machine and reviewed by AI. Ends in a release.", end: "Released" },
+};
+// mark: "ok" = AI reviewers must accept before the project goes on, "sign" = the owner signs
+export const STAGES: Record<Kind, { name: string; mark: string }[]> = {
+  r: ["Question", "Is it new?", "Data", "Design", "Data access", "Analysis", "Claims", "Check", "Writing", "Review"].map((name) => ({ name, mark: name === "Data access" || name === "Writing" ? "" : "ok" })),
+  e: [{ name: "Test planned", mark: "ok" }, { name: "Small test runs", mark: "" }, { name: "Small test done", mark: "" }, { name: "Main study ready", mark: "sign" }, { name: "Main study runs", mark: "" }],
+  s: ["Requirements", "Design", "Tests", "Build", "Verify", "Release"].map((name) => ({ name, mark: "ok" })),
+};
+export const stageWord = (k: Kind, at: number) => { const n = STAGES[k][at].name; return n === "Is it new?" ? "the novelty check" : n.toLowerCase(); };
+const RECENT = 14 * 86400;   // an open note older than this no longer calls for the owner on the home page
+
+const parse = (s: unknown): any => { try { const v = JSON.parse(String(s ?? "null")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+
+export function codeOf(id: string): string {   // "example-15" is Z13, "z90" is Z14, "moss-01" is M01
+  const last = id.split("-").pop() || id;
+  return (/^[a-z]{1,2}\d+$/i.test(last) ? last : /^\d+$/.test(last) ? id[0] + last : id).toUpperCase().slice(0, 6);
+}
+
+export class Model {
+  cfg: Config;
+  db: DatabaseSync;
+  stats: Stats;
+  views: { overview?: any; points?: any } = {};
+  viewError = "";
+  lastRead = 0;
+
+  constructor(cfg: Config, db: DatabaseSync) { this.cfg = cfg; this.db = db; this.stats = new Stats(db); }
+  all(sql: string, ...p: any[]): any[] { return this.db.prepare(sql).all(...p) as any[]; }
+  one(sql: string, ...p: any[]): any { return this.db.prepare(sql).get(...p) as any; }
+
+  get words(): Words { return loadWords(this.cfg.control); }
+  stopped(): boolean { return existsSync(join(this.cfg.state, "STOP")); }
+  running(): any[] { return (this.views.overview?.running || []) as any[]; }
+  ledgerProjects(): any[] { return (this.views.overview?.projects || []) as any[]; }
+
+  labKey(lab: string | null): string {   // experiments write the lab as "C", labs as "labC"
+    const labs = this.ledgerProjects().filter((p) => p.kind === "lab").map((p) => p.lab);
+    return !lab ? "" : labs.includes(lab) || !labs.includes("lab" + lab) ? lab : "lab" + lab;
+  }
+  labName(lab: string): string {
+    const own = this.ledgerProjects().find((p) => p.kind === "lab" && p.lab === lab);
+    return this.words.labs[lab]?.name || (own ? String(own.title).split(":")[0] : lab || "No lab");
+  }
+
+  stamp(p: { id: string; status: string; stage: string }): string {
+    return `${p.status}|${p.stage}|${this.one("SELECT COALESCE(MAX(id), 0) AS m FROM records WHERE project=?", p.id).m}`;
+  }
+  reportFile(id: string): string { return join(this.cfg.state, "projects", id, "report", "report.md"); }
+  reportSha(id: string): string {
+    try { return createHash("sha256").update(readFileSync(this.reportFile(id))).digest("hex").slice(0, 16); } catch { return ""; }
+  }
+
+  // ---------- experiments: the design in work and how far its trials are ----------
+  design(id: string): { now: Design | null; at: number; finished: boolean } {
+    const revs = this.all("SELECT body FROM records WHERE project=? AND kind='design_review' ORDER BY id", id).map((r) => parse(r.body));
+    const count = new Map<string, { done: number; open: number }>();
+    for (const t of this.all("SELECT status, input, COUNT(*) AS n FROM tasks WHERE project=? AND type='trial' AND status!='cancelled' GROUP BY status, input", id)) {
+      const d = String(parse(t.input).design_id ?? ""), c = count.get(d) || { done: 0, open: 0 };
+      if (["done", "failed"].includes(t.status)) c.done += t.n; else c.open += t.n;
+      count.set(d, c);
+    }
+    const signs = this.all("SELECT item, verdict FROM owner_verdicts WHERE project=? AND stage='design' ORDER BY id", id);
+    const ds: Design[] = this.all("SELECT body FROM records WHERE project=? AND kind='design' ORDER BY id", id).map((r) => {
+      const b = parse(r.body), rev = revs.filter((v) => v.design_id === b.id && v.design_sha === b.sha).pop();
+      const c = count.get(b.id) || { done: 0, open: 0 };
+      return { id: String(b.id), sha: String(b.sha), pilot: b.pilot !== false, trials: Number(b.trials) || c.done + c.open, accepted: rev?.verdict === "ACCEPT",
+               signed: signs.filter((s) => s.item === `design:${b.id}:${b.sha}`).pop()?.verdict === "approve", ...c };
+    });
+    const main = ds.filter((d) => !d.pilot), ran = (d: Design) => d.done + d.open > 0;
+    const m = main.filter(ran).pop();
+    if (m) return { now: m, at: 4, finished: !m.open && m.done >= m.trials };
+    const open = ds.filter((d) => d.pilot && d.open).pop();
+    if (open) return { now: open, at: 1, finished: false };
+    const ready = main[main.length - 1];
+    if (ready?.accepted) return { now: ready, at: 3, finished: false };
+    const did = ds.filter((d) => d.pilot && d.done).pop();
+    if (did) return { now: did, at: 2, finished: false };
+    if (!ds.length && count.size) { const c = [...count.values()].reduce((a, x) => ({ done: a.done + x.done, open: a.open + x.open })); return { now: null, at: c.open ? 1 : 2, finished: false }; }
+    return { now: ds[ds.length - 1] || null, at: 0, finished: false };
+  }
+
+  solved(id: string, design: string, cells: string[]): { ok: number; n: number } {
+    const rows = this.all("SELECT body FROM records WHERE project=? AND kind='trial'", id).map((r) => parse(r.body)).filter((b) => b.design_id === design && cells.includes(b.cell_id));
+    return { ok: rows.filter((b) => Number(b.all_pass) === 1).length, n: rows.length };
+  }
+
+  // ---------- projects ----------
+  projects(cards = this.cards()): Proj[] {
+    const per = this.stats.perProject(), words = this.words, need = new Set(cards.map((c) => c.project)), run = new Set(this.running().map((r) => r.project));
+    const when = new Map(this.stats.reports().map((r) => [r.project, r.t]));
+    const pack = this.views.overview?.pack, none = { known: 0, unknown: 0, open: 0, n: 0 };
+    return this.ledgerProjects().filter((p) => p.kind === "project" || p.kind === "experiment").map((p) => {
+      const w = words.projects[p.id] || {}, belt: Kind = p.kind === "experiment" ? "e" : pack === "software" ? "s" : "r";
+      const d = belt === "e" ? this.design(p.id) : null, s = per.get(p.id), fresh = !!w.stamp && w.stamp === this.stamp(p);
+      const stages: string[] = this.views.overview?.stages?.[p.mode] || [];
+      const reported = p.status === "reported" || p.stage === "reported" || !!d?.finished;
+      const at = d ? d.at : Math.max(0, Math.min(STAGES[belt].length - 1, stages.indexOf(p.stage)));
+      const n = d?.now && (d.at === 1 || d.at === 4) ? `${d.now.done}/${Math.max(d.now.trials, d.now.done + d.now.open)}` : "";
+      const state: State = reported ? "done" : ["stopped", "dropped"].includes(p.status) || (fresh && w.ended) ? "stop" : need.has(p.id) ? "you" : run.has(p.id) ? "run" : "pause";
+      return { id: p.id, code: w.code || codeOf(p.id), title: w.title || String(p.title).replace(/^[A-Z]{1,2}\d+[: ]+/, ""), ask: w.ask || "", lab: this.labKey(p.lab), kind: p.kind, belt, status: p.status, stage: p.stage,
+               at, count: n, mode: p.mode, state, words: w, fresh, cost: s?.cost || none, runs: s?.n || 0, failed: s?.failed || 0, last: s?.last || 0, reported: reported ? when.get(p.id) || s?.last || 0 : 0, design: d?.now || null, view: p };
+    });
+  }
+
+  // ---------- questions ----------
+  // every open point, with what the ledger knows about it. Nothing is dropped: what is not a card is on the notes page.
+  points(project = ""): any[] {
+    const pts = ((this.views.points?.points || []) as any[]).filter((p) => !project || p.project === project);
+    const projects = new Map(this.all("SELECT id, status, stage FROM projects").map((p) => [p.id, p]));
+    const task = this.db.prepare("SELECT id, status, type FROM tasks WHERE id=?"), rec = this.db.prepare("SELECT created, body FROM records WHERE id=?");
+    const out = pts.map((p) => {
+      const t = pointTask(p), row = t === null ? null : (task.get(t) as any) || null, r = p.record ? (rec.get(p.record) as any) : null;
+      return { ...p, task: row, created: r?.created ?? 0, body: parse(r?.body), status: projects.get(p.project)?.status, ...triage(p, projects.get(p.project), row, parse(r?.body)) };
+    }).sort((a, b) => (b.record || 0) - (a.record || 0));
+    // the factory asks a round limit again each time it hits it: the newest one stands for all of them
+    // Only the software pack closes a copy without an effect: the research pack takes any free answer as "ask me again".
+    const newest = new Map<string, any>(), closes = this.views.overview?.pack === "software";
+    for (const p of out) {
+      if (!p.live || !p.record || p.body.action !== "round_limit") continue;
+      const k = `${p.project}|${p.short}`, first = newest.get(k), any = newest.get(p.project);
+      if (first) { p.live = false; p.why = `the same question as note ${first.record}${closes ? ", which closes this one too" : ""}`; if (closes) p.repeatOf = first.record; }
+      else if (any) { p.live = false; p.why = `it comes back when the question in note ${any.record} is answered`; newest.set(k, p); }
+      else { newest.set(k, p); newest.set(p.project, p); }
+    }
+    return out;
+  }
+
+  isCard(p: any, now = Date.now() / 1000): boolean {
+    if (!p.live || p.status === "paused") return false;
+    if (p.options?.length === 1 && p.options[0] === "noted") return false;
+    if (p.kind === "checkpoint") return true;
+    return (p.body.blocking === true && p.options?.length > 0) || now - p.created < RECENT;
+  }
+
+  cards(): Card[] {
+    if (this.viewError) return [];
+    const words = this.words.cards, pts = this.points();
+    const out: Card[] = pts.filter((p) => this.isCard(p)).map((p) => ({ key: `point:${p.record ?? p.id}`, project: p.project, point: p, design: null, words: words[p.body_sha] || null, created: p.created,
+      repeats: pts.filter((q) => q.repeatOf && q.repeatOf === p.record).map((q) => q.record) }));
+    // a main study that a reviewer accepted waits for the signature. The factory raises no point for it.
+    for (const p of this.ledgerProjects()) {
+      if (p.kind !== "experiment" || p.status !== "active" || out.some((c) => c.project === p.id)) continue;
+      const { now, at } = this.design(p.id);
+      if (at !== 3 || !now) continue;
+      const key = `design:${now.id}:${now.sha}`;
+      out.push({ key, project: p.id, point: null, design: now, words: words[key] || null, repeats: [], created: 0 });
+    }
+    return out.filter((c) => !this.later()[c.key]);
+  }
+  later(): Record<string, number> { return parse(readText(join(this.cfg.control || "/nonexistent", "later.json"))); }
+
+  // ---------- what starts when the factory starts (the rules of runner.lease_next) ----------
+  ready(): Ready[] {
+    const rows = this.all(`SELECT t.id, t.project, t.type, t.input, t.status FROM tasks t JOIN projects p ON p.id=t.project WHERE p.status='active' AND t.status IN ('queued','ready','hold','quarantine') ORDER BY t.id`);
+    const mean = this.db.prepare("SELECT AVG(u.cost_usd) AS usd FROM runs u JOIN tasks t ON t.id=u.task WHERE t.type=? AND (?='' OR t.project=?) AND u.cost_usd IS NOT NULL");
+    const held = new Set<string>(), out = new Map<string, Ready>();
+    for (const t of rows) {
+      if (["hold", "quarantine"].includes(t.status)) { if (t.project !== "meta") held.add(t.project); continue; }
+      if (held.has(t.project)) continue;
+      const k = `${t.project}|${t.type}`, r = out.get(k) || { project: t.project, type: t.type, n: 0, usd: 0, known: true };
+      const usd = (mean.get(t.type, t.type === "trial" ? t.project : "", t.project) as any)?.usd;
+      r.n++;
+      if (usd === null || usd === undefined) r.known = false; else r.usd! += usd;
+      out.set(k, r);
+    }
+    return [...out.values()];
+  }
+}
+
+function readText(f: string): string { try { return readFileSync(f, "utf8"); } catch { return ""; } }

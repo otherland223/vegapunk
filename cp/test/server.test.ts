@@ -100,17 +100,20 @@ test("pages render with a strict CSP and inert agent text", async () => {
     assert.ok(!r.body.includes("onerror=alert(1)>"));
   }
   assert.match((await raw("GET", "/", H())).headers["content-security-policy"], /script-src 'self'/);
-  assert.match((await raw("GET", "/", H())).body, /Web &lt;b&gt;test&lt;\/b&gt; project/);
+  assert.match(pid.body, /Web &lt;b&gt;test&lt;\/b&gt; project/);
 });
 
-test("the floor needs a session and renders inert text under the same CSP", async () => {
-  assert.equal((await raw("GET", "/frag/floor", { Host: HOST })).status, 401);
-  for (const p of ["/floor", "/frag/floor"]) {
-    const r = await raw("GET", p, H());
-    assert.equal(r.status, 200);
-    assert.match(r.headers["content-security-policy"], /script-src 'self';/);
-    assert.ok(r.body.includes('href="/project/w-proj"') && !r.body.includes("<script>alert(1)</script>") && !r.body.includes("Demo data"));
-  }
+test("the 3D scene needs a session and is data, never markup", async () => {
+  assert.equal((await raw("GET", "/frag/floor3d", { Host: HOST })).status, 401);
+  const r = await raw("GET", "/frag/floor3d", H());
+  assert.equal(r.status, 200);
+  assert.match(r.headers["content-type"], /application\/json/);
+  assert.ok(JSON.stringify(JSON.parse(r.body)).includes('"pid":"w-proj"'));
+  const home = (await raw("GET", "/", H())).body;
+  assert.ok(home.includes('href="/project/w-proj"') && !/<script(?! src="\/static\/| type="application\/json")/.test(home));
+  for (const p of ["/floor", "/datasets"]) assert.equal((await raw("GET", p, H())).headers.location, "/");
+  for (const p of ["/results", "/notes"]) assert.equal((await raw("GET", p, H())).status, 200);
+  assert.equal((await raw("GET", "/report/w-proj", H())).status, 404);
 });
 
 test("the spec page has its diagrams and no actions", async () => {
@@ -200,13 +203,13 @@ test("terminal-only actions are refused and journaled", async () => {
 });
 
 test("stop works while the view is broken, other writes wait", async () => {
-  srv.pages.viewError = "simulated view failure";
+  srv.pages.main.viewError = "simulated view failure";
   const s = await act("stop", { reason: "view broken" });
   assert.equal(s.status, "applied");
-  srv.pages.viewError = "simulated view failure";   // the server retries the view, so set the error again
+  srv.pages.main.viewError = "simulated view failure";   // the server retries the view, so set the error again
   const p = await post("/api/action", { action: "pause", args: { project: "w-proj", reason: "r" }, request: crypto.randomUUID() });
   assert.equal(p.status, 503);
-  srv.pages.viewError = "";
+  srv.pages.main.viewError = "";
   assert.equal((await act("resume", { reason: "ok" })).status, "applied");
   py(`from factory.core import db\ndb.connect().execute("UPDATE projects SET status='active' WHERE id='w-proj'")`);
 });
@@ -221,7 +224,7 @@ c.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('w-pro
     if (runId) {
       const t1 = Date.now();
       while (Date.now() - t1 < 2000 && !seen) {
-        seen = (await raw("GET", "/frag/runs", H())).body.includes(runId);
+        seen = (await raw("GET", "/frag/project/w-proj/more", H())).body.includes(runId);
         if (!seen) await sleep(100);
       }
       break;
@@ -265,6 +268,50 @@ c.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('w-pro
   assert.equal(st, "done", "pilot log:\n" + log.slice(-1500));
 });
 
+test("a second factory: its own ledger, its own answers, stop reaches both", async () => {
+  const st2 = join(TMP, "state2"), { DatabaseSync } = await import("node:sqlite");
+  const py2 = (code: string) => execFileSync("/usr/bin/python3", ["-c", `import sys, json, time; sys.path.insert(0, ${JSON.stringify(ROOT)})\n` + code], { env: { ...process.env, FACTORY_STATE: st2 }, encoding: "utf8" });
+  py2(`from factory.core import db\nfrom factory import cli\nc = db.connect()\ncli.cmd_project(c, "z-proj", "Second", "labZ", "0-question", "exploratory", "charter")
+for i in range(3):
+    c.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('z-proj','interaction_point','0-question',?,'runner',?)",
+              (json.dumps({"action": "round_limit", "blocking": True, "stage": "0-question", "short": "same", "question": "Same?", "options": ["yes", "no"]}), time.time()))`);
+  const cfg = { ...loadConfig(), port: PORT + 3, extra: [{ name: "second", state: st2, bin: process.env.FACTORY_BIN! }, { name: "gone", state: join(TMP, "nowhere"), bin: "/x" }] };
+  const two: any = start(cfg);
+  try {
+    await sleep(1500);
+    assert.deepEqual(two.pages.models.map((m: any) => m.cfg.name), ["main", "second"]);
+    const h = { Cookie: `cp_session=${"b".repeat(64)}`, Host: `factory.localhost:${PORT + 3}`, "Content-Type": "application/json", Origin: `http://factory.localhost:${PORT + 3}`, "X-Factory-CP": "1" };
+    two.sessions.set("b".repeat(64), Date.now() / 1000);
+    const send = (body: any): Promise<any> => new Promise((ok) => { const r = httpRequest({ host: "127.0.0.1", port: PORT + 3, method: "POST", path: "/api/action", headers: h }, (res) => { let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => ok(JSON.parse(b))); }); r.end(JSON.stringify({ request: crypto.randomUUID(), ...body })); });
+    const db = new DatabaseSync(join(st2, "ledger.sqlite"), { readOnly: true }), ids = (db.prepare("SELECT id FROM records WHERE kind='interaction_point' ORDER BY id").all() as any[]).map((r) => r.id);
+    assert.deepEqual(two.pages.models[1].cards().map((c: any) => [c.point.record, c.repeats]), [[ids[2], []]], "one card, and the research pack would ask again for each closed copy");
+    two.pages.models[1].views.overview.pack = "software";   // this pack closes a copy without an effect
+    const card = two.pages.models[1].cards()[0];
+    assert.equal(card.point.record, ids[2]);
+    assert.deepEqual([...card.repeats].sort(), [ids[0], ids[1]], "three copies of one question are one card");
+    assert.equal((await send({ action: "answer", args: { record: ids[2], choice: "yes" } })).status, "refused", "record numbers repeat between ledgers, so it must say which one");
+    assert.equal((await send({ action: "answer", args: { record: ids[2], choice: "yes" }, factory: "nobody" })).status, "refused");
+    const main0 = py(`from factory.core import db\nprint(db.connect().execute("SELECT COUNT(*) FROM decisions").fetchone()[0])`);
+    assert.equal((await send({ action: "answer", args: { record: ids[2], choice: "yes" }, factory: "second" })).status, "applied");
+    const bodies = (db.prepare("SELECT body FROM records WHERE kind='interaction_point' ORDER BY id").all() as any[]).map((r) => JSON.parse(r.body)).slice(0, 3);
+    assert.deepEqual(bodies.map((b) => b.status), ["applied", "applied", "applied"]);
+    assert.match(bodies[0].answer, /^other: the same question/);
+    assert.equal(py(`from factory.core import db\nprint(db.connect().execute("SELECT COUNT(*) FROM decisions").fetchone()[0])`), main0, "nothing was written to the first ledger");
+    assert.equal((await send({ action: "stop", args: { reason: "both" } })).status, "applied");
+    const { existsSync } = await import("node:fs");
+    assert.ok(existsSync(join(st2, "STOP")) && existsSync(join(process.env.FACTORY_STATE!, "STOP")));
+    assert.equal((await send({ action: "resume", args: { reason: "both" } })).status, "applied");
+    assert.ok(!existsSync(join(st2, "STOP")) && !existsSync(join(process.env.FACTORY_STATE!, "STOP")));
+    const item = `design:x-main:${"a".repeat(64)}`;
+    assert.equal((await send({ action: "later", args: { item }, factory: "second" })).status, "applied");
+    assert.ok(two.pages.models[1].later()[item]);
+    assert.equal((await send({ action: "back", args: { item }, factory: "second" })).status, "applied");
+    assert.deepEqual(two.pages.models[1].later(), {});
+    assert.equal((await send({ action: "later", args: { item: "../../x" } })).status, "refused");
+    db.close();
+  } finally { await two.close(); }
+});
+
 test("the server starts through a symlinked path", async () => {
   const { symlinkSync } = await import("node:fs");
   const link = join(TMP, "cp-link");
@@ -281,7 +328,7 @@ test("the server starts through a symlinked path", async () => {
 test("the page script uses nothing that plain http on the tailnet lacks", async () => {
   // crypto.randomUUID, crypto.subtle and navigator.clipboard exist only on https and localhost
   const { readFileSync: read } = await import("node:fs");
-  for (const f of ["app.js", "floor.js"]) {
+  for (const f of ["app.js", "floor3d.js"]) {
     const code = read(new URL(`../static/${f}`, import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
     assert.ok(!/randomUUID|crypto\.subtle|navigator\.clipboard/.test(code), f);
   }

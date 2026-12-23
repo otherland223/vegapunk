@@ -1,63 +1,18 @@
 // HTML rendering. Every value from the ledger or from agents goes through esc(). The only HTML taken as is
 // comes from the lab definition's detail sections, which the Python pack builds with escaped values.
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const CP = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function esc(v: unknown): string {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-// ---------- brand and glyphs (from assets/vegapunk-icon.svg) ----------
-const CORE = "M216 72 C300 72 352 222 352 300 C352 380 292 436 216 436 C140 436 80 380 80 300 C80 222 132 72 216 72 Z";
-const PODS = [["#14d07a", 122], ["#5b8cff", 214], ["#ffb02e", 306]] as const;
-export const BRAND = `<svg class="brandmark" viewBox="60 52 416 404" aria-hidden="true"><path d="${CORE}" fill="#f4f7fb"/><g stroke="#0d1b4a" stroke-width="16">${
-  PODS.map(([c, y]) => `<rect x="246" y="${y}" width="210" height="84" rx="42" fill="${c}"/>`).join("")}</g></svg>`;
-const FAVICON = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0d1b4a"/><path d="${CORE}" fill="#f4f7fb"/><g stroke="#0d1b4a" stroke-width="16">${
-  PODS.map(([c, y]) => `<rect x="246" y="${y}" width="210" height="84" rx="42" fill="${c}"/>`).join("")}</g></svg>`);
-
-const GLYPHS: Record<string, string> = {
-  check: `<path d="M3 8.5 6.5 12 13 4.5"/>`,
-  cross: `<path d="M4 4 12 12M12 4 4 12"/>`,
-  back: `<path d="M6.5 3.5 3 7l3.5 3.5M3.5 7H10a3 3 0 0 1 0 6H8"/>`,
-  you: `<path d="M8 1.8 14.2 8 8 14.2 1.8 8z" fill="currentColor"/>`,
-  dot: `<circle cx="8" cy="8" r="4.5" fill="currentColor"/>`,
-  ring: `<circle cx="8" cy="8" r="4.8" stroke-dasharray="3 2.4"/>`,
-  open: `<circle cx="8" cy="8" r="4.8"/>`,
-  pause: `<path d="M5.5 4v8M10.5 4v8"/>`,
-  stop: `<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>`,
-  next: `<path d="M6 3.5 10.5 8 6 12.5"/>`,
-  lock: `<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>`,
-};
-export function icon(name: string): string {
-  return `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${GLYPHS[name] || GLYPHS.dot}</svg>`;
-}
-
-// a definition that shows on hover and on keyboard focus
-export function def(text: string, label = "Definition"): string {
-  return `<button type="button" class="def" data-tip="${esc(text)}" aria-label="${esc(`${label}: ${text}`)}">?</button>`;
-}
-
-export function chip(cls: string, glyph: string, text: string, tip = ""): string {
-  return `<span class="chip ${esc(cls)}"${tip ? ` data-tip="${esc(tip)}"` : ""}>${icon(glyph)}${esc(text)}</span>`;
-}
-
-// the floor (one belt per lab team) is a separate module: the shell uses it only when it is installed
-export function floorAssets(): { page: boolean; js: boolean } {
-  return { page: existsSync(join(CP, "lib", "floor.ts")), js: existsSync(join(CP, "static", "floor.js")) };
-}
+const FAVICON = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#20262D"/><rect x="3" y="18" width="26" height="8" rx="4" fill="#52606D"/><rect x="9" y="7" width="14" height="11" rx="2" fill="#8CCFE3"/></svg>`);
 
 // bare: the login pages have no session yet, so they load no script and show no live state
 export function layout(title: string, body: string, active = "", status = "", bare = false): string {
-  const nav = [["/", "Overview"], [floorAssets().page ? "/floor" : "/#floor", "Floor"], ["/datasets", "Data"], ["/spec", "Specification"]]
-    .map(([h, t]) => `<a href="${h}"${active === h ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("");
+  const nav = [["/", "Home"], ["/results", "Results"]].map(([h, t]) => `<a href="${h}"${active === h ? ' aria-current="page"' : ""}>${t}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title><link rel="icon" href="${FAVICON}"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/floor.css"><link rel="stylesheet" href="/static/dim.css"></head>
-<body><a class="skip" href="#main">Skip to content</a>
-<header class="bar deep"><a class="name" href="/">${BRAND}<span>Vegapunk</span></a>${process.env.FACTORY_CP_DEMO === "1" ? chip("human", "open", "Demo data") : ""}<nav aria-label="Pages">${nav}</nav><span class="sp"></span>
-${status ? `<div class="status" data-frag="/frag/status">${status}</div>` : ""}${bare ? "" : `<span class="live" id="live" role="status">connecting</span>`}</header>
+<title>${esc(title)}${title === "Vegapunk" ? "" : " · Vegapunk"}</title><link rel="icon" href="${FAVICON}"><link rel="stylesheet" href="/static/style.css"></head>
+<body><a class="skip" href="#main">Skip to content</a><header><b>Vegapunk</b>${bare ? "" : `<nav aria-label="Pages">${nav}</nav><span class="m">${process.env.FACTORY_CP_DEMO === "1" ? "Demo data, all invented · " : ""}<span data-frag="/frag/status">${status}</span> · <span id="live" role="status">connecting</span></span>`}</header>
 <main id="main">${body}</main><div id="toast" role="status" aria-live="polite"></div>
 ${bare ? "" : `<script src="/static/app.js"></script>`}</body></html>`;
 }
@@ -110,6 +65,13 @@ export function costText(c: Cost): string {
 export function num(v: number): string { return v.toLocaleString("en-US"); }
 export function plural(n: number, one: string, many = one + "s"): string { return `${num(n)} ${n === 1 ? one : many}`; }
 
-export function pill(cls: string, text: string): string {
-  return `<span class="pill ${esc(cls)}">${esc(text)}</span>`;
+// ---------- plain words ----------
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export function longDay(t: number): string { const d = new Date(t * 1000); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; }
+export function dollars(c: Cost | number): string {   // whole dollars for reading; a cost that is not fully known says so
+  const v = typeof c === "number" ? c : c.known, more = typeof c === "number" ? "" : c.unknown ? " or more" : "";
+  if (typeof c !== "number" && c.n && c.unknown + c.open === c.n) return "not known";
+  return (v === 0 ? "$0" : v < 1 ? "under $1" : "$" + Math.round(v).toLocaleString("en-US")) + more;
 }
+const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+export function count(n: number): string { return COUNT[n] || num(n); }

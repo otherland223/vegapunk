@@ -7,7 +7,7 @@
   const last = new Map();          // fragment url -> the html shown now
   let composing = false, pressed = false, acting = 0, wanted = false, busy = false, toastTimer = 0;
 
-  function setLive(t, cls) { if (live) { live.textContent = t; live.className = "live " + (cls || ""); } }
+  function setLive(t, cls) { if (live) { live.textContent = t; live.className = cls || ""; } }
   function say(t, cls) {
     if (!toast) return;
     toast.textContent = t; toast.className = "on " + (cls || "");
@@ -18,16 +18,15 @@
   // one key per control, stable over a refresh
   function keyOf(el) {
     if (el.dataset.key) return "k:" + el.dataset.key;
-    if (el.dataset.action) return "a:" + ["action", "record", "task", "project", "choice"].map((k) => el.getAttribute("data-" + k) || "").join("|");
+    if (el.dataset.show) return "w:" + el.dataset.show;
+    if (el.dataset.action) return "a:" + ["action", "record", "task", "project", "choice", "item", "factory"].map((k) => el.getAttribute("data-" + k) || "").join("|");
     if (el.tagName === "SUMMARY" && el.parentElement.dataset.key) return "s:" + el.parentElement.dataset.key;
-    if (el.classList.contains("def")) return "d:" + (el.parentElement.textContent || "");
     if (el.getAttribute("href")) return "h:" + el.getAttribute("href");
-    if (el.dataset.scroll) return "c:" + el.dataset.scroll;
     return "";
   }
   function find(root, key) {
     if (!key) return null;
-    for (const el of root.querySelectorAll("a,button,input,summary,[data-key],[data-scroll]")) if (keyOf(el) === key) return el;
+    for (const el of root.querySelectorAll("a,button,input,summary,[data-key]")) if (keyOf(el) === key) return el;
     return null;
   }
   function swap(box, html) {
@@ -38,6 +37,7 @@
       const n = root.querySelector('details[data-key="' + CSS.escape(d.dataset.key) + '"]');
       if (n) n.open = d.open;
     }
+    for (const o of box.querySelectorAll("ol.how:not([hidden])")) show(root, o.id, true);
     const kept = [];
     for (const i of box.querySelectorAll("input.note")) {
       if (!i.value) continue;
@@ -56,12 +56,9 @@
     const f = box.contains(document.activeElement) ? document.activeElement : null;
     const fk = f ? keyOf(f) : "";
     const caret = f && f.tagName === "INPUT" ? [f.selectionStart, f.selectionEnd, f.scrollLeft] : null;
-    const scrolls = [...box.querySelectorAll("[data-scroll]")].map((e) => [keyOf(e), e.scrollTop]);
-    const sideways = [...box.querySelectorAll(".scroller")].map((e) => e.scrollLeft);
     box.replaceChildren(root);
     kept.forEach((c) => box.prepend(c));
-    for (const [k, top] of scrolls) { const e = find(box, k); if (e) e.scrollTop = top; }
-    box.querySelectorAll(".scroller").forEach((e, i) => { if (sideways[i]) e.scrollLeft = sideways[i]; });
+    document.dispatchEvent(new CustomEvent("cp:swapped"));
     if (f) {
       const n = f.isConnected ? f : find(box, fk);
       if (n) {
@@ -69,8 +66,10 @@
         if (caret && n.setSelectionRange) { n.setSelectionRange(caret[0], caret[1]); n.scrollLeft = caret[2]; }
       }
     }
-    setup(box);
-    if (tipFor && !tipFor.isConnected) hideTip();
+  }
+  function show(root, id, on) {
+    const o = root.querySelector("#" + CSS.escape(id)), b = root.querySelector('[data-show="' + CSS.escape(id) + '"]');
+    if (o && b) { o.hidden = !on; b.setAttribute("aria-expanded", on); }
   }
   async function refresh() {
     if (composing || pressed || acting || busy) { wanted = true; return; }   // never under a click or a composed letter
@@ -106,14 +105,12 @@
     es.addEventListener("hello", () => { setLive("live", "ok"); if (last.size) refresh(); document.dispatchEvent(new CustomEvent("cp:ledger")); });
     es.addEventListener("ledger", (e) => {
       const d = JSON.parse(e.data);
-      setLive("live, read " + new Date(d.read * 1000).toLocaleTimeString(), "ok");
-      const r = document.getElementById("read");
-      if (r) r.textContent = "Last ledger read: " + new Date(d.read * 1000).toLocaleString();
+      setLive("live", "ok");
       refresh();
-      document.dispatchEvent(new CustomEvent("cp:ledger"));   // floor.js updates its scene in place
+      document.dispatchEvent(new CustomEvent("cp:ledger"));   // floor3d.js updates its scene in place
     });
     es.addEventListener("spec", () => { if (location.pathname === "/spec") location.reload(); });
-    es.onerror = () => setLive("disconnected, retrying", "bad");
+    es.onerror = () => setLive("not connected, trying again", "bad");
   }
 
   // ---------- owner actions ----------
@@ -124,97 +121,48 @@
     const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
     return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join("-");
   }
+  const WORD = { applied: "Saved.", already: "This was already answered.", conflict: "This changed while you looked at it. Read it again.", busy: "The factory is busy. Try again in a moment.",
+    "no effect": "Your answer is saved, but the factory could not act on it" };
+  const DONE = { stop: "Stopped. No new run starts.", resume: "New runs may start again.", pilot: "The factory runs.", pause: "Paused.", unpause: "Taken up again.", requeue: "The task is back in the queue.", cancel: "Cancelled.", later: "Put off. It is in the list of waiting projects.", back: "It is back under “Needs you”." };
   document.addEventListener("click", async (ev) => {
+    const w = ev.target.closest("button[data-show]");
+    if (w) return show(document, w.dataset.show, w.getAttribute("aria-expanded") !== "true");
     const b = ev.target.closest("button[data-action]");
     if (!b) return;
-    const action = b.getAttribute("data-action");
-    const args = {};
-    for (const k of ["record", "choice", "task", "project"]) if (b.hasAttribute("data-" + k)) args[k] = b.getAttribute("data-" + k);
+    const action = b.dataset.action, args = {};
+    for (const k of ["record", "choice", "task", "project", "note", "item"]) if (b.hasAttribute("data-" + k)) args[k] = b.getAttribute("data-" + k);
     if (b.hasAttribute("data-sha")) args.body_sha = b.getAttribute("data-sha");
-    const box = b.closest(".point");
-    const note = box ? box.querySelector("input.note") : null;
-    const text = note ? note.value.trim() : "";
+    const box = b.closest(".point"), note = box ? box.querySelector("input.note") : null, text = note ? note.value.trim() : "";
     if (action === "answer") {
       const needsText = b.hasAttribute("data-free") || /write a note/i.test(args.choice || "");
-      if (needsText && !text) { note.focus(); say("Write the note first, then press the button.", "bad"); return; }
+      if (needsText && !text) { note.focus(); say("Write a note first, then press the button.", "bad"); return; }
       if (b.hasAttribute("data-free")) args.choice = text; else if (text) args.note = text;
     }
-    if (["stop", "cancel", "pause"].includes(action)) {
-      const reason = text && action === "cancel" ? text : prompt("Reason (it goes into the decision record):", "");
+    if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+    if (b.dataset.reason) args.reason = b.dataset.reason;
+    else if (["stop", "cancel", "pause"].includes(action)) {
+      const reason = text && action === "cancel" ? text : prompt("Why? It goes into the record. You can leave it empty.", "");
       if (reason === null) return;
       args.reason = reason;
-    } else if (["resume", "requeue", "unpause"].includes(action)) {
-      args.reason = text || "from the control plane";
-    }
+    } else if (["resume", "requeue", "unpause"].includes(action)) args.reason = text || "from the control plane";
     const all = (box || document).querySelectorAll("button[data-action]");
     all.forEach((x) => (x.disabled = true));
     acting++;
     let sent = false;
     try {
-      const body = JSON.stringify({ action, args, request: uuid() });
+      const body = JSON.stringify({ action, args, factory: b.dataset.factory, request: uuid() });
       sent = true;
-      const r = await fetch("/api/action", { method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json", "X-Factory-CP": "1" },
-        body });
-      const d = await r.json();
-      const why = (d.out && (d.out.why || d.out.effect)) || d.why || "";
-      say(action + ": " + d.status + (why ? " (" + why + ")" : ""), d.status === "applied" ? "ok" : "bad");
-      if (note && d.status === "applied") note.value = "";
+      const r = await fetch("/api/action", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Factory-CP": "1" }, body });
+      const d = await r.json(), ok = d.status === "applied", why = d.why || (d.out && (d.out.why || (d.status === "no effect" ? d.out.effect.replace(/^REFUSED: /, "") : ""))) || "";
+      if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? " It goes on when you start the factory." : "")), "ok");
+      else say((WORD[d.status] || "Not accepted") + (why ? ": " + why : ""), "bad");
+      if (note && ok) note.value = "";
     } catch (e) {
-      say(action + (sent ? ": no answer from the server" : ": not sent, the page has an error (" + e.message + ")"), "bad");
+      say(sent ? "No answer from the server. Look at the page before you press again." : "Not sent, the page has an error: " + e.message, "bad");
     }
     acting--;
     all.forEach((x) => (x.disabled = false));
     refresh();
-  });
-
-  // ---------- hover and focus details (text only, never html) ----------
-  const tip = document.createElement("div");
-  tip.id = "tip"; tip.setAttribute("role", "tooltip"); tip.hidden = true;
-  document.body.append(tip);
-  let tipFor = null;
-  const tipped = (t) => (t.closest && !t.closest(".floor") ? t.closest("[data-tip]") : null);   // the floor has its own readout
-  function hideTip() { tip.hidden = true; tipFor = null; }
-  function showTip(el, x) {
-    if (tipFor !== el) {
-      tip.replaceChildren(...el.dataset.tip.split("\n").map((line, i) => {
-        const e = document.createElement(i ? "span" : "b"); e.textContent = line; return e;
-      }));
-      tipFor = el;
-    }
-    tip.hidden = false;
-    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-    const cx = x === undefined || r.width < 60 ? r.left + r.width / 2 : x;
-    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, cx - w / 2)) + "px";
-    const above = r.top - h - 8;
-    tip.style.top = (above > 60 ? above : Math.min(innerHeight - h - 8, r.bottom + 8)) + "px";
-  }
-  document.addEventListener("pointermove", (e) => {
-    const el = tipped(e.target);
-    if (el) showTip(el, e.clientX);
-    else if (tipFor && tipFor !== document.activeElement) hideTip();
-  });
-  document.addEventListener("focusin", (e) => { const el = tipped(e.target); if (el && el === e.target) showTip(el); else hideTip(); });
-  document.addEventListener("focusout", hideTip);
-  document.addEventListener("scroll", hideTip, true);
-
-  // one tab stop per chart, arrow keys inside it
-  function setup(root) {
-    for (const g of root.querySelectorAll("[data-roving]")) {
-      const marks = g.querySelectorAll("[data-key]");
-      if (marks.length && !g.querySelector('[data-key][tabindex="0"]')) marks[marks.length - 1].tabIndex = 0;
-    }
-  }
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") return hideTip();
-    const g = e.target.closest && e.target.closest("[data-roving]");
-    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, Home: -1e9, End: 1e9 }[e.key];
-    if (!g || !step) return;
-    const marks = [...g.querySelectorAll("[data-key]")].filter((m) => m.offsetParent), i = marks.indexOf(e.target);
-    if (i < 0) return;
-    e.preventDefault();
-    const n = marks[Math.max(0, Math.min(marks.length - 1, i + step))];
-    e.target.tabIndex = -1; n.tabIndex = 0; n.focus();
   });
 
   // ---------- running clocks ----------
@@ -228,9 +176,4 @@
   function tick() { for (const t of document.querySelectorAll("[data-since]")) t.textContent = dur(Date.now() / 1000 - Number(t.dataset.since)); }
   tick(); setInterval(tick, 1000);
 
-  setup(document);
-  for (const s of document.querySelectorAll(".scroller")) {   // on a narrow screen, start at the current stage or the newest run
-    const now = s.querySelector('[aria-current="step"]');
-    s.scrollLeft = now ? now.offsetLeft - s.clientWidth / 2 : s.scrollWidth;
-  }
 })();

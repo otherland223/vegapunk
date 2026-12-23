@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 
 export type Config = {
+  name: string;           // which factory, when the page shows more than one
   state: string;          // factory state dir (ledger, runs, control journal)
   ledger: string;
   runs: string;
@@ -18,18 +19,29 @@ export type Config = {
   bind: string[];         // listen addresses; default loopback only. A tailnet address may be added (owner, 2026-11-17)
   langfuseProject: string;
   langfuseBase: string;
+  extra: { name: string; state: string; bin: string }[];   // more factories on the same page, each with its own ledger and CLI
 };
+
+// the same server settings with the ledger, the runs and the CLI of another factory
+export function other(cfg: Config, e: { name: string; state: string; bin: string }): Config {
+  return { ...cfg, name: e.name, state: e.state, ledger: join(e.state, "ledger.sqlite"), runs: join(e.state, "runs"), control: join(e.state, "control"), factoryBin: e.bin, extra: [] };
+}
 
 export function loadConfig(): Config {
   const env = process.env;
   const state = env.FACTORY_STATE || join(homedir(), ".local/share/factory");
   const configDir = env.FACTORY_CP_CONFIG || join(homedir(), ".config/factory-cp");
-  let file: Record<string, string> = {};
+  let file: Record<string, any> = {};
   const cf = join(configDir, "config.json");
   if (existsSync(cf)) {
     try { file = JSON.parse(readFileSync(cf, "utf8")); } catch { file = {}; }
   }
+  let extra: any = file.extra;
+  if (env.FACTORY_CP_EXTRA !== undefined) { try { extra = JSON.parse(env.FACTORY_CP_EXTRA || "[]"); } catch { extra = []; } }
+  else if (env.FACTORY_STATE) extra = [];   // another state than the default one: a test or a copy never sees the real second factory
   return {
+    name: "main",
+    extra: (Array.isArray(extra) ? extra : []).filter((e: any) => /^[a-z]{1,20}$/.test(e?.name) && e.name !== "main" && typeof e.state === "string" && typeof e.bin === "string"),
     state,
     ledger: join(state, "ledger.sqlite"),
     runs: join(state, "runs"),
