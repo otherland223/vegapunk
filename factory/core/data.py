@@ -1410,6 +1410,15 @@ def chosen(wanted, by_name):
     return out
 
 
+def size_policy(policy, host, record, version):
+    """The policy for one record: the owner's size exception if it names exactly this record, else the policy as it is."""
+    key = store_key(host, record, version)
+    for k, e in (policy.get("size_exceptions") or {}).items():
+        if key.rsplit("-v", 1)[0] == k:
+            return {**policy, "size_cap": e["size_cap"]}, e
+    return policy, {}
+
+
 def fetch(spec, policy, wt):
     """Fetch one dataset of a data plan into the read-only store. spec: {id, host, record, version, licence, files?}.
     Returns the public record (no values, no seed)."""
@@ -1441,11 +1450,12 @@ def fetch(spec, policy, wt):
         raise DataError(f"files not in the host listing: {missing[:5]}. The host lists: {sorted(by_name)[:60]}")
     if any(by_name[n]["restricted"] for n in wanted):
         raise DataError("restricted files need access rights: not fetched")
+    key = store_key(host, spec["record"], meta["version"])
+    policy, exc = size_policy(policy, host, spec["record"], meta["version"])
     sizes = {n: (by_name[n].get("size") or 0) + ((by_name[n].get("original") or {}).get("size") or 0) for n in wanted}
     if sum(sizes.values()) > policy["size_cap"]:
         raise DataError(f"dataset size {sum(sizes.values())} bytes is over the cap {policy['size_cap']}: "
                         + ", ".join(f"{n} {s}" for n, s in sorted(sizes.items(), key=lambda x: -x[1])[:10]))
-    key = store_key(host, spec["record"], meta["version"])
     if getattr(ADAPTERS[host], "must_name_files", False):   # a part of a huge dataset: another choice of files is another store entry
         key += "-" + hashlib.sha256("\n".join(sorted(wanted)).encode()).hexdigest()[:10]
     root = store_dir(key)
@@ -1493,6 +1503,11 @@ def fetch(spec, policy, wt):
             d = safe_extract(p, tmp / "raw" / (n + ".d"), max_total=policy["size_cap"] - unpacked)
             unpacked += sum(x.stat().st_size for x in d.rglob("*") if x.is_file())
             entry["archive_members"] = sorted(str(x.relative_to(d)) for x in d.rglob("*") if x.is_file())[:200]
+            if exc.get("drop_archive"):
+                if not (algo and val):
+                    raise DataError(f"{n}: the archive can only be removed after unpacking when the host gives a checksum")
+                p.unlink()   # sha256 and the host's checksum are verified above, zipfile and tarfile checked each member
+                entry["archive_note"] = "archive removed after its checksum and unpacking were verified (size exception of the owner)"
         files.append(entry)
     tables = {}
     for e in files:

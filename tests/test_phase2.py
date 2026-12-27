@@ -389,6 +389,38 @@ class P2(unittest.TestCase):
         with mock.patch.object(data, "get_json", return_value={"metadata": {"license": {"id": "apache-2.0"}, "version": "1"}, "files": []}):
             self.assertEqual(data.norm_licence(data.Zenodo().listing("7")["licence"]), "Apache-2.0")   # Zenodo id form
 
+    def test_an_owner_size_exception_covers_one_record_and_removes_only_a_verified_archive(self):
+        small = dict(pack.DATA_POLICY, size_cap=2000)
+        rec = {"id": "exc", "host": "dataverse", "record": "doi:10.0/BIGZIP"}
+        name = data.seed_key("dataverse", rec["record"])
+        go = lambda key, r=rec: data.fetch(r, dict(small, size_exceptions={key: {"size_cap": 10 ** 6, "drop_archive": True}}), tempfile.mkdtemp(dir=TMP))
+        for other in (name + "x", name[:-1], "zenodo-1", ""):   # another record, also one whose name begins the same, keeps the cap
+            with self.assertRaisesRegex(data.DataError, "unpacks to"):
+                go(other)
+        out = go(name)
+        def remove():   # the store is read-only, and the next tests need this record unfetched
+            root = data.store_dir(out["key"])
+            for d in [root, *[x for x in root.rglob("*") if x.is_dir()]]:
+                d.chmod(0o755)
+            data.shutil.rmtree(root)
+        self.addCleanup(remove)
+        raw, f = data.store_dir(out["key"]) / "raw", out["files"][0]
+        self.assertFalse((raw / f["name"]).exists())
+        self.assertIn("archive removed", f["archive_note"])
+        self.assertEqual(len(f["sha256"]), 64)
+        got = [x for x in (raw / (f["name"] + ".d")).rglob("*") if x.is_file()]
+        self.assertEqual([x.stat().st_size for x in got], [5000])
+        self.assertTrue(go(name)["reused"])
+        self.assertEqual(small["size_cap"], 2000)   # the policy itself never changes
+        with self.assertRaisesRegex(data.DataError, "unpacks to"):
+            data.fetch({"id": "exc2", "host": "dataverse", "record": "doi:10.0/TWOZIP"}, dict(small, size_exceptions={name: {"size_cap": 10 ** 6}}), tempfile.mkdtemp(dir=TMP))
+
+    def test_the_live_exception_is_exactly_the_one_the_owner_allowed(self):
+        self.assertEqual(sorted(pack.DATA_POLICY["size_exceptions"]), ["figshare-10000040"])
+        for r, v, cap in (("10.6084/m9.figshare.10000040.v2", "2", 20), ("10.6084/m9.figshare.10000040", "3", 20),
+                          ("10.26180/10000019.v4", "4", 4), ("10.6084/m9.figshare.100000401", "2", 4)):
+            self.assertEqual(data.size_policy(pack.DATA_POLICY, "figshare", r, v)[0]["size_cap"], cap * 1024 ** 3, r)
+
     def test_unpacked_size_has_the_policy_cap(self):
         # D-033: the 4 GB cap applies to the download and to the unpacked archive
         self.assertEqual(pack.DATA_POLICY["size_cap"], 4 * 1024 ** 3)

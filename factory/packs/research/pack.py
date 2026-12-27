@@ -209,6 +209,11 @@ TASK_TYPES["meta_audit"] = {
 # ---- data path (Phase 2): the data engineer plans, the runner fetches and splits ----
 DATA_POLICY = {"hosts": ["dataverse", "zenodo", "openneuro", "figshare", "osf", "dryad", "local"], "licences": ["CC0-1.0", "CC-BY-4.0", "Apache-2.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"], "size_cap": 4 * 1024 ** 3,
                "split_ratio": 0.6, "min_units": 50}   # the ratio is policy, never set by an agent. Size cap 4 GB by D-033
+# Single datasets the owner allowed over the cap, by store key without the version. An agent cannot add one. The archive is
+# removed after its checksum and its unpacking are verified, so the data is on the disk once.
+DATA_POLICY["size_exceptions"] = {
+    "figshare-10000040": {"size_cap": 20 * 1024 ** 3, "drop_archive": True,   # one large open data set
+                          "decision": "owner 2026-12-27, owner decision"}}
 # Any other source: a plan may name it, the runner then says that no adapter exists (agents never download themselves)
 LATER_HOSTS = ["other"]
 MODEL_CUTOFF = "2026-06"   # training data cutoff of the agents' model (memorisation check)
