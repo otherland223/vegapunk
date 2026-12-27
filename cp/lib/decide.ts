@@ -21,6 +21,9 @@ export function kindOf(c: Card): Kind {
 const RANK: Record<Kind, number> = { fault: 0, decision: 1, signature: 2 };
 export const byUrgency = (a: { kind: Kind; since: number }, b: { kind: Kind; since: number }) => Number(b.kind === "fault") - Number(a.kind === "fault") || (a.since || Infinity) - (b.since || Infinity) || 0;
 
+// on the home page the newest question comes first: it is the one that has just stopped work
+export const newest = <T extends { since: number }>(xs: T[]): T[] => [...xs].sort((a, b) => b.since - a.since);
+
 // one card for each study: the first question is asked, the others of the same study wait folded behind it
 export type Group = { main: Card; also: Card[]; kind: Kind; since: number };
 export function group(m: Model, cards: Card[]): Group[] {

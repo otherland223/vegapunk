@@ -104,18 +104,21 @@ test("pages render with a strict CSP and inert agent text", async () => {
   assert.match(pid.body, /Web &lt;b&gt;test&lt;\/b&gt; project/);
 });
 
-test("the isometric view and its picture need a session, and the picture has no title and no link", async () => {
-  for (const p of ["/frag/iso", "/factory.svg", "/frag/study/w-proj"]) assert.equal((await raw("GET", p, { Host: HOST })).status, 401);
-  const r = await raw("GET", "/frag/iso", H()), x = await raw("GET", "/factory.svg", H()), c = await raw("GET", "/frag/study/w-proj", H());
+test("the drawing and its picture need a session, and the picture has no title and no link", async () => {
+  for (const p of ["/frag/plate", "/factory.svg", "/frag/study/w-proj", "/studies", "/static/app.js", "/static/pick.js"]) assert.equal((await raw("GET", p, { Host: HOST })).status, 401);
+  const r = await raw("GET", "/frag/plate", H()), x = await raw("GET", "/factory.svg", H()), c = await raw("GET", "/frag/study/w-proj", H());
   assert.ok(r.status === 200 && r.body.includes('data-study="w-proj"'));
   assert.match(x.headers["content-type"], /image\/svg\+xml/); assert.ok(x.body.includes('width="2400" height="1350"') && !/<a |Web &lt;b/.test(x.body));
   assert.match(c.body, /Web &lt;b&gt;test&lt;\/b&gt; project/);
-  for (const p of ["/frag/study/none", "/frag/cell/r/none/0", "/frag/cell/r/..%2f/0", "/frag/cell/x/labA/0", "/frag/floor3d", "/static/looks.js"]) assert.equal((await raw("GET", p, H())).status, 404, p);
-  assert.equal((await raw("GET", "/frag/iso?lab=r.%3Cb%3E", H())).body.includes("<b>"), false);
+  for (const p of ["/frag/study/none", "/frag/cell/r/none/0", "/frag/cell/r/..%2f/0", "/frag/cell/x/labA/0", "/frag/floor3d", "/frag/iso", "/static/iso.js", "/static/looks.js"]) assert.equal((await raw("GET", p, H())).status, 404, p);
+  assert.ok(x.headers["content-security-policy"]!.includes("font-src 'self' data:") && x.body.includes("url(data:font/woff2;base64,") && !x.body.includes("/static/")); assert.ok(!String(r.headers["content-security-policy"]).includes("font-src"));
+  const night = (await raw("GET", "/factory.svg?theme=dark", H())).body; assert.ok(night.includes('data-theme="dark"') && !x.body.includes('data-theme="dark"'));
+  for (const p of ["tokens.css", "plate.css", "style.css", "theme.js"]) assert.equal((await raw("GET", `/static/${p}`, { Host: HOST })).status, 200, p);   // the login page needs them
+  const font = await raw("GET", "/static/fonts/schibsted-grotesk-wght.woff2", { Host: HOST }); assert.equal(font.headers["content-type"], "font/woff2");
   const home = (await raw("GET", "/", H())).body;
   assert.ok(home.includes('href="/project/w-proj"') && !/<script(?! src="\/static\/| type="application\/json")/.test(home));
   for (const p of ["/floor", "/datasets"]) assert.equal((await raw("GET", p, H())).headers.location, "/");
-  for (const p of ["/results", "/notes"]) assert.equal((await raw("GET", p, H())).status, 200);
+  for (const p of ["/studies", "/results", "/notes"]) assert.equal((await raw("GET", p, H())).status, 200);
   assert.equal((await raw("GET", "/report/w-proj", H())).headers.location, "/project/w-proj#report");   // the report moved to the study page
   for (const p of ["/study/none", "/study/__proto__", "/chart/w-proj/x.png", "/chart/w-proj/..%2f..%2fledger.sqlite", "/chart/none/x.png"]) assert.equal((await raw("GET", p, H())).status, 404);
   assert.equal((await raw("GET", "/chart/w-proj/x.png", { Host: HOST })).status, 401);
@@ -173,7 +176,7 @@ test("two points written close together both appear", async () => {
   await sleep(300);
   addPoint("w-proj", "second-fresh");
   let body = "";
-  for (let i = 0; i < 40 && !body.includes("second-fresh"); i++) { await sleep(100); body = (await raw("GET", "/frag/needs", H())).body; }
+  for (let i = 0; i < 40 && !body.includes("second-fresh"); i++) { await sleep(100); body = (await raw("GET", "/frag/study/w-proj", H())).body; }
   assert.ok(body.includes("first-fresh") && body.includes("second-fresh"), "a change was lost by the refresh throttle");
 });
 
@@ -348,7 +351,7 @@ test("the server starts through a symlinked path", async () => {
 test("the page script uses nothing that plain http on the tailnet lacks", async () => {
   // crypto.randomUUID, crypto.subtle and navigator.clipboard exist only on https and localhost
   const { readFileSync: read } = await import("node:fs");
-  for (const f of ["app.js", "iso.js"]) {
+  for (const f of ["app.js", "pick.js", "theme.js"]) {
     const code = read(new URL(`../static/${f}`, import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
     assert.ok(!/randomUUID|crypto\.subtle|navigator\.clipboard/.test(code), f);
   }

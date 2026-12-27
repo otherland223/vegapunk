@@ -20,7 +20,8 @@ const STATIC = join(HERE, "static");
 const SESSION_IDLE_S = 12 * 3600;
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
             "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
-const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".txt": "text/plain", ".svg": "image/svg+xml" };
+const OPEN = new Set(["login.js", "theme.js", "tokens.css", "plate.css", "style.css", "fonts/schibsted-grotesk-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
+const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".txt": "text/plain", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
 export function staticPath(path: string): string | null {
   const rel = normalize(path.replace(/^\/static\//, ""));
@@ -177,7 +178,7 @@ export function start(cfg: Config = loadConfig()) {
 
       if (path === "/login" && req.method === "GET")
         return send(res, 200, layout("Log in", `<p id="msg">Logging in...</p><script src="/static/login.js"></script>`, "", "", true));
-      if (path === "/static/login.js" || path === "/static/style.css") return serveStatic(res, path);
+      if (OPEN.has(path)) return serveStatic(res, path);
 
       if (req.method === "POST") {   // CSRF: JSON only, own origin, custom header
         if (!(req.headers["content-type"] || "").startsWith("application/json") || req.headers.origin !== `http://${host}`
@@ -237,20 +238,19 @@ export function start(cfg: Config = loadConfig()) {
 
       await Promise.all(sources.filter((x) => !x.m.lastRead).map(refresh));
       if (path === "/") return send(res, 200, pages.overview());
+      if (path === "/studies") return send(res, 200, pages.studies());
       if (path === "/results") return send(res, 200, pages.results());
       if (path === "/notes") return send(res, 200, pages.notes());
-      const lab = /^[res]\.[A-Za-z0-9._-]{1,60}$/.test(url.searchParams.get("lab") || "") ? url.searchParams.get("lab")! : "";
-      if (path === "/frag/iso") {   // the size of the window, and with an open card the part of the width that is free
-        const q = (k: string, lo: number, hi: number, d: number) => { const v = Number(url.searchParams.get(k) || d); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }, f = url.searchParams.get("focus") || "";
-        return send(res, 200, pages.iso({ lab, w: q("w", 1180, 1440, 1440), h: q("h", 560, 760, 700), ...(/^[res]\.[A-Za-z0-9._-]{1,60}$/.test(f) ? { focus: f, free: q("free", 0.4, 1, 1) } : {}) }));
+      if (path === "/factory.svg") {   // the picture carries its font inside, so this one answer may read a font from data:
+        const h = pages.picture(url.searchParams.get("theme") === "dark");
+        return h ? send(res, 200, h, "image/svg+xml", { "Content-Security-Policy": `${CSP}; font-src 'self' data:`, "Content-Disposition": 'inline; filename="factory.svg"' }) : send(res, 404, "no lab to draw", "text/plain");
       }
-      if (path === "/factory.svg") { const h = pages.iso({ lab, export: true, w: 1600, h: 900 }); return h ? send(res, 200, h, "image/svg+xml", { "Content-Disposition": 'inline; filename="factory.svg"' }) : send(res, 404, "no lab to draw", "text/plain"); }
       if (path === "/floor" || path === "/datasets") return send(res, 302, "", "text/plain", { Location: "/" });   // pages that are gone
       if (path === "/spec") return send(res, 200, pages.spec());
       let m = path.match(/^\/frag\/study\/([A-Za-z0-9._-]{1,80})$/);
-      if (m) { const h = pages.isoStudy(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      if (m) { const h = pages.details(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/frag\/cell\/([res])\/([A-Za-z0-9._-]{1,60})\/(\d{1,2}(?:-all)?|done)$/);
-      if (m) { const h = pages.isoCell(m[1], m[2], m[3]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      if (m) { const h = pages.cell(m[1], m[2], m[3]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})$/);
       if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such project.</p>")); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})\/file\/([^?#]{1,600})$/);
@@ -276,7 +276,7 @@ export function start(cfg: Config = loadConfig()) {
   function serveStatic(res: ServerResponse, path: string) {
     const f = staticPath(path);
     if (!f || !existsSync(f)) return send(res, 404, "not found", "text/plain");
-    return send(res, 200, readFileSync(f, "utf8"), TYPES[extname(f)] || "text/plain", { "Cache-Control": "max-age=60" });
+    return send(res, 200, readFileSync(f), TYPES[extname(f)] || "text/plain", { "Cache-Control": "max-age=60" });
   }
 
   // listen on cfg.bind: loopback by default (127.0.0.1 and ::1). Extra addresses (a tailnet address) only by config.

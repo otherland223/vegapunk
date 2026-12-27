@@ -5,7 +5,6 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { lanes } from "../lib/belts.ts";
 import { broke } from "../lib/broke.ts";
 import { check, clean, explain, group, rounds } from "../lib/decide.ts";
 import { Model, short } from "../lib/model.ts";
@@ -41,6 +40,9 @@ function setup() {
 }
 const revise = (x: ReturnType<typeof setup>, n: number, issue: string, card = "rederivation (record 1)") => { const run = x.run(n, "labA-a1", { structured: { verdict: "REVISE", handoff: "sum", findings: [{ severity: "major", card, issue, fix: "Fit it with <b>200</b> draws." }] } }); x.rec("labA-a1", "verdict", { verdict: "REVISE", role: "critic" }, { run, at: NOW - 100 + n }); return run; };
 
+// the first screen with the details of every study it names: that is where the owner answers
+const asked = (pg: Pages) => { const h = pg.overview(); return h + [...new Set([...h.matchAll(/data-study="([^"]+)"/g)].map((x) => x[1]))].map((id) => pg.details(id) || "").join(""); };
+
 test("a round limit: the last objection, the rounds, the proposed fix and the past price stand on the card", () => {
   const x = setup(); x.project("labA-a1");
   x.db.prepare("INSERT INTO events(project, kind, body, created) VALUES('labA-a1','advanced',?,?)").run(JSON.stringify({ to: "5-analysis" }), NOW - 99.5);
@@ -52,7 +54,7 @@ test("a round limit: the last objection, the rounds, the proposed fix and the pa
   assert.match(e.lead.join(" "), /asked for changes 3 times.*same part each time: the second calculation.*“The second calculation went backwards\.”/);
   assert.match(e.effect["allow 6 more rounds"], /last 2 rounds cost \$2 each\. Nobody has estimated/);
   assert.match(e.effect["stop the project"], /fixed default for every question of this kind, not a judgement/);
-  const h = new Pages([m]).overview();
+  const h = asked(new Pages([m]));
   assert.ok(h.includes("Proposed fix") && !h.includes("<b>200</b>") && !h.includes(EVIL) && !/Recommended/.test(h) && !/class="go" data-action="answer"/.test(h));
 });
 
@@ -64,7 +66,7 @@ test("a number that was never checked is not one that differs", () => {
   assert.equal(check(x.model(), "labA-a1")!.state, "unchecked");
   assert.equal(look({ derived: null, match: false, rule: "not estimable" }), "unchecked");
   x.ask("labA-a1", { action: `carried_primary:${run}`, question: "k differs. Continue?", options: ["carry it", "stop the project"], default: "stop the project" });
-  assert.match(new Pages([x.model()]).overview(), /was never checked[^]*gave no value for it, so nothing was compared/);
+  assert.match(asked(new Pages([x.model()])), /was never checked[^]*gave no value for it, so nothing was compared/);
   assert.equal(look({ derived: 0.5, match: true }), "matched"); assert.equal(look({ derived: 0.7, match: false }), "differed");
   assert.equal(look({ derived: 0.5, match: true }), "mixed", "a check that failed once never reads as simply matched");
   const again = x.run(2, "labA-a1"); x.rec("labA-a1", "result", { numbers: { k: { value: 0.6 } } }, { run: again });
@@ -78,9 +80,9 @@ test("one card for one study, faults first, then the oldest", () => {
   x.ask("labA-a2", { question: "Old?", options: ["yes"] }, { at: NOW - 90000 });
   x.ask("labA-a3", { type: "conflict", action: "infra_stop:d:c", design_id: "d", cell: "c", infra_failures: 1, question: "1 failed", options: ["resume", "stop"] }, { at: NOW - 10 });
   x.run(5, "labA-a3", { type: "trial", outcome: "failed", cls: "infra", reason: `TrialInfra: claude ended with 'success' ${EVIL}`, input: { design_id: "d", cell_id: "c" } });
-  const m = x.model(), gs = group(m, m.cards()), h = new Pages([m]).overview();
+  const m = x.model(), gs = group(m, m.cards()), h = asked(new Pages([m]));
   assert.deepEqual(gs.map((g) => [g.main.project, g.kind, g.also.length]), [["labA-a3", "fault", 0], ["labA-a2", "decision", 0], ["labA-a1", "decision", 1]]);
-  assert.match(h, /3 decisions need you/); assert.match(h, /Also open: First\?/);
+  assert.match(h, /Three need you/); assert.match(h, /Also open: First\?/);
   assert.ok(h.includes(`href="/run/${RUN(5)}"`) && h.includes("does not say whether the cause is fixed") && !h.includes(EVIL));
 });
 
@@ -95,19 +97,12 @@ test("a retired test entry is hidden, a study that was merely stopped is not, an
   assert.match(pg.overview(), /1 entry of a test accident is not shown/); assert.match(pg.overview(), /A test accident, not a study/);
 });
 
-test("what runs or waits for the owner never folds", () => {
-  const p = (state: string, i: number) => ({ state, id: String(i) }) as any, many = [..."yyyrrppp"].map((c, i) => p({ y: "you", r: "run", p: "pause" }[c]!, i));
-  const r = lanes(many, 2);
-  assert.equal(r.n, 3); assert.equal(r.show.filter((q) => q.state !== "pause").length, 5); assert.equal(r.fold.length, 3); assert.ok(r.show.length + 1 <= r.n * 2);
-  assert.deepEqual([lanes(many.slice(5, 7), 2).n, lanes(many.slice(5, 7), 2).fold.length], [1, 0]);
-});
-
 test("titles are cut between words, and the full question stands on the study page", () => {
   assert.equal(short("one two three", 9), "one two…"); assert.equal(short("a rate (20 seconds long) of", 16), "a rate…"); assert.equal(short("short", 9), "short");
   const x = setup(), full = "Does the early sign of a wandering mind show itself in the rhythm of the heart before a person notices it?";
   x.project("labA-a1", { title: `A1: ${full.slice(0, 80)}` }); x.rec("labA-a1", "card", { question: full });
   const m = x.model(); assert.match(m.projects()[0].title, /^Does the early.*\w…$/);
-  assert.ok(new Pages([m]).project("labA-a1")!.includes(`<h1>${full}</h1>`));
+  assert.ok(new Pages([m]).project("labA-a1")!.includes(`<h1 class="long">${full}</h1>`));
 });
 
 test("a running study says who works, since when and when it was last heard; a silent one turns amber", () => {
@@ -136,7 +131,7 @@ test("a report that left its question open is no answer, and its plain paragraph
 
 test("the stop is on every page, says what it does and needs no reason", () => {
   const x = setup(); x.project("labA-a1"); const pg = new Pages([x.model()]);
-  for (const h of [pg.overview(), pg.results(), pg.notes(), pg.project("labA-a1")!]) assert.match(h, /still runs to its end[^]*<button data-action="stop">Stop now/);
+  for (const h of [pg.overview(), pg.results(), pg.notes(), pg.project("labA-a1")!]) assert.match(h, /still runs to its end[^]*<button class="go" data-action="stop">Stop now/);
   writeFileSync(join(pg.main.cfg.state, "STOP"), "x"); assert.ok(pg.overview().includes('data-action="resume"') && !pg.overview().includes('data-action="stop"'));
 });
 
@@ -151,7 +146,7 @@ test("since yesterday: what finished, moved, got stuck and what it cost, as data
   const now = Date.now() / 1000; move(x, "5-analysis", now - 1); x.run(1, "labA-a1", { at: now - 0.9, cost: 3 }); x.run(2, "labA-a2", { at: now - 0.8, cost: null });
   x.db.prepare("INSERT INTO events(project, kind, body, created) VALUES('labA-a3','advanced',?,?)").run(JSON.stringify({ to: "reported" }), now - 1);
   const m = x.model(), d = sinceYesterday([{ m, projects: m.projects(), stuck: new Set(["labA-a2"]) }]);
-  assert.match(d.say, /A3 finished\. A1 moved to another stage\. A2 got stuck\. \$3 spent\./); assert.deepEqual(d.rows.map((r) => [r.code, r.cost.n]), [["A1", 1], ["A2", 1]]); assert.equal(d.total.unknown, 1);
+  assert.match(d.lines.join(" "), /A3 finished\. A1 moved to Analysis\. A2 got stuck and needs you\. 2 runs, \$3\./); assert.deepEqual(d.rows.map((r) => [r.code, r.cost.n]), [["A1", 1], ["A2", 1]]); assert.equal(d.total.unknown, 1);
   assert.ok(Math.abs(lastEvent(m) - now) < 2);
 });
 

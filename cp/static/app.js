@@ -124,7 +124,7 @@
   }
   const WORD = { applied: "Saved.", already: "This was already answered.", conflict: "This changed while you looked at it. Read it again.", busy: "The factory is busy. Try again in a moment.",
     "no effect": "Your answer is saved, but the factory could not act on it" };
-  const DONE = { stop: "Stopped. No new run starts.", resume: "New runs may start again.", pilot: "The factory runs.", pause: "Paused.", unpause: "Taken up again.", requeue: "The task is back in the queue.", cancel: "Cancelled.", later: "Put off. It is in the list of waiting projects.", back: "It is back under “Needs you”." };
+  const DONE = { stop: "Stopped. No new run starts.", resume: "New runs may start again.", pilot: "The factory runs.", pause: "Paused.", unpause: "Taken up again.", requeue: "The task is back in the queue.", cancel: "Cancelled.", later: "Put off. It is in the list of what waits.", back: "It needs you again." };
   document.addEventListener("click", async (ev) => {
     const w = ev.target.closest("button[data-show]");
     if (w) return show(document, w.dataset.show, w.getAttribute("aria-expanded") !== "true");
@@ -189,19 +189,16 @@
   unfold();
 
   // ---------- running clocks ----------
-  function dur(s) {   // the same form as html.ts dur()
-    s = Math.max(0, s);
-    if (s < 60) return Math.floor(s) + "s";
-    if (s < 3600) return Math.floor(s / 60) + "m " + String(Math.floor(s % 60)).padStart(2, "0") + "s";
-    if (s < 86400) return Math.floor(s / 3600) + "h " + String(Math.floor((s % 3600) / 60)).padStart(2, "0") + "m";
-    return (s / 86400).toFixed(1) + " d";
+  function span(s) {   // the same words as html.ts span()
+    s = Math.max(0, s); const one = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+    return s < 60 ? one(Math.floor(s), "second") : s < 3570 ? one(Math.round(s / 60), "minute") : s < 84600 ? one(Math.round(s / 3600), "hour") : one(Math.round(s / 86400), "day");
   }
-  function tick() { for (const t of document.querySelectorAll("[data-since]")) t.textContent = dur(Date.now() / 1000 - Number(t.dataset.since)); }
+  function tick() { for (const t of document.querySelectorAll("[data-since]")) t.textContent = span(Date.now() / 1000 - Number(t.dataset.since)); }
   tick(); setInterval(tick, 1000);
-  function old() {   // ages of the last event; amber when something runs and nothing was heard for too long
+  function old() {   // ages of the last event; they stand out when something runs and nothing was heard for too long
     for (const t of document.querySelectorAll("[data-ago]")) {
       const s = Date.now() / 1000 - Number(t.dataset.ago), a = t.closest(".age");
-      t.textContent = s < 3600 && s >= 60 ? Math.floor(s / 60) + "m" : dur(s);
+      t.textContent = span(s);
       if (a) a.classList.toggle("old", !!t.dataset.quiet && s > Number(t.dataset.quiet));
     }
   }

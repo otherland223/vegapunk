@@ -5,15 +5,15 @@ export function esc(v: unknown): string {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-const FAVICON = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#20262D"/><rect x="3" y="18" width="26" height="8" rx="4" fill="#52606D"/><rect x="9" y="7" width="14" height="11" rx="2" fill="#8CCFE3"/></svg>`);
+const FAVICON = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#f1f2ef"/><path d="M16 5l12 6-12 6-12-6z" fill="#e8482d"/><path d="M4 12l12 6v9L4 21z" fill="#a4220d"/><path d="M28 12l-12 6v9l12-6z" fill="#cf2e14"/></svg>`);
 
-// bare: the login pages have no session yet, so they load no script and show no live state
+// bare: the login pages have no session yet, so they load no script of the app and show no live state
 export function layout(title: string, body: string, active = "", status = "", bare = false): string {
-  const nav = [["/", "Home"], ["/results", "Results"]].map(([h, t]) => `<a href="${h}"${active === h ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  const nav = [["/", "Home"], ["/studies", "Studies"], ["/results", "Results"]].map(([h, t]) => `<a href="${h}"${active === h ? ' aria-current="page"' : ""}>${t}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}${title === "Vegapunk" ? "" : " · Vegapunk"}</title><link rel="icon" href="${FAVICON}"><link rel="stylesheet" href="/static/style.css"></head>
-<body><a class="skip" href="#main">Skip to content</a><header><b>Vegapunk</b>${bare ? "" : `<nav aria-label="Pages">${nav}</nav><span class="m">${process.env.FACTORY_CP_DEMO === "1" ? "Demo data, all invented · " : ""}<span id="live" role="status"></span><span class="bar" data-frag="/frag/status">${status}</span></span>`}</header>
-<main id="main">${body}</main><div id="toast" role="status" aria-live="polite"></div>
+<title>${esc(title)}${title === "Vegapunk" ? "" : " · Vegapunk"}</title><link rel="icon" href="${FAVICON}"><script src="/static/theme.js"></script><link rel="preload" href="/static/fonts/schibsted-grotesk-wght.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/plate.css"><link rel="stylesheet" href="/static/style.css"></head>
+<body><a class="skip" href="#main">Skip to content</a><div class="page"><header class="mast"><a class="name" href="/">Vegapunk</a>${bare ? "" : `<nav aria-label="Pages">${nav}</nav>${process.env.FACTORY_CP_DEMO === "1" ? `<span class="mut">Demo, all invented</span>` : ""}<span id="live" role="status"></span><span class="bar" data-frag="/frag/status">${status}</span>`}</header>
+<main id="main">${body}</main><div class="end"></div></div><div id="toast" role="status" aria-live="polite"></div>
 ${bare ? "" : `<script src="/static/app.js"></script>`}</body></html>`;
 }
 
@@ -44,6 +44,12 @@ export function dur(s: number | null | undefined): string {
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
   return s < 10 * 86400 ? `${(s / 86400).toFixed(1)} d` : `${Math.round(s / 86400)} d`;
+}
+
+// a time that has passed, in one rounded unit: "28 minutes", "5 hours", "3 days". static/app.js counts on in the same words
+export function span(s: number): string {
+  s = Math.max(0, s); const one = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  return s < 60 ? one(Math.floor(s), "second") : s < 3570 ? one(Math.round(s / 60), "minute") : s < 84600 ? one(Math.round(s / 3600), "hour") : one(Math.round(s / 86400), "day");
 }
 
 export function money(v: number | null | undefined): string {

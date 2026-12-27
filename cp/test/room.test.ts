@@ -59,6 +59,8 @@ function modelFor(db: DatabaseSync, points: any[] = [], running: any[] = [], wor
 }
 const pagesFor = (...a: Parameters<typeof modelFor>) => new Pages([modelFor(...a)]);
 const addRec = (db: DatabaseSync, project: string, kind: string, body: any) => Number(db.prepare("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,'x',?,'runner',?)").run(project, kind, JSON.stringify(body), NOW).lastInsertRowid);
+// the first screen with the details of every study it names: that is where the owner answers
+const asked = (pg: Pages) => { const h = pg.overview(); return h + [...new Set([...h.matchAll(/data-study="([^"]+)"/g)].map((x) => x[1]))].map((id) => pg.details(id) || "").join(""); };
 const point = (o: any = {}) => ({ id: "p1", record: 7, project: "p", title: "T", kind: "decision", short: "Which one?", question: "Which one?", options: ["yes", "no"], default: "yes", body_sha: "a".repeat(64), sign_command: null, ...o });
 
 test("a cost that is not known never reads as 0", () => {
@@ -73,7 +75,7 @@ test("a cost that is not known never reads as 0", () => {
   assert.equal(dollars(sumCost([{ cost_usd: null, ended: 1 }])), "not known");
   assert.equal(dollars(0.4), "under $1");
   const db = ledger(); addProject(db, "p"); addTask(db, 1, "p"); addRun(db, 1, { cost: null, started: NOW - 1, ended: NOW });
-  assert.match(pagesFor(db).status(), /^not known today, 1 run$/);
+  const h = pagesFor(db).overview(); assert.match(h, /1 run, not known\./); assert.match(h, /1 run has no known cost and is not in the sum/);
 });
 
 test("an open point stays live until its task moved on or its project ended, and none is dropped", () => {
@@ -89,12 +91,12 @@ test("an open point stays live until its task moved on or its project ended, and
   for (const id of [7, 8, 9]) db.prepare("INSERT INTO records(id, project, kind, body, created) VALUES(?,'p','interaction_point',?,?)").run(id, JSON.stringify({ blocking: true }), id === 8 ? NOW - 90 * 86400 : NOW);
   const pts = [point(), point({ record: 8, question: q, short: q, options: [], default: "" }), point({ record: 9, question: q.replace("12", "13"), short: "s", options: [], default: "" }),
     point({ record: null, id: "pc", kind: "checkpoint", options: [], default: "", sign_command: "factory sign p 2-data <item> approve" })];
-  const pg = pagesFor(db, pts), home = pg.overview(), notes = pg.notes();
+  const pg = pagesFor(db, pts), home = asked(pg), notes = pg.notes();
   assert.ok(home.includes('data-record="7"') && !home.includes('data-record="8"') && !home.includes('data-record="9"'));
   assert.ok(notes.includes('data-record="8"') && notes.includes('data-record="9"') && !notes.includes('data-record="7"'), "what is no card is a note");
   assert.ok(notes.includes('data-action="requeue" data-task="12"') && !notes.includes('data-task="13"'));
   assert.ok(home.includes("factory sign p 2-data &lt;item&gt; approve"));
-  assert.match(home, /1 decision needs you\. Nothing is running\./);
+  assert.match(home, /One needs you, nothing runs\./);
   assert.match(notes, /1 note is probably settled/);
 });
 
@@ -110,14 +112,14 @@ test("an experiment stands where its designs and runs say, and an accepted main 
   addRec(db, "c1", "design", { id: "main", sha, pilot: false, trials: 2 }); assert.equal(at()[0], 2, "not reviewed yet");
   addRec(db, "c1", "design_review", { design_id: "main", design_sha: "c".repeat(64), verdict: "ACCEPT" }); assert.equal(at()[0], 2, "the review of another version does not count");
   addRec(db, "c1", "design_review", { design_id: "main", design_sha: sha, verdict: "ACCEPT" }); assert.equal(at()[0], 3);
-  const h = new Pages([m]).overview();
+  const h = asked(new Pages([m]));
   assert.ok(h.includes(`data-action="start" data-project="c1" data-item="design:main:${sha}"`) && h.includes("Start 2 runs") && h.includes('data-action="later"') && !/data-action="(sign|experiment)"/.test(h));
   writeFileSync(join(m.cfg.control, "later.json"), JSON.stringify({ [`design:main:${sha}`]: 1 }));
-  const put = new Pages([m]).overview();
+  const put = asked(new Pages([m]));
   assert.ok(/Nothing needs you/.test(put) && put.includes('data-action="back"'), "put off is still visible, with a way back");
   trial(3, "main", "done"); assert.deepEqual(at(), [4, 1, false]);
   writeFileSync(join(m.cfg.control, "later.json"), "{}");
-  assert.match(new Pages([m]).overview(), /1 of 2 runs are done[^]*Run 1 run</, "the next part waits for the owner again");
+  assert.match(asked(new Pages([m])), /1 of 2 runs are done[^]*Run 1 run</, "the next part waits for the owner again");
   trial(4, "main", "done"); assert.deepEqual(at(), [4, 2, true]);
 });
 
@@ -125,8 +127,8 @@ test("plain words hold only for the state they were written for", () => {
   const db = ledger(); addProject(db, "labA-a1", { status: "paused" });
   const stamp = modelFor(db).stamp({ id: "labA-a1", status: "paused", stage: "2-data" });
   const words = { labs: { labA: { name: "Moss Lab" } }, projects: { "labA-a1": { title: "Moss clocks", stamp, state: "Dropped by you. No data", ended: true } } };
-  const old = pagesFor(db, [], [], words).overview();
-  assert.ok(old.includes("Dropped by you.") && old.includes("1 ended early") && old.includes("Moss Lab"));
+  const pg = pagesFor(db, [], [], words), first = pagesFor(db, [], [], words).overview(), old = pg.studies();
+  assert.ok(old.includes("Dropped by you.") && old.includes("1 study ended early") && first.includes("One more study ended early") && old.includes("Moss Lab"));
   addRec(db, "labA-a1", "card", {});
   const now = pagesFor(db, [], [], words).overview();
   assert.ok(!now.includes("Dropped by you.") && now.includes("Paused by you.") && now.includes("Moss clocks"));
@@ -185,18 +187,18 @@ test("before a start the page says what would run and what stays blocked", () =>
   addTask(db, 7, "meta", { status: "hold", type: "meta_audit" }); addTask(db, 8, "meta", { status: "queued", type: "meta_audit" });
   const pg = pagesFor(db), r = pg.main.ready();
   assert.deepEqual(r.map((x) => [x.project, x.type, x.n, x.known ? x.usd : null]), [["p", "critic", 1, 3], ["p", "new_kind", 1, null], ["meta", "meta_audit", 1, null]]);
-  const h = pg.overview();
+  const h = pg.studies(); assert.ok(pg.overview().includes('href="/studies#ready"'));
   assert.ok(h.includes("3 tasks are ready to run") && h.includes("cost not known") && h.includes('data-action="pause" data-project="meta"') && h.includes('data-confirm="Start'));
-  writeFileSync(join(pg.main.cfg.state, "STOP"), ""); assert.ok(!pg.overview().includes('data-action="pilot"') && pg.overview().includes('data-action="resume"'));
+  writeFileSync(join(pg.main.cfg.state, "STOP"), ""); assert.ok(!pg.studies().includes('data-action="pilot"') && pg.overview().includes('data-action="resume"'));
 });
 
-test("the belts hold for one, many and long names, and code names are short", () => {
+test("the belts hold for one, many and long names, and code names are short",  () => {
   assert.deepEqual(["example-15", "z90", "moss-01", "study1"].map(codeOf), ["Z13", "Z14", "M01", "STUDY1"]);
   const db = ledger(); addProject(db, "lab", { title: "A very long lab name that never fits: x", kind: "lab", stage: "0-question" });
   for (let i = 0; i < 300; i++) addProject(db, `labA-a${i}`, { stage: ["0-question", "2-data", "reported"][i % 3], status: i % 3 === 2 ? "reported" : i % 2 ? "active" : "stopped" });
   const h = pagesFor(db, [], [{ run: "r", role: "x", project: "labA-a1", task: 1, started: NOW }]).overview();
-  assert.ok(!/NaN|Infinity|undefined/.test(h) && />\+9\d</.test(h));
-  assert.match(h, /1 study is running/);
+  assert.ok(!/NaN|Infinity|undefined/.test(h) && />\+9\d/.test(h));
+  assert.match(h, /Nothing needs you, one runs\./);
 });
 
 test("a report is text: no markup, script or remote picture gets through", () => {
@@ -226,7 +228,7 @@ test("ledger text is inert in every page, chart and readout", () => {
   const pg = pagesFor(db, [point({ title: EVIL, short: EVIL, question: EVIL + "x".repeat(400), options: [EVIL], default: EVIL, kind: EVIL, sign_command: EVIL })], [{ run: id, role: EVIL, project: "p", task: 1, started: NOW }],
     { labs: { labA: { name: EVIL, sub: EVIL, tests: EVIL } }, foot: EVIL, projects: { p: { code: EVIL, title: EVIL, ask: EVIL } }, cards: { ["a".repeat(64)]: { title: EVIL, text: EVIL, line: EVIL, buttons: [{ choice: EVIL, label: EVIL, help: EVIL, note: EVIL, confirm: EVIL }] } } });
   assert.ok(!figure({ type: "ci", lo: EVIL, hi: 1, min: 0, max: 0, ref: 0, refLabel: EVIL, left: EVIL, right: EVIL } as any).includes("<img"));
-  for (const h of [pg.overview(), pg.results(), pg.notes(), pg.project("p")!, pg.project("lab")!, pg.run(id)!, pg.iso(), pg.iso({ export: true }), pg.isoStudy("p")!, pg.isoCell("r", "labA", "2")!]) {
+  for (const h of [pg.overview(), pg.results(), pg.notes(), pg.project("p")!, pg.project("lab")!, pg.run(id)!, pg.studies(), pg.picture(), pg.details("p")!, pg.cell("r", "labA", "2")!]) {
     assert.ok(!h.includes("<img"), "markup from the ledger");
     assert.ok(!/on\w+=alert\(1\)>/.test(h.replace(/<script type="application\/json"[^]*?<\/script>/, "")));
     assert.ok(!/<script(?! src="\/static\/| type="application\/json")/.test(h), "no inline script");
@@ -236,8 +238,8 @@ test("ledger text is inert in every page, chart and readout", () => {
 });
 
 test("an empty ledger renders every page", () => {
-  const pg = pagesFor(ledger()), h = pg.overview() + pg.results() + pg.notes() + pg.iso();
-  assert.match(h, /Nothing needs you/); assert.equal(pg.iso({ export: true }), ""); assert.equal(pg.isoStudy("none"), null); assert.equal(pg.isoCell("r", "none", "0"), null);
+  const pg = pagesFor(ledger()), h = pg.overview() + pg.results() + pg.notes() + pg.studies();
+  assert.match(h, /Nothing needs you/); assert.equal(pg.picture(), ""); assert.equal(pg.details("none"), null); assert.equal(pg.cell("r", "none", "0"), null);
   assert.ok(!/NaN|Infinity|undefined/.test(h));
   assert.equal(pg.project("none"), null);
   assert.equal(pg.fragment("constructor"), null);
@@ -245,13 +247,15 @@ test("an empty ledger renders every page", () => {
 
 test("the shell: login pages load no app script, the style respects reduced motion", () => {
   assert.ok(!layout("Log in", "x", "", "", true).includes("app.js") && layout("t", "x").includes("app.js"));
-  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "static", "style.css"), "utf8");
+  const read = (f: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "static", f), "utf8"), css = read("style.css"), h = layout("t", "x");
+  assert.ok(h.indexOf('<script src="/static/theme.js">') < h.indexOf("<link rel=\"stylesheet\"") && h.includes("data-theme-switch") === false && /Schibsted/.test(read("fonts/schibsted-grotesk-OFL.txt") + read("tokens.css")));
   assert.ok(css.includes("prefers-reduced-motion:reduce") && !/url\(|@import/.test(css));
+  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(/i.test(css + read("plate.css")), "colours stand in tokens.css alone"); assert.deepEqual([...read("tokens.css").matchAll(/url\(([^)]*)\)/g)].map((x) => x[1]), ["/static/fonts/schibsted-grotesk-wght.woff2"]);
 });
 
 test("a stopped lab leaves the floor, and a lab at work on its ideas says so", () => {
   const db = ledger(); addProject(db, "labA-one", { kind: "lab", title: "Lab A" }); addProject(db, "labA-old", { kind: "lab", title: "Lab A", status: "stopped" }); addProject(db, "labA-a1");
-  const pg = pagesFor(db, [], [{ project: "labA-one", role: "critic", id: "r1" }]), h = pg.iso();
-  assert.equal(h.split('data-lab="').length - 1, 1); assert.ok(h.includes("works on its ideas") && h.includes('data-study="labA-a1"') && !h.includes("mvi"));   // no study runs, so no belt moves
+  const pg = pagesFor(db, [], [{ project: "labA-one", role: "critic", id: "r1" }]), h = pg.plate({ w: 900, h: 600 });
+  assert.equal(h.split('data-lab="').length - 1, 1); assert.ok(h.includes("works on its ideas") && h.includes('data-study="labA-a1"') && !h.includes("livebelt"));   // no study runs, so no belt is lit
   assert.ok(pg.overview().includes("works on its ideas."));
 });
