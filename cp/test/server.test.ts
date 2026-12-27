@@ -5,7 +5,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -238,6 +238,7 @@ c.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('w-pro
   // the run page shows agent-written tool targets as inert text
   const runId = py(`from factory.core import db\nprint(db.connect().execute("SELECT u.id FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='w-proj' ORDER BY u.started DESC LIMIT 1").fetchone()[0])`).trim();
   const canary = join(process.env.FACTORY_STATE!, "runs", runId, "canary.log");
+  for (let i = 0; i < 40 && !existsSync(canary); i++) await sleep(100);   // the page can show the run before its first tool call
   writeFileSync(canary, readFileSync(canary, "utf8") + JSON.stringify({ tool: "Read", target: "<script>alert(2)</script>", decision: "allow" }) + "\n");
   const page = (await raw("GET", `/run/${runId}`, H())).body;
   assert.ok(!page.includes("<script>alert(2)</script>") && page.includes("&lt;script&gt;alert(2)"));

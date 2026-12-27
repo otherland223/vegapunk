@@ -86,6 +86,7 @@
     if (composing || pressed || acting) { wanted = true; return; }
     boxes.forEach((el, i) => {
       const url = el.dataset.frag;
+      el.classList.toggle("stale", got[i] === null);   // the part still shows what it showed before, and says so
       if (got[i] === null || last.get(url) === got[i]) return;
       last.set(url, got[i]);
       swap(el, got[i]);
@@ -103,10 +104,10 @@
 
   if (window.EventSource && live) {
     const es = new EventSource("/events");
-    es.addEventListener("hello", () => { setLive("live", "ok"); if (last.size) refresh(); document.dispatchEvent(new CustomEvent("cp:ledger")); });
+    es.addEventListener("hello", () => { setLive("", "ok"); if (last.size) refresh(); document.dispatchEvent(new CustomEvent("cp:ledger")); });
     es.addEventListener("ledger", (e) => {
       const d = JSON.parse(e.data);
-      setLive("live", "ok");
+      setLive("", "ok");
       refresh();
       document.dispatchEvent(new CustomEvent("cp:ledger"));   // floor3d.js updates its scene in place
     });
@@ -133,7 +134,7 @@
     const action = b.dataset.action, args = {};
     for (const k of ["record", "choice", "task", "project", "note", "item"]) if (b.hasAttribute("data-" + k)) args[k] = b.getAttribute("data-" + k);
     if (b.hasAttribute("data-sha")) args.body_sha = b.getAttribute("data-sha");
-    const box = b.closest(".point"), note = box ? box.querySelector(b.hasAttribute("data-direct") ? "textarea.note" : "input.note") : null, text = note ? note.value.trim() : "";
+    const box = b.closest(".point,.stopbox"), note = box ? box.querySelector(b.hasAttribute("data-direct") ? "textarea.note" : "input.note") : null, text = note ? note.value.trim() : "";
     if (action === "answer") {
       const direct = b.hasAttribute("data-direct"), needsText = direct || b.hasAttribute("data-free") || /write a note/i.test(args.choice || "");
       if (needsText && !text) { note.focus(); say(direct ? "Write your direction first." : "Write a note first, then press the button.", "bad"); return; }
@@ -148,7 +149,8 @@
       args.typed = t.trim();
     }
     if (b.dataset.reason) args.reason = b.dataset.reason;
-    else if (["stop", "cancel", "pause"].includes(action)) {
+    else if (action === "stop") args.reason = text;   // a stop asks nothing back, so nothing can cancel it by accident
+    else if (["cancel", "pause"].includes(action)) {
       const reason = text && action === "cancel" ? text : prompt("Why? It goes into the record. You can leave it empty.", "");
       if (reason === null) return;
       args.reason = reason;
@@ -166,6 +168,7 @@
       else if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? (b.hasAttribute("data-auto") ? " It goes on by itself within ten minutes." : " It goes on when you start the factory.") : "")), "ok");
       else say((WORD[d.status] || "Not accepted") + (why ? ": " + why : ""), "bad");
       if (note && ok) note.value = "";
+      if (ok && action === "stop") b.closest("details").open = false;
     } catch (e) {
       say(sent ? "No answer from the server. Look at the page before you press again." : "Not sent, the page has an error: " + e.message, "bad");
     }
@@ -196,5 +199,13 @@
   }
   function tick() { for (const t of document.querySelectorAll("[data-since]")) t.textContent = dur(Date.now() / 1000 - Number(t.dataset.since)); }
   tick(); setInterval(tick, 1000);
+  function old() {   // ages of the last event; amber when something runs and nothing was heard for too long
+    for (const t of document.querySelectorAll("[data-ago]")) {
+      const s = Date.now() / 1000 - Number(t.dataset.ago), a = t.closest(".age");
+      t.textContent = s < 3600 && s >= 60 ? Math.floor(s / 60) + "m" : dur(s);
+      if (a) a.classList.toggle("old", !!t.dataset.quiet && s > Number(t.dataset.quiet));
+    }
+  }
+  old(); setInterval(old, 5000); document.addEventListener("cp:swapped", old);
 
 })();

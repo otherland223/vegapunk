@@ -94,7 +94,7 @@ test("an open point stays live until its task moved on or its project ended, and
   assert.ok(notes.includes('data-record="8"') && notes.includes('data-record="9"') && !notes.includes('data-record="7"'), "what is no card is a note");
   assert.ok(notes.includes('data-action="requeue" data-task="12"') && !notes.includes('data-task="13"'));
   assert.ok(home.includes("factory sign p 2-data &lt;item&gt; approve"));
-  assert.match(home, /2 decisions need you\. Nothing is running\./);
+  assert.match(home, /1 decision needs you\. Nothing is running\./);
   assert.match(notes, /1 note is probably settled/);
 });
 

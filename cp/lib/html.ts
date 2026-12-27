@@ -12,7 +12,7 @@ export function layout(title: string, body: string, active = "", status = "", ba
   const nav = [["/", "Home"], ["/results", "Results"]].map(([h, t]) => `<a href="${h}"${active === h ? ' aria-current="page"' : ""}>${t}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}${title === "Vegapunk" ? "" : " · Vegapunk"}</title><link rel="icon" href="${FAVICON}"><link rel="stylesheet" href="/static/style.css"></head>
-<body><a class="skip" href="#main">Skip to content</a><header><b>Vegapunk</b>${bare ? "" : `<nav aria-label="Pages">${nav}</nav><span class="m">${process.env.FACTORY_CP_DEMO === "1" ? "Demo data, all invented · " : ""}<span data-frag="/frag/status">${status}</span> · <span id="live" role="status">connecting</span></span>`}</header>
+<body><a class="skip" href="#main">Skip to content</a><header><b>Vegapunk</b>${bare ? "" : `<nav aria-label="Pages">${nav}</nav><span class="m">${process.env.FACTORY_CP_DEMO === "1" ? "Demo data, all invented · " : ""}<span id="live" role="status"></span><span class="bar" data-frag="/frag/status">${status}</span></span>`}</header>
 <main id="main">${body}</main><div id="toast" role="status" aria-live="polite"></div>
 ${bare ? "" : `<script src="/static/app.js"></script>`}</body></html>`;
 }
