@@ -8,6 +8,8 @@ export type Figure = { type: "ci"; lo: number; hi: number; pt?: number; min: num
   | { type: "step"; min: number; max: number; ref: number; refLabel: string; left: string; right: string; from: number; to: number; fromLabel: string; toLabel: string };
 export type ProjectWords = {
   code?: string; title?: string; ask?: string;
+  short?: string;              // two or three words for the flag in the drawing, at most 24 letters; without it the flag shows the code alone
+  replaced?: string;           // id or code of the study that took its place; else read from "Replaced by Z17." in `state`
   report?: string;             // first 16 hex digits of the sha256 of the report the answer below was written from
   stamp?: string;              // status|stage|newest record id: `state`, `ended` and an experiment's `answer` hold only for it
   answer?: string; why?: string; evidence?: "weak" | "moderate" | "strong"; check?: string; caption?: string; figure?: Figure;
