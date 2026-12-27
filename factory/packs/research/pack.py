@@ -116,7 +116,8 @@ TASK_TYPES = {
             "handoff": {"type": "string"}, "verdict": {"type": "string", "enum": ["ACCEPT", "REVISE", "REJECT"]},
             "findings": {"type": "array", "items": {"type": "object", "properties": {
                 "card": {"type": "string"}, "severity": {"type": "string", "enum": ["critical", "major", "minor"]},
-                "issue": {"type": "string"}, "fix": {"type": "string"}},
+                "issue": {"type": "string"}, "fix": {"type": "string"},
+                "deliver": {"type": "array", "items": {"type": "string"}}},   # numbers the next script run must write (stage 5)
                 "required": ["card", "severity", "issue", "fix"]}},
             "strongest_alternative": {"type": "string"},
             "body_md": {"type": "string", "maxLength": 20000},
@@ -241,7 +242,8 @@ READER_SPEC = {"type": "object", "properties": {
     "mode": {"type": "string", "enum": ["records"]},
     "format": {"type": "string", "enum": ["json", "jsonl", "mat", "table", "regex"]}, "files": {"type": "string"},
     "records": {"type": "string"}, "children": {"type": "array", "items": {"type": "string"}},
-    "fields": {"type": "array", "items": {"type": "string"}}, "file_regex": {"type": "string"}, "line_regex": {"type": "string"}},
+    "fields": {"type": "array", "items": {"type": "string"}}, "file_regex": {"type": "string"}, "line_regex": {"type": "string"},
+    "value_field": {"type": "string"}, "value_regex": {"type": "string"}, "own_tables": {"type": "boolean"}},
     "required": ["format", "files", "records", "children", "fields"]}
 TASK_TYPES["data_units"] = {
     "role": "data_engineer", "tools": ["Read", "Write", "Glob", "Grep"], "scope": ["data/plans/*.md"],
@@ -252,6 +254,9 @@ TASK_TYPES["data_units"] = {
             "id": {"type": "string"}, "unit_column": {"type": "string"},
             "outcome_columns": {"type": "array", "items": {"type": "string"}},
             "reference_tables": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"},
+            "signals": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "file_regex": {"type": "string"}},
+                        "required": ["files", "file_regex"]},   # raw recordings per unit, no conversion
+            "part_only": {"type": "boolean"},   # only some persons of the record were fetched
             "reader": READER_SPEC, "no_holdout": {"type": "boolean"}},   # D-040: under min_units, exploratory only
             "required": ["id", "unit_column", "outcome_columns", "reference_tables", "reason"]}}},
         "required": ["handoff", "notes_file", "datasets"]}}
@@ -427,6 +432,8 @@ def split_task(ctx, wt):
             raise data.DataError(f"dataset {u['id']!r}: no holdout (D-040) is refused in a confirmatory project "
                                  f"(mode {ctx.get('mode')!r}), a confirmatory test needs a dataset with a confirmation part "
                                  "that no project has seen in full")
+        if not expl and u.get("signals"):
+            raise data.DataError(f"dataset {u['id']!r}: signals are for exploratory projects only, a confirmation part holds no recordings yet")
         public, private = data.split(key, u, ctx["policy"])
         if not expl and (public.get("no_holdout") or data.holdout_burned(key)):
             raise data.DataError(f"dataset {u['id']!r} was split with no holdout (D-040): refused in a confirmatory project")
@@ -464,7 +471,7 @@ TASK_TYPES["analysis_plan"] = {
     "role": "analyst", "tools": ["Read", "Write", "Glob", "Grep"], "scope": ["analysis/plan.md", "analysis/vocabulary.csv"], "read_scoped": True,
     "max_turns": 30, "max_budget_usd": 5, "est_cost_usd": 1.0,
     "schema": {"type": "object", "properties": {
-        "handoff": {"type": "string"}, "plan_file": {"type": "string"},
+        "handoff": {"type": "string"}, "plan_file": {"type": "string"}, "packages": {"type": "array", "items": {"type": "string"}},
         "hypotheses": {"type": "array", "items": {"type": "object", "properties": {
             "id": {"type": "string"}, "text": {"type": "string"}, "claim_kind": {"type": "string", "enum": ["effect", "null"]},
             "equivalence_bound": {"type": "string"}}, "required": ["id", "text", "claim_kind", "equivalence_bound"]}},
@@ -866,6 +873,18 @@ SPLIT_REASONS = (   # (pattern of the runner's split message, the fixed text a f
     (r"was converted with another reader spec", None),   # the kept spec: agent text that passed the data_units check
     (r"was not fetched in this project", "the dataset was not fetched in this project"),
     (r"was accessed before: its split cannot be made again", "the dataset was accessed before: its split cannot be made again"),
+    (r"already split with signals", "the dataset is already split with another signals spec, or with none: declare the same"),
+    (r"already split with part_only", "the dataset is already split with another part_only: declare the same"),
+    (r"signals are for exploratory projects only", "signals are for exploratory projects only"),
+    (r"no recording belongs to a unit", "no recording belongs to a person of the tables: the id is written differently in the file names"),
+    (r"signals spec matches no file", "the signals spec matches no recording with a person"),
+    (r"finds more than one unit in one file name", "the signals pattern finds more than one person in one file name: write a pattern that fits the person only"),
+    (r"part_only is declared, but", "part_only is declared, but no person of the record was left out of the fetch: remove it"),
+    (r"part_only needs a `file_regex`", "part_only needs a `file_regex` that finds the person in the file names"),
+    (r"part_only goes with", "part_only goes with no_holdout"),
+    (r"were explored before under", "persons of this record were explored before under other ids or another unit column: no confirmation part is possible, the lab head decides"),
+    (r"does not name its person", "a table that `files` matches does not name its person: write a narrower glob"),
+    (r"pattern for file names", "the pattern for file names is too slow or failed: write a simpler one"),
     (r"cannot be read|is empty", "a table cannot be read: its encoding or CSV form is broken, or it is empty"),
 )
 
@@ -901,11 +920,46 @@ def split_reason(reason):
     return "the split failed a runner check (the text is in the run log)"
 
 
+def author_round(con, proj, tt, st, reason):
+    """(author task type, the tasks after it, the author's input) that answer a failed runner task of type tt."""
+    pid = proj["id"]
+    if tt == "fetch":   # a refused data plan goes back to its author with the reason, not three equal retries
+        author, tail, inp = "data_plan", ["fetch", "data_units", "split", "memorisation", "critic"], {"fetch_error": reason[-2800:]}
+    elif tt == "split":   # a reader code or a wrong unit goes back to the data engineer (DATA-READERS-PLAN)
+        author, tail, inp = "data_units", ["split", "memorisation", "critic"], {"split_error": split_reason(reason)}
+    elif tt == "build_report":
+        author, tail, inp = "write_report", ["build_report"], {"build_problems": reason[-2800:]}
+    elif tt == "simulate":   # before any data access: the simulation problems go back to the script's author
+        src = newest_runner(con, pid, "analysis_script")
+        author, tail = "analysis_script", ["simulate", "critic"]
+        inp = {"previous_script": json.loads(src["body"])["script"] if src else MAIN_PY, "error": reason[-2000:]}
+    elif tt == "run_script":
+        src = con.execute("SELECT kind, body FROM records WHERE project=? AND kind IN ('analysis_script','explore_scan') AND writer='runner' "
+                          "ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        author = src["kind"] if src else "analysis_script"
+        back = st == "5-analysis" and send_back_event(con, pid) is not None   # M2: the pass reuses the blind script
+        tail = [tt] + ((["run_rederive", "critic"] if back else ["critic_rederive", "run_rederive", "critic"])
+                                 if author == "analysis_script" else [])
+        inp = {"previous_script": json.loads(src["body"])["script"] if src else "", "error": reason[-2000:]}
+    else:
+        src = con.execute("SELECT body FROM records WHERE project=? AND kind='rederive_script' AND writer='runner' ORDER BY id DESC LIMIT 1",
+                          (pid,)).fetchone()
+        author, tail = "critic_rederive", ["run_rederive", "critic"]
+        prev = json.loads(src["body"])["script"] if src else ""
+        text = (Path(proj["repo"]) / prev).read_text()[:6000] if prev and (Path(proj["repo"]) / prev).is_file() else ""
+        inp = {"previous_script_text": text, "error": reason[-2000:]}   # its own earlier script, it cannot read the old path
+        ao = analyst_out_context(con, proj, main_result(con, pid))
+        if ao and not ao.get("missing"):   # the script read analyst-side files: no value of them reaches the blind critic
+            inp["error"] = scrub_numbers(inp["error"])
+    return author, tail, inp
+
+
 def on_check_failure(con, proj, task, reason, run_id):
     """A sandbox script failed its check: queue one round for its author with the error (stderr tail, never
     stdout), then the stage's remaining tasks again. After the fix_rounds limit the task holds."""
     if task["type"] not in ("run_script", "run_rederive", "build_report", "fetch", "simulate", "split"):
         return None
+    from ...core import db as _db, gates as _gates
     pid, st = proj["id"], task["stage"]
     if task["type"] in ("run_script", "run_rederive") and mode_of(con, proj) == "confirmatory":
         return "hold"   # confirmatory: no fix loop, the owner decides (an amendment needs a critic change_class and a signature)
@@ -923,34 +977,24 @@ def on_check_failure(con, proj, task, reason, run_id):
         return None   # no writer round can fix this: the task holds
     if task["type"] == "fetch" and re.search("No plan edit can fix this|not signed by the owner", reason):   # Z16 paid for four equal refusals (2026-12-23)
         return "hold"
-    if task["type"] == "fetch":   # a refused data plan goes back to its author with the reason, not three equal retries
-        author, tail, inp = "data_plan", ["fetch", "data_units", "split", "memorisation", "critic"], {"fetch_error": reason[-2800:]}
-    elif task["type"] == "split":   # a reader code or a wrong unit goes back to the data engineer (DATA-READERS-PLAN)
-        author, tail, inp = "data_units", ["split", "memorisation", "critic"], {"split_error": split_reason(reason)}
-    elif task["type"] == "build_report":
-        author, tail, inp = "write_report", ["build_report"], {"build_problems": reason[-2800:]}
-    elif task["type"] == "simulate":   # before any data access: the simulation problems go back to the script's author
-        src = newest_runner(con, pid, "analysis_script")
-        author, tail = "analysis_script", ["simulate", "critic"]
-        inp = {"previous_script": json.loads(src["body"])["script"] if src else MAIN_PY, "error": reason[-2000:]}
-    elif task["type"] == "run_script":
-        src = con.execute("SELECT kind, body FROM records WHERE project=? AND kind IN ('analysis_script','explore_scan') AND writer='runner' "
-                          "ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
-        author = src["kind"] if src else "analysis_script"
-        back = st == "5-analysis" and send_back_event(con, pid) is not None   # M2: the pass reuses the blind script
-        tail = [task["type"]] + ((["run_rederive", "critic"] if back else ["critic_rederive", "run_rederive", "critic"])
-                                 if author == "analysis_script" else [])
-        inp = {"previous_script": json.loads(src["body"])["script"] if src else "", "error": reason[-2000:]}
-    else:
-        src = con.execute("SELECT body FROM records WHERE project=? AND kind='rederive_script' AND writer='runner' ORDER BY id DESC LIMIT 1",
-                          (pid,)).fetchone()
-        author, tail = "critic_rederive", ["run_rederive", "critic"]
-        prev = json.loads(src["body"])["script"] if src else ""
-        text = (Path(proj["repo"]) / prev).read_text()[:6000] if prev and (Path(proj["repo"]) / prev).is_file() else ""
-        inp = {"previous_script_text": text, "error": reason[-2000:]}   # its own earlier script, it cannot read the old path
-        ao = analyst_out_context(con, proj, main_result(con, pid))
-        if ao and not ao.get("missing"):   # the script read analyst-side files: no value of them reaches the blind critic
-            inp["error"] = scrub_numbers(inp["error"])
+    if task["type"] in ("run_script", "run_rederive") and reason.startswith(f"DataError: {SCRIPT_STOP} pause:"):   # the same script again, no author
+        seen = [json.loads(r[0]) for r in con.execute("SELECT body FROM events WHERE project=? AND kind='script_pause' AND created>=? ORDER BY id",
+                                                      (pid, _gates.stage_entered(con, pid, st)))]
+        mark = (re.findall(r"\[checkpoint (\w+)\]", reason) or [""])[-1]
+        if len(seen) < PAUSE_LIMIT and mark and mark not in [b.get("checkpoint") for b in seen]:   # else it pauses without new units
+            _db.event(con, "script_pause", pid, task=task["id"], run=run_id, checkpoint=mark)
+            tail = [(r["type"], json.loads(r["input"] or "{}"), r["created_by"]) for r in con.execute(
+                "SELECT type, input, created_by FROM tasks WHERE project=? AND stage=? AND id>? AND status IN ('queued','ready') ORDER BY id",
+                (pid, st, task["id"]))]
+            return next_steps(con, pid, st, task, run_id, [(task["type"], json.loads(task["input"] or "{}"), f"pause {run_id}")] + tail)
+    stopped = reason.startswith(f"DataError: {SCRIPT_STOP} ")
+    if mode_of(con, proj) == "exploratory" and task["type"] != "simulate" and (stopped or same_error_before(con, task, reason, run_id)):
+        # no further round of the author: it ended on purpose, or the last round changed nothing about the error
+        _db.event(con, "problem_to_lab_head", pid, task=task["id"], run=run_id, why="stopped" if stopped else "same error twice")
+        text = split_reason(reason) if task["type"] == "split" else reason[-2500:]   # a split failure names no member and no count
+        return next_steps(con, pid, st, task, run_id, [("lab_head", {"after": "stopped" if stopped else "same_error",
+                          "problem": {"task": task["id"], "run": run_id, "type": task["type"], "text": text}}, f"fix loop {run_id}")])
+    author, tail, inp = author_round(con, proj, task["type"], st, reason)
     from ...core import gates
     rounds = con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND stage=? AND type=? AND created_by LIKE 'fix loop %' "
                          "AND created>=?", (pid, st, author, gates.stage_entered(con, pid, st))).fetchone()[0]   # M7: per entry
@@ -964,6 +1008,18 @@ def on_check_failure(con, proj, task, reason, run_id):
         con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
                     (pid, t, st, json.dumps(inp) if i == 0 else "{}", f"fix loop {run_id}", now + i * 0.001))
     return "requeued"
+
+
+def ordered_numbers(con, proj, stage):
+    """The numbers the newest critic verdict of this stage ordered, while no later script result has them (exploratory)."""
+    if mode_of(con, proj) != "exploratory":
+        return []
+    v = [r for r in records(con, proj["id"], "verdict") if r["writer"] == "runner" and r["stage"] == stage and json.loads(r["body"]).get("role") == "critic"]
+    want = [n for f in json.loads(v[-1]["body"]).get("findings") or [] for n in f.get("deliver") or []] if v else []
+    have = {n for r in records(con, proj["id"], "result") if r["writer"] == "runner" and r["id"] > v[-1]["id"]
+            for n in json.loads(r["body"]).get("numbers") or {}} if v else set()
+    names = {re.sub(r"[^A-Za-z0-9_.]+", "_", n).strip("_")[:120] for n in want}   # an order with a bad name is kept, not dropped
+    return sorted(names - have - {""})
 
 
 def gate_checks(con, project, stage):
@@ -1272,6 +1328,111 @@ def _run(ctx, wt, script_rel, vocabulary=True, required=(), kind="run_script"):
         shutil.rmtree(out, ignore_errors=True)   # a failed run leaves no temporary folder
 
 
+SCRIPT_STOP = "SCRIPT STOP"   # the stable start of the text when a script ended on purpose (factoryplot.stop)
+PAUSE_LIMIT = 40              # planned pauses of one script per stage entry, then the lab head looks at it
+
+
+def script_stop(out):
+    """{kind, reason} when the script ended itself with factoryplot.stop, else None."""
+    f = Path(out) / "stop.json"
+    try:
+        if f.is_symlink() or not f.is_file() or f.stat().st_size > 10_000:
+            return None
+        b = json.loads(f.read_text())
+        return {"kind": b["kind"], "reason": str(b["reason"])[:1500]} if b.get("kind") in ("decision", "tool", "pause") else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def ckpt_mark(folder):
+    """A short mark of the finished units in a checkpoint folder: a pause with an old mark made no progress."""
+    import hashlib
+    rows = sorted((str(f.relative_to(folder)), f.lstat().st_size, f.lstat().st_mtime_ns) for f in Path(folder).rglob("*") if f.is_file())
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:16] if rows else "empty"
+
+
+def error_key(text, numbers=True):
+    """One failure as it can come again: its last error line, else the whole text, without run ids, hashes and addresses.
+    numbers: also leave out free-standing numbers outside quotes. Names, quoted values and paths always stay."""
+    lines = [x.strip() for x in (text or "").splitlines() if x.strip()]
+    last = [x for x in lines[1:] if re.match(r"[\w.]*(Error|Exception|Interrupt)\b", x)]
+    k = last[-1] if last else "\n".join(lines)
+    k = re.sub(r"\b0x[0-9a-f]+\b|\b[0-9a-f]{12,}\b|\br\d{8,}\S*", "#", k)
+    if not numbers:
+        return k[:1500]
+    parts = re.split(r"(\'[^\'\n]*\'|\"[^\"\n]*\"|\S*/\S*)", k)
+    return "".join(x if i % 2 else re.sub(r"(?<![\w.])[-+]?\d+(\.\d+)?([eE][-+]?\d+)?(?![\w])", "#", x) for i, x in enumerate(parts))[:1500]
+
+
+def same_error_before(con, task, reason, run_id):
+    """True when the last judged run of this task type in this stage entry failed with the same error."""
+    from ...core import gates
+    r = con.execute("SELECT r.outcome, r.reason FROM runs r JOIN tasks t ON t.id=r.task WHERE t.project=? AND t.stage=? AND t.type=? AND r.id<>? AND t.id<? "
+                    "AND (r.outcome='passed' OR r.outcome='failed' AND r.failure_class='check') AND t.created>=? ORDER BY r.started DESC, r.rowid DESC LIMIT 1",
+                    (task["project"], task["stage"], task["type"], run_id, task["id"], gates.stage_entered(con, task["project"], task["stage"]))).fetchone()
+    n = task["type"] in ("run_script", "run_rederive")   # elsewhere a number can be the name of a record
+    return bool(r and r["outcome"] == "failed") and error_key(r["reason"], n) == error_key(reason, n)
+
+
+def open_problem(con, task):
+    """The problem a lab head round has to answer, while no later run of the failed task type passed. Else None."""
+    prob = json.loads(task["input"] or "{}").get("problem") if task["type"] == "lab_head" and "input" in task.keys() else None
+    if not prob or con.execute("SELECT 1 FROM runs r JOIN tasks t ON t.id=r.task WHERE t.project=? AND t.type=? AND t.id>? AND r.outcome='passed'",
+                               (task["project"], prob["type"], prob["task"])).fetchone():
+        return None
+    return prob
+
+
+def planned_inputs(con, proj, st, steps, prob, reasons=None):
+    """The input of each planned task: the failed task's author gets the error and its earlier script as in a fix round
+    (the blind critic only its own scrubbed error, never the lab head's words), the closing lab head keeps the problem."""
+    out, reasons = [{} for _ in steps], reasons or {}
+    if not prob:
+        return out
+    r = con.execute("SELECT reason FROM runs WHERE id=?", (prob["run"],)).fetchone()
+    author, _, inp = author_round(con, proj, prob["type"], st, (r and r["reason"]) or prob["text"])
+    for i, t in enumerate(steps):
+        if t == author and author not in steps[:i]:
+            out[i] = dict(inp) if t == "critic_rederive" else {**inp, "lab_head": reasons.get(t, "")[:1500]}
+        elif t in ("analysis_script", "explore_scan") and t not in steps[:i]:   # another author: only what the lab head wants
+            out[i] = {"lab_head": reasons.get(t, "")[:1500]}
+    if steps and steps[-1] == "lab_head":
+        out[-1] = {"after": "problem_round", "problem": prob}
+    return out
+
+
+def next_steps(con, pid, st, task, run_id, steps):
+    """Replace the stage's queued tasks by these (type, input, created by) steps."""
+    con.execute("UPDATE tasks SET status='cancelled', note='replaced by a fix round' WHERE project=? AND stage=? AND id>? "
+                "AND status IN ('queued','ready')", (pid, st, task["id"]))
+    now = time.time()
+    for i, (t, inp, by) in enumerate(steps):
+        con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                    (pid, t, st, json.dumps(inp), by, now + i * 0.001))
+    return "requeued"
+
+
+def analysis_packages():
+    """The packages of the analysis environment, from its lock file."""
+    return sorted(set(re.findall(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)==", ANALYSIS_LOCK.read_text(), re.M))) if ANALYSIS_LOCK.is_file() else []
+
+
+PACKAGE_NAMES = {"sklearn": "scikit-learn", "cv2": "opencv-python", "pil": "pillow", "yaml": "pyyaml", "dateutil": "python-dateutil",
+                 "mpl-toolkits": "matplotlib", "pylab": "matplotlib"}
+NO_PACKAGE = {"", "python", "python3", "none", "standard", "stdlib", "standard-library", "n/a", "factoryplot", "signals"}
+
+
+def missing_packages(names):
+    """The named packages the analysis environment does not have. An entry may hold a version or a list."""
+    import sys
+    def norm(n):
+        n = re.split(r"[ =<>~!\[.;(]", n.strip().lower().replace("standard library", "stdlib"))[0].replace("_", "-")
+        return PACKAGE_NAMES.get(n, n)
+    have = {norm(p) for p in analysis_packages()} | {norm(m) for m in sys.stdlib_module_names} | NO_PACKAGE
+    items = [x.strip() for n in names for x in re.split(r",(?![^\[]*\])(?!\s*[<>=!~])", n)]
+    return sorted({x for x in items if norm(x) not in have})
+
+
 NE_PRIMARY = "NotEstimablePrimary"   # the stable start of the error text: the owner decides, not a fix round (M2)
 SENTINELS = (-999.0, -9999.0, -99999.0, -999999.0)   # negative all-nine integers: a stand-in for a value that does not exist (M4)
 
@@ -1303,6 +1464,11 @@ def _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_i
     total = analysis.ckpt_seconds(key)   # this run and every killed run of the key before it: the reproduce timeout (8.1)
     if rep.get("timed_out"):   # a resume is for restarts, not for more time than the owner's budget (review F10)
         analysis.drop_ckpt(key)
+    ended = script_stop(out)
+    if ended and ended["kind"] == "pause" and not rep.get("timed_out"):   # after a timeout the checkpoint is gone: a plain failure
+        raise data.DataError(f"{SCRIPT_STOP} pause: {ended['reason']}\n[checkpoint {ckpt_mark(ckpt)}]")
+    if ended and ended["kind"] != "pause":
+        raise data.DataError(f"{SCRIPT_STOP} {ended['kind']}: {ended['reason']}")
     if rep["returncode"] != 0:
         raise data.DataError(f"script {script_rel} failed (exit {rep['returncode']}). Error output (last lines):\n{rep['stderr'][-2000:]}")
     try:
@@ -1312,6 +1478,9 @@ def _run_checked(ctx, script, script_rel, mounts, out, env, vocab, inputs, run_i
     missing = [n for n in required if n not in numbers]
     if missing:
         raise data.DataError(f"script {script_rel} wrote no value for the plan's key numbers {missing}")
+    owed = [n for n in ctx.get("deliver") or [] if n not in numbers]
+    if owed:   # Z17: an ordered check was never delivered while paid work went on
+        raise data.DataError(f"script {script_rel} wrote no value for the numbers the critic ordered {owed}. A number the data cannot give is NaN or None")
     if required:
         no_primary_field(ctx)
         bad = key_problems(numbers, required, ctx["primary"])
@@ -3016,14 +3185,15 @@ def apply_answer(con, rec, body, choice):
                         (pid, "interaction_point", proj["stage"], json.dumps({"type": "decision", "blocking": False, "raised_by": "runner",
                          "action": "round_limit", "short": f"{proj['title']}: round limit reached ({used} lab head rounds)",
                          "question": f"The owner allowed the held round {steps}, but the lab head round limit is reached. Allow more rounds?",
-                         "planned_tasks": steps,
+                         "planned_tasks": steps, **{k: body[k] for k in ("problem", "reasons") if k in body},
                          "options": [f"allow {limit(con, pid, 'lab_head_rounds')} more rounds", "stop here"], "default": "stop here"}), rec["run"], "runner", time.time()))
             return "round limit reached: a round limit point is raised"
         if is_project(proj):
             con.execute("UPDATE projects SET status='active' WHERE id=? AND status='waiting'", (pid,))
-        for t in normal_round(steps):
+        steps = normal_round(steps)
+        for t, inp in zip(steps, planned_inputs(con, proj, proj["stage"], steps, body.get("problem"), body.get("reasons"))):
             con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
-                        (pid, t, proj["stage"], "{}", f"lab_head run {rec['run']}", time.time()))
+                        (pid, t, proj["stage"], json.dumps(inp), f"lab_head run {rec['run']}", time.time()))
         return f"planned tasks queued: {normal_round(steps)}"
     if action == "round_limit":
         if allowed_rounds(choice, limit(con, pid, "lab_head_rounds")):
@@ -3032,9 +3202,10 @@ def apply_answer(con, rec, body, choice):
             if is_project(proj):
                 steps = normal_round([t for t in steps if t in allowed_tasks(proj["stage"], mode_of(con, proj))])
                 con.execute("UPDATE projects SET status='active' WHERE id=? AND status='waiting'", (pid,))
-            for t in steps:
+            prob = body.get("problem") if proj["stage"] == rec["stage"] else None
+            for t, inp in zip(steps, planned_inputs(con, proj, proj["stage"], steps, prob, body.get("reasons"))):
                 con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
-                            (pid, t, proj["stage"], "{}", f"lab_head run {rec['run']}", time.time()))
+                            (pid, t, proj["stage"], json.dumps(inp), f"lab_head run {rec['run']}", time.time()))
             return f"planned tasks queued: {steps}"
         if choice.lower().removeprefix("other:").strip().startswith("stop"):
             return "loop stays stopped"
@@ -3061,6 +3232,10 @@ def plan_next(con, proj, task, run_id, out):
     rounds, allowed_rounds_now = lab_head_rounds(con, proj["id"])
     status = out.get("status", "")
     steps = [x["type"] for x in out.get("next_tasks", [])][:6]
+    prob, reasons = open_problem(con, task) if is_project(proj) else None, {}
+    for x in out.get("next_tasks", []) if prob else []:
+        reasons.setdefault(x["type"], str(x.get("reason") or ""))
+    held = {"problem": prob, "reasons": reasons} if prob else {}
     if not is_project(proj):
         # a synthesize writes new card ids, so a novelty check of the old shortlist cannot pass (PHASE4-LOG item 23).
         # Novelty is dropped after a synthesize until a lab_head writes a fresh shortlist.
@@ -3098,7 +3273,7 @@ def plan_next(con, proj, task, run_id, out):
                     (proj["id"], "interaction_point", task["stage"], json.dumps({
                         "type": "decision", "blocking": False, "raised_by": "lab_head", "action": "lab_head_wait",
                         "short": f"{proj['title']}: the lab head waits for the owner",
-                        "question": (out.get("owner_question") or "").strip()[:3000] or out.get("handoff", "")[:3000], "planned_tasks": steps,
+                        "question": (out.get("owner_question") or "").strip()[:3000] or out.get("handoff", "")[:3000], "planned_tasks": steps, **held,
                         "options": ["continue with the planned tasks"]
                                    + ([BACK_TO_DESIGN] if is_project(proj) and task["stage"] == "5-analysis"
                                       and mode_of(con, proj) != "confirmatory" else [])
@@ -3111,13 +3286,13 @@ def plan_next(con, proj, task, run_id, out):
         con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                     (proj["id"], "interaction_point", task["stage"], json.dumps({"type": "decision", "blocking": False, "raised_by": "runner", "action": "round_limit",
                      "short": f"{proj['title']}: round limit reached ({rounds} lab head rounds)",
-                     "question": f"The lab head wants to continue with {steps}. Allow more rounds?", "planned_tasks": normal_round(steps),
+                     "question": f"The lab head wants to continue with {steps}. Allow more rounds?", "planned_tasks": normal_round(steps), **held,
                      "options": [f"allow {limit(con, proj, 'lab_head_rounds')} more rounds", "stop here"], "default": "stop here"}), run_id, "runner", time.time()))
         return
     steps = normal_round(steps)
-    for t in steps:
+    for t, inp in zip(steps, planned_inputs(con, proj, task["stage"], steps, prob, reasons)):
         con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
-                    (proj["id"], t, task["stage"], "{}", f"lab_head run {run_id}", time.time()))
+                    (proj["id"], t, task["stage"], json.dumps(inp), f"lab_head run {run_id}", time.time()))
 
 
 def card_mode(con, project, card_id):
@@ -3177,7 +3352,7 @@ def build_prompt(con, proj, task, inp):
                 conf = mode_of(con, proj) == "confirmatory"   # confirmatory: the signed analysis/main.py unless a record names another
                 body = {"script": json.loads(src["body"])["script"] if src else (MAIN_PY if conf else ""), "grants": grants,
                         "source": "explore" if src and src["kind"] == "explore_scan" else "analysis",
-                        "required": sorted(key_numbers(plan)), "primary": primary_key(con, proj["id"]),
+                        "deliver": ordered_numbers(con, proj, task["stage"]) if not src or src["kind"] != "explore_scan" else [], "required": sorted(key_numbers(plan)), "primary": primary_key(con, proj["id"]),
                         "mode": mode_of(con, proj), "project": proj["id"], "sandbox_seconds": sb}
                 ids = [x["id"] for x in (acc, src, plan) if x]
                 sb_ev = send_back_event(con, proj["id"]) if not conf and task["stage"] == "5-analysis" else None
@@ -3249,6 +3424,10 @@ def build_prompt(con, proj, task, inp):
     elif tt not in ("panel_unprimed", "adjudicator"):
         ctx["limits"] = limits(con, proj["id"], task["stage"])
     if tt in ("analysis_plan", "analysis_script", "explore_scan"):
+        if mode_of(con, proj) == "exploratory":
+            ctx["analysis_packages"] = analysis_packages()
+        if tt != "analysis_plan" and ordered_numbers(con, proj, task["stage"]):
+            ctx["deliver"] = ordered_numbers(con, proj, task["stage"])
         ctx["sandbox_seconds"] = sandbox_seconds(con, proj["id"])   # the wall budget of one sandbox run (owner setting)
     if tt == "lab_head":   # the owner's answers, so the lab head does not ask again (PHASE4-LOG 28)
         ctx["owner_decisions"], omitted = owner_decisions(con, proj)
@@ -3271,7 +3450,8 @@ def build_prompt(con, proj, task, inp):
                                            "needs at least one key number that the re-derivation confirmed and that is not a count (D-037).",
                                    "count": len(tag_map), "tags": [{"name": n, "status": st} for n, st in sorted(tag_map.items())],
                                    "confirmed": sorted(k.split(":", 1)[1] for k in confirmed_keys(con, proj["id"]))}
-    if tt == "interpret" and is_project(proj) and "id" in task.keys():
+    if tt in ("interpret", "lab_head", "analysis_plan") and is_project(proj) and mode_of(con, proj) == "exploratory" and "id" in task.keys() \
+            or tt == "interpret" and is_project(proj) and "id" in task.keys():
         last = con.execute("SELECT id, outcome, failure_class, reason FROM runs WHERE task=? AND outcome IS NOT NULL "
                            "ORDER BY started DESC, id DESC LIMIT 1", (task["id"],)).fetchone()
         if last and last["outcome"] == "failed" and last["failure_class"] == "check" and last["reason"]:
@@ -3554,11 +3734,24 @@ def check_output(con, proj, task, out, wt):
                 p.append(f"dataset {d['id']}: name the unit column (for example the person id)")
             if d.get("reader") and d["id"] in fetched:
                 p += [f"dataset {d['id']}: {x}" for x in reader_problems(con, proj, d)]
+            if d.get("signals") and d["id"] in fetched:
+                from ...core import data as _d
+                k = con.execute("SELECT key FROM dataset_names WHERE project=? AND slug=?", (proj["id"], d["id"])).fetchone()
+                p += [f"dataset {d['id']}: {x}" for x in (_d.signal_problems(k[0], d["signals"], d["unit_column"]) if k else ["no store key for this dataset"])]
+                if is_project(proj) and mode_of(con, proj) != "exploratory":
+                    p.append(f"dataset {d['id']}: signals are for exploratory projects only, a confirmation part holds no recordings yet")
+            if d.get("part_only") and not d.get("no_holdout"):
+                p.append(f"dataset {d['id']}: part_only goes with no_holdout")
             if d.get("no_holdout") and is_project(proj) and mode_of(con, proj) != "exploratory":
                 p.append(f"dataset {d['id']}: no_holdout (D-040) is for exploratory projects only, a confirmatory test needs a confirmation part")
     if tt == "analysis_plan":
         if out.get("plan_file") != "analysis/plan.md" or "analysis/plan.md" not in changed:
             p.append("the plan must be written by this run to analysis/plan.md")
+        lack = missing_packages(out.get("packages") or []) if mode_of(con, proj) == "exploratory" else []
+        if lack:
+            p.append(f"the analysis environment does not have {lack}. It has: {', '.join(analysis_packages())}. Plan the analysis with these. If "
+                     "the question cannot be answered without the missing ones, write the plan up to that point, leave them out of `packages` "
+                     "and say in the handoff which package is needed and why: the lab head and the owner decide")
         if not out.get("numbers"):
             p.append("the plan names no key number")
         from ...core import report as _report
@@ -3672,6 +3865,12 @@ def check_output(con, proj, task, out, wt):
             p.append("POLICY a project can be dropped only after a critic REJECT")
         elif idx >= DROP_BEFORE:
             p.append(f"POLICY a project after stage {DROP_BEFORE - 1} cannot be dropped without a report or a null report")
+    if tt == "lab_head" and is_project(proj) and open_problem(con, task) and out.get("status") != "waiting_for_owner":
+        if not [t for t in out.get("next_tasks", []) if t["type"] in allowed_tasks(task["stage"], mode_of(con, proj)) and t["type"] != "lab_head"]:
+            p.append("the problem in input.problem is still open: plan at least one task that answers it, or set status "
+                     "waiting_for_owner with an owner_question. The project would stop here without a word")
+        elif out.get("status") != "continue":
+            p.append("the problem in input.problem is still open: status continue with tasks, or waiting_for_owner with an owner_question")
     if tt == "lab_head":
         cards = {json.loads(r["body"])["id"] for r in records(con, proj["id"], "card")}
         for s in out.get("shortlist", []):

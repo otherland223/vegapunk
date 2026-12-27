@@ -737,7 +737,8 @@ def convert_records(job, tables, counts, iter_records, names):
     import re as _re
     spec, unit = job["spec"], job["unit"]
     rx = _re.compile(spec["file_regex"]) if spec.get("file_regex") else None
-    caps_names = sorted(rx.groupindex) if rx else []
+    vx = _re.compile(spec["value_regex"]) if spec.get("value_regex") else None   # the unit as a part of one field
+    caps_names = sorted({*(rx.groupindex if rx else ()), *(vx.groupindex if vx else ())})
     main = (spec.get("records") or "records") + ".tsv"
     children, fields = list(spec.get("children") or []), list(spec.get("fields") or [])
     seen = {"files": 0, "with_records": 0, "records": 0, "with_unit": 0, "paths": set()}
@@ -745,7 +746,7 @@ def convert_records(job, tables, counts, iter_records, names):
     for rel in matched(job):
         seen["files"] += 1
         m = rx.search(rel) if rx else None
-        cap = {k: (v or "") for k, v in (m.groupdict() if m else {}).items()}
+        file_cap = {k: (v or "") for k, v in (m.groupdict() if m else {}).items()}
         n = 0
         for i, r in iter_records(rel):
             n += 1
@@ -753,6 +754,10 @@ def convert_records(job, tables, counts, iter_records, names):
             for f in fields + children:
                 if f not in seen["paths"] and resolve(r, segs(f)):
                     seen["paths"].add(f)
+            cap = dict(file_cap)
+            if vx:
+                vm = vx.search(fmt_value(one(resolve(r, segs(spec["value_field"])))) or "")
+                cap.update({k: ((vm.group(k) if vm else "") or "") for k in vx.groupindex})
             u = cap.get(unit, "") if unit in cap else fmt_value(one(resolve(r, segs(unit))))
             if not u:   # a record without a unit belongs to no part: dropped and counted (U7)
                 counts.add("no_unit")

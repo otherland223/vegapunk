@@ -495,7 +495,22 @@ class Budget:
             raise DataError(f"dataset is larger than the cap of {self.cap} bytes (at {name})")
 
 
+DOWNLOAD_WAITS = (5, 20, 60)   # a dropped connection or a 5xx answer: seconds before the next try
+
+
 def download(url, dest, base, budget, expect_size=None, pause=2.0, *, auth=None):
+    """One file. A dropped connection or a 5xx answer is tried again after DOWNLOAD_WAITS, everything else is final."""
+    import http.client
+    for wait in (*DOWNLOAD_WAITS, None):
+        try:
+            return download_once(url, dest, base, budget, expect_size, pause, auth=auth)
+        except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError):
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
+def download_once(url, dest, base, budget, expect_size=None, pause=2.0, *, auth=None):
     """One request every `pause` seconds (host rate limits). 4xx answers are DataError (no retry)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     check_url(url, base)
@@ -1164,6 +1179,11 @@ def spec_problems(key, reader, unit):
     if reader.get("file_regex"):
         names, q = named_groups(reader["file_regex"], "`file_regex`")
         p += q
+    if reader.get("value_regex") or reader.get("value_field"):   # the unit is a part of one field, such as a file name column
+        more, q = named_groups(reader.get("value_regex") or "", "`value_regex`")
+        names, p = names + more, p + q
+        if not reader.get("value_field"):
+            p.append("`value_regex` needs `value_field`, the field it reads")
     groups_ = None
     if fmt == "regex":   # log lines: the pattern's groups are the record keys
         if not str(reader.get("line_regex") or ""):
@@ -1174,7 +1194,7 @@ def spec_problems(key, reader, unit):
             p.append("format regex reads one record per line: `records` is \"\" and `children` is empty")
     elif reader.get("line_regex"):
         p.append("`line_regex` is for format regex only")
-    paths = list(reader.get("children") or []) + list(reader.get("fields") or [])
+    paths = list(reader.get("children") or []) + list(reader.get("fields") or []) + ([reader["value_field"]] if reader.get("value_field") else [])
     for path in [reader.get("records") or ""] + paths:
         if path and not all(key_ok(x) for x in str(path).split(".")):
             p.append(f"path {path!r} is not dotted key names")
@@ -1183,6 +1203,17 @@ def spec_problems(key, reader, unit):
     except (OSError, ValueError):
         return p + [f"dataset {key} has no survey yet: fetch it again (the reuse path surveys it)"]
     groups = [f for f in schema.get("files", []) if f.get("format") in READER_SPEC_FORMATS[fmt]]
+    if reader.get("own_tables") and (fmt != "table" or not (reader.get("file_regex") or reader.get("value_regex"))):
+        p.append("`own_tables` goes with format table and a `file_regex` or a `value_regex` for the person")
+    elif reader.get("own_tables"):   # the deposit's own tables: their columns stand in the catalogue
+        try:
+            if not p and not own_tables_matched(store_dir(key), reader):
+                p.append("`files` matches no table of the deposit")
+        except DataError as e:
+            p.append(str(e))
+        groups = []
+        cat = store_dir(key) / "catalogue.json"
+        groups += [{"columns": (t or {}).get("columns") or []} for t in ((json.loads(cat.read_text()).get("tables") or {}) if cat.is_file() else {}).values()]
     known = {dotted(r["path"]) for f in groups for r in f.get("paths", [])} | {c for f in groups for c in f.get("columns", [])}
     if groups_ is not None:
         known = set(groups_)
@@ -1240,6 +1271,8 @@ def convert(key, reader, unit, where):
                 raise DataError(other_spec_text(key, man))
             return dict(man, manifest_sha256=sha256(m), reused=True)
         files = reader_inputs(root)
+        if reader.get("own_tables"):
+            files = own_tables_matched(root, reader)
         est = min(CONVERT_CAPS["bytes"], sum((root / "raw" / f).stat().st_size * (8 if f.lower().endswith(".gz") else 1) for f in files))
         if shutil.disk_usage(DATA_ROOT).free - 3 * est < runner.disk_floor():   # derived tables plus both split parts
             raise ReaderError("disk_low", where=where)
@@ -1267,6 +1300,40 @@ def convert(key, reader, unit, where):
         finally:
             shutil.rmtree(out, ignore_errors=True)
     return dict(man, manifest_sha256=sha256(m))
+
+
+def own_tables_matched(root, reader):
+    """The deposit's own tables a spec with `own_tables` joins (never archive members). Each must give the person: by
+    file_regex in its name or by value_field in its header. A table without one is refused, never dropped silently."""
+    out = [f for f in raw_files(root) if "/" not in f and f.lower().endswith(TABLE_EXT) and fnmatch.fnmatchcase(f, reader["files"])]
+    hits = regex_values(reader["file_regex"], out) if reader.get("file_regex") else {}
+    for f in out:
+        if reader.get("value_field"):
+            ok = reader["value_field"] in [h.strip().strip('"') for h in iter_table(Path(root) / "raw" / f)[1]]
+        else:
+            ok = bool(hits.get(f))
+        if not ok:
+            raise DataError("a table that `files` matches does not name its person: write a narrower glob for `files`")
+    return out
+
+
+REGEX_HOST_S = 10
+REGEX_JOB = ("import json,re,sys\nj=json.load(sys.stdin)\nr=re.compile(j['p'])\n"
+             "print(json.dumps({n:[m.groupdict() for m in r.finditer(n)] for n in j['n']}))")
+
+
+def regex_values(pattern, names):
+    """{name: [groups of each match]} of an agent's pattern, in a process of its own with a time limit."""
+    import subprocess
+    import sys
+    try:
+        p = subprocess.run([sys.executable, "-I", "-c", REGEX_JOB], input=json.dumps({"p": pattern, "n": list(names)}), capture_output=True,
+                           text=True, timeout=REGEX_HOST_S)
+        return json.loads(p.stdout)
+    except subprocess.TimeoutExpired:
+        raise DataError(f"the pattern for file names needs more than {REGEX_HOST_S} s: write a simpler one")
+    except ValueError:
+        raise DataError("the pattern for file names failed")
 
 
 READER_COUNTS = ("bad_utf8_lines", "duplicate_keys", "not_json_lines", "no_unit", "unmatched_lines", "long_lines")
@@ -1634,6 +1701,9 @@ def split(key, units, policy):
     """Split every listed table of a fetched dataset by unit. units: {unit_column, outcome_columns, reference_tables,
     no_holdout}. Returns (public, private). public holds counts and exploration hashes, private the seed and confirmation
     hashes. Under the key lock: a parallel project on the same key waits and then reuses the split.
+    signals {files, file_regex}: raw files that go to the scripts as they are, per unit, exploration units only.
+    part_only: true, with no_holdout: only some persons of the record were fetched. They are explored in full and kept
+    as seen for this record, the persons not fetched stay unseen.
     `no_holdout: true` (D-040) is the data engineer's declaration for a dataset under policy min_units: every unit goes
     to the exploration part, there is no confirmation part, and both records say `no_holdout` with the unit count.
     It is refused at or above the minimum. The caller refuses it for a confirmatory project."""
@@ -1646,7 +1716,9 @@ def split_locked(key, units, policy):
     cat = json.loads((root / "catalogue.json").read_text())
     ucol = units["unit_column"]
     refs = set(units.get("reference_tables") or [])
-    nh = units.get("no_holdout") is True
+    nh, part_only, sig = units.get("no_holdout") is True, units.get("part_only") is True, units.get("signals") or None
+    if part_only and not nh:
+        raise DataError("part_only goes with no_holdout: the persons fetched are explored in full")
     meta_p = root / "split" / "meta.json"
     if meta_p.exists():
         meta = json.loads(meta_p.read_text())
@@ -1657,6 +1729,10 @@ def split_locked(key, units, policy):
         if bool(meta["public"].get("no_holdout")) != nh:   # never silent (D-040): the reuse names the same declaration
             was = "true" if meta["public"].get("no_holdout") else "false"
             raise DataError(f"dataset {key} is already split with no_holdout {was}: declare no_holdout {was} to reuse it")
+        if bool(meta["public"].get("part_only")) != part_only:
+            raise DataError(f"dataset {key} is already split with part_only {str(bool(meta['public'].get('part_only'))).lower()}: declare the same to reuse it")
+        if ((meta["public"].get("signals") or {}).get("spec") or None) != sig:
+            raise DataError(f"dataset {key} is already split with signals {json.dumps((meta['public'].get('signals') or {}).get('spec'))}: declare the same to reuse it")
         public = dict(meta["public"], outcome_columns=units.get("outcome_columns") or [], reused=True)   # outcomes belong to the project
         return public, meta["private"]
     man = derived_manifest(root)   # the reader's tables, made by convert before the split
@@ -1669,6 +1745,11 @@ def split_locked(key, units, policy):
     seed = unit_seed(cat["host"], cat["record"])
     ratio = float(policy["split_ratio"])
     src = {e["name"]: root / "raw" / e["name"] for e in cat["files"] if e["name"].lower().endswith(TABLE_EXT)}
+    if man and (man.get("spec") or {}).get("own_tables"):   # the reader's tables stand for the files it read
+        src = {n: p for n, p in src.items() if n not in man["inputs"]}
+    seen, seen_sha = seen_units(seed_key(cat["host"], cat["record"]), None if nh else ucol)
+    if part_only and not left_out(cat, units, ucol):
+        raise DataError("part_only is declared, but no person of the record was left out of the fetch")
     for t in (man or {}).get("tables", {}):
         if t in src:
             raise DataError(f"the reader's table {t} has the name of a deposit table: name the records path differently")
@@ -1716,7 +1797,7 @@ def split_locked(key, units, policy):
                     else:
                         wc.writerow(r); n_co += 1   # rows without a unit go to confirmation and are counted
                     continue
-                if nh or in_explore(seed, u, ratio):
+                if nh or u in seen or in_explore(seed, u, ratio):
                     we.writerow(r); n_ex += 1; units_ex.add(u)
                 else:
                     wc.writerow(r); n_co += 1; units_co.add(u)
@@ -1737,6 +1818,14 @@ def split_locked(key, units, policy):
         # the same persons under two spellings would land in both parts: refuse rather than guess
         raise DataError(f"the person tables share few unit ids in {ucol!r} ({len(all_units)} distinct over "
                         f"{[p['units_explore'] + p['units_confirm'] for p in person]} per table): check how the ids are written")
+    sig_units = signal_units(root, sig, ucol, all_units | seen) if sig else {}
+    if sig and not all_units:   # recordings only, no table with persons
+        all_units = set(sig_units.values())
+    if sig and not set(sig_units.values()) & all_units:
+        raise DataError("no recording belongs to a unit of the tables: the unit is written differently in the file names")
+    if not nh and seen - all_units:
+        raise DataError(f"{len(seen - all_units)} persons of this record were explored before under ids that are not in {ucol!r}: "
+                        "a confirmation part could hold them")
     min_units = policy.get("min_units", 50)
     if nh and len(all_units) >= min_units:
         raise DataError(f"no_holdout is declared but {ucol!r} has {len(all_units)} units, at least the minimum {min_units}: "
@@ -1749,6 +1838,22 @@ def split_locked(key, units, policy):
     if nh:
         public.update(no_holdout=True, ratio=1.0, min_units=min_units,
                       rule=f"no holdout (D-040): all {len(all_units)} units in exploration, under the minimum of {min_units}, no confirmation part")
+    if part_only:
+        public.update(part_only=True, rule=f"part of the record: all {len(all_units)} units that were fetched are explored in full, "
+                                           "the others were not fetched and stay unseen, no confirmation part")
+    if sig:
+        use = {rel: u for rel, u in sorted(sig_units.items()) if u in all_units and (nh or u in seen or in_explore(seed, u, ratio))}
+        d = work / "explore" / SIGNALS
+        d.mkdir(parents=True)
+        names = {rel: rel.replace("/", "__") for rel in use}
+        if len(set(names.values())) != len(names):
+            raise DataError("two recordings have the same name")
+        for rel, n in names.items():
+            os.link(root / "raw" / rel, d / n)   # the same file, no second copy on the disk
+        (work / "signals.json").write_text(json.dumps({names[rel]: u for rel, u in use.items()}, indent=1, sort_keys=True))
+        public["signals"] = {"spec": sig, "folder": SIGNALS, "files_explore": len(use), "units_explore": len(set(use.values())),
+                             "files_kept_back": len(sig_units) - len(use), "bytes_explore": sum((d / n).stat().st_size for n in names.values()),
+                             "explore_sha256": hashlib.sha256(json.dumps({n: sha256(d / n) for n in sorted(names.values())}).encode()).hexdigest()}
     if man:   # what agents may know of the conversion: names, columns, hashes and buckets, no value
         from .sandbox_lib.readers import bucket
         cols = {t: {"columns": v["columns"]} for t, v in man["tables"].items()}
@@ -1758,18 +1863,103 @@ def split_locked(key, units, policy):
         public["reader"] = {"manifest_sha256": sha256(root / "tables" / "manifest.json"), "unit_index_sha256": man["unit_index"]["sha256"],
                             "match_share": man["match_share"], "counts": {k: bucket(v) for k, v in man["counts"].items()},
                             "tables": cols}
-    private = {"seed_key": seed_key(cat["host"], cat["record"]), "seed": seed, "tables": priv_tables}
+    private = {"seed_key": seed_key(cat["host"], cat["record"]), "seed": seed, "tables": priv_tables, "seen_sha256": seen_sha}
     if nh:
         private.update(no_holdout=True, units=len(all_units))
     (work / "meta.json").write_text(json.dumps({"unit_column": ucol, "public": public, "private": private}, indent=2))
     if nh:   # before the rename, so the mark exists whenever the explored split does (fail closed)
-        mark_no_holdout(private["seed_key"], key, len(all_units))
+        if part_only:
+            mark_seen(private["seed_key"], ucol, all_units)
+        else:
+            mark_no_holdout(private["seed_key"], key, len(all_units))
     os.chmod(root, 0o755)   # open the store for one rename, then everything is read-only again
     try:
         work.rename(root / "split")
     finally:
         make_read_only(root)
     return public, private
+
+
+SIGNAL_EXT = (".edf", ".bdf", ".set", ".fdt", ".vhdr", ".vmrk", ".eeg")   # one recording of one person, never a table or an archive
+SIGNALS = "signals"   # the folder of the raw recordings in the exploration part
+
+
+def signal_units(root, sig, ucol, known=()):
+    """{raw file: unit} of the recordings a signals spec names. The unit is the first match of the group `ucol` on
+    the path. A name that also matches another unit of `known`, or of another recording, is refused: it may hold two persons."""
+    out, every = {}, {}
+    rels = [rel for rel in raw_files(root) if rel.lower().endswith(SIGNAL_EXT) and "__MACOSX" not in rel and not rel.rsplit("/", 1)[-1].startswith("._")
+            and any(fnmatch.fnmatchcase(rel, g) or fnmatch.fnmatchcase(rel.rsplit("/", 1)[-1], g) for g in sig["files"])]
+    for rel, hits in (regex_values(sig["file_regex"], rels) if rels else {}).items():
+        us = [u for u in (norm_unit(g.get(ucol) or "") for g in hits) if u]
+        if us:   # a file without a unit goes to nobody
+            out[rel], every[rel] = us[0], set(us)
+    units = set(known) | set(out.values())
+    if any(len(us & units) > 1 for us in every.values()):
+        raise DataError("the signals pattern finds more than one unit in one file name: write a pattern that fits the person only")
+    if not out:
+        raise DataError("the signals spec matches no file with a unit")
+    return out
+
+
+def signal_problems(key, sig, unit):
+    """The data_units check of a signals spec."""
+    names, p = named_groups(sig.get("file_regex") or "", "signals `file_regex`")
+    if unit not in names:
+        p.append(f"signals `file_regex` has no group {unit!r}, the unit column")
+    if not sig.get("files"):
+        p.append("signals names no file glob in `files`")
+    if not p:
+        try:
+            signal_units(store_dir(key), sig, unit)
+        except DataError as e:
+            p.append(str(e))
+    return p
+
+
+def seen_file(sk):
+    return DATA_ROOT / "seeds" / f"{sk}.seen.json"
+
+
+def seen_units(sk, ucol=None):
+    """(persons of this record that a project explored after a partial fetch, sha256 of that list or None). With ucol,
+    for a split with a confirmation part: persons listed under another unit column are refused, they cannot be compared."""
+    p = seen_file(sk)
+    if not p.exists():
+        return set(), None
+    cols = json.loads(p.read_text())["columns"]
+    if ucol is not None and set(cols) - {ucol}:
+        raise DataError("persons of this record were explored before under another unit column: a confirmation part could hold them")
+    return {u for v in cols.values() for u in v}, sha256(p)
+
+
+def host_names(cat):
+    """The names of every file the host lists for this record and version, also those not fetched."""
+    a, v = ADAPTERS[cat["host"]], cat.get("version")
+    m = a.listing(cat["record"], v) if cat["host"] in RECORD_ID else a.listing(cat["record"])
+    return [f["name"] for f in m["files"]]
+
+
+def left_out(cat, units, ucol):
+    """True when the host lists files of persons this fetch did not bring, by the person pattern on the file names."""
+    rx = (units.get("signals") or {}).get("file_regex") or (units.get("reader") or {}).get("file_regex")
+    if not rx or f"(?P<{ucol}>" not in rx:
+        raise DataError("part_only needs a `file_regex` that finds the person in the file names")
+    who = lambda names: {norm_unit(g.get(ucol) or "") for v in regex_values(rx, names).values() for g in v} - {""}
+    return bool(who(host_names(cat)) - who([e["name"] for e in cat["files"]]))
+
+
+def mark_seen(sk, ucol, units):
+    """Add persons to the seen list of a record. It only grows. Outside every worktree, next to the seed."""
+    p = seen_file(sk)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with key_lock(f"seen-{sk}"):
+        tmp = p.with_name(p.name + ".tmp")
+        cols = json.loads(p.read_text())["columns"] if p.exists() else {}
+        cols[ucol] = sorted(set(cols.get(ucol, [])) | set(units))
+        tmp.write_text(json.dumps({"seed_key": sk, "columns": cols}, indent=1, sort_keys=True))
+        tmp.replace(p)
+        p.chmod(0o444)
 
 
 # ---------------- views for the sandbox and the access log ----------------
@@ -1803,6 +1993,9 @@ def release_confirm(con, project, key):
     if info.get("trust_root") != "root-owned" and not owner.test_mode(con):
         raise DataError(f"the confirmation part is not released: trust root {info.get('trust_root')} (owner step O2 puts it under root)")
     root = store_dir(key)
+    priv = json.loads((root / "split" / "meta.json").read_text())["private"] if (root / "split" / "meta.json").exists() else {}
+    if seen_units(store_seed_key(key))[1] != priv.get("seen_sha256"):   # persons were explored after this split was made
+        raise DataError(f"the confirmation part of {key} is not released: persons of this record were explored in part after its split")
     if not (root / "split" / "confirm").exists():
         raise DataError(f"dataset {key} is not split yet")
     return root / "split" / "confirm"
@@ -1857,7 +2050,9 @@ def holdout_burned(key):
     a confirmation part of another version would hold units a no holdout project has seen in full."""
     if is_no_holdout(key):
         return True
-    sk = store_seed_key(key)
+    sk, m = store_seed_key(key), store_dir(key) / "split" / "meta.json"
+    if sk and m.exists() and seen_units(sk)[1] != json.loads(m.read_text())["private"].get("seen_sha256"):
+        return True   # persons of this record were explored in part after this split: its confirmation part may hold them
     return bool(sk) and no_holdout_mark(sk).exists()
 
 
@@ -1922,6 +2117,8 @@ def pilot_units_of(key, n):
             if ucol in header:
                 k = header.index(ucol)
                 units |= {norm_unit(r[k]) for r in rows[1:] if len(r) > k and norm_unit(r[k])}
+    if not units and (root / "split" / "signals.json").is_file():
+        units = set(json.loads((root / "split" / "signals.json").read_text()).values())
     ranked = sorted(units, key=lambda u: hashlib.sha256(f"{seed}:pilot:{u}".encode()).hexdigest())
     return ucol, ranked[:n], meta["public"].get("reference_tables", [])
 
@@ -1951,9 +2148,18 @@ def pilot_copy(key, src, n):
             for r in rows[1:]:
                 if k is not None and len(r) > k and norm_unit(r[k]) in keep:
                     w.writerow(r)
+    if (Path(src) / SIGNALS).is_dir():
+        who = json.loads((store_dir(key) / "split" / "signals.json").read_text())
+        link_signals(src, tmp, [n for n, u in who.items() if u in keep])
     tmp.rename(dst)
     make_read_only(dst)
     return dst
+
+
+def link_signals(src, dst, names):
+    (Path(dst) / SIGNALS).mkdir()
+    for n in sorted(names):
+        os.link(Path(src) / SIGNALS / n, Path(dst) / SIGNALS / n)
 
 
 def withheld_copy(src, cols, views_root):
@@ -1974,6 +2180,8 @@ def withheld_copy(src, cols, views_root):
             w = csv.writer(fo, delimiter=delim)
             for row in rows:
                 w.writerow([row[i] for i in keep if i < len(row)])
+    if (Path(src) / SIGNALS).is_dir():
+        link_signals(src, tmp, [f.name for f in (Path(src) / SIGNALS).iterdir()])
     tmp.rename(dst)
     make_read_only(dst)
     return dst

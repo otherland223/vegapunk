@@ -22,6 +22,8 @@ Then return the same plan as structured output.
 - `effect`: an effect is expected. State the direction. `equivalence_bound` is an empty string.
 - `null`: the claim is that an effect is absent or negligible. A null hypothesis needs an equivalence bound or minimum detectable effect (MDE) in `equivalence_bound`, with its scale (for example "standardised difference within plus or minus 0.2"). Without one the run fails. Later a null claim counts only if its CI lies inside this bound. A CI that is neither clear of the null nor inside the bound is "inconclusive".
 
+**Packages** (`packages`). Every Python package the analysis needs beyond the standard library. Only those in `analysis_packages` exist in the sandbox, nothing can be installed there. The run fails when you name another one. Do not plan a check that can only end in "package not found".
+
 **Null model** (`null_model`). What the data look like if nothing interesting is going on, and how the script builds it (for example label permutation within study, or a base-rate model). The null model runs first.
 
 **Falsification test** (`falsification`). The test that could show the main hypothesis wrong, and its threshold in numbers.

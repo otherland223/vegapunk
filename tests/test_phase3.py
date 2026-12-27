@@ -10,6 +10,7 @@ Run: python3 -m unittest tests.test_phase3  (from the repo root)
 """
 import json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
+from unittest import mock
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p3-"))
 os.environ["FACTORY_STATE"] = str(TMP / "state")
@@ -506,9 +507,22 @@ class P3(unittest.TestCase):
         self.to_stage5("a-hold")
         os.environ["FAKE_VARIANT"] = "keyerror_always"
         lifecycle.queue_plan(self.con, pack, "a-hold", "5-analysis", "exploratory")
-        runner.work(self.con, pack, 20, "a-hold")
+        with mock.patch.object(pack, "same_error_before", return_value=False):   # errors that differ: the round limit counts
+            runner.work(self.con, pack, 20, "a-hold")
         st = [t["status"] for t in self.con.execute("SELECT status FROM tasks WHERE project='a-hold' AND type='run_script' AND status!='cancelled' ORDER BY id")]
         self.assertEqual(st, ["failed"] * pack.LIMITS["exploratory"]["fix_rounds"] + ["hold"])   # D-044: 4 fix rounds when exploratory
+
+    def test_the_same_error_twice_reaches_the_lab_head(self):
+        self.project("a-same")
+        self.to_stage5("a-same")
+        os.environ["FAKE_VARIANT"] = "keyerror_always"
+        lifecycle.queue_plan(self.con, pack, "a-same", "5-analysis", "exploratory")
+        runner.work(self.con, pack, 20, "a-same")
+        rows = self.con.execute("SELECT type, status, input FROM tasks WHERE project='a-same' AND stage='5-analysis' AND status!='cancelled' ORDER BY id").fetchall()
+        types = [r["type"] for r in rows]
+        self.assertEqual(types.count("run_script"), 2)            # two equal failures, no third paid round
+        head = rows[types.index("lab_head")]
+        self.assertEqual(json.loads(head["input"])["after"], "same_error")
 
     def test_column_facts_and_input_hashes(self):
         root = self.project("a-facts")

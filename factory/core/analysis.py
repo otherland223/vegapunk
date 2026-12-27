@@ -82,6 +82,17 @@ def ensure_env(lock):
 
 # ---------------- one sandboxed script run ----------------
 
+def python_binds(venv):
+    """The interpreter of a venv when it lies outside /usr (uv keeps its own copy when the system has another patch
+    release): its folder, read-only, under the path the venv links to and under its real path."""
+    link = Path(venv) / "bin" / "python"
+    if not link.exists() or str(link.resolve()).startswith("/usr/"):
+        return []
+    real = link.resolve().parent.parent
+    seen = {str(real)} | ({str(Path(os.readlink(link)).parent.parent)} if link.is_symlink() and os.path.isabs(os.readlink(link)) else set())
+    return [x for p in sorted(seen) for x in ("--ro-bind", str(real), p)]
+
+
 def user_processes():
     """Processes and threads of this user now (RLIMIT_NPROC counts all of them, not only the sandbox's)."""
     uid, n = os.getuid(), 0
@@ -104,6 +115,8 @@ def ckpt_key(task_type, project, script_sha, lock_sha, inputs, budget):
     if task_type not in ("run_script", "run_rederive"):
         raise ValueError(f"no checkpoint folder for task type {task_type!r}")
     helper = sha_file(HELPER_DIR / "factoryplot.py")
+    if any(str(k).endswith("/signals/") for k in (inputs or {})):   # only with recordings: other folders keep their key
+        helper = [helper, sha_file(HELPER_DIR / "signals.py")]
     return sha_bytes(json.dumps([task_type, project, script_sha, lock_sha, inputs, int(budget), helper], sort_keys=True).encode())[:32]
 
 
@@ -274,7 +287,7 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
            "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
            "--setenv", "HOME", "/tmp", "--setenv", "MPLBACKEND", "Agg", "--setenv", "MPLCONFIGDIR", "/tmp/mpl",
            "--setenv", "FACTORY_SANDBOX_S", str(int(timeout)),   # the script plans its work against this wall budget
-           "--ro-bind", venv, venv, "--ro-bind", str(HELPER_DIR), "/factorylib",
+           *python_binds(venv), "--ro-bind", venv, venv, "--ro-bind", str(HELPER_DIR), "/factorylib",
            "--ro-bind", str(Path(script).resolve()), "/job/script.py", "--bind", str(out_dir.resolve()), "/out", "--chdir", "/job"]
     if vocabulary and Path(vocabulary).exists():
         cmd += ["--ro-bind", str(Path(vocabulary).resolve()), "/job/vocabulary.csv"]
@@ -320,10 +333,15 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
             raise
     if ckpt is not None and rc != CKPT_OVER and ckpt_usage(ckpt) > cap:   # written in the last moments of the run
         over, rc = True, CKPT_OVER
+    recordings = sorted((p.name for h in mounts.values() if (Path(h) / "signals").is_dir() for p in (Path(h) / "signals").iterdir()), key=len, reverse=True)
+
     def tail(f, n=20000):
         with open(f, "rb") as h:
             h.seek(max(0, os.path.getsize(f) - n))
-            return h.read().decode("utf-8", "replace")
+            text = h.read().decode("utf-8", "replace")
+        for r in recordings:   # a name of a recording holds a person id
+            text = text.replace(r, "<recording>")
+        return text
     se = tail(logs / "stderr.txt") + (f"\ntimeout after {timeout} s" if timed_out else "")
     if over:
         se += f"\ncheckpoint folder /ckpt is over its cap of {cap} bytes: the run was stopped (write less state per unit)"
@@ -559,11 +577,15 @@ def compare(claimed, derived, tolerances=None, rel=DEFAULT_REL):
 
 
 def input_hashes(mounts):
-    """sha256 of every file mounted for a run, by mount and relative path."""
+    """sha256 of every file mounted for a run, by mount and relative path. The folder of raw recordings is one entry:
+    its file names hold person ids, and these hashes stand in records."""
     out = {}
     for name, host in sorted(mounts.items()):
+        rec = Path(host) / "signals"
+        if rec.is_dir():
+            out[f"{name}/signals/"] = sha_bytes(json.dumps({p.name: sha_file(p) for p in sorted(rec.iterdir())}).encode())
         for p in sorted(Path(host).rglob("*")):
-            if p.is_file():
+            if p.is_file() and p.parent != rec:
                 out[f"{name}/{p.relative_to(host)}"] = sha_file(p)
     return out
 

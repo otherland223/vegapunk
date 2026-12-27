@@ -90,6 +90,23 @@ def results(numbers, measurements=(), **extra):
         json.dump({"numbers": out, **extra}, f, indent=2)
 
 
+STOP_KINDS = ("decision", "tool", "pause")
+
+
+def stop(kind, reason):
+    """End the run on purpose. This is no error: the script is not sent back to its author.
+    "decision": a rule of the plan says stop (a gate failed, the data does not fit). The lab head decides how to go on.
+    "tool": a package or program the plan needs is not here. The lab head decides.
+    "pause": the time is nearly used up and finished units lie in /ckpt (unit()). The same script runs again.
+    reason: what was found, with the numbers that matter, in at most 1500 characters."""
+    if kind not in STOP_KINDS:
+        raise ValueError(f"stop kind {kind!r} is not one of {STOP_KINDS}")
+    os.makedirs("/out", exist_ok=True)
+    with open("/out/stop.json", "w") as f:
+        json.dump({"kind": kind, "reason": str(reason)[:1500]}, f)
+    raise SystemExit(75)
+
+
 UNIT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}")
 USED = set()   # unit names called in this process: one name is one computation
 

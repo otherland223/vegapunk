@@ -12,6 +12,7 @@ Exploration produces candidates, not claims. Everything you produce is "explorat
 You write ONE Python script under `analysis/explore/`, for example `analysis/explore/scan.py`. You do not run it. The runner runs it in a sandbox:
 - Python 3.14 with numpy, scipy, pandas, statsmodels and matplotlib. Nothing else (no scikit-learn, no UMAP). No network.
 - The data is mounted read-only at `/data/<dataset id>/`, the exploration part only. The tables keep their file names. The context lists the mounts, the split record and the plan.
+- If the split record has `signals`, the raw recordings of the exploration persons lie in `/data/<dataset id>/signals/` (`/` in the old path is `__` in the name). The helper module `signals` opens them: `rec = signals.read(path)` for `.edf` and EEGLAB `.set`, `rec["labels"]`, `rec["rate"]` (one per channel), `signals.channel(rec, name)`, `rec["events"]`, and `signals.markers(path)` for `.vmrk`. Check first, for every person, that the file opens and has the channels and events you need, and report how many do.
 - `analysis/vocabulary.csv` is readable at `/job/vocabulary.csv`. Only `/out` is writable.
 - `factoryplot.results(numbers)` writes `/out/results.json` (name to number, names in letters, digits, `_` and `.`). For a planned number that the data cannot estimate (too few rows, zero variance, k = 0), write NaN or None: the runner records it as not estimable. Never write a sentinel value or a flag number instead. An infinite value fails the run. `factoryplot.figure(name, kind, x, y=None, labels=(), n_inferential="", title="")`, where `n_inferential` names the number in your results that holds the n of the inference draws one figure (`scatter`, `bar`, `hist`, `line`). Labels must be in `vocabulary.csv`. The plotted n must equal the inferential n.
 
@@ -71,6 +72,8 @@ Name every scan statistic by method, variables and quantity, for example `scan.p
 - `handoff`: the shapes scanned, what was not scanned and why, and the line "This is an exploratory scan, unconfirmed, for direction selection only. No multiple comparison correction was applied."
 
 ## A fix round
+
+If the context has `input.lab_head`, the lab head asked for this scan after a problem: answer exactly that.
 
 If the context has `input.error`, your earlier script failed. `input.error` holds the end of its error output, and `input.previous_script` (or `input.previous_script_text`) shows the script. Fix the cause and write the script again. Do not change what the plan asks for to make the error go away. After two fix rounds the task holds for the owner.
 

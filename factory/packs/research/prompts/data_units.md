@@ -13,7 +13,19 @@ Inventory first: read the README and the codebook, then the column lists. If the
 
 Small datasets (D-040): the split needs at least 50 units. If the right unit has fewer (for example 24 problems), never pick a finer unit that splits one unit's rows apart. In an exploratory project you may set `no_holdout: true` for that dataset: all units then go to exploration, there is no confirmation part, and the report says "no holdout". Say why in `reason`: the report shows it, and the data critic checks the reason and the unit choice. Never pick a coarser unit (site, batch, model) only to fall under the minimum. Rows without a unit id stay in exploration and the report gives their count. The runner refuses `no_holdout` unless the project is exploratory, for a dataset with 50 units or more, and for any confirmatory use of the same record later. Leave it out otherwise.
 
+Part of a record: when the plan fetched only some persons of a record (for example 8 of 24, and the card keeps the others for a later confirmation), set `no_holdout: true` and `part_only: true`. The fetched persons are then explored in full and kept as seen, and the persons not fetched stay unseen. Never set `part_only` when all persons were fetched.
+
 Write a short note to `data/plans/<id>-units.md` with the same content and return its path in `notes_file`.
+
+## The person stands in a file name
+
+Some deposits have one table per person and no person column (BIDS: `sub-001__ses-001__func__..._events.tsv`). Use a `reader` with format `table` and `own_tables: true`, `files` a glob over the table names, `records` the name of the joined table (for example `events`), and a `file_regex` with a group for the person: `(?P<participant_id>[^\W_]+-\d+)` finds `sub-001`. `unit_column` is that group. The runner joins the tables, and each row keeps its `_file`. Every table that `files` matches must name its person, so keep lookup tables out of the glob. If two versions of one table exist (`_events.tsv` and `_events_corrected.tsv`), both are joined: say so in `reason`.
+
+When the person is a part of a column (a `Filename` such as `subject001_REM.edf`), add `value_field` (`Filename`) and `value_regex` (`^(?P<subject>[^\W_]+)_`). `unit_column` is that group. Read in the documentation which part of the name is the person: in `case01_a.edf` it is the second part. Add `own_tables: true` when the table is not inside an archive. An awakening, a session or a file is not a person: use the person as the unit.
+
+## Recordings: signals
+
+Raw recordings (EEG and the like: `.edf`, `.set` with `.fdt`, `.vmrk`, `.vhdr`) need no conversion. Name them in `signals`: `files`, a list of globs over the file paths, and `file_regex`, with a group of the same name as `unit_column` that gives the same id as in the tables. One file name must give one person only, and only recording files count, never tables or archives. Signals are for exploratory projects. The scripts then get the files of the exploration persons in `/data/<id>/signals/`. The rule for literals below holds here too. If a recording cannot be opened by one of the helpers (`.edf`, `.set`), say so.
 
 ## Datasets without tables: the reader spec
 

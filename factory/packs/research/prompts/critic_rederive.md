@@ -34,6 +34,7 @@ Exactly one script, at `script_path` from the context (`reviews/<task_id>/rederi
 
 - Python 3.14 with numpy, scipy, pandas, statsmodels and matplotlib. Nothing else. No network.
 - The data is mounted read-only at `/data/<dataset id>/` (the `mounts` in the context), the exploration part only. The tables keep their file names, as listed in the columns files.
+- If the split record has `signals`, the raw recordings of the exploration persons lie in `/data/<dataset id>/signals/` (`/` in the old path is `__` in the name). The helper module `signals` opens them: `rec = signals.read(path)` for `.edf` and EEGLAB `.set`, `rec["labels"]`, `rec["rate"]` (one per channel), `signals.channel(rec, name)`, `rec["events"]`, and `signals.markers(path)` for `.vmrk`. Check first, for every person, that the file opens and has the channels and events you need, and report how many do.
 - Only `/out` is writable, and `/ckpt` for finished units (see "Long runs" below). Write nothing anywhere else.
 - Import `factoryplot` and call `factoryplot.results({...})` once, with every number you derive. A value is a finite number. For a planned number that the data cannot estimate (too few rows, zero variance, k = 0), write NaN or None: the runner records it as not estimable. Never write a sentinel value or a flag number instead. An infinite value fails the run. The runner compares not estimable with not estimable as a match, and not estimable against a number as a difference. Tolerances come only from the plan, a tolerance you write is ignored. Make no figures (your sandbox has no vocabulary file).
 
@@ -46,7 +47,7 @@ The run fails if the script errors, writes outside `/out` or writes no number.
 Independence rules:
 - Start from the raw tables in `/data`. Do your own unit counting, aggregation, exclusions and missing value handling, as the plan states them. Map column names from the columns files exactly. A planned column you cannot find exactly is an integrity failure: stop with a clear error that names it.
 - Use a different route where it computes the same quantity. Examples: a closed form instead of a library call, numpy instead of statsmodels for a regression coefficient, your own formula for a CI from the estimate and its SE. The quantity must be the same as the plan's, or the comparison is meaningless.
-- Do not import any module from the project repo. Only the standard library, the listed packages and `factoryplot`.
+- Do not import any module from the project repo. Only the standard library, the listed packages, `factoryplot` and `signals`.
 - Set a seed. For numbers with Monte Carlo error (bootstrap, permutation p), use the plan's number of draws and use the plan's tolerance, which the runner applies. For exact quantities (n, means, model estimates, test statistics) declare no tolerance. Never widen a tolerance to make a match more likely.
 - If the plan is ambiguous about a number (two readings give different values), pick the reading the plan text supports best and name both in `method_used`.
 
