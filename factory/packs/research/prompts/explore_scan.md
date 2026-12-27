@@ -10,7 +10,7 @@ Exploration produces candidates, not claims. Everything you produce is "explorat
 ## Where the script runs
 
 You write ONE Python script under `analysis/explore/`, for example `analysis/explore/scan.py`. You do not run it. The runner runs it in a sandbox:
-- Python 3.14 with numpy, scipy, pandas, statsmodels and matplotlib. Nothing else (no scikit-learn, no UMAP). No network.
+- If the context has `analysis_packages`, exactly those packages. Otherwise Python 3.14 with numpy, scipy, pandas, statsmodels and matplotlib. Nothing else (no scikit-learn, no UMAP). No network.
 - The data is mounted read-only at `/data/<dataset id>/`, the exploration part only. The tables keep their file names. The context lists the mounts, the split record and the plan.
 - If the split record has `signals`, the raw recordings of the exploration persons lie in `/data/<dataset id>/signals/` (`/` in the old path is `__` in the name). The helper module `signals` opens them: `rec = signals.read(path)` for `.edf` and EEGLAB `.set`, `rec["labels"]`, `rec["rate"]` (one per channel), `signals.channel(rec, name)`, `rec["events"]`, and `signals.markers(path)` for `.vmrk`. Check first, for every person, that the file opens and has the channels and events you need, and report how many do.
 - `analysis/vocabulary.csv` is readable at `/job/vocabulary.csv`. Only `/out` is writable.

@@ -92,6 +92,7 @@ def _main(argv=None):
     a = sub.add_parser("freeze-claude"); a.add_argument("version"); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
     a = sub.add_parser("budget"); a.add_argument("project"); a.add_argument("--sandbox-hours", type=float, required=True); a.add_argument("--source", required=True); a.add_argument("--writer", default="")
     a.add_argument("--minutes", type=float)
+    a = sub.add_parser("analysis-env"); a.add_argument("project"); a.add_argument("name"); a.add_argument("--source", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("resolve"); a.add_argument("forecast", type=int); a.add_argument("outcome", choices=["0", "1", "void"]); a.add_argument("--source", required=True); a.add_argument("--correct")
     a.add_argument("--minutes", type=float)
     a = sub.add_parser("dashboard"); a.add_argument("--out", required=True); a.add_argument("--spec", default="./"); a.add_argument("--interactive", action="store_true")
@@ -434,6 +435,20 @@ def dispatch(con, args):
         con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, source, created) VALUES(?,?,?,?,?,?,?)",
                     (args.project, f"compute budget: one sandbox run may take {args.sandbox_hours:g} h", "compute", "", w, args.source, time.time()))
         print("budget", args.project, int(args.sandbox_hours * 3600), "s")
+    elif args.cmd == "analysis-env":   # the owner's package environment for one exploratory project ("default" goes back)
+        from .core import analysis, owner_actions
+        if gates.in_agent() or not owner_actions.is_owner(args.writer):
+            raise SystemExit("analysis-env refused: an owner setting, not for an agent")
+        if not con.execute("SELECT 1 FROM projects WHERE id=?", (args.project,)).fetchone() or research.mode_of(con, args.project) != "exploratory":
+            raise SystemExit("analysis-env refused: only for an exploratory project")
+        name = "" if args.name == "default" else args.name
+        try:
+            info = analysis.ensure_env(research.env_lock(name))   # built before the project may use it
+        except ValueError as e:
+            raise SystemExit(str(e))
+        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?, 'analysis_env', (SELECT stage FROM projects WHERE id=?), ?, ?, ?)",
+                    (args.project, args.project, json.dumps({"name": name, "lock_sha": info["lock_sha"], "source": args.source}), args.writer, time.time()))
+        print("analysis environment", args.project, args.name, info["python"], info["lock_sha"])
     elif args.cmd == "resolve":
         from .core import forecasts
         out(args, forecasts.resolve(con, args.forecast, args.outcome, args.source, args.correct))
@@ -477,7 +492,7 @@ def dispatch(con, args):
     elif args.cmd == "reproduce":
         from .core import analysis
         # each result's timeout from its runs (8.1). Every number at 1e-9, no plan tolerance (example-2 diagnosis)
-        ok, rows = analysis.reproduce(con, args.project, research.ANALYSIS_LOCK)
+        ok, rows = analysis.reproduce(con, args.project, research.env_lock(research.env_name(con, args.project)))
         for r in rows:
             if r.get("note"):
                 print(f"note {r['run']} {r['name']}: {r['why']}")

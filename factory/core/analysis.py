@@ -16,6 +16,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -54,6 +55,12 @@ def sha_file(p):
 
 # ---------------- pinned environment ----------------
 
+def lock_python(lock):
+    """The Python an environment asks for in its first line ("# python: 3.12"), else the pinned one."""
+    m = re.match(r"# python: (3\.\d+(\.\d+)?)\s*$", Path(lock).read_text().split("\n", 1)[0])
+    return m.group(1) if m else PYTHON_PIN
+
+
 def ensure_env(lock):
     """Build the venv for a lock file once (under a file lock), return its description."""
     lock = Path(lock)
@@ -69,7 +76,7 @@ def ensure_env(lock):
         if ok.exists():
             return json.loads(ok.read_text())
         shutil.rmtree(venv, ignore_errors=True)
-        subprocess.run(["uv", "venv", "-q", "--python", PYTHON_PIN, str(venv)], check=True, timeout=600)
+        subprocess.run(["uv", "venv", "-q", "--python", lock_python(lock), str(venv)], check=True, timeout=600)
         subprocess.run(["uv", "pip", "install", "-q", "--require-hashes", "-r", str(lock)], check=True, timeout=1800,
                        env=dict(os.environ, VIRTUAL_ENV=str(venv)))
         py = subprocess.run([str(venv / "bin" / "python"), "-c", "import sys; print(sys.version.split()[0])"],

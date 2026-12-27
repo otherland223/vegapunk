@@ -1287,7 +1287,7 @@ def _run(ctx, wt, script_rel, vocabulary=True, required=(), kind="run_script"):
     script = Path(wt) / script_rel
     if not script.is_file():
         raise data.DataError(f"script {script_rel} is not in the project repo")
-    env = analysis.ensure_env(ANALYSIS_LOCK)
+    env = analysis.ensure_env(env_lock(ctx.get("analysis_env")))
     run_id = os.environ["FACTORY_RUN_ID"]
     out = analysis.RESULTS_ROOT / "tmp" / run_id
     mounts = _grants(ctx)
@@ -1412,23 +1412,40 @@ def next_steps(con, pid, st, task, run_id, steps):
     return "requeued"
 
 
-def analysis_packages():
-    """The packages of the analysis environment, from its lock file."""
-    return sorted(set(re.findall(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)==", ANALYSIS_LOCK.read_text(), re.M))) if ANALYSIS_LOCK.is_file() else []
+def env_lock(name=None):
+    """The lock file of a named analysis environment under envs/, None is the default one."""
+    if not name:
+        return ANALYSIS_LOCK
+    f = Path(__file__).resolve().parent / "envs" / name / "requirements.lock"
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", name) or not f.is_file():
+        raise ValueError(f"no analysis environment {name!r}")
+    return f
+
+
+def env_name(con, pid):
+    """The environment the owner chose for an exploratory project (`factory analysis-env`), None is the default one."""
+    r = con.execute("SELECT body FROM records WHERE project=? AND kind='analysis_env' AND writer LIKE 'owner%' ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+    return (json.loads(r["body"])["name"] or None) if r and mode_of(con, pid) == "exploratory" else None
+
+
+def analysis_packages(name=None):
+    """The packages of an analysis environment, from its lock file."""
+    f = env_lock(name)
+    return sorted(set(re.findall(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)==", f.read_text(), re.M))) if f.is_file() else []
 
 
 PACKAGE_NAMES = {"sklearn": "scikit-learn", "cv2": "opencv-python", "pil": "pillow", "yaml": "pyyaml", "dateutil": "python-dateutil",
-                 "mpl-toolkits": "matplotlib", "pylab": "matplotlib"}
+                 "mpl-toolkits": "matplotlib", "pylab": "matplotlib", "xgboost": "xgboost-cpu"}
 NO_PACKAGE = {"", "python", "python3", "none", "standard", "stdlib", "standard-library", "n/a", "factoryplot", "signals"}
 
 
-def missing_packages(names):
+def missing_packages(names, env=None):
     """The named packages the analysis environment does not have. An entry may hold a version or a list."""
     import sys
     def norm(n):
         n = re.split(r"[ =<>~!\[.;(]", n.strip().lower().replace("standard library", "stdlib"))[0].replace("_", "-")
         return PACKAGE_NAMES.get(n, n)
-    have = {norm(p) for p in analysis_packages()} | {norm(m) for m in sys.stdlib_module_names} | NO_PACKAGE
+    have = {norm(p) for p in analysis_packages(env)} | {norm(m) for m in sys.stdlib_module_names} | NO_PACKAGE
     items = [x.strip() for n in names for x in re.split(r",(?![^\[]*\])(?!\s*[<>=!~])", n)]
     return sorted({x for x in items if norm(x) not in have})
 
@@ -3353,7 +3370,7 @@ def build_prompt(con, proj, task, inp):
                 body = {"script": json.loads(src["body"])["script"] if src else (MAIN_PY if conf else ""), "grants": grants,
                         "source": "explore" if src and src["kind"] == "explore_scan" else "analysis",
                         "deliver": ordered_numbers(con, proj, task["stage"]) if not src or src["kind"] != "explore_scan" else [], "required": sorted(key_numbers(plan)), "primary": primary_key(con, proj["id"]),
-                        "mode": mode_of(con, proj), "project": proj["id"], "sandbox_seconds": sb}
+                        "mode": mode_of(con, proj), "project": proj["id"], "sandbox_seconds": sb, "analysis_env": env_name(con, proj["id"])}
                 ids = [x["id"] for x in (acc, src, plan) if x]
                 sb_ev = send_back_event(con, proj["id"]) if not conf and task["stage"] == "5-analysis" else None
                 old = result_of_run(con, proj["id"], sb_ev["main_run"]) if sb_ev and body["source"] == "analysis" else None
@@ -3368,7 +3385,8 @@ def build_prompt(con, proj, task, inp):
             claimed = {k: v for k, v in (json.loads(res["body"])["numbers"] if res else {}).items() if k in keys}
             body = {"script": json.loads(red["body"])["script"] if red else "", "grants": grants, "claimed": claimed,
                     "tolerances": plan_tolerances(plan), "result_run": res["run"] if res else None, "mode": mode_of(con, proj),
-                    "project": proj["id"], "sandbox_seconds": sb, "analyst_out": analyst_out_context(con, proj, res)}
+                    "project": proj["id"], "sandbox_seconds": sb, "analysis_env": env_name(con, proj["id"]),
+                    "analyst_out": analyst_out_context(con, proj, res)}
             return json.dumps(body), [x["id"] for x in (acc, res, red) if x]
         if tt == "build_report":
             ctx = report_context(con, proj)
@@ -3425,10 +3443,12 @@ def build_prompt(con, proj, task, inp):
         ctx["limits"] = limits(con, proj["id"], task["stage"])
     if tt in ("analysis_plan", "analysis_script", "explore_scan"):
         if mode_of(con, proj) == "exploratory":
-            ctx["analysis_packages"] = analysis_packages()
+            ctx["analysis_packages"] = analysis_packages(env_name(con, proj["id"]))
         if tt != "analysis_plan" and ordered_numbers(con, proj, task["stage"]):
             ctx["deliver"] = ordered_numbers(con, proj, task["stage"])
         ctx["sandbox_seconds"] = sandbox_seconds(con, proj["id"])   # the wall budget of one sandbox run (owner setting)
+    if tt == "critic_rederive" and is_project(proj) and env_name(con, proj["id"]):   # a list of packages is no result: the critic stays blind
+        ctx["analysis_packages"] = analysis_packages(env_name(con, proj["id"]))
     if tt == "lab_head":   # the owner's answers, so the lab head does not ask again (PHASE4-LOG 28)
         ctx["owner_decisions"], omitted = owner_decisions(con, proj)
         if omitted:
@@ -3747,9 +3767,9 @@ def check_output(con, proj, task, out, wt):
     if tt == "analysis_plan":
         if out.get("plan_file") != "analysis/plan.md" or "analysis/plan.md" not in changed:
             p.append("the plan must be written by this run to analysis/plan.md")
-        lack = missing_packages(out.get("packages") or []) if mode_of(con, proj) == "exploratory" else []
+        lack = missing_packages(out.get("packages") or [], env_name(con, proj["id"])) if mode_of(con, proj) == "exploratory" else []
         if lack:
-            p.append(f"the analysis environment does not have {lack}. It has: {', '.join(analysis_packages())}. Plan the analysis with these. If "
+            p.append(f"the analysis environment does not have {lack}. It has: {', '.join(analysis_packages(env_name(con, proj['id'])))}. Plan the analysis with these. If "
                      "the question cannot be answered without the missing ones, write the plan up to that point, leave them out of `packages` "
                      "and say in the handoff which package is needed and why: the lab head and the owner decide")
         if not out.get("numbers"):

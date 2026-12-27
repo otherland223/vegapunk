@@ -32,7 +32,7 @@ Exactly one script, at `script_path` from the context (`reviews/<task_id>/rederi
 
 ## Where the script runs
 
-- Python 3.14 with numpy, scipy, pandas, statsmodels and matplotlib. Nothing else. No network.
+- If the context has `analysis_packages`, exactly those packages. Otherwise Python 3.14 with numpy, scipy, pandas, statsmodels and matplotlib. Nothing else. No network.
 - The data is mounted read-only at `/data/<dataset id>/` (the `mounts` in the context), the exploration part only. The tables keep their file names, as listed in the columns files.
 - If the split record has `signals`, the raw recordings of the exploration persons lie in `/data/<dataset id>/signals/` (`/` in the old path is `__` in the name). The helper module `signals` opens them: `rec = signals.read(path)` for `.edf` and EEGLAB `.set`, `rec["labels"]`, `rec["rate"]` (one per channel), `signals.channel(rec, name)`, `rec["events"]`, and `signals.markers(path)` for `.vmrk`. Check first, for every person, that the file opens and has the channels and events you need, and report how many do.
 - Only `/out` is writable, and `/ckpt` for finished units (see "Long runs" below). Write nothing anywhere else.
