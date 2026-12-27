@@ -179,6 +179,23 @@ def check_analysis_env(pack):
     return ok, f"env {root} for {shown(lock, 'FACTORY_ANALYSIS_LOCK')}" + ("" if ok else " is missing (run `factory env`)")
 
 
+def check_sandbox(pack):
+    """A small script really runs in the analysis sandbox: an environment can be built and still not start there."""
+    import tempfile
+    from . import analysis
+    root = analysis.ENV_ROOT / analysis.sha_file(Path(pack.ANALYSIS_LOCK))[:16]
+    if not (root / "ready.json").is_file():
+        return False, "no analysis environment (run `factory env`)"
+    with tempfile.TemporaryDirectory(prefix="factory-selfcheck-") as d:
+        script = Path(d) / "hello.py"
+        script.write_text("import sys, numpy\nopen('/out/hello.txt', 'w').write(sys.version.split()[0])\n")
+        rep = analysis.run(script, {}, Path(d) / "out", {"venv": str(root / "venv")}, timeout=60)
+        f = Path(d) / "out" / "hello.txt"
+        if rep["returncode"] != 0 or not f.is_file():
+            return False, f"a script does not run in the sandbox (exit {rep['returncode']}): {rep['stderr'][-300:].strip()}"
+        return True, f"a script ran in the sandbox with Python {f.read_text()}"
+
+
 def check_guard_and_units():
     from .runner import GUARD
     miss = [u for u in UNIT_FILES if not (REPO / u).is_file()]
@@ -482,6 +499,7 @@ def checks(pack, quick=False):
     L = [("ledger and audit", ledger),
          ("claude code version", check_claude_version),
          ("analysis env", lambda: check_analysis_env(pack)),
+         ("sandbox", lambda: check_sandbox(pack)),
          ("guard and unit files", check_guard_and_units),
          ("spec parts", check_parts),
          ("prompt provenance", lambda: check_prompts(pack)),

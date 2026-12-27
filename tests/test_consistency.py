@@ -348,6 +348,27 @@ class Selfcheck(unittest.TestCase):
         (root / "ready.json").write_text("{}")
         self.assertTrue(selfcheck.check_analysis_env(p)[0])
 
+    def test_the_sandbox_line_runs_a_script(self):
+        from factory.core import analysis
+        lock = TMP / "sandbox.lock"
+        lock.write_text("pinned==2\n")
+        p = type("P", (), {"ANALYSIS_LOCK": lock})
+        self.assertFalse(selfcheck.check_sandbox(p)[0])           # no environment
+        root = analysis.ENV_ROOT / analysis.sha_file(lock)[:16]
+        root.mkdir(parents=True)
+        (root / "ready.json").write_text("{}")
+
+        def ran(script, mounts, out, env, timeout):
+            out.mkdir()
+            (out / "hello.txt").write_text("3.14.8")
+            return {"returncode": 0, "stderr": ""}
+        with mock.patch.object(analysis, "run", side_effect=ran):
+            self.assertEqual(selfcheck.check_sandbox(p), (True, "a script ran in the sandbox with Python 3.14.8"))
+        with mock.patch.object(analysis, "run", return_value={"returncode": 127, "stderr": "prlimit: failed to execute python"}):
+            ok, detail = selfcheck.check_sandbox(p)
+        self.assertFalse(ok)
+        self.assertIn("failed to execute python", detail)
+
     # ---------- the full-only lines ----------
     def test_suite_step_keeps_the_floor_and_a_timeout(self):
         seen = TMP / "seen.json"
