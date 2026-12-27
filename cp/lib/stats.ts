@@ -64,12 +64,15 @@ export class Stats {
 // ---------- triage of the open points ----------
 // The ledger keeps a point open until it is answered, also when its task has moved on. This says what the ledger
 // knows about that. Nothing is hidden: the page lists the overtaken points too, with every button.
-export function triage(point: any, project: any, task: any, body: any = {}): { live: boolean; why: string } {
+export function triage(point: any, project: any, task: any, body: any = {}, main = ""): { live: boolean; why: string } {
   if (project && ["reported", "stopped", "dropped"].includes(project.status)) return { live: false, why: `the project is ${project.status}` };
   if (task && !["hold", "quarantine", "failed"].includes(task.status)) return { live: false, why: `task ${task.id} is ${task.status} now` };
   // the factory refuses the answer to a round limit of a stage that the project is not at (software pack, apply_answer)
   if (body.action === "round_limit" && body.stage && project?.stage && body.stage !== project.stage && body.reopen_from !== project.stage)
     return { live: false, why: `it is about ${body.stage}, the project is at ${project.stage}` };
+  // it asks about the numbers of one run; a newer analysis has other numbers and is compared on its own
+  const about = String(body.action || "").match(/^carried_primary:(r[0-9]{14}-[0-9a-f]{6})$/);
+  if (about && main && about[1] !== main) return { live: false, why: "a newer analysis run has replaced the one it asks about" };
   return { live: true, why: "" };
 }
 export function pointTask(point: any): number | null {   // the runner writes "Task <id> (<type>) is on hold: ..."

@@ -61,7 +61,11 @@ function marks(html: string, strength: Map<string, string>): string {
     .replace(/(-?\d[\d.,]*(?:e-?\d+)?)((?: \((?:not re-derived|differs from the re-derivation|differs)\))+)/g, (_, n, tag) => (tag.includes("differs")
       ? `<span class="nd" title="The re-check gave a different number">${n}</span>` : `<span class="nr" title="Not re-checked">${n}</span>`)))).join("");
 }
-export function plainWords(src: string): string { return src.match(/^In plain language:\s*(\S.*)$/m)?.[1] ?? ""; }
+export function plainWords(src: string): string { return src.match(/^In plain (?:language|words):\s*(\S.*)$/m)?.[1] ?? ""; }
+// the report itself says, before its appendix, that its question got no answer; the sentence that says so
+export function opened(src: string): string {
+  return src.split(/^## Appendix/im)[0].match(/[^.\n]*\bthe (?:\w+ ){0,2}question (?:is|remains|stays|was left) (?:still )?(?:unanswered|open)\b[^.\n]*\./i)?.[0].replace(/\s*\[C\d+\]/g, "").trim() ?? "";
+}
 
 export function report(m: Model | null, project: string, src: string, w: ProjectWords): string {
   const parts = split(src.replace(/\r/g, "").slice(0, 600_000), "##"), full = parts[0].src.match(/^#\s+(.+)$/m)?.[1] || "", lead = parts[0].src.replace(/^#\s+.+$/m, "").trim();

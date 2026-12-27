@@ -12,7 +12,7 @@ export type State = "you" | "run" | "pause" | "stop" | "done";
 export type Kind = "r" | "e" | "s";
 export type Proj = {
   id: string; code: string; title: string; ask: string; lab: string; kind: string; belt: Kind; status: string; stage: string; at: number; count: string; mode: string;
-  state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; view: any;
+  full: string; state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; view: any;
 };
 export type Design = { id: string; sha: string; pilot: boolean; trials: number; accepted: boolean; signed: boolean; done: number; open: number };
 export type Card = { key: string; project: string; point: any | null; design: Design | null; words: CardWords | null; repeats: number[]; created: number };
@@ -34,6 +34,11 @@ const RECENT = 14 * 86400;   // an open note older than this no longer calls for
 
 const parse = (s: unknown): any => { try { const v = JSON.parse(String(s ?? "null")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
 
+export function short(s: string, max: number): string {   // never cuts inside a word
+  const t = s.replace(/\s+/g, " ").trim();
+  return t.length <= max ? t : t.slice(0, max).replace(/\s+\S*$/, "").replace(/\s*\([^()]*$/, "").replace(/[\s,;:\-]+$/, "") + "…";
+}
+
 export function codeOf(id: string): string {   // "example-15" is Z13, "z90" is Z14, "moss-01" is M01
   const last = id.split("-").pop() || id;
   return (/^[a-z]{1,2}\d+$/i.test(last) ? last : /^\d+$/.test(last) ? id[0] + last : id).toUpperCase().slice(0, 6);
@@ -54,7 +59,16 @@ export class Model {
   get words(): Words { return loadWords(this.cfg.control); }
   stopped(): boolean { return existsSync(join(this.cfg.state, "STOP")); }
   running(): any[] { return (this.views.overview?.running || []) as any[]; }
-  ledgerProjects(): any[] { return (this.views.overview?.projects || []) as any[]; }
+  ledgerProjects(): any[] { const gone = this.retired(); return ((this.views.overview?.projects || []) as any[]).filter((p) => !gone.has(p.id)); }
+
+  // What was never a study: a test run once wrote its own projects into the real ledger, and the owner retired them with
+  // the words below. Only a stopped project with exactly this decision about itself is left out, so a real study that is
+  // merely stopped always stays. Its runs keep their cost in every total.
+  retired(): Set<string> {
+    const said = new Set(this.all("SELECT project, verbatim FROM decisions WHERE verbatim LIKE '%-> stopped: not a study:%'")
+      .filter((d) => new RegExp(`^project ${String(d.project).replace(/[^A-Za-z0-9_-]/g, "\\$&")} \\S+ -> stopped: not a study: `).test(d.verbatim)).map((d) => d.project));
+    return said.size ? new Set(this.all("SELECT id FROM projects WHERE status='stopped'").map((p) => p.id).filter((id) => said.has(id))) : said;
+  }
 
   labKey(lab: string | null): string {   // experiments write the lab as "C", labs as "labC"
     const labs = this.ledgerProjects().filter((p) => p.kind === "lab").map((p) => p.lab);
@@ -112,6 +126,7 @@ export class Model {
     const per = this.stats.perProject(), words = this.words, need = new Set(cards.map((c) => c.project)), run = new Set(this.running().map((r) => r.project));
     const when = new Map(this.stats.reports().map((r) => [r.project, r.t]));
     const pack = this.views.overview?.pack, none = { known: 0, unknown: 0, open: 0, n: 0 };
+    const card = this.db.prepare("SELECT body FROM records WHERE project=? AND kind='card' ORDER BY id LIMIT 1");
     return this.ledgerProjects().filter((p) => p.kind === "project" || p.kind === "experiment").map((p) => {
       const w = words.projects[p.id] || {}, belt: Kind = p.kind === "experiment" ? "e" : pack === "software" ? "s" : "r";
       const d = belt === "e" ? this.design(p.id) : null, s = per.get(p.id), fresh = !!w.stamp && w.stamp === this.stamp(p);
@@ -120,7 +135,9 @@ export class Model {
       const at = d ? d.at : Math.max(0, Math.min(STAGES[belt].length - 1, stages.indexOf(p.stage)));
       const n = d?.now && (d.at === 1 || d.at === 4) ? `${d.now.done}/${Math.max(d.now.trials, d.now.done + d.now.open)}` : "";
       const state: State = reported ? "done" : ["stopped", "dropped"].includes(p.status) || (fresh && w.ended) ? "stop" : need.has(p.id) ? "you" : run.has(p.id) ? "run" : "pause";
-      return { id: p.id, code: w.code || codeOf(p.id), title: w.title || String(p.title).replace(/^[A-Z]{1,2}\d+[: ]+/, ""), ask: w.ask || "", lab: this.labKey(p.lab), kind: p.kind, belt, status: p.status, stage: p.stage,
+      // the ledger cuts the question of a study at 80 characters, its card has all of it
+      const cut = String(p.title).replace(/^[A-Z]{1,2}\d+[: ]+/, ""), asked = p.kind === "project" ? String(parse((card.get(p.id) as any)?.body).question || "").trim() : "", full = cut && asked.startsWith(cut.trim()) ? asked : "";
+      return { id: p.id, code: w.code || codeOf(p.id), title: w.title || (full ? short(full, 80) : cut), full, ask: w.ask || "", lab: this.labKey(p.lab), kind: p.kind, belt, status: p.status, stage: p.stage,
                at, count: n, mode: p.mode, state, words: w, fresh, cost: s?.cost || none, runs: s?.n || 0, failed: s?.failed || 0, last: s?.last || 0, reported: reported ? when.get(p.id) || s?.last || 0 : 0, design: d?.now || null, view: p };
     });
   }
@@ -128,12 +145,12 @@ export class Model {
   // ---------- questions ----------
   // every open point, with what the ledger knows about it. Nothing is dropped: what is not a card is on the notes page.
   points(project = ""): any[] {
-    const pts = ((this.views.points?.points || []) as any[]).filter((p) => !project || p.project === project);
+    const gone = this.retired(), pts = ((this.views.points?.points || []) as any[]).filter((p) => (!project || p.project === project) && !gone.has(p.project));
     const projects = new Map(this.all("SELECT id, status, stage FROM projects").map((p) => [p.id, p]));
     const task = this.db.prepare("SELECT id, status, type FROM tasks WHERE id=?"), rec = this.db.prepare("SELECT created, body FROM records WHERE id=?");
     const out = pts.map((p) => {
       const t = pointTask(p), row = t === null ? null : (task.get(t) as any) || null, r = p.record ? (rec.get(p.record) as any) : null;
-      return { ...p, task: row, created: r?.created ?? 0, body: parse(r?.body), status: projects.get(p.project)?.status, ...triage(p, projects.get(p.project), row, parse(r?.body)) };
+      return { ...p, task: row, created: r?.created ?? 0, body: parse(r?.body), status: projects.get(p.project)?.status, ...triage(p, projects.get(p.project), row, parse(r?.body), this.mainRun(p.project)) };
     }).sort((a, b) => (b.record || 0) - (a.record || 0));
     // the factory asks a round limit again each time it hits it: the newest one stands for all of them
     // Only the software pack closes a copy without an effect: the research pack takes any free answer as "ask me again".
@@ -146,6 +163,11 @@ export class Model {
       else { newest.set(k, p); newest.set(p.project, p); }
     }
     return out;
+  }
+
+  // the run whose numbers are the main result now (the rule of newest_analysis_result in the research pack)
+  mainRun(project: string): string {
+    return this.one("SELECT run FROM records WHERE project=? AND kind='result' AND writer='runner' AND json_valid(body) AND COALESCE(json_extract(body,'$.source'), 'analysis')='analysis' ORDER BY id DESC LIMIT 1", project)?.run || "";
   }
 
   isCard(p: any, now = Date.now() / 1000): boolean {

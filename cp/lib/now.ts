@@ -1,0 +1,81 @@
+// What happens at this moment and what happened since yesterday, from the ledger only.
+import { broke } from "./broke.ts";
+import { dollars, dur, esc, num, plural, stamp, usd } from "./html.ts";
+import { stageWord, type Model, type Proj } from "./model.ts";
+import { dayStart, sumCost, type Cost } from "./stats.ts";
+
+const LEASE = 300;   // LEASE_SECONDS in runner.py: a run at work renews its lease each minute to this long from then
+const QUIET = LEASE + 60;   // longer than this without a sign of life is odd while something should be running
+
+const TASK: Record<string, string> = { trial: "a test run", design_review: "a review of the test plan", meta_audit: "a self-check of the factory", critic: "a review", panel_primed: "a review", panel_unprimed: "a review", review_primed: "a review",
+  review_unprimed: "a review", adjudicator: "the decision over the reviews", lab_head: "the next step of the lab head", critic_rederive: "a second calculation, being written", run_rederive: "a second calculation", analysis_script: "writing the analysis script",
+  run_script: "the analysis script", analysis_plan: "the analysis plan", data_plan: "the data plan", fetch: "loading the data", fetch_docs: "loading documents", write_report: "writing the report", build_report: "building the report", novelty: "the novelty check",
+  interpret: "reading the results", converge: "weighing the claims", verify: "checking the claims", implement: "building the software" };
+export const taskWord = (t: string) => TASK[t] || `${String(t).replace(/_/g, " ")}`;
+export const roleWord = (r: unknown) => { const s = String(r ?? "").replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
+const VERDICT: Record<string, string> = { ACCEPT: "accepted", REVISE: "asked for changes", REJECT: "rejected" };
+export function verdictOf(r: { structured?: unknown }): string { try { return VERDICT[JSON.parse(String(r.structured ?? "null"))?.verdict] || ""; } catch { return ""; } }
+// a review that asked for changes did its own work well, but nobody should read it as "passed"
+export const outcome = (r: any) => (!r.outcome ? "running" : r.outcome !== "passed" ? `<span class="bad">failed</span>` : verdictOf(r) ? `<b>${verdictOf(r)}</b>` : "passed");
+
+// ---------- signs of life ----------
+export function beat(m: Model, run = ""): number {   // the last time a run at work renewed its lease
+  const r = m.one(`SELECT MAX(t.lease_deadline) AS t FROM tasks t JOIN runs u ON u.task=t.id WHERE t.status='running' AND u.ended IS NULL${run ? " AND u.id=?" : ""}`, ...(run ? [run] : []));
+  return r?.t ? r.t - LEASE : 0;
+}
+export function lastEvent(m: Model): number {
+  return Math.max(0, m.one("SELECT MAX(created) AS t FROM events").t || 0, m.one("SELECT MAX(created) AS t FROM records").t || 0, m.one("SELECT MAX(COALESCE(ended, started)) AS t FROM runs").t || 0, beat(m));
+}
+export const ago = (t: number, busy = false) => `<time data-ago="${Number(t)}"${busy ? ` data-quiet="${QUIET}"` : ""}>${dur(Date.now() / 1000 - t)}</time>`;
+export function alive(models: Model[]): string {   // the age of the newest event; amber when a factory at work has gone quiet
+  const now = Date.now() / 1000, all = models.map((m) => ({ busy: m.running().length > 0, t: lastEvent(m) })).filter((x) => x.t), work = all.filter((x) => x.busy);
+  if (!all.length) return `<span class="age">no event yet</span>`;
+  const t = work.length ? Math.min(...work.map((x) => x.t)) : Math.max(...all.map((x) => x.t));
+  return `<span class="age${work.length && now - t > QUIET ? " old" : ""}"><i class="dot${work.length ? " on" : ""}" aria-hidden="true"></i><span class="w">last event </span>${ago(t, work.length > 0)}<span class="w"> ago</span></span>`;
+}
+
+// ---------- a study under way ----------
+export const lastRuns = (m: Model, id: string, n: number): any[] => m.all("SELECT u.*, t.type FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started DESC, u.id DESC LIMIT ?", id, n);
+export function sinceAccepted(m: Model, id: string): { t: number; cost: Cost } | null {
+  const t = m.one("SELECT MAX(created) AS t FROM events WHERE project=? AND kind='advanced'", id)?.t;
+  return t ? { t, cost: sumCost(m.all("SELECT u.cost_usd, u.ended FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND u.started>=?", id, t)) } : null;
+}
+export function atWork(m: Model, p: Proj): string {
+  const live = m.running().filter((r) => r.project === p.id);
+  if (live.length) return live.map((r) => { const b = beat(m, r.run), quiet = b > 0 && Date.now() / 1000 - b > QUIET;
+    return `<p class="say">${esc(roleWord(r.role))}: ${esc(taskWord(r.type))}</p><p class="mut">For <time data-since="${Number(r.started)}">${dur(Date.now() / 1000 - r.started)}</time>. ${b ? `<span class="age${quiet ? " old" : ""}">Last sign of life ${ago(b, true)} ago.</span>` : "No sign of life is recorded."}${r.run ? ` <a href="/run/${esc(r.run)}">Open this run</a>` : ""}</p>`; }).join("");
+  const [r] = lastRuns(m, p.id, 1), next = m.one("SELECT type FROM tasks WHERE project=? AND status IN ('queued','ready') ORDER BY id LIMIT 1", p.id);
+  return `<p class="say">Nothing is running.</p><p class="mut">${r ? `The last run ended ${ago(r.ended || r.started)} ago: ${esc(roleWord(r.role))}, ${esc(taskWord(r.type || ""))}, ${r.outcome === "passed" ? verdictOf(r) || "passed" : "failed"}.` : "No run yet."}${next ? ` Next in line: ${esc(taskWord(next.type))}.` : ""}</p>`;
+}
+export function runTable(rs: any[]): string {
+  return `<div class="wide"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th><th>Why</th><th class="n">Cost</th></tr></thead><tbody>${rs.map((r) => `<tr><td><a href="/run/${esc(r.id)}">${stamp(r.started)}</a></td><td>${esc(roleWord(r.role))}</td><td>${esc(taskWord(r.type || ""))}</td><td>${outcome(r)}</td><td>${r.outcome === "failed" ? esc(broke(r)) : ""}</td><td class="n">${esc(r.ended ? usd(r.cost_usd) : "not known yet")}</td></tr>`).join("")}</tbody></table></div>`;
+}
+// failed runs by what broke, the most frequent first
+export function failures(m: Model, id: string): { n: number; html: string } {
+  const all = m.all("SELECT u.id, u.role, u.started, u.ended, u.reason, u.failure_class, u.cost_usd FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND u.outcome='failed' ORDER BY u.started DESC", id), by = new Map<string, any[]>();
+  for (const r of all) { const k = broke(r); by.set(k, [...(by.get(k) || []), r]); }
+  return { n: all.length, html: [...by].sort((a, b) => b[1].length - a[1].length).map(([why, rs]) => `<details class="fail" data-key="fail-${esc(why)}"><summary><span>${esc(why)}</span><span class="mut">${num(rs.length)}×</span><span class="mut">${esc(dollars(sumCost(rs)))}</span></summary><ul class="plain">${
+    rs.slice(0, 50).map((r) => `<li><a href="/run/${esc(r.id)}">${stamp(r.started)}</a> ${esc(roleWord(r.role))} <span class="mut mono">${esc(String(r.reason || "no message").replace(/\s+/g, " ").slice(0, 160))}</span></li>`).join("")}${rs.length > 50 ? `<li class="mut">and ${num(rs.length - 50)} older ones</li>` : ""}</ul></details>`).join("") };
+}
+
+// ---------- since yesterday ----------
+type Seen = { m: Model; projects: Proj[]; stuck: Set<string> };
+const names = (ps: Proj[]) => { const c = ps.map((p) => p.code), k = c.length > 4 ? [...c.slice(0, 3), `${c.length - 3} more`] : c; return k.length < 2 ? k.join("") : `${k.slice(0, -1).join(", ")} and ${k[k.length - 1]}`; };
+export function yesterday(vs: Seen[], now = Date.now() / 1000): string {
+  const from = dayStart(now, -1), all = vs.flatMap((v) => v.projects.map((p) => ({ v, p }))), ids = new Map(all.map((x) => [x.p.id, x.p]));
+  const done = all.filter((x) => x.p.state === "done" && x.p.reported >= from).map((x) => x.p), gone = new Set(done.map((p) => p.id)), pick = (kind: string) => new Set(vs.flatMap((v) => v.m.all("SELECT DISTINCT project FROM events WHERE kind=? AND created>=?", kind, from).map((r) => String(r.project))));
+  const adv = pick("advanced"), end = pick("project_stopped"), moved = all.filter((x) => adv.has(x.p.id) && !gone.has(x.p.id)).map((x) => x.p), ended = all.filter((x) => end.has(x.p.id) && x.p.state === "stop").map((x) => x.p), stuck = all.filter((x) => x.v.stuck.has(x.p.id)).map((x) => x.p);
+  const runs = vs.flatMap((v) => v.m.stats.runsSince(from).map((r) => ({ r, v }))), total = sumCost(runs.map((x) => x.r)), by = new Map<string, any[]>();
+  for (const { r, v } of runs) {
+    const p = ids.get(r.project), l = p ? null : v.m.ledgerProjects().find((x) => x.id === r.project);
+    const k = p ? r.project : v.m.retired().has(r.project) ? "\u0000A test accident, not a study" : l?.kind === "lab" ? `\u0000${v.m.labName(l.lab)}, own work` : l?.kind === "meta" ? "\u0000Self-checks of the factory" : `\u0000${r.project}`;
+    by.set(k, [...(by.get(k) || []), r]);
+  }
+  const say = [done.length ? `${names(done)} finished.` : "", moved.length ? `${names(moved)} moved to another stage.` : "", stuck.length ? `${names(stuck)} got stuck.` : "", ended.length ? `${names(ended)} ended early.` : "",
+    total.n ? `${spent(total)} spent.` : "Nothing was spent."].filter(Boolean).join(" ");
+  const at = (p: Proj) => (gone.has(p.id) ? "finished" : stuck.includes(p) ? `needs you at ${stageWord(p.belt, p.at)}` : p.state === "stop" ? "ended early" : `${p.state === "run" ? "running" : "waiting"} at ${stageWord(p.belt, p.at)}`);
+  const rows = [...by].map(([k, rs]) => ({ k, c: sumCost(rs) })).sort((a, b) => b.c.known - a.c.known);
+  return `<details class="yday" data-key="yday"><summary><b>Since yesterday:</b> ${esc(say)}</summary>${rows.length ? `<div class="wide"><table><tbody>${rows.map(({ k, c }) => { const p = ids.get(k); return `<tr><td>${p ? `<a href="/project/${esc(p.id)}">${esc(p.code)}</a> ${esc(p.title)}` : esc(k.replace("\u0000", ""))}</td><td class="mut">${p ? at(p) : ""}</td><td class="n">${plural(c.n, "run")}</td><td class="n">${esc(dollars(c))}</td></tr>`; }).join("")}</tbody></table></div>` : ""}${blind(total)}</details>`;
+}
+export const spent = (c: Cost) => dollars({ ...c, unknown: c.unknown + c.open === c.n ? c.unknown : 0 });   // the known part; what is not known is said beside it
+export const blind = (c: Cost) => (c.unknown && c.unknown < c.n ? `<p class="mut s">${plural(c.unknown, "run has", "runs have")} no known cost and ${c.unknown === 1 ? "is" : "are"} not in the sum.</p>` : "");
