@@ -2,15 +2,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { lanes } from "../lib/belts.ts";
 import { broke } from "../lib/broke.ts";
 import { check, clean, explain, group, rounds } from "../lib/decide.ts";
 import { Model, short } from "../lib/model.ts";
-import { failures, verdictOf } from "../lib/now.ts";
+import { failures, lastEvent, sinceYesterday, verdictOf } from "../lib/now.ts";
+import { pace } from "../lib/pace.ts";
 import { Pages } from "../lib/pages.ts";
+import { about, context, doc, docs, gist, progress, related, visits } from "../lib/story.ts";
 import { opened, plainWords } from "../lib/study.ts";
 
 const NOW = Date.now() / 1000, STAGES = ["0-question", "1-novelty", "2-data", "3-design", "4-access", "5-analysis", "6-claims"], EVIL = `<img src=x onerror=alert(1)>`;
@@ -22,7 +24,7 @@ function setup() {
     CREATE TABLE runs(id TEXT PRIMARY KEY, task INTEGER, role TEXT, started REAL, ended REAL, outcome TEXT, failure_class TEXT, cost_usd REAL, structured TEXT, reason TEXT);
     CREATE TABLE records(id INTEGER PRIMARY KEY, project TEXT, kind TEXT, stage TEXT, body TEXT, run TEXT, created REAL, writer TEXT);
     CREATE TABLE events(id INTEGER PRIMARY KEY, project TEXT, kind TEXT, body TEXT, created REAL);
-    CREATE TABLE decisions(id INTEGER PRIMARY KEY, project TEXT, verbatim TEXT, writer TEXT, source TEXT);`);
+    CREATE TABLE decisions(id INTEGER PRIMARY KEY, project TEXT, verbatim TEXT, writer TEXT, source TEXT, record INTEGER, created REAL);`);
   const state = mkdtempSync(join(tmpdir(), "cp-decide-")), control = join(state, "control"); mkdirSync(control);
   const x = {
     db, points: [] as any[], running: [] as any[], words: null as any,
@@ -140,4 +142,58 @@ test("the stop is on every page, says what it does and needs no reason", () => {
 
 test("text of agents is quoted only when it reads as a sentence", () => {
   assert.equal(clean("The check failed (record 12). More."), "The check failed."); assert.equal(clean("h1_D_a is null."), "");
+});
+
+const move = (x: ReturnType<typeof setup>, to: string, at: number, o: any = {}) => x.db.prepare("INSERT INTO events(project, kind, body, created) VALUES('labA-a1','advanced',?,?)").run(JSON.stringify({ frm: o.frm, to, by: "lifecycle", ...o }), at);
+
+test("since yesterday: what finished, moved, got stuck and what it cost, as data", () => {
+  const x = setup(); for (const id of ["labA-a1", "labA-a2"]) x.project(id); x.project("labA-a3", { status: "reported", stage: "reported" });
+  const now = Date.now() / 1000; move(x, "5-analysis", now - 1); x.run(1, "labA-a1", { at: now - 0.9, cost: 3 }); x.run(2, "labA-a2", { at: now - 0.8, cost: null });
+  x.db.prepare("INSERT INTO events(project, kind, body, created) VALUES('labA-a3','advanced',?,?)").run(JSON.stringify({ to: "reported" }), now - 1);
+  const m = x.model(), d = sinceYesterday([{ m, projects: m.projects(), stuck: new Set(["labA-a2"]) }]);
+  assert.match(d.say, /A3 finished\. A1 moved to another stage\. A2 got stuck\. \$3 spent\./); assert.deepEqual(d.rows.map((r) => [r.code, r.cost.n]), [["A1", 1], ["A2", 1]]); assert.equal(d.total.unknown, 1);
+  assert.ok(Math.abs(lastEvent(m) - now) < 2);
+});
+
+test("rounds count from the time a study came to its stage", () => {
+  const x = setup(); x.project("labA-a1"); revise(x, 1, "Before."); move(x, "5-analysis", NOW - 98.5); revise(x, 2, "After."); revise(x, 3, "Again.");
+  const m = x.model(); assert.equal(pace(m, m.projects(), []).get("labA-a1")!.rounds, 2);
+});
+
+test("the story of a study: parts with dates and cost, each send-back, each answer, the long wait and the way back", () => {
+  const x = setup(), t = NOW - 6 * 86400; x.project("labA-a1", { stage: "3-design" });
+  move(x, "5-analysis", t, { frm: "3-design" }); x.run(1, "labA-a1", { at: t + 10 });
+  const back = x.run(2, "labA-a1", { at: t + 20 }); x.rec("labA-a1", "verdict", { verdict: "REVISE", role: "critic", findings: [{ severity: "major", issue: `The second calculation did not match the first one. ${EVIL}`, fix: "Do it again." }] }, { run: back, at: t + 21 });
+  const q = x.rec("labA-a1", "interaction_point", { question: "May the plan change?", answer: "yes", decision: 1 }, { at: t + 30 });
+  x.db.prepare("INSERT INTO decisions(id, project, verbatim, writer, record, created) VALUES(1,'labA-a1','A1: yes','owner:web',?,?)").run(q, t + 86400);
+  x.db.prepare("INSERT INTO decisions(id, project, verbatim, writer, created) VALUES(2,'labA-a1','task 7 queued -> cancelled: replaced','owner',?)").run(t + 86400);
+  move(x, "3-design", t + 86401, { frm: "5-analysis", by: "owner answer record 3", owner_note: "Change the plan once." }); x.run(3, "labA-a1", { at: t + 4 * 86400, stage: "3-design", outcome: "failed", reason: "script main.py failed (exit 1)", cost: 1 });
+  x.rec("labA-a1", "handoff", { role: "analyst", text: `The new plan is ready for the review. ${EVIL}` }, { stage: "3-design", run: RUN(3), at: t + 4 * 86400 });
+  const m = x.model(), p = m.projects()[0], vs = visits(m, p), h = progress(m, p);
+  assert.deepEqual(vs.map((v) => [v.name, v.runs.length]), [["Design", 0], ["Analysis", 2], ["Design", 1]]);
+  for (const say of [/The AI reviewer asked for changes\.<\/b> The second calculation did not match the first one\./, /You answered: yes\.<\/b> May the plan change\? It had waited 23h/, /1 task was cancelled/, /Went back to Design, by your answer/, /Nothing ran for 4\.0 d/, /1 run failed or paused, \$1/, /Latest note of the analyst:<\/span> The new plan is ready for the review\./, /Sent back once\./]) assert.match(h, say);
+  assert.ok(h.includes(`href="/run/${back}"`) && !h.includes(EVIL));
+  assert.ok(["about", "now", "progress", "context"].every((a) => new Pages([m]).project("labA-a1")!.includes(`id="${a}"`)));
+});
+
+test("what a study is about: the plain words when there are some, else the card in the lab's own words", () => {
+  const x = setup(); x.project("labA-a1"); x.project("labA-a2"); x.rec("labA-a1", "card", { question: `Does it work? ${EVIL}`, data: "8 people", unblocks: "Helps A2." });
+  let m = x.model(), a = about(m, m.projects()[0], (i) => i); assert.ok(a.includes("In the lab’s own words.") && a.includes("8 people") && !a.includes(EVIL));
+  assert.deepEqual(related([{ m, projects: m.projects() }], m.projects()[0]).helps, ["labA-a2"]); assert.deepEqual(related([{ m, projects: m.projects() }], m.projects()[1]).named, ["labA-a1"]);
+  x.words = { projects: { "labA-a1": { about: [{ h: "Why it matters", t: `Because ${EVIL}` }] } } }; m = x.model(); a = about(m, m.projects()[0], (i) => i);
+  assert.ok(a.indexOf("Why it matters") < a.indexOf("The same in the lab’s own words") && !a.includes(EVIL));
+});
+
+test("only plain text files inside the folder of a study can be read", () => {
+  const x = setup(); x.project("labA-a1"); const m = x.model(), root = join(m.cfg.state, "projects", "labA-a1"); mkdirSync(join(root, "notes"), { recursive: true }); mkdirSync(join(root, ".git"));
+  writeFileSync(join(m.cfg.state, "secret.md"), "secret"); writeFileSync(join(root, "notes", "a.md"), `# Note\n${EVIL}`); writeFileSync(join(root, "people.csv"), "1"); writeFileSync(join(root, ".git", "x.md"), "1"); writeFileSync(join(root, "big.txt"), "x".repeat(1_000_001));
+  symlinkSync(join(m.cfg.state, "secret.md"), join(root, "link.md")); symlinkSync(m.cfg.state, join(root, "out"));
+  assert.deepEqual(docs(m, "labA-a1").map((d) => d.path), ["notes/a.md"]);
+  for (const f of ["../../secret.md", "link.md", "out/secret.md", ".git/x.md", "people.csv", "big.txt", "notes/../notes/a.md"]) assert.equal(doc(m, "labA-a1", f), null, f);
+  const h = new Pages([m]).file("labA-a1", "notes/a.md")!; assert.ok(h.includes("Note") && !h.includes(EVIL)); assert.equal(new Pages([m]).file("..", "secret.md"), null);
+  assert.ok(context(m, m.projects()[0], [{ m, projects: m.projects() }], (i) => i).includes('href="/project/labA-a1/file/notes/a.md"'));
+});
+
+test("a short quote is a sentence that stands alone, without decision codes", () => {
+  assert.equal(gist("D-048: the main number cannot be estimated"), "the main number cannot be estimated"); assert.equal(gist("`x_y` is 3. So it fails in the end here. The report names the wrong data set."), "The report names the wrong data set.");
 });

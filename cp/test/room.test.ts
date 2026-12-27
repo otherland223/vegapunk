@@ -166,7 +166,7 @@ test("an ended study says why, only while the reason fits its state, and else wh
   db.prepare("INSERT INTO events(project, kind, body, created) VALUES('labA-a1','project_stopped',?,?)").run(JSON.stringify({ reason: `raw reason ${EVIL}`, writer: "owner" }), NOW);
   const end = { head: "We could not measure it.", why: "No error was found.", not: "This does not show that it is harmless.", by: "The factory" }, words = (stamp: string) => ({ projects: { "labA-a1": { stamp, end } } });
   const good = pagesFor(db, [], [], words("stopped|2-data|0")).project("labA-a1")!, old = pagesFor(db, [], [], words("stopped|2-data|9")).project("labA-a1")!;
-  assert.ok(good.includes("Ended early, no answer") && good.includes(end.head) && good.includes(end.not) && !good.includes("raw reason") && good.includes("Ended in Data, stage 3 of 10"));
+  assert.ok(good.includes("Ended early, no answer") && good.includes(end.head) && good.includes(end.not) && !/raw reason/.test(good.slice(good.indexOf('id="now"'), good.indexOf('id="progress"'))) && good.includes("Ended in Data, stage 3 of 10"));
   assert.ok(!old.includes(end.head) && old.includes("raw reason") && !old.includes("<img") && old.includes("<dd>You</dd>"));
 });
 

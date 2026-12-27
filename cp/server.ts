@@ -244,6 +244,8 @@ export function start(cfg: Config = loadConfig()) {
       if (path === "/spec") return send(res, 200, pages.spec());
       let m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})$/);
       if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such project.</p>")); }
+      m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})\/file\/([^?#]{1,600})$/);
+      if (m) { let f = ""; try { f = decodeURIComponent(m[2]); } catch { /* not a name */ } const h = f && pages.file(m[1], f); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such file.</p>")); }
       m = path.match(/^\/frag\/project\/([A-Za-z0-9._-]{1,80})\/([a-z]{1,20})$/);
       if (m) { const h = pages.projectFragment(m[1], m[2]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/report\/([A-Za-z0-9._-]{1,80})$/);

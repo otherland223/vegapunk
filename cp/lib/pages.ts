@@ -11,8 +11,9 @@ import { CHECKED, check, explain, figureText, group, kindOf, type Fold, type Gro
 import { STAGES, short, stageWord, type Card, type Model, type Proj } from "./model.ts";
 import { ago, alive, atWork, blind, failures, lastRuns, runTable, sinceAccepted, spent, verdictOf, yesterday } from "./now.ts";
 import { pace, type Pace } from "./pace.ts";
+import { about, context, doc, docBody, progress } from "./story.ts";
 import { dayStart, firstLine, sumCost } from "./stats.ts";
-import { chart, facts, opened, path, plainWords, points, report, type Fact } from "./study.ts";
+import { chart, facts, opened, plainWords, points, report, type Fact } from "./study.ts";
 import type { Figure, Other } from "./words.ts";
 
 const RUN_ID = /^r[0-9]{14}-[0-9a-f]{6}$/;
@@ -59,7 +60,7 @@ export class Pages {
     const c = sumCost(this.models.flatMap((m) => m.stats.runsSince(dayStart(Date.now() / 1000))));
     const stop = `<details class="stop" data-key="stop"><summary>Stop<span class="w"> the factory</span></summary><div class="stopbox"><p><b>Stops ${both ? "both factories" : "the factory"} at once.</b></p><ul><li>No new run starts.</li><li>An agent at work can use no more tools, so it ends without finishing.</li><li>A script or test run already under way still runs to its end.</li><li>The result of a run that ends after the stop is not used. Most such work is queued again.</li></ul>
       <p>Nothing is deleted. You can allow new runs again at any time.</p><label>Why? You can leave it empty.<input class="note" data-key="stop-why" maxlength="500"></label><button data-action="stop">Stop now</button></div></details>`;
-    return `${alive(this.models)}<span class="cost">${esc(cost)}${more.length ? `<span class="w">, ${esc(more.join(", "))}</span>` : ""}</span>${blind(c) ? `<span class="w mut">${plural(c.unknown, "run")} without a known cost</span>` : ""}${
+    return `${alive(this.models)}<span class="cost">${esc(cost).replace(/ today$/, `<span class="w"> today</span>`)}${more.length ? `<span class="w">, ${esc(more.join(", "))}</span>` : ""}</span>${blind(c) ? `<span class="w mut">${plural(c.unknown, "run")} without a known cost</span>` : ""}${
       stopped.length ? `<button class="go" data-action="resume">Allow new runs again</button>` : ""}${stopped.length < this.models.length ? stop : ""}`;
   }
 
@@ -219,7 +220,7 @@ export class Pages {
     const head = all.length ? `${count(got)} ${got === 1 ? "answer" : "answers"} so far${firm ? `, ${count(firm).toLowerCase()} of them on firmer ground` : ""}.${left ? ` ${count(left)} finished ${left === 1 ? "study" : "studies"} left the question open.` : ""}` : "No finished study yet.";
     return `<div class="top"><div><h1>${head}</h1>${all.length ? `<p>Everything here is exploratory: good for choosing what to test next, not yet proof.</p>` : ""}</div></div>${all.length ? `<div class="res head" aria-hidden="true"><span></span><span>Question and answer</span><span>Outcome</span><span>Main number</span><span>Evidence</span><span>Finished</span><span class="n">Cost</span></div>` : ""}${all.map(({ v, p, ok }) => {
       const said = this.said(v, p, ok), w = p.words, k = check(v.m, p.id), more = `${ok && w.why ? `<p class="why">${esc(w.why)}</p>` : ""}${ok && w.check ? `<p class="mut s">All key numbers: ${esc(w.check)}.</p>` : ""}${ok && figure(w.figure) ? `<figure>${figure(w.figure)}${w.caption ? `<figcaption>${esc(w.caption)}</figcaption>` : ""}</figure>` : ""}`;
-      return `<article class="res"><a class="id" href="/project/${esc(p.id)}">${esc(p.code)}</a><div><p class="ask">${esc(v.m.labName(p.lab))} · ${esc(p.ask || p.title)}</p><h3><a href="/project/${esc(p.id)}">${esc(said.text)}</a></h3>${more ? `<details data-key="res-${esc(p.id)}"><summary>Why, and the figure</summary>${more}</details>` : ""}</div><span><b>${said.outcome}</b></span><span class="${k?.state === "differed" ? "bad" : k && k.state !== "unchecked" ? "" : "mut"}">${k ? CHECK_SHORT[k.state] : "Not recorded"}</span><span>${ok ? this.evid(w.evidence) : "Not rated"}</span><span class="mut">${p.reported ? longDay(p.reported) : "not known"}</span><span class="n mut">${esc(spent(p.cost))}</span></article>`; }).join("")}${
+      return `<article class="res"><a class="id" href="/project/${esc(p.id)}">${esc(p.code)}</a><div><p class="ask">${esc(v.m.labName(p.lab))} · ${esc(p.ask || p.title)}</p><h3><a href="/project/${esc(p.id)}">${esc(said.text)}</a></h3>${more ? `<details data-key="res-${esc(p.id)}"><summary>${ok && figure(w.figure) ? "Why, and the figure" : "Why"}</summary>${more}</details>` : ""}</div><span data-l="Outcome"><b>${said.outcome}</b></span><span data-l="Main number" class="${k?.state === "differed" ? "bad" : k && k.state !== "unchecked" ? "" : "mut"}">${k ? CHECK_SHORT[k.state] : "Not recorded"}</span><span data-l="Evidence">${ok ? this.evid(w.evidence) : "Not rated"}</span><span class="mut" data-l="Finished">${p.reported ? longDay(p.reported) : "not known"}</span><span class="n mut" data-l="Cost">${esc(spent(p.cost))}</span></article>`; }).join("")}${
       xs.length ? `<div class="sec"><h2>Experiments</h2><span class="mut">Each square is one run, filled when the task was solved</span></div>${xs.map(({ v, p }) => this.experiment(v, p)).join("")}` : ""}${
       others.length ? `<div class="sec"><h2>Outside the factory</h2><span class="mut">Run by hand, without the factory’s checks</span></div>${others.map(([id, w]) => `<article class="res big"><div><p class="lb">${esc(w.lab || "")}${w.lab ? " · " : ""}${esc(w.code || id)}</p><p class="ask">${esc(w.ask || w.title)}</p><h3><a href="/study/${esc(id)}">${esc(w.answer || "No summary yet.")}</a></h3>${w.why ? `<p class="why">${esc(w.why)}</p>` : ""}<p class="meta">${this.strength(w.evidence)}<span>${esc(w.check || "")}</span><span>${esc(w.cost || "")}</span><a href="/study/${esc(id)}">Open the study</a></p></div><figure>${figure(w.figure)}${w.caption ? `<figcaption>${esc(w.caption)}</figcaption>` : ""}</figure></article>`).join("")}` : ""}`;
   }
@@ -227,7 +228,7 @@ export class Pages {
   said(v: View, p: Proj, ok: boolean): { text: string; plain: string; open: boolean; outcome: string } {
     const f = v.m.reportFile(p.id), src = existsSync(f) ? readFileSync(f, "utf8") : "", plain = plainWords(src).replace(/\*\*/g, "").replace(/^[a-z]/, (c) => c.toUpperCase()), why = opened(src), open = !!why;
     const text = ok ? p.words.answer! : open ? short(why, 220) : plain ? short(plain, 220) : p.words.answer ? REVIEWED : "Finished. Its answer is not in plain words yet.", y = ok ? text.match(/^(yes|no)\b/i)?.[1] : "";
-    return { text, plain, open, outcome: open ? "Open" : y ? y[0].toUpperCase() + y.slice(1).toLowerCase() : ok || plain ? "Answered" : "Not known" };
+    return { text, plain, open, outcome: ok && /could not be tested/i.test(text) ? "Could not be tested" : open ? "Open" : y ? y[0].toUpperCase() + y.slice(1).toLowerCase() : ok || plain ? "Answered" : "Not known" };
   }
   experiment(v: View, p: Proj): string {
     const ok = p.fresh && !!p.words.answer;
@@ -251,8 +252,8 @@ export class Pages {
   projectFragment(id: string, part: string): string | null {
     const m = this.where(id);
     if (!m) return null;
-    const v = this.views().find((x) => x.m === m)!;
-    return part === "head" ? this.projectHead(v, id) : part === "needs" ? this.projectNeeds(v, id) : part === "sum" ? this.projectSum(v, id) : part === "more" ? this.projectMore(v, id) : null;
+    const vs = this.views(), v = vs.find((x) => x.m === m)!;
+    return part === "head" ? this.projectHead(v, id) : part === "needs" ? this.projectNeeds(v, id) : part === "sum" ? this.projectSum(v, id) : part === "progress" ? this.projectPart(v, id, progress) : part === "context" ? this.projectPart(v, id, (m, p) => context(m, p, vs, (x) => this.see(x, vs))) : part === "more" ? this.projectMore(v, id) : null;
   }
 
   // the question, small, and what the owner can do with the project
@@ -272,8 +273,9 @@ export class Pages {
     return `<section class="sum${pic ? "" : " solo"}"><div><p class="lb">${esc(label)}</p><p class="ans">${esc(head)}</p>${why ? `<p class="why">${esc(why)}</p>` : ""}${more}</div>${pic ? `<figure>${pic}</figure>` : ""}</section>`;
   }
   evid(w?: string): string { const n = LEVEL[w as keyof typeof LEVEL]; return n ? this.strength(w).replace(/ evidence<\/span>$/, "</span>") : "Not rated"; }
-  see(id: string): string {   // a related study, by its plain title
-    const o = this.main.words.others[id], p = o ? null : this.views().flatMap((v) => v.projects).find((x) => x.id === id);
+  see(id: string, vs = this.views()): string {   // a related study, by its plain title
+    const o = this.main.words.others[id], p = o ? null : vs.flatMap((v) => v.projects).find((x) => x.id === id);
+    if (!o && !p) { const l = this.models.flatMap((m) => m.ledgerProjects().filter((x) => x.id === id).map((x) => m.labName(x.lab)))[0]; if (l) return `<a href="/project/${esc(id)}">${esc(l)}</a>`; }
     return o ? `<a href="/study/${esc(id)}">${esc(o.code || id)}</a> ${esc(o.title || "")}` : p ? `<a href="/project/${esc(id)}">${esc(p.code)}</a> ${esc(p.title)}` : esc(id);
   }
 
@@ -283,31 +285,33 @@ export class Pages {
     if (!p) return "";
     const w = p.words, has = existsSync(m.reportFile(id)), secs = m.one("SELECT COALESCE(SUM(u.ended-u.started), 0) AS s FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=?", id).s;
     const work = `${secs >= 86400 ? `${(secs / 86400).toFixed(1)} days` : esc(dur(secs))} of agent work`, breaks = m.one(`SELECT COUNT(*) AS n FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND ${PLANNED}`, id).n, cost: Fact = ["Cost", esc(spent(p.cost)), `${plural(p.runs, "run")}, ${p.failed - breaks} failed${breaks ? `, ${plural(breaks, "planned pause")}` : ""}`];
-    const read = has ? `<a class="btn" href="#report">Read the report</a>` : "", pts = (ok: boolean) => (ok ? points(w, (x) => this.see(x)) : ""), squares = this.squares(m, p);
+    const read = has ? `<a class="btn" href="#report">Read the report</a>` : "", squares = this.squares(m, p);
     const pic = figure(w.figure) + squares + (w.caption ? `<figcaption>${esc(w.caption)}</figcaption>` : squares ? `<figcaption>Each square is one run, filled when the task was solved.</figcaption>` : "");
     if (p.state === "done" && p.belt !== "e") {
       const ok = !!w.answer && w.report === m.reportSha(id), said = this.said(v, p, ok), k = check(m, id), stale = !ok && w.answer ? `<p class="mut then">${REVIEWED}</p>` : "";
       return `${ok ? this.sum("Answer", w.answer!, w.why || "", read, pic) : said.plain ? `<section class="sum solo"><div><p class="lb">${said.open ? "Finished, the question stayed open" : "Answer"} · From the report</p><p class="lead">${esc(said.plain)}</p>${stale}${read}</div></section>` : this.sum("Finished", said.text, "", read, "")}${
-        facts([["Evidence", this.evid(ok ? w.evidence : ""), ok ? "Exploratory, not yet confirmed" : ""], ["Main number", k ? CHECK_SHORT[k.state] : "Not recorded", k ? `${k.value === null ? "" : `${figureText(k.value)}. `}${esc(ok && w.check ? `All: ${w.check}` : CHECKED[k.state])}` : esc((ok && w.check) || "")], ["Finished", p.reported ? longDay(p.reported) : "not known", work], cost])}${pts(ok)}${path(m, p)}`;
+        facts([["Evidence", this.evid(ok ? w.evidence : ""), ok ? "Exploratory, not yet confirmed" : ""], ["Main number", k ? CHECK_SHORT[k.state] : "Not recorded", k ? `${k.value === null ? "" : `${figureText(k.value)}. `}${esc(ok && w.check ? `All: ${w.check}` : CHECKED[k.state])}` : esc((ok && w.check) || "")], ["Finished", p.reported ? longDay(p.reported) : "not known", work], cost])}`;
     }
     if (p.state === "stop") {
       const e = p.fresh ? w.end : undefined, ev = m.one("SELECT body, created FROM events WHERE project=? AND kind IN ('project_stopped','project_paused') ORDER BY id DESC LIMIT 1", id), b = parse(ev?.body), t = ev?.created || p.last;
       const file = e?.chart, shot = file ? `<p class="lb">${esc(file.title)}</p>${chart(id, file.file, file.text)}` : "";
       const said = !e && b.reason ? `<p class="lb from">What the ledger says</p><p>${esc(b.reason)}</p>` : "";
       return `${this.sum(p.at === 0 && !p.runs ? "Never started" : "Ended early, no answer", e?.head || (p.fresh && w.state) || (p.status === "dropped" ? "This study was dropped." : "This study was stopped."), e?.why || "", (e?.not ? `<p class="why mut">${esc(e.not)}</p>` : "") + said + read, shot)}${
-        facts([["Evidence", "None", "No result to rate"], ["Ended by", esc(e?.by || (/^owner/.test(b.writer || "") ? "You" : b.writer ? "The factory" : "not recorded")), esc(e?.how || "")], ["Ended", t ? longDay(t) : "not known", secs ? work : ""], cost])}${pts(p.fresh)}${path(m, p)}`;
+        facts([["Evidence", "None", "No result to rate"], ["Ended by", esc(e?.by || (/^owner/.test(b.writer || "") ? "You" : b.writer ? "The factory" : "not recorded")), esc(e?.how || "")], ["Ended", t ? longDay(t) : "not known", secs ? work : ""], cost])}`;
     }
     const ok = p.fresh && !!w.answer, at = STAGES[p.belt][p.at].name;
     const state = p.state === "you" ? "Waits for you" : p.state === "run" ? "Running now" : p.status === "active" ? "Not running" : "Paused";
     const label = p.belt === "e" ? "So far" : "Where it stands";
     const q = v.pace.get(id), for_ = q?.since ? `, for ${ago(q.since)}` : "", since = sinceAccepted(m, id), k = check(m, id);
+    const tests = p.belt === "s" ? parse(m.one("SELECT body FROM records WHERE project=? AND kind='green_check' ORDER BY id DESC LIMIT 1", id)?.body || "null") : null;
     const line = `<p class="say status ${p.state}"><b>${esc(state)}</b> at ${esc(at)}${p.count ? `, ${esc(p.count.replace("/", " of "))} runs done` : `, stage ${p.at + 1} of ${STAGES[p.belt].length}`}${for_}.${q?.rounds ? ` Sent back ${q.rounds === 1 ? "once" : `${num(q.rounds)} times`} at this stage.` : ""}</p>${p.fresh && w.state && !ok ? `<p class="mut">${esc(w.state)}</p>` : ""}`;
     const head = ok ? w.answer! : w.answer ? "Something changed since the last summary. The squares are up to date." : "No summary yet. The squares are up to date.";
     return `<section class="under">${line}<h2>Now</h2>${atWork(m, p)}</section>${ok || squares ? this.sum(label, head, ok ? w.why || "" : "", "", pic) : ""}${
       facts([["Cost so far", esc(spent(p.cost)), `${plural(p.runs, "run")}, ${p.failed - breaks} failed${breaks ? `, ${plural(breaks, "planned pause")}` : ""}${p.cost.unknown ? `. ${plural(p.cost.unknown, "run")} without a known cost` : ""}`],
         since ? ["Since the last accepted stage", esc(spent(since.cost)), `${plural(since.cost.n, "run")} since ${longDay(since.t)}`] : ["Work so far", secs ? work.replace(" of agent work", "") : "None", ""],
-        k ? ["Main number", k.value === null ? "No value" : figureText(k.value), CHECKED[k.state]] : ["Main number", "None yet", ""], ["Last run", p.last ? longDay(p.last) : "None", p.last ? "" : "No run yet"]])}${pts(ok)}${path(m, p)}`;
+        p.belt === "s" ? ["Tests", tests?.cases ? `${num(Number(tests.cases) - Number(tests.failed || 0))} of ${num(Number(tests.cases))} passed` : "None yet", tests?.cases ? "In the last full check" : ""] : k ? ["Main number", k.value === null ? "No value" : figureText(k.value), CHECKED[k.state]] : ["Main number", "None yet", ""], ["Last run", p.last ? longDay(p.last) : "None", p.last ? "" : "No run yet"]])}`;
   }
+  projectPart(v: View, id: string, f: (m: Model, p: Proj) => string): string { const p = v.projects.find((x) => x.id === id); return p ? f(v.m, p) : ""; }
   projectNeeds(v: View, id: string): string { return v.cards.some((c) => c.project === id) ? this.needs([v], id) : ""; }
 
   projectMore(v: View, id: string): string {
@@ -318,13 +322,13 @@ export class Pages {
     const recs = m.all("SELECT id, kind, stage, run, writer, created FROM records WHERE project=? ORDER BY id DESC LIMIT 80", id), decs = m.all("SELECT * FROM decisions WHERE project=? ORDER BY id DESC LIMIT 60", id);
     const pack = ((m.ledgerProjects().find((x) => x.id === id)?.details || []) as any[]).filter((d) => d.html);
     const table = (head: string[], rows: string[]) => `<div class="wide"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
-    const fails = failures(m, id), latest = lastRuns(m, id, 400), going = !!v.projects.find((x) => x.id === id && !["done", "stop"].includes(x.state));
+    const fails = failures(m, id), latest = lastRuns(m, id, 400);
     const notes = this.openNotes().filter((x) => x.pt.project === id).length, p = v.projects.find((x) => x.id === id), miss = p && p.belt !== "e" && !["done", "stop"].includes(p.state) ? m.ledgerProjects().find((x) => x.id === id)?.gate?.missing || [] : [];
-    return [going && latest.length ? `<h3>Last runs</h3>${runTable(latest.slice(0, 5))}` : "", miss.length ? fold("gate", "What it still needs before the next stage", `<ul class="plain">${miss.map((x: string) => `<li>${esc(x)}</li>`).join("")}</ul>`) : "",
+    return [miss.length ? fold("gate", "What it still needs before the next stage", `<ul class="plain">${miss.map((x: string) => `<li>${esc(x)}</li>`).join("")}</ul>`) : "",
       notes ? fold("notes", `${plural(notes, "older note")} about this project`, `<div class="notes">${this.notesBody(id)}</div>`) : "",
       open.length ? fold("open", `${plural(open.length, "task")} ${p && ["done", "stop"].includes(p.state) ? "left over" : "not finished"}`, table(["Task", "What", "State", "Note", ""], open.slice(0, 200).map(trow))) : "",
       fails.n ? fold("failed", `Why ${plural(fails.n, "run")} failed or paused`, `<div class="fails">${fails.html}</div>`) : "",
-      latest.length > (going ? 5 : 0) ? fold("runs", total > latest.length ? `Latest ${latest.length} of ${num(total)} runs` : `All ${plural(total, "run")}`, runTable(latest)) : latest.length ? "" : `<p class="mut">No runs yet.</p>`,
+      latest.length ? fold("runs", total > latest.length ? `Latest ${latest.length} of ${num(total)} runs` : `All ${plural(total, "run")}`, runTable(latest)) : latest.length ? "" : `<p class="mut">No runs yet.</p>`,
       decs.length ? fold("dec", "Decisions", `<ul class="plain">${decs.map((d) => `<li>${esc(d.verbatim)} <span class="mut">${esc(d.writer)}, ${esc(d.source)}</span></li>`).join("")}</ul>`) : "",
       pack.length ? fold("pack", "Lab notes", pack.map((d, i) => `<details class="pack" data-key="pack-${i}"><summary>${esc(d.summary)}</summary>${d.html}</details>`).join("")) : "",
       recs.length || closed ? fold("rec", "Ledger records", `${closed ? `<p class="mut">${plural(closed, "closed task")}.</p>` : ""}<ul class="plain">${recs.map((r) => `<li>${r.id} ${esc(r.kind.replace(/_/g, " "))} at ${esc(r.stage)} <span class="mut">${esc(r.writer)}${r.run ? `, <a href="/run/${esc(r.run)}">run</a>` : ""}, ${stamp(r.created)}</span></li>`).join("")}</ul>`) : ""].join("");
@@ -333,8 +337,19 @@ export class Pages {
   project(id: string): string | null {
     const m = this.where(id);
     if (!m) return null;
-    const v = this.views().find((x) => x.m === m)!, p = v.projects.find((x) => x.id === id), g = `/frag/project/${esc(id)}`, src = p && existsSync(m.reportFile(id)) ? readFileSync(m.reportFile(id), "utf8") : "";
-    return this.page(p ? `${p.code} ${p.title}` : m.one("SELECT title FROM projects WHERE id=?", id).title, `<div data-frag="${g}/head">${this.projectHead(v, id)}</div><div class="single" data-frag="${g}/needs">${this.projectNeeds(v, id)}</div>${p ? `<div data-frag="${g}/sum">${this.projectSum(v, id)}</div>` : ""}${src ? report(m, id, src, p!.words.report === m.reportSha(id) ? p!.words : {}) : ""}<section class="rows"><h2>Behind it</h2><div data-frag="${g}/more">${this.projectMore(v, id)}</div></section>`);
+    const vs = this.views(), v = vs.find((x) => x.m === m)!, p = v.projects.find((x) => x.id === id), g = `/frag/project/${esc(id)}`, src = p && existsSync(m.reportFile(id)) ? readFileSync(m.reportFile(id), "utf8") : "";
+    const more = `<section class="rows"><h2>Runs, tasks and records</h2><div data-frag="${g}/more">${this.projectMore(v, id)}</div></section>`, head = `<div data-frag="${g}/head">${this.projectHead(v, id)}</div>`;
+    if (!p) return this.page(m.one("SELECT title FROM projects WHERE id=?", id).title, `${head}<div class="single" data-frag="${g}/needs">${this.projectNeeds(v, id)}</div>${more}`);
+    const nav = [["about", "About"], ["now", p.state === "you" ? "Needs you" : p.state === "done" ? "Answer" : p.state === "stop" ? "How it ended" : "Now"], ["progress", "Progress"], ["context", "Context"], ...(src ? [["report", "Report"]] : [])].map(([a, t]) => `<a href="#${a}"${a === "now" && p.state === "you" ? ' class="you"' : ""}>${t}</a>`).join("");
+    return this.page(`${p.code} ${p.title}`, `${head}<nav class="jump" aria-label="Parts of this page">${nav}</nav>${about(m, p, (x) => this.see(x, vs))}<section class="part" id="now"><h2>Where it stands</h2><div class="single" data-frag="${g}/needs">${this.projectNeeds(v, id)}</div><div data-frag="${g}/sum">${this.projectSum(v, id)}</div></section>
+      <div data-frag="${g}/progress">${progress(m, p)}</div><div data-frag="${g}/context">${this.projectPart(v, id, (x, q) => context(x, q, vs, (y) => this.see(y, vs)))}</div>${src ? report(m, id, src, p.words.report === m.reportSha(id) ? p.words : {}) : ""}${more}`);
+  }
+
+  // ---------- one file of a study ----------
+  file(id: string, rel: string): string | null {
+    const m = this.where(id), src = m && doc(m, id, rel), p = m && this.views().find((x) => x.m === m)!.projects.find((x) => x.id === id);
+    if (!m || typeof src !== "string") return null;
+    return this.page(rel, `<p class="crumb"><a href="/">Home</a> / <a href="/project/${esc(id)}#context">${esc(p?.code || id)}</a> / ${esc(rel)}</p><div class="top"><div><h1>${esc(rel.split("/").pop())}</h1><p>Written by the agents of this study. Read only.</p></div></div>${docBody(rel, src)}`);
   }
 
   // ---------- one run ----------

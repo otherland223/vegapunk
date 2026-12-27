@@ -11,8 +11,8 @@ const TASK: Record<string, string> = { trial: "a test run", design_review: "a re
   review_unprimed: "a review", adjudicator: "the decision over the reviews", lab_head: "the next step of the lab head", critic_rederive: "a second calculation, being written", run_rederive: "a second calculation", analysis_script: "writing the analysis script",
   run_script: "the analysis script", analysis_plan: "the analysis plan", data_plan: "the data plan", fetch: "loading the data", fetch_docs: "loading documents", write_report: "writing the report", build_report: "building the report", novelty: "the novelty check",
   interpret: "reading the results", converge: "weighing the claims", verify: "checking the claims", implement: "building the software" };
-export const taskWord = (t: string) => TASK[t] || `${String(t).replace(/_/g, " ")}`;
-export const roleWord = (r: unknown) => { const s = String(r ?? "").replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
+export const taskWord = (t: string) => (/^hip_/.test(t) ? "a judgement on an open question" : TASK[t]) || `${String(t).replace(/_/g, " ")}`;
+export const roleWord = (r: unknown) => { const s = (/^hip_/.test(String(r)) ? "judge" : String(r ?? "")).replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
 const VERDICT: Record<string, string> = { ACCEPT: "accepted", REVISE: "asked for changes", REJECT: "rejected" };
 export function verdictOf(r: { structured?: unknown }): string { try { return VERDICT[JSON.parse(String(r.structured ?? "null"))?.verdict] || ""; } catch { return ""; } }
 // a review that asked for changes did its own work well, but nobody should read it as "passed"
@@ -61,7 +61,8 @@ export function failures(m: Model, id: string): { n: number; html: string } {
 // ---------- since yesterday ----------
 type Seen = { m: Model; projects: Proj[]; stuck: Set<string> };
 const names = (ps: Proj[]) => { const c = ps.map((p) => p.code), k = c.length > 4 ? [...c.slice(0, 3), `${c.length - 3} more`] : c; return k.length < 2 ? k.join("") : `${k.slice(0, -1).join(", ")} and ${k[k.length - 1]}`; };
-export function yesterday(vs: Seen[], now = Date.now() / 1000): string {
+export type Since = { say: string; rows: { project: string; code: string; title: string; now: string; cost: Cost }[]; total: Cost };
+export function sinceYesterday(vs: Seen[], now = Date.now() / 1000): Since {   // plain text and numbers, for any layout
   const from = dayStart(now, -1), all = vs.flatMap((v) => v.projects.map((p) => ({ v, p }))), ids = new Map(all.map((x) => [x.p.id, x.p]));
   const done = all.filter((x) => x.p.state === "done" && x.p.reported >= from).map((x) => x.p), gone = new Set(done.map((p) => p.id)), pick = (kind: string) => new Set(vs.flatMap((v) => v.m.all("SELECT DISTINCT project FROM events WHERE kind=? AND created>=?", kind, from).map((r) => String(r.project))));
   const adv = pick("advanced"), end = pick("project_stopped"), moved = all.filter((x) => adv.has(x.p.id) && !gone.has(x.p.id)).map((x) => x.p), ended = all.filter((x) => end.has(x.p.id) && x.p.state === "stop").map((x) => x.p), stuck = all.filter((x) => x.v.stuck.has(x.p.id)).map((x) => x.p);
@@ -74,8 +75,12 @@ export function yesterday(vs: Seen[], now = Date.now() / 1000): string {
   const say = [done.length ? `${names(done)} finished.` : "", moved.length ? `${names(moved)} moved to another stage.` : "", stuck.length ? `${names(stuck)} got stuck.` : "", ended.length ? `${names(ended)} ended early.` : "",
     total.n ? `${spent(total)} spent.` : "Nothing was spent."].filter(Boolean).join(" ");
   const at = (p: Proj) => (gone.has(p.id) ? "finished" : stuck.includes(p) ? `needs you at ${stageWord(p.belt, p.at)}` : p.state === "stop" ? "ended early" : `${p.state === "run" ? "running" : "waiting"} at ${stageWord(p.belt, p.at)}`);
-  const rows = [...by].map(([k, rs]) => ({ k, c: sumCost(rs) })).sort((a, b) => b.c.known - a.c.known);
-  return `<details class="yday" data-key="yday"><summary><b>Since yesterday:</b> ${esc(say)}</summary>${rows.length ? `<div class="wide"><table><tbody>${rows.map(({ k, c }) => { const p = ids.get(k); return `<tr><td>${p ? `<a href="/project/${esc(p.id)}">${esc(p.code)}</a> ${esc(p.title)}` : esc(k.replace("\u0000", ""))}</td><td class="mut">${p ? at(p) : ""}</td><td class="n">${plural(c.n, "run")}</td><td class="n">${esc(dollars(c))}</td></tr>`; }).join("")}</tbody></table></div>` : ""}${blind(total)}</details>`;
+  const rows = [...by].map(([k, rs]) => { const p = ids.get(k); return { project: p?.id || "", code: p?.code || "", title: p?.title || k.replace("\u0000", ""), now: p ? at(p) : "", cost: sumCost(rs) }; }).sort((a, b) => b.cost.known - a.cost.known);
+  return { say, rows, total };
+}
+export function yesterday(vs: Seen[], now = Date.now() / 1000): string {   // the same as one line that opens to a table
+  const { say, rows, total } = sinceYesterday(vs, now);
+  return `<details class="yday" data-key="yday"><summary><b>Since yesterday:</b> ${esc(say)}</summary>${rows.length ? `<div class="wide"><table><tbody>${rows.map((r) => `<tr><td>${r.project ? `<a href="/project/${esc(r.project)}">${esc(r.code)}</a> ` : ""}${esc(r.title)}</td><td class="mut">${esc(r.now)}</td><td class="n">${plural(r.cost.n, "run")}</td><td class="n">${esc(spent(r.cost))}</td></tr>`).join("")}</tbody></table></div>` : ""}${blind(total)}</details>`;
 }
 export const spent = (c: Cost) => dollars({ ...c, unknown: c.unknown + c.open === c.n ? c.unknown : 0 });   // the known part; what is not known is said beside it
 export const blind = (c: Cost) => (c.unknown && c.unknown < c.n ? `<p class="mut s">${plural(c.unknown, "run has", "runs have")} no known cost and ${c.unknown === 1 ? "is" : "are"} not in the sum.</p>` : "");
