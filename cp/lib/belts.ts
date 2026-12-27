@@ -1,5 +1,5 @@
 // The factory floor: labs grouped by type, one belt for each lab, one crate for each project. The same data goes to the
-// flat SVG belts, to the small belts of a phone and to the 3D floor (static/floor3d.js). Pure functions, all text escaped.
+// flat SVG belts, to the small belts of a phone and to the isometric view (iso.ts). Pure functions, all text escaped.
 import { esc } from "./html.ts";
 import type { Pace } from "./pace.ts";
 import { STAGES, stageWord, TYPES, type Kind, type Model, type Proj, type State } from "./model.ts";
@@ -146,18 +146,4 @@ export function phone(bs: Block[]): string {
 export function legend(bs: Block[]): string {
   const has = new Set(bs.flatMap((b) => b.labs.flatMap((l) => l.items.map((p) => p.state))));
   return `<p class="leg">${ORDER.filter((k) => has.has(k)).map((k) => `<span><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="4" fill="${FILL[k][0]}" stroke="${FILL[k][1]}"/></svg>${STATE_WORD[k]}</span>`).join("")}<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7l3.5 4L12 3" fill="none" stroke="#C3CBD3" stroke-width="1.8"/></svg>AI reviewers must accept</span><span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 13l1-4 7-7 3 3-7 7z" fill="#F0B65C"/></svg>you sign</span><span>Under the code: how often it was sent back at this stage (2×), and how long it waits or runs</span></p>`;
-}
-
-// the scene for the 3D floor; floor3d.js draws text on a canvas, so nothing here is ever read as HTML
-export function scene(bs: Block[]): unknown {
-  const item = (p: Proj) => ({ id: p.code, pid: p.id, name: p.title, state: p.state, stage: p.at, count: p.count });
-  return bs.filter((b) => b.labs.length).map((b) => ({ kind: b.kind, name: TYPES[b.kind].name, end: TYPES[b.kind].end, stages: STAGES[b.kind],
-    labs: b.labs.map((l) => ({ name: l.name, short: l.name.replace(/ Lab$/, ""), busy: !!l.busy, items: l.items.map(item), done: l.done.slice(-4).map(item), reports: l.done.length })) }));
-}
-export function floor3d(bs: Block[]): string {
-  const b = (a: string, t: string) => `<button type="button" ${a}>${t}</button>`;
-  return `<div id="floor3d" hidden><canvas tabindex="0" data-m="move" role="img" aria-label="The factory floor in 3D. Arrow keys move it, Shift and arrow keys turn it, plus and minus zoom, 0 resets. The flat view shows the same as text."></canvas>
-    <div class="bar3"><span class="grp3">${b('data-mode="move" aria-pressed="true"', "Move")}${b('data-mode="turn" aria-pressed="false"', "Turn")}</span><span class="grp3">${b('data-view="corner"', "Corner")}${b('data-view="front"', "Front")}${b('data-view="top"', "Top")}</span><span class="grp3">${b('data-zoom="0.8" aria-label="Zoom out"', "−")}${b('data-zoom="1.25" aria-label="Zoom in"', "+")}${b("data-full", "Full screen")}</span></div>
-    <p class="hint">Drag to move. Right-drag or Shift-drag to turn and tilt. Click, then scroll to zoom. Click a crate to open it.</p><div class="tip3" hidden></div></div>
-    <script type="application/json" id="floor3d-data">${JSON.stringify(scene(bs)).replace(/</g, "\\u003c")}</script><script src="/static/looks.js" defer></script>`;
 }

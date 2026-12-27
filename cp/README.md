@@ -19,9 +19,8 @@ systemctl --user enable --now factory-cp.service   # after copying cp/factory-cp
 ## Pages
 
 - `/` the control room. In this order: does anything need you, headline numbers, open points with their answer buttons, the lab teams
-  (the floor, when `lib/floor.ts` and `static/floor.js` are installed), run tape, cost per day, cost and time by role, review results
+  (flat belts or the isometric view), run tape, cost per day, cost and time by role, review results
   by stage, event log, projects, latest runs.
-- `/floor` the factory floor alone: one belt per lab team around the core.
 - `/project/<id>` headline numbers, open points, stage line with every send-back, run timeline, tasks (requeue, cancel), runs, decisions,
   records, the lab definition's detail sections.
 - `/run/<id>` what the run reported or why it failed, attempts at the same task, tools, tokens, tool calls; hashes and tooling below.
@@ -41,16 +40,21 @@ systemctl --user enable --now factory-cp.service   # after copying cp/factory-cp
 - A point without options takes a free answer: write it in the note field and press "Answer with this note".
 - A live refresh replaces only parts that changed. It keeps typed notes, focus, open sections and scroll positions.
 
-## Factory floor
+## Isometric view
 
-`cp/lib/floor.ts`: `buildFloorModel(overview, points, db)` makes a plain `FloorModel`, and `renderFloor(model)` turns it into HTML with one SVG.
-The look is one dim slate theme (`static/dim.css` for the pages, `static/floor.css` for the scene). Colour is only for state.
+`lib/iso.ts`: `iso(blocks, options)` draws the same labs and studies as the flat belts, as one SVG with a fixed 2:1 projection.
+`static/iso.js` handles the switch, the zoom, the card and the export. A phone shows the flat view.
 
-- Stations are the stages of the view contract for the modes a lab uses. A project without a stage table (experiments) gets its task types
-  as stations, with counts: a tray stands for the same number of tasks, so hundreds of trials stay a few shapes.
-- A belt moves only while a run of that lab has a valid lease. After a failed view the last picture stays, and nothing moves.
-- An amber gate stands where a project waits for you. The belt is blue only where an agent works. The dashed line shows the last send-back until the project passes that stage again.
-- To embed it: `<div data-floor="/frag/floor"></div>` plus `/static/floor.css` and `/static/floor.js`. `floor.js` changes only what differs.
+- Place = lab and stage. Height = known money spent (to $10, $50, $100, more; dashed when no cost is known). Colour = state.
+- The number on a stack = how often the deciding reviewer sent the study back since it came to this stage (`lib/pace.ts`).
+  The time beside a code: how long it waits for you, how long its run goes on, or how long ago its last run was.
+- A belt moves only under a running study. A study that runs or needs you is never folded into "+n". Studies that ended early
+  are a count beside the lab name and lie flat in the zoom.
+- A line on the plate ties every occupied stage to its name. The name is white; the names of empty stages are dimmer.
+- Click a study for its card (`lib/brief.ts`): what it is about, where it stands, its stages with the send-backs, your decision,
+  and links to the full study. The first text comes from `title`, `ask` and `about[0]` in words.json, else from the study's own
+  card in the ledger. The view shrinks into the part left of the card. Click a lab name for the zoom, Escape for one step back.
+- `/factory.svg` is the picture to keep, 2400 x 1350. It has codes and lab names, but no title and no question.
 
 Demo with an invented ledger, view only: `node cp/demo/demo.ts [--port=7499] [--live]`. It uses its own state, port and host name.
 

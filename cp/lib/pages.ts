@@ -1,9 +1,10 @@
 // The pages: Home, Results, one page for each project, report and run, and the older notes.
 // They read one or more factories (each a Model); an id tells which one, because project and run ids are unique.
+import { brief } from "./brief.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { blocks, flat, floor3d, legend, phone, scene, type Block } from "./belts.ts";
+import { blocks, flat, legend, phone, type Block } from "./belts.ts";
 import { count, dollars, dur, esc, layout, longDay, money, num, plural, stamp, usd, when } from "./html.ts";
 export { broke } from "./broke.ts";
 import { broke } from "./broke.ts";
@@ -12,6 +13,7 @@ import { STAGES, short, stageWord, type Card, type Model, type Proj } from "./mo
 import { ago, alive, atWork, blind, failures, lastRuns, runTable, sinceAccepted, spent, verdictOf, yesterday } from "./now.ts";
 import { pace, type Pace } from "./pace.ts";
 import { about, context, doc, docBody, progress } from "./story.ts";
+import { cell, iso, isoBox, studyCard, type Opt } from "./iso.ts";
 import { dayStart, firstLine, sumCost } from "./stats.ts";
 import { chart, facts, opened, plainWords, points, report, type Fact } from "./study.ts";
 import type { Figure, Other } from "./words.ts";
@@ -48,7 +50,15 @@ export class Pages {
       found: () => this.found(this.views()), rest: () => this.rest(this.views()), notes: () => this.notesBody(), results: () => this.resultsBody() };
     return Object.hasOwn(f, name) ? f[name]() : null;
   }
-  scene(): string { return JSON.stringify(scene(this.blocks(this.views()))); }
+  // the isometric view, of all labs or of one; as a picture to keep it shows codes and lab names, never a title or a question
+  iso(o: Opt = {}, vs = this.views()): string { return iso(this.blocks(vs), { ...o, pace: this.paces(vs) }); }
+  isoStudy(id: string): string | null {
+    const vs = this.views(), v = vs.find((x) => x.projects.some((p) => p.id === id)), p = v?.projects.find((x) => x.id === id);
+    if (!v || !p) return null;
+    const f = v.pace.get(id);
+    return studyCard(p, v.m.labName(p.lab), brief(v.m, p, f, this.stateLine(v, p)), v.cards.filter((c) => c.project === id).map((c) => this.card(v, c, "")).join(""));
+  }
+  isoCell(kind: string, lab: string, at: string): string | null { return cell(this.blocks(this.views()), kind, lab, at); }
 
   status(): string {
     const c = sumCost(this.models.flatMap((m) => m.stats.runsSince(dayStart(Date.now() / 1000))));
@@ -198,8 +208,8 @@ export class Pages {
   overview(): string {
     const vs = this.views(), b = this.blocks(vs);
     return this.page("Vegapunk", `<div data-frag="/frag/top">${this.top(vs)}</div><div data-frag="/frag/needs">${this.needs(vs)}</div>
-      <div class="floorhead"><h2>Where things stand</h2><span class="grp3" role="group" aria-label="Floor view"><button type="button" data-floor="flat" aria-pressed="true">Flat</button><button type="button" data-floor="3d" aria-pressed="false">3D</button></span></div>
-      <div class="flat" data-frag="/frag/belts">${this.belts(vs)}</div>${floor3d(b)}${phone(b)}
+      <div class="floorhead"><h2>Where things stand</h2><span class="grp3" role="group" aria-label="Floor view"><button type="button" data-floor="flat" aria-pressed="true">Flat</button><button type="button" data-floor="iso" aria-pressed="false">Isometric</button></span></div>
+      <div class="flat" data-frag="/frag/belts">${this.belts(vs)}</div>${isoBox(this.iso({}, vs))}${phone(b)}
       <section data-frag="/frag/found">${this.found(vs)}</section><div data-frag="/frag/rest">${this.rest(vs)}</div>`, "/");
   }
 

@@ -226,7 +226,7 @@ test("ledger text is inert in every page, chart and readout", () => {
   const pg = pagesFor(db, [point({ title: EVIL, short: EVIL, question: EVIL + "x".repeat(400), options: [EVIL], default: EVIL, kind: EVIL, sign_command: EVIL })], [{ run: id, role: EVIL, project: "p", task: 1, started: NOW }],
     { labs: { labA: { name: EVIL, sub: EVIL, tests: EVIL } }, foot: EVIL, projects: { p: { code: EVIL, title: EVIL, ask: EVIL } }, cards: { ["a".repeat(64)]: { title: EVIL, text: EVIL, line: EVIL, buttons: [{ choice: EVIL, label: EVIL, help: EVIL, note: EVIL, confirm: EVIL }] } } });
   assert.ok(!figure({ type: "ci", lo: EVIL, hi: 1, min: 0, max: 0, ref: 0, refLabel: EVIL, left: EVIL, right: EVIL } as any).includes("<img"));
-  for (const h of [pg.overview(), pg.results(), pg.notes(), pg.project("p")!, pg.project("lab")!, pg.run(id)!]) {
+  for (const h of [pg.overview(), pg.results(), pg.notes(), pg.project("p")!, pg.project("lab")!, pg.run(id)!, pg.iso(), pg.iso({ export: true }), pg.isoStudy("p")!, pg.isoCell("r", "labA", "2")!]) {
     assert.ok(!h.includes("<img"), "markup from the ledger");
     assert.ok(!/on\w+=alert\(1\)>/.test(h.replace(/<script type="application\/json"[^]*?<\/script>/, "")));
     assert.ok(!/<script(?! src="\/static\/| type="application\/json")/.test(h), "no inline script");
@@ -236,8 +236,8 @@ test("ledger text is inert in every page, chart and readout", () => {
 });
 
 test("an empty ledger renders every page", () => {
-  const pg = pagesFor(ledger()), h = pg.overview() + pg.results() + pg.notes();
-  assert.match(h, /Nothing needs you/);
+  const pg = pagesFor(ledger()), h = pg.overview() + pg.results() + pg.notes() + pg.iso();
+  assert.match(h, /Nothing needs you/); assert.equal(pg.iso({ export: true }), ""); assert.equal(pg.isoStudy("none"), null); assert.equal(pg.isoCell("r", "none", "0"), null);
   assert.ok(!/NaN|Infinity|undefined/.test(h));
   assert.equal(pg.project("none"), null);
   assert.equal(pg.fragment("constructor"), null);
@@ -251,7 +251,7 @@ test("the shell: login pages load no app script, the style respects reduced moti
 
 test("a stopped lab leaves the floor, and a lab at work on its ideas says so", () => {
   const db = ledger(); addProject(db, "labA-one", { kind: "lab", title: "Lab A" }); addProject(db, "labA-old", { kind: "lab", title: "Lab A", status: "stopped" }); addProject(db, "labA-a1");
-  const pg = pagesFor(db, [], [{ project: "labA-one", role: "critic", id: "r1" }]), labs = JSON.parse(pg.scene())[0].labs;
-  assert.equal(labs.length, 1); assert.equal(labs[0].busy, true); assert.equal(labs[0].items.length, 1);
+  const pg = pagesFor(db, [], [{ project: "labA-one", role: "critic", id: "r1" }]), h = pg.iso();
+  assert.equal(h.split('data-lab="').length - 1, 1); assert.ok(h.includes("works on its ideas") && h.includes('data-study="labA-a1"') && !h.includes("mvi"));   // no study runs, so no belt moves
   assert.ok(pg.overview().includes("works on its ideas."));
 });

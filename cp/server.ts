@@ -239,10 +239,19 @@ export function start(cfg: Config = loadConfig()) {
       if (path === "/") return send(res, 200, pages.overview());
       if (path === "/results") return send(res, 200, pages.results());
       if (path === "/notes") return send(res, 200, pages.notes());
-      if (path === "/frag/floor3d") return send(res, 200, pages.scene(), "application/json");
+      const lab = /^[res]\.[A-Za-z0-9._-]{1,60}$/.test(url.searchParams.get("lab") || "") ? url.searchParams.get("lab")! : "";
+      if (path === "/frag/iso") {   // the size of the window, and with an open card the part of the width that is free
+        const q = (k: string, lo: number, hi: number, d: number) => { const v = Number(url.searchParams.get(k) || d); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }, f = url.searchParams.get("focus") || "";
+        return send(res, 200, pages.iso({ lab, w: q("w", 1180, 1440, 1440), h: q("h", 560, 760, 700), ...(/^[res]\.[A-Za-z0-9._-]{1,60}$/.test(f) ? { focus: f, free: q("free", 0.4, 1, 1) } : {}) }));
+      }
+      if (path === "/factory.svg") { const h = pages.iso({ lab, export: true, w: 1600, h: 900 }); return h ? send(res, 200, h, "image/svg+xml", { "Content-Disposition": 'inline; filename="factory.svg"' }) : send(res, 404, "no lab to draw", "text/plain"); }
       if (path === "/floor" || path === "/datasets") return send(res, 302, "", "text/plain", { Location: "/" });   // pages that are gone
       if (path === "/spec") return send(res, 200, pages.spec());
-      let m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})$/);
+      let m = path.match(/^\/frag\/study\/([A-Za-z0-9._-]{1,80})$/);
+      if (m) { const h = pages.isoStudy(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      m = path.match(/^\/frag\/cell\/([res])\/([A-Za-z0-9._-]{1,60})\/(\d{1,2}(?:-all)?|done)$/);
+      if (m) { const h = pages.isoCell(m[1], m[2], m[3]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})$/);
       if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such project.</p>")); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})\/file\/([^?#]{1,600})$/);
       if (m) { let f = ""; try { f = decodeURIComponent(m[2]); } catch { /* not a name */ } const h = f && pages.file(m[1], f); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such file.</p>")); }

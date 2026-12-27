@@ -104,12 +104,11 @@
 
   if (window.EventSource && live) {
     const es = new EventSource("/events");
-    es.addEventListener("hello", () => { setLive("", "ok"); if (last.size) refresh(); document.dispatchEvent(new CustomEvent("cp:ledger")); });
+    es.addEventListener("hello", () => { setLive("", "ok"); if (last.size) refresh(); });
     es.addEventListener("ledger", (e) => {
       const d = JSON.parse(e.data);
       setLive("", "ok");
       refresh();
-      document.dispatchEvent(new CustomEvent("cp:ledger"));   // floor3d.js updates its scene in place
     });
     es.addEventListener("spec", () => { if (location.pathname === "/spec") location.reload(); });
     es.onerror = () => setLive("not connected, trying again", "bad");

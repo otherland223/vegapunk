@@ -14,7 +14,7 @@ export type ProjectWords = {
   state?: string; ended?: boolean; line?: string;
   groups?: { label: string; design: string; cells: string[] }[];
   points?: { h: string; t?: string; l?: string[]; see?: string[] }[];   // short texts under the answer; see: ids of related studies
-  about?: { h: string; t?: string; l?: string[]; see?: string[] }[];    // what the study is about; true at any state
+  about?: { h: string; t?: string; l?: string[]; see?: string[] }[];    // what the study is about, for somebody new to it; the first entry says why it matters; true at any state
   letters?: [string, string][];           // what the short names in the report stand for
   charts?: Record<string, string>;        // file name of an agents' chart -> caption
   end?: { head: string; why?: string; not?: string; by: string; how?: string; chart?: { file: string; title: string; text: string } };   // why it ended; holds only for `stamp`

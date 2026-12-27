@@ -104,12 +104,14 @@ test("pages render with a strict CSP and inert agent text", async () => {
   assert.match(pid.body, /Web &lt;b&gt;test&lt;\/b&gt; project/);
 });
 
-test("the 3D scene needs a session and is data, never markup", async () => {
-  assert.equal((await raw("GET", "/frag/floor3d", { Host: HOST })).status, 401);
-  const r = await raw("GET", "/frag/floor3d", H());
-  assert.equal(r.status, 200);
-  assert.match(r.headers["content-type"], /application\/json/);
-  assert.ok(JSON.stringify(JSON.parse(r.body)).includes('"pid":"w-proj"'));
+test("the isometric view and its picture need a session, and the picture has no title and no link", async () => {
+  for (const p of ["/frag/iso", "/factory.svg", "/frag/study/w-proj"]) assert.equal((await raw("GET", p, { Host: HOST })).status, 401);
+  const r = await raw("GET", "/frag/iso", H()), x = await raw("GET", "/factory.svg", H()), c = await raw("GET", "/frag/study/w-proj", H());
+  assert.ok(r.status === 200 && r.body.includes('data-study="w-proj"'));
+  assert.match(x.headers["content-type"], /image\/svg\+xml/); assert.ok(x.body.includes('width="2400" height="1350"') && !/<a |Web &lt;b/.test(x.body));
+  assert.match(c.body, /Web &lt;b&gt;test&lt;\/b&gt; project/);
+  for (const p of ["/frag/study/none", "/frag/cell/r/none/0", "/frag/cell/r/..%2f/0", "/frag/cell/x/labA/0", "/frag/floor3d", "/static/looks.js"]) assert.equal((await raw("GET", p, H())).status, 404, p);
+  assert.equal((await raw("GET", "/frag/iso?lab=r.%3Cb%3E", H())).body.includes("<b>"), false);
   const home = (await raw("GET", "/", H())).body;
   assert.ok(home.includes('href="/project/w-proj"') && !/<script(?! src="\/static\/| type="application\/json")/.test(home));
   for (const p of ["/floor", "/datasets"]) assert.equal((await raw("GET", p, H())).headers.location, "/");
@@ -346,7 +348,7 @@ test("the server starts through a symlinked path", async () => {
 test("the page script uses nothing that plain http on the tailnet lacks", async () => {
   // crypto.randomUUID, crypto.subtle and navigator.clipboard exist only on https and localhost
   const { readFileSync: read } = await import("node:fs");
-  for (const f of ["app.js", "floor3d.js"]) {
+  for (const f of ["app.js", "iso.js"]) {
     const code = read(new URL(`../static/${f}`, import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
     assert.ok(!/randomUUID|crypto\.subtle|navigator\.clipboard/.test(code), f);
   }
