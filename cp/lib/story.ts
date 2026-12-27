@@ -7,7 +7,7 @@ import { CHECKED, check, figureText, samePart, type Round } from "./decide.ts";
 import { type Cost, dur, esc, longDay, num, plural, stamp } from "./html.ts";
 import { markdown } from "./markdown.ts";
 import { short, STAGES, type Model, type Proj } from "./model.ts";
-import { ago, spent } from "./now.ts";
+import { spent } from "./now.ts";
 import { sumCost } from "./stats.ts";
 import { path, points } from "./study.ts";
 

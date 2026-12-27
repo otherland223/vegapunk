@@ -1,6 +1,6 @@
 // What happens at this moment and what happened since yesterday, from the ledger only.
 import { broke } from "./broke.ts";
-import { count, dollars, dur, esc, num, plural, span, stamp, usd } from "./html.ts";
+import { count, dollars, esc, num, plural, span, stamp, usd } from "./html.ts";
 import { STAGES, stageWord, type Model, type Proj } from "./model.ts";
 import { dayStart, sumCost, type Cost } from "./stats.ts";
 

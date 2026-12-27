@@ -2,6 +2,7 @@
 // drawing whatever is chosen, and the picture to keep has no title. Invented data, no ledger except for pace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { brief, line } from "../lib/brief.ts";
 import { cell, studyCard } from "../lib/details.ts";
@@ -53,6 +54,11 @@ test("eight open decisions keep their flags apart", () => {
 test("choosing a study marks it and moves nothing", () => {
   const bs = crowd([["r", 3], ["e", 1]], 8, 3), p = bs[0].labs[1].items[0], bare = plate(bs, SIZES[0]), on = plate(bs, { ...SIZES[0], sel: p.id });
   assert.equal(count(on, " hot"), 1); assert.equal(on.replace(" hot", ""), bare); assert.equal(plate(bs, SIZES[0]), bare);
+});
+
+test("the script that chooses never scrolls the page and never touches the drawing", () => {
+  const code = readFileSync(new URL("../static/pick.js", import.meta.url), "utf8").replace(/\/\/.*$/gm, ""); assert.ok(!/scrollIntoView|scrollTo\(|scrollBy|viewBox|\.style\b/.test(code));
+  assert.equal(count(code, ".focus("), count(code, ".focus({ preventScroll: true })"));
 });
 
 test("a flag says code and topic, and only the code when no topic is written; a long topic is cut", () => {

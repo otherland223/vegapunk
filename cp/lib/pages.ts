@@ -19,7 +19,7 @@ import { ago, alive, atWork, failures, lastRuns, runTable, sinceAccepted, spent,
 import { pace, type Pace } from "./pace.ts";
 import { picture, plate, type PlateOpt } from "./plate.ts";
 import { OUTCOME, questionOf, REVIEWED, rows, said, type Row } from "./rows.ts";
-import { dayStart, firstLine, sumCost } from "./stats.ts";
+import { dayStart, firstLine } from "./stats.ts";
 import { about, context, doc, docBody, progress } from "./story.ts";
 import { chart, facts, points, report, type Fact } from "./study.ts";
 
