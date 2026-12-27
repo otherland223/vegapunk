@@ -1,0 +1,36 @@
+/* The drawing of the factory (lib/plate.ts). An exported picture carries this file inside, so it stands alone. */
+.plate path{stroke-linejoin:round}
+.plate text{font-family:var(--font);fill:var(--ink);font-weight:500}
+.slab{stroke:var(--ink);stroke-width:.8}
+.slab.t{fill:var(--s-t)}.slab.l{fill:var(--s-l)}.slab.r{fill:var(--s-r)}
+.shade{fill:var(--shade)}.shade2{fill:var(--shade2)}
+.belt{stroke:var(--ink);stroke-width:.6}
+.belt.t{fill:var(--b-t)}.belt.l{fill:var(--b-l)}.belt.r{fill:var(--b-r)}
+.hatch{stroke:var(--hatch);stroke-width:.55;fill:none}
+.livebelt{fill:var(--live)}
+.thin{stroke:var(--ink);stroke-width:.6;fill:none}
+.gate{fill:var(--g-t);stroke:var(--ink);stroke-width:.6}.gate.l,.gate.r{fill:var(--g-r)}
+.gate.sign{fill:var(--need)}
+.pad{fill:none;stroke:var(--ink);stroke-width:.6;stroke-dasharray:2.5 2}
+.tick{fill:none;stroke:var(--ink);stroke-width:.7}
+.b{stroke:var(--edge);stroke-width:.7}
+.st.done .t{fill:var(--d-t)}.st.done .l{fill:var(--d-l)}.st.done .r{fill:var(--d-r)}
+.st.wait .t{fill:var(--w-t)}.st.wait .l{fill:var(--w-l)}.st.wait .r{fill:var(--w-r)}
+.st.need .t{fill:var(--n-t)}.st.need .l{fill:var(--n-l)}.st.need .r{fill:var(--n-r)}
+.st.run .t{fill:var(--r-t)}.st.run .l{fill:var(--r-l)}.st.run .r{fill:var(--r-r)}
+.blind{fill:none;stroke:var(--ink);stroke-width:.8;stroke-dasharray:3 2}
+.pin{stroke:var(--ink);stroke-width:.8;fill:var(--ink)}circle.pin{fill:var(--edge);stroke:none}
+.plate .lab,.plate .edge{font-weight:600}.plate .busy{fill:var(--run)}
+.plate .endn,.plate .c{font-weight:700}
+.st.need .flag{fill:var(--need)}.st.run .flag{fill:var(--run)}.st.done .flag,.st.wait .flag{fill:var(--paper);stroke:var(--ink);stroke-width:.7}
+.plate .st.need .tag,.plate .st.run .tag{fill:var(--on)}
+.plate .code{font-weight:700;fill:var(--code)}
+.plate .key{fill:var(--grey)}.plate .name{font-weight:700}
+.plate a{text-decoration:none;cursor:pointer}
+.ring{fill:none;stroke:none}
+.st.hot .ring{stroke:var(--ink);stroke-width:2.4}
+.st.hot .flag{stroke:var(--ink);stroke-width:2.2}
+.plate a:hover text{text-decoration:underline}
+.plate a:focus-visible{outline:none}
+.plate a:focus-visible text{text-decoration:underline}
+.st:focus-visible .b{stroke-width:2.2}.st:focus-visible .flag{stroke:var(--ink);stroke-width:2.5}

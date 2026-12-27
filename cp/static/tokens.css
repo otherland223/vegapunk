@@ -1,0 +1,23 @@
+/* Everything a theme may change: colours, typeface, sizes, space. No other file names a colour or a font.
+   The page is light; theme.js sets data-theme="dark" before the first paint. */
+@font-face{font-family:"Schibsted Grotesk";src:url(/static/fonts/schibsted-grotesk-wght.woff2) format("woff2");font-weight:400 900;font-display:block}
+:root{
+--font:"Schibsted Grotesk",sans-serif;--mono:ui-monospace,"JetBrains Mono",monospace;
+--t-display:4.5rem;--t-1:2.625rem;--t-2:2.125rem;--t-3:1.625rem;--t-4:1.375rem;--t-5:1.1875rem;--t-body:1rem;--t-s:.9375rem;--t-xs:.875rem;
+--sp-1:.25rem;--sp-2:.5rem;--sp-3:.75rem;--sp-4:1rem;--sp-5:1.5rem;--sp-6:3.5rem;--rule:2px}
+/* light */
+:root{color-scheme:light;
+--paper:#f1f2ef;--ink:#14181a;--grey:#555c60;--hair:#c3c7c2;--need:#cf2e14;--run:#1d5c8f;--on:#fff;
+--s-t:#fbfcfa;--s-l:#dfe2dd;--s-r:#e9ebe7;--shade:#d9dcd6;--shade2:rgb(20 24 26/.14);
+--b-t:#eceeea;--b-l:#c9cdc8;--b-r:#d5d8d3;--hatch:#b4bab5;--live:#b3c9d9;--g-t:#fff;--g-r:#8b9291;
+--edge:#14181a;--code:#14181a;
+--d-t:#fff;--d-l:#d4d8d3;--d-r:#eceeea;--w-t:#aeb5b3;--w-l:#7f8886;--w-r:#979f9d;
+--n-t:#e8482d;--n-l:#a4220d;--n-r:#cf2e14;--r-t:#4b8cc0;--r-l:#164a75;--r-r:#1d5c8f}
+/* dark */
+:root[data-theme=dark]{color-scheme:dark;
+--paper:#0f1316;--ink:#e8eced;--grey:#9ba5aa;--hair:#343d43;--need:#ff6144;--run:#74b6e6;--on:#0f1316;
+--s-t:#252d32;--s-l:#141a1d;--s-r:#1b2226;--shade:#07090b;--shade2:rgb(0 0 0/.42);
+--b-t:#192023;--b-l:#0f1417;--b-r:#141a1d;--hatch:#46525a;--live:#264a63;--g-t:#8e9ba1;--g-r:#4d585e;
+--edge:#0b0e10;--code:#0b0e10;
+--d-t:#e3e8e9;--d-l:#7f8a8f;--d-r:#aeb8bc;--w-t:#7d898f;--w-l:#434d52;--w-r:#5b666c;
+--n-t:#ff6f54;--n-l:#a83119;--n-r:#dd4a2e;--r-t:#8cc6f0;--r-l:#2f688f;--r-r:#4f93c2}
