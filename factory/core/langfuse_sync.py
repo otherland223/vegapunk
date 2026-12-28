@@ -57,7 +57,7 @@ def span_for(con, run_id):
             "scopeSpans": [{"scope": {"name": "factory.runner"}, "spans": [{
                 "traceId": trace_id, "spanId": span_id, "name": name, "kind": 1,
                 "startTimeUnixNano": str(start), "endTimeUnixNano": str(end), "attributes": attrs,
-                "status": {"code": 2 if r["outcome"] == "failed" else 1}}]}]}]}
+                "status": {"code": 2 if r["outcome"] == "failed" else 0 if r["outcome"] == "paused" else 1}}]}]}]}
 
 
 def push(con, run_id):

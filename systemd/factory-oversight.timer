@@ -1,5 +1,5 @@
 [Unit]
-Description=Run the research factory oversight once a day
+Description=Run the Vegapunk oversight once a day
 
 [Timer]
 OnCalendar=daily

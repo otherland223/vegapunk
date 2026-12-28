@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { dollars, esc, num } from "./html.ts";
 import { markdown } from "./markdown.ts";
 import { STAGES, type Model, type Proj } from "./model.ts";
+import { PAUSED } from "./stats.ts";
 import type { ProjectWords } from "./words.ts";
 
 const RUN_ID = /^r[0-9]{14}-[0-9a-f]{6}$/, CHART = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.png$/;
@@ -94,7 +95,7 @@ export function report(m: Model | null, project: string, src: string, w: Project
 // ---------- the line of stages ----------
 export function path(m: Model, p: Proj): string {
   const all = STAGES[p.belt], done = p.state === "done", keys: string[] = p.belt === "e" ? [] : m.views.overview?.stages?.[p.mode] || [];
-  const rows = m.all(`SELECT ${p.belt === "e" ? "t.type" : "t.stage"} AS k, COUNT(*) AS n, SUM(u.outcome='failed' AND COALESCE(u.reason, '') NOT LIKE '%TIME BUDGET%') AS bad, SUM(u.cost_usd) AS usd, SUM(u.cost_usd IS NULL) AS blind FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? GROUP BY 1`, p.id);
+  const rows = m.all(`SELECT ${p.belt === "e" ? "t.type" : "t.stage"} AS k, COUNT(*) AS n, SUM(u.outcome='failed' AND NOT ${PAUSED}) AS bad, SUM(u.cost_usd) AS usd, SUM(u.cost_usd IS NULL) AS blind FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? GROUP BY 1`, p.id);
   const name = (k: string) => (p.belt === "e" ? (k === "trial" ? "Test runs" : cap(String(k).replace(/_/g, " "))) : all[keys.indexOf(k)]?.name || cap(String(k).replace(/^\d-/, "").replace(/-/g, " ")));
   if (p.belt !== "e") rows.sort((a, b) => (keys.indexOf(a.k) + 99) % 99 - (keys.indexOf(b.k) + 99) % 99);
   const say = done ? `All ${all.length} stages done` : p.state === "stop" ? `Ended in ${all[p.at].name}, stage ${p.at + 1} of ${all.length}` : `${all[p.at].name}, stage ${p.at + 1} of ${all.length}`;

@@ -1,0 +1,4 @@
+name = "Plain"
+what = "The smallest visualization that holds every rule: a row for each lab, a box for each study."
+shows = "Every study at its stage, what waits and what runs."
+lacks = "Rounds, cost and answers."

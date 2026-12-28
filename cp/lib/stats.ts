@@ -7,6 +7,8 @@ export type { Cost };
 export type Run = { id: string; task: number; role: string; started: number; ended: number | null; outcome: string | null;
                     failure_class: string | null; cost_usd: number | null; project: string; stage: string; type: string };
 
+// a script that stopped at its time limit on purpose and went on later; the same rule as paused_sql in factory/core/db.py
+export const PAUSED = "COALESCE(u.outcome='paused' OR u.outcome='failed' AND u.started < COALESCE((SELECT CAST(value AS REAL) FROM meta WHERE key='paused_outcome_since'), 9e99) AND (u.reason LIKE '%time budget%' AND u.reason NOT LIKE '%SCRIPT STOP%' OR u.id IN (SELECT json_extract(body, '$.run') FROM events WHERE kind='script_pause')), 0)";
 const RUN_COLS = "u.id, u.task, u.role, u.started, u.ended, u.outcome, u.failure_class, u.cost_usd, t.project, t.stage, t.type";
 const VERDICT = "CASE WHEN json_valid(body) THEN json_extract(body,'$.verdict') END";
 
@@ -50,7 +52,7 @@ export class Stats {
   }
 
   perProject(): Map<string, { n: number; failed: number; last: number; cost: Cost }> {
-    return new Map(this.all(`SELECT t.project, COUNT(*) AS n, SUM(u.outcome='failed') AS failed, MAX(COALESCE(u.ended, u.started)) AS last,
+    return new Map(this.all(`SELECT t.project, COUNT(*) AS n, SUM(u.outcome='failed' AND NOT ${PAUSED}) AS failed, MAX(COALESCE(u.ended, u.started)) AS last,
       COALESCE(SUM(u.cost_usd), 0) AS known, SUM(u.ended IS NOT NULL AND u.cost_usd IS NULL) AS unknown, SUM(u.ended IS NULL AND u.cost_usd IS NULL) AS open FROM runs u JOIN tasks t ON t.id=u.task GROUP BY t.project`)
       .map((r) => [r.project, { n: r.n, failed: r.failed || 0, last: r.last, cost: { known: r.known, unknown: r.unknown, open: r.open, n: r.n } }]));
   }

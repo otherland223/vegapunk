@@ -1,6 +1,6 @@
-# Research factory
+# Vegapunk
 
-The factory runs research projects with Claude Code agents, one short run per task. A lab (for example Lab A or Lab B) writes question cards, reviews them and picks the ones worth doing. Each picked card becomes a project with its own git repo. A project goes through fixed stages: question, novelty, data, design, access, analysis, claims, verification, writing and paper review. Exploratory projects end as "reported". Confirmatory projects also need the owner's signature at stages 0, 3 and 10 and end as "released".
+Vegapunk is a research factory. It runs research projects with Claude Code agents, one short run per task. A lab (for example Lab A or Lab B) writes question cards, reviews them and picks the ones worth doing. Each picked card becomes a project with its own git repo. A project goes through fixed stages: question, novelty, data, design, access, analysis, claims, verification, writing and paper review. Exploratory projects end as "reported". Confirmatory projects also need the owner's signature at stages 0, 3 and 10 and end as "released".
 
 The runner, not the agents, keeps the state. Every task, run, record, decision and owner verdict is a row in one SQLite ledger. Agents have no shell. A guard checks every tool call against the run's write scope and read scope. Analysis scripts run in a bubblewrap sandbox with no network and only named mounts. The runner splits each dataset by unit in its own split task after the fetch. The full raw data stays in the read-only store, the confirmation part is never mounted for an agent and is mounted for the confirm run only after the owner signed the pre-registration.
 
@@ -31,6 +31,7 @@ Needs Linux with systemd, Python 3 (standard library only for the factory itself
 - **Stop:** `factory stop --reason "<why>"`. It writes the STOP file first, so it works while the ledger is busy. Running agents are blocked at their next tool call and nothing merges. If the pilot was started by its unit, `systemctl --user stop factory-pilot.service` also ends its workers, and the reaper requeues their tasks. A pilot started in a terminal or from the control plane is not under systemd: stop it with `factory stop` (or Ctrl-C in its terminal).
 - **Resume:** `factory resume --reason "<why>"`. It removes the STOP file and reactivates projects the factory paused for a usage limit. A project you paused yourself (`factory project <id> pause`) stays paused. Then start the pilot.
 - **Reboot:** with linger on and `factory-pilot.service` enabled, the pilot starts at boot. Its unit (`systemd/factory-pilot.service`) runs `factory pilot` with an absolute `FACTORY_STATE`. Exit 0, 2 (already started) and 4 (refused, for example a second pilot) count as clean ends (`SuccessExitStatus=2 4`). Any other exit restarts it after 60 s (`Restart=on-failure`), at most 5 times an hour (`StartLimitBurst=5`), then systemd leaves it failed. At start the reaper ends the runs of the last boot and requeues or holds their tasks. A sandbox run with checkpoints resumes from its last unit.
+- **Planned pause:** a script that stops at the time limit on purpose (`factoryplot.stop("pause", ...)`) gets the outcome `paused`, not `failed`, and a new task goes on from its saved units. Older pauses stay `failed` in the ledger. Counts recognise them (`db.paused_sql`).
 - **Status:** `factory status`, `factory view overview`, `factory digest`, the control plane at http://factory.localhost:7480 (`cp/README.md`).
 
 ## Where things live
@@ -56,10 +57,11 @@ Each owner action is counted in the digest with its channel (CLI, control plane,
 
 | Command | What it does |
 |---|---|
-| `factory answer <point id> "<choice>" --writer owner:cli --source "<where>" [--note ...] [--minutes n]` | Answers an interaction point. The choice must be one of its options or start with "other". |
+| `factory answer <point id> "<choice>" --writer owner:cli --source "<where>" [--note ...] [--minutes n]` | Answers an interaction point. The choice must be one of its options or start with "other". Since 28 December 2026 each question says what happened, what it holds up, what each choice does, a recommendation or why there is none, and what happens if you do nothing (`core/points.py`). Older questions keep their old form. |
 | `factory sign <project> <stage> <item> approve\|reject\|veto\|correct [--note ...] [--minutes n]` | Owner checkpoint. Only in your own terminal (needs a tty, refused in a Claude session, an agent run and the control plane). One exception: the control plane can approve and start a reviewed main design of an exploratory experiment (`factory start-design`), at most 50 runs at a time, after you type the project id. In a confirmatory project it signs a statement with your owner key. |
 | `factory budget <project> --sandbox-hours h --source "<where>" [--minutes n]` | Compute budget for one sandbox run of a project (0.1 to 48 h). Fixed after stage 3 in a confirmatory project. |
 | `factory resolve <forecast id> 0\|1\|void --source "<where>" [--correct "<reason>"] [--minutes n]` | Resolves a forecast. Only in your own terminal. |
+| `factory forecasts [--json] [--apply]` | Lists the forecasts that a ledger record answers without judgement (`core/forecast_rules.py`: only "the next critic verdict on this card"), and the due ones that need you. Reads only. `--apply` writes the first list with the writer `runner:forecast-rules`, only in your own terminal; the daily oversight does the same. A wrong one: `factory resolve <id> ... --correct "<reason>"`. |
 | `factory stop --reason ...` and `factory resume --reason ...` | See above. |
 | `factory task <id> requeue\|cancel\|finish --reason ... --writer ...` and `factory project <id> pause\|resume ...` | Task and project status. |
 | `factory spawn <lab> <card> --mode confirmatory --writer ... --reason ...` | Starts a confirmatory project from a card. Only in your own shell. |
@@ -145,4 +147,4 @@ Plan: studies `docs/factory/EXPERIMENT-PACK-PLAN.md`, owner decisions D-030. The
 5. Pilot (E5): `factory experiment schedule labc-trials c1-pilot --cells <one cell>` (3 trials, first check: does the proxy work with Max OAuth?), `factory experiment status labc-trials c1-pilot` to reprice, then schedule the rest. Pass 4 (compaction on the pinned version) is checked on these trials.
 6. Full design: a new spec with the measured `cost_per_cell_usd` and your `stop.spend_usd`, steps 3 to 4 again, `schedule`, later `factory experiment export labc-trials <id>`, then sign the manifest as `exports/<id>/HANDOFF.md` says.
 
-Stops: spend over `stop.spend_usd` or infrastructure failures above 10 % in a cell pause the project with one point. Answer `resume` (for spend with `--note "ceiling <USD>"`) or `stop`.
+Stops: spend over `stop.spend_usd` or infrastructure failures above 10 % in a cell pause the project with one point. Answer `resume` (for spend with `--ceiling <USD>`) or `stop`.

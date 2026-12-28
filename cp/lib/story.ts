@@ -8,7 +8,7 @@ import { type Cost, dur, esc, longDay, num, plural, stamp } from "./html.ts";
 import { markdown } from "./markdown.ts";
 import { short, STAGES, type Model, type Proj } from "./model.ts";
 import { spent } from "./now.ts";
-import { sumCost } from "./stats.ts";
+import { PAUSED, sumCost } from "./stats.ts";
 import { path, points } from "./study.ts";
 
 type Rec = { id: number; kind: string; stage: string; run: string | null; created: number; writer: string; body: any };
@@ -97,7 +97,7 @@ function entry(m: Model, r: Rec, p: Proj): Entry | null {   // what a record say
 const people = (unit: unknown, n: number) => (/^(?:participant|subject|person|sub|user)(?:_?id)?$/i.test(str(unit)) ? (n === 1 ? "person" : "people") : `units (${str(unit) || "unnamed"})`);
 
 export function visits(m: Model, p: Proj): Visit[] {
-  const runs = m.all("SELECT u.id, u.role, u.started, u.ended, u.outcome, u.reason, u.failure_class, u.cost_usd, t.stage, t.type, t.input FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started", p.id), exp = p.belt === "e";
+  const runs = m.all(`SELECT u.id, u.role, u.started, u.ended, u.outcome, u.reason, u.failure_class, u.cost_usd, ${PAUSED} AS paused, t.stage, t.type, t.input FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started`, p.id), exp = p.belt === "e";
   const recs: Rec[] = m.all("SELECT id, kind, stage, run, created, writer, body FROM records WHERE project=? AND kind!='trial' AND kind!='hip_judgement' ORDER BY id", p.id).map((r) => ({ ...r, body: parse(r.body) }));
   const vs = exp ? designs(m, p) : stages(m, p, runs);
   if (!vs.length) return vs;
@@ -122,7 +122,7 @@ export function visits(m: Model, p: Proj): Visit[] {
   for (const v of vs) {
     if (exp) { v.to = Math.max(v.from, ...v.runs.map((r) => r.ended || r.started)); v.open = v === vs[vs.length - 1] && p.state !== "done" && p.state !== "stop"; const ok = v.runs.filter((r) => r.type === "trial" && r.outcome === "passed"); if (ok.length) v.entries.push({ t: ok[ok.length - 1].ended || ok[ok.length - 1].started, mark: "note", head: `${plural(ok.length, "test run")} finished` }); }
     if (v.open && ["done", "stop"].includes(p.state)) { v.open = false; v.to = Math.max(v.from, p.last, Number(m.one("SELECT MAX(created) AS t FROM events WHERE project=? AND kind='project_stopped'", p.id)?.t || 0)); }
-    const bad = v.runs.filter((r) => r.outcome === "failed"), why = new Map<string, number>();
+    const bad = v.runs.filter((r) => r.paused || r.outcome === "failed"), why = new Map<string, number>();
     for (const r of bad) why.set(broke(r), (why.get(broke(r)) || 0) + 1);
     if (bad.length) v.entries.push({ t: bad[bad.length - 1].started, mark: "fault", head: `${plural(bad.length, "run")} failed or paused, ${price(sumCost(bad))}`, text: [...why].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => `${n}×: ${w}`).join(" "), run: bad[bad.length - 1].id });
     v.same = samePart(recs.filter((r) => r.kind === "verdict" && r.body.verdict === "REVISE" && home(r.stage, r.created) === v).map(from));
@@ -140,7 +140,7 @@ export function visits(m: Model, p: Proj): Visit[] {
 const SHOWN = 8, PARTS = 8;   // entries of a part, and parts, that stand open; the older ones keep one line each
 export function progress(m: Model, p: Proj): string {
   const vs = visits(m, p), back = vs.reduce((a, v) => a + v.entries.filter((e) => e.mark === "back" && !/^Went back/.test(e.head)).length, 0), again = vs.filter((v) => v.same).map((v) => `At ${v.name}, every review objected to the same part: ${v.same}.`), gaps = vs.flatMap((v) => v.entries.filter((e) => e.mark === "gap")).length;
-  const bad = vs.flatMap((v) => v.runs.filter((r) => r.outcome === "failed")).length, sum = [back ? `Sent back ${back === 1 ? "once" : `${num(back)} times`}.` : "", bad ? `${plural(bad, "run")} failed or paused.` : "", gaps ? `${plural(gaps, "pause")} of more than a day.` : "", ...again].filter(Boolean).join(" ");
+  const bad = vs.flatMap((v) => v.runs.filter((r) => r.paused || r.outcome === "failed")).length, sum = [back ? `Sent back ${back === 1 ? "once" : `${num(back)} times`}.` : "", bad ? `${plural(bad, "run")} failed or paused.` : "", gaps ? `${plural(gaps, "pause")} of more than a day.` : "", ...again].filter(Boolean).join(" ");
   const li = (e: Entry, key: string) => `<li class="ev ${e.mark}"><span class="mut">${e.mark === "gap" ? "" : stamp(e.t)}</span><div><b>${esc(e.head)}${/[.?!…]$/.test(e.head) ? "" : "."}</b>${e.text ? ` ${esc(e.text)}` : ""}${e.run ? ` <a href="/run/${esc(e.run)}">Open the run</a>` : ""}${e.full && e.full !== e.text ? fold(key, "Read all of it", full(e.full)) : ""}</div></li>`;
   const one = (v: Visit, i: number) => { const c = sumCost(v.runs), key = `v${i}`, more = v.entries.slice(SHOWN), last = v.notes[v.notes.length - 1];
     return `<article class="visit"><div><h3>${esc(v.name)}</h3><p class="mut s">${v.from ? longDay(v.from) : "Start not known"}${v.open ? " until now" : v.to && longDay(v.to) !== longDay(v.from) ? ` to ${longDay(v.to)}` : ""}<br>${v.from && (v.to || v.open) ? dur((v.open ? Date.now() / 1000 : v.to) - v.from) : ""}<br>${c.n ? `${plural(c.n, "run")}, ${esc(price(c))}` : "No runs"}${c.unknown && c.unknown < c.n ? `<br>${plural(c.unknown, "run")} without a known cost` : ""}</p></div><div>${

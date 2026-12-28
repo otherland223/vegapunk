@@ -1,5 +1,5 @@
 [Unit]
-Description=Research factory control plane (http://factory.localhost:7480, bound to 127.0.0.1)
+Description=Vegapunk control plane (http://factory.localhost:7480, bound to 127.0.0.1)
 
 [Service]
 ExecStart=/usr/bin/node %h/work/factory/cp/server.ts

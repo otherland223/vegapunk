@@ -1,7 +1,7 @@
 // what broke, in plain words; the exact message stays one click away
-export function broke(r: { failure_class?: string | null; reason?: string | null }): string {
+export function broke(r: { failure_class?: string | null; reason?: string | null; paused?: number }): string {
   const s = String(r.reason || ""), has = (x: RegExp) => x.test(s);
-  if (has(/TIME BUDGET/)) return "A planned pause. It saved its work and went on in the next run.";
+  if (r.paused) return "A planned pause. It saved its work and went on in the next run.";
   if (has(/STOP file present/)) return "The factory was stopped while it ran, so its result was not used.";
   if (has(/SCRIPT STOP/)) return "Its script stopped itself on purpose.";   // before the rest: the output of a script can hold any word below
   if (has(/script \S+ failed \(exit/)) return "Its script ended with an error.";

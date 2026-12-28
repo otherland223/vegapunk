@@ -1,7 +1,8 @@
 """Forecast resolution and scoring (Phase 7.5).
 
-Forecasts and their resolutions are append-only. Only the owner resolves, from a terminal: the writer
+Forecasts and their resolutions are append-only. The owner resolves, from a terminal: the writer
 is the owner identity of the shell, an agent run is refused, and the control plane does not offer it.
+The one other writer is the program in forecast_rules.py, for the few cases a ledger record answers without judgement.
 A second resolution of the same forecast needs an explicit correction. The scorer reads the newest
 resolution per forecast.
 """
@@ -15,6 +16,7 @@ from . import db, gates
 OUTCOMES = {"0": 0, "1": 1, "void": "void"}   # void: the resolution rule turned out ambiguous
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MEANINGFUL = 10   # resolved questions before a score means anything
+DUE_SHOWN = 15   # due forecasts the digest lists, oldest deadline first; `factory forecasts` lists all
 
 
 def resolve(con, forecast, outcome, source, correct=None):
@@ -89,9 +91,11 @@ def score_lines(con, now=None):
                 late.append(f"- forecast {f['id']} ({project}) was written after the question's deadline {q['deadline']}: not scored")
         newest = q["rows"][-1]
         if q["resolution"] is None and q["deadline"] and q["deadline"] <= today:
-            due.append(f"- forecast {newest['id']} ({project}), deadline {q['deadline']}: {statement[:160]}. "
-                       f"Resolve it with factory resolve {newest['id']} 0|1|void --source <text>.")
-    L += ["Due (deadline passed, not resolved):"] + (due or ["- none"])
+            due.append((q["deadline"], f"- forecast {newest['id']} ({project}), deadline {q['deadline']}: {statement[:160]}. "
+                        f"Resolve it with factory resolve {newest['id']} 0|1|void --source <text>."))
+    due = [line for _, line in sorted(due, key=lambda x: x[0])]
+    more = [f"- and {len(due) - DUE_SHOWN} more: factory forecasts lists them all"] if len(due) > DUE_SHOWN else []
+    L += ["Due (deadline passed, not resolved):"] + (due[:DUE_SHOWN] + more or ["- none"])
     if unreadable:
         L += ["", "Deadlines that are no YYYY-MM-DD date (never shown as due):"] + unreadable
     if late:

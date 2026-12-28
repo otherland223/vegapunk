@@ -8,11 +8,11 @@ export function esc(v: unknown): string {
 const FAVICON = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#f1f2ef"/><path d="M16 5l12 6-12 6-12-6z" fill="#e8482d"/><path d="M4 12l12 6v9L4 21z" fill="#a4220d"/><path d="M28 12l-12 6v9l12-6z" fill="#cf2e14"/></svg>`);
 
 // bare: the login pages have no session yet, so they load no script of the app and show no live state
-export function layout(title: string, body: string, active = "", status = "", bare = false): string {
+export function layout(title: string, body: string, active = "", status = "", bare = false, read = 0): string {   // read: when the factory was last read, so that the page notices a change between its making and its first live signal
   const nav = [["/", "Home"], ["/studies", "Studies"], ["/results", "Results"]].map(([h, t]) => `<a href="${h}"${active === h ? ' aria-current="page"' : ""}>${t}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}${title === "Vegapunk" ? "" : " · Vegapunk"}</title><link rel="icon" href="${FAVICON}"><script src="/static/theme.js"></script><link rel="preload" href="/static/fonts/schibsted-grotesk-wght.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/plate.css"><link rel="stylesheet" href="/static/style.css"></head>
-<body><a class="skip" href="#main">Skip to content</a><div class="page"><header class="mast"><a class="name" href="/">Vegapunk</a>${bare ? "" : `<nav aria-label="Pages">${nav}</nav>${process.env.FACTORY_CP_DEMO === "1" ? `<span class="mut">Demo, all invented</span>` : ""}<span id="live" role="status"></span><span class="bar" data-frag="/frag/status">${status}</span>`}</header>
+<title>${esc(title)}${title === "Vegapunk" ? "" : " · Vegapunk"}</title><link rel="icon" href="${FAVICON}"><script src="/static/theme.js"></script><link rel="preload" href="/static/fonts/schibsted-grotesk-wght.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/draw.css"><link rel="stylesheet" href="/static/style.css">${bare ? "" : `<link rel="stylesheet" href="/views.css">`}</head>
+<body data-read="${read}"><a class="skip" href="#main">Skip to content</a><div class="page"><header class="mast"><a class="name" href="/">Vegapunk</a>${bare ? "" : `<nav aria-label="Pages">${nav}</nav>${process.env.FACTORY_CP_DEMO === "1" ? `<span class="mut">Demo, all invented</span>` : ""}<span id="live" role="status"></span><span class="bar" data-frag="/frag/status">${status}</span>`}</header>
 <main id="main">${body}</main><div class="end"></div></div><div id="toast" role="status" aria-live="polite"></div>
 ${bare ? "" : `<script src="/static/app.js"></script>`}</body></html>`;
 }

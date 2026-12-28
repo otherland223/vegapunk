@@ -24,11 +24,14 @@ export const TYPES: Record<Kind, { name: string; text: string; end: string }> = 
   s: { name: "Software labs", text: "Turn a product brief into working software. 6 stages, each tested by machine and reviewed by AI. Ends in a release.", end: "Released" },
 };
 // mark: "ok" = AI reviewers must accept before the project goes on, "sign" = the owner signs
-export const STAGES: Record<Kind, { name: string; mark: string }[]> = {
-  r: ["Question", "Is it new?", "Data", "Design", "Data access", "Analysis", "Claims", "Check", "Writing", "Review"].map((name) => ({ name, mark: name === "Data access" || name === "Writing" ? "" : "ok" })),
-  e: [{ name: "Test planned", mark: "ok" }, { name: "Small test runs", mark: "" }, { name: "Small test done", mark: "" }, { name: "Main study ready", mark: "sign" }, { name: "Main study runs", mark: "" }],
-  s: ["Requirements", "Design", "Tests", "Build", "Verify", "Release"].map((name) => ({ name, mark: "ok" })),
+// sign: what the stage is about, for the furniture and symbols of a drawing (SIGNS in views/kit.ts)
+const list = (xs: [string, string, string][]) => xs.map(([name, mark, sign]) => ({ name, mark, sign }));
+export const STAGES: Record<Kind, { name: string; mark: string; sign: string }[]> = {
+  r: list([["Question", "ok", "desk"], ["Is it new?", "ok", "shelf"], ["Data", "ok", "cabinets"], ["Design", "ok", "board"], ["Data access", "", "door"], ["Analysis", "ok", "screen"], ["Claims", "ok", "cards"], ["Check", "ok", "scales"], ["Writing", "", "typewriter"], ["Review", "ok", "table"]]),
+  e: list([["Test planned", "ok", "board"], ["Small test runs", "", "flask"], ["Small test done", "", "paper"], ["Main study ready", "sign", "desk"], ["Main study runs", "", "racks"]]),
+  s: list([["Requirements", "ok", "paper"], ["Design", "ok", "board"], ["Tests", "ok", "tubes"], ["Build", "ok", "crane"], ["Verify", "ok", "scales"], ["Release", "ok", "open door"]]),
 };
+export const DONE: Record<Kind, string> = { r: "Reported", e: "Finished", s: "Released" };   // where a finished study stands
 export const stageWord = (k: Kind, at: number) => { const n = STAGES[k][at].name; return n === "Is it new?" ? "the novelty check" : n.toLowerCase(); };
 const RECENT = 14 * 86400;   // an open note older than this no longer calls for the owner on the home page
 
@@ -49,7 +52,9 @@ export class Model {
   db: DatabaseSync;
   stats: Stats;
   views: { overview?: any; points?: any } = {};
-  viewError = "";
+  viewError = "";      // why the factory cannot be read now: `views` then holds what was known at `lastGood`, and nothing can be answered
+  lastGood = 0;        // when `views` was last read without an error, 0: never
+  answered = new Set<number>();   // questions this page has answered: closed for good, also while an older reading still lists them
   lastRead = 0;
 
   constructor(cfg: Config, db: DatabaseSync) { this.cfg = cfg; this.db = db; this.stats = new Stats(db); }
@@ -145,7 +150,7 @@ export class Model {
   // ---------- questions ----------
   // every open point, with what the ledger knows about it. Nothing is dropped: what is not a card is on the notes page.
   points(project = ""): any[] {
-    const gone = this.retired(), pts = ((this.views.points?.points || []) as any[]).filter((p) => (!project || p.project === project) && !gone.has(p.project));
+    const gone = this.retired(), pts = ((this.views.points?.points || []) as any[]).filter((p) => (!project || p.project === project) && !gone.has(p.project) && !this.answered.has(p.record));
     const projects = new Map(this.all("SELECT id, status, stage FROM projects").map((p) => [p.id, p]));
     const task = this.db.prepare("SELECT id, status, type FROM tasks WHERE id=?"), rec = this.db.prepare("SELECT created, body FROM records WHERE id=?");
     const out = pts.map((p) => {
@@ -161,6 +166,14 @@ export class Model {
       if (first) { p.live = false; p.why = `the same question as note ${first.record}${closes ? ", which closes this one too" : ""}`; if (closes) p.repeatOf = first.record; }
       else if (any) { p.live = false; p.why = `it comes back when the question in note ${any.record} is answered`; newest.set(k, p); }
       else { newest.set(k, p); newest.set(p.project, p); }
+    }
+    // "nothing is planned, buy a round?" is no question while work is open, or while another question decides whether the study goes on.
+    // The factory refuses that round too (refusal() in the research pack), so it is not offered. `held`: it may come back.
+    const open = this.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE project=? AND status IN ('queued','ready','running','hold','quarantine')");
+    for (const p of out) {
+      if (!p.live || !/^idle:/.test(String(p.body.action || ""))) continue;
+      const n = Number((open.get(p.project) as any).n), first = n ? null : out.find((q) => q !== p && q.live && q.project === p.project && !/^idle:/.test(String(q.body.action || "")) && this.isCard(q));
+      if (n || first) { p.live = false; p.held = true; p.why = n ? `${n === 1 ? "one task of this study is" : `${n} tasks of this study are`} queued or at work` : `${first.record ? `question ${first.record} of this study` : "the signature this study waits for"} comes first`; }
     }
     return out;
   }
@@ -178,7 +191,6 @@ export class Model {
   }
 
   cards(): Card[] {
-    if (this.viewError) return [];
     const words = this.words.cards, pts = this.points();
     const out: Card[] = pts.filter((p) => this.isCard(p)).map((p) => ({ key: `point:${p.record ?? p.id}`, project: p.project, point: p, design: null, words: words[p.body_sha] || null, created: p.created,
       repeats: pts.filter((q) => q.repeatOf && q.repeatOf === p.record).map((q) => q.record) }));

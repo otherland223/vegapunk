@@ -121,13 +121,15 @@ async function runNow(cfg: Config, action: string, argv: string[], request: stri
   if (action === "pilot") return startPilot(cfg, argv, request);
   for (let attempt = 0; attempt < 4; attempt++) {
     const res = await new Promise<Result>((resolve) => {
-      execFile(cfg.factoryBin, argv, { env: childEnv(cfg), timeout: 45000, maxBuffer: 4 << 20 }, (err, stdout) => {
+      execFile(cfg.factoryBin, argv, { env: childEnv(cfg), timeout: 45000, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
         const code = err ? (typeof (err as any).code === "number" ? (err as any).code : 1) : 0;
         let out: any = null;
         try { out = JSON.parse(String(stdout).trim().split("\n").pop() || "null"); } catch { out = { raw: String(stdout).slice(-500) }; }
         // trust an exit code only with a JSON line that says the same: a usage error must never read as "already"
         const said = out && typeof out === "object" ? out.status : undefined;
         const status = said && EXIT[code] === said ? said : "error";
+        // never a refusal without its reason: a command that broke says it on its last line
+        if (status !== "applied" && !out?.why) out = { ...(out && typeof out === "object" ? out : {}), why: String(stderr).trim().split("\n").pop()!.slice(0, 300) || (status === "already" ? "" : `the command ended with code ${code} and gave no reason`) };
         resolve({ status, code, out, request });
       });
     });

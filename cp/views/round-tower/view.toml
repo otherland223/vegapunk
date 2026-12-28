@@ -1,0 +1,4 @@
+name = "Round tower"
+what = "Each ring of the tower is a lab, each arch in it a stage from left to right, finished studies stand on the balcony, and a red cable climbs from every study that waits to a sheet under your terrace."
+shows = "How far each study has come around its ring, what waits for you and how long, what runs, which labs rest, and how often a study was sent back where it stands."
+lacks = "The cost of a study, its past rounds at other stages, and which study took the place of an old one."

@@ -10,6 +10,7 @@ restore, lab, adopt, finish) are not here. The control plane sets FACTORY_CHANNE
 """
 import hashlib
 import json
+import math
 import os
 import re
 import time
@@ -107,7 +108,8 @@ def _tx(con, fn):
         raise
 
 
-def answer(con, pack, record, choice, writer, source, note="", request=None, expect_body_sha=None):
+def answer(con, pack, record, choice, writer, source, note="", request=None, expect_body_sha=None, ceiling=None):
+    """ceiling: the new spending limit in USD, only for the question that asks for one. It never comes from the free note."""
     def go():
         if (d := _seen(con, request)):
             return {"status": ALREADY, "decision": d}
@@ -122,12 +124,26 @@ def answer(con, pack, record, choice, writer, source, note="", request=None, exp
         opts = b.get("options") or []
         if opts and choice not in opts and not choice.lower().startswith("other"):
             return {"status": REFUSED, "why": f"choice must be one of {opts}"}
-        did = _decide(con, r["project"], f"{b.get('short') or b['question'][:120]}: {choice}" + (f" ({note})" if note else ""),
+        from . import points
+        why = points.ended_refusal(con, r, b, choice)
+        if not why and ceiling is not None:
+            if not (str(b.get("action") or "").startswith("spend_stop:") and choice == "resume"):
+                why = "a ceiling goes only with 'resume' to a question about the spending limit"
+            elif not (math.isfinite(ceiling) and ceiling > 0):
+                why = "the ceiling must be an amount in USD above 0"
+        if why:
+            return {"status": REFUSED, "why": why}
+        why = points.refusal(con, b, choice) or (pack.refusal(con, r, b, choice) if hasattr(pack, "refusal") else "")
+        if why:
+            return {"status": REFUSED, "why": why}
+        did = _decide(con, r["project"], f"{b.get('short') or b['question'][:120]}: {choice}" + (f", ceiling {ceiling:g} USD" if ceiling is not None else "") + (f" ({note})" if note else ""),
                       "interaction point", f"record {r['id']}", writer, source, request, record=r["id"], run=r["run"])
-        b.update({"status": "applied", "answer": choice, "note": note, "decision": did, "writer": writer})
+        b.update({"status": "applied", "answer": choice, "note": note, "decision": did, "writer": writer, **({"ceiling_usd": ceiling} if ceiling is not None else {})})
         con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
         # the lab definition decides what an answer does: a free "other ..." note has no effect unless it clearly allows or stops
-        effect = pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") else ""
+        effect = points.apply(con, pack, r, b, choice)   # a held task, a low disk: the same for every pack
+        if effect is None:
+            effect = pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") else ""
         db.event(con, "answer_applied", r["project"], record=r["id"], decision=did, effect=effect or "none", request=request)
         return {"status": APPLIED, "decision": did, "effect": effect}
     return _tx(con, go)
@@ -149,6 +165,9 @@ def task(con, task_id, action, reason, writer, source, request=None):
             ok = {"requeue": ("failed", "quarantine"), "cancel": ("queued", "ready", "hold")}[action]
             if t["status"] not in ok:
                 return {"status": REFUSED, "why": f"from the web, {action} works only on tasks that are {' or '.join(ok)}"}
+        ended = con.execute("SELECT status FROM projects WHERE id=? AND status IN ('stopped','dropped','reported')", (t["project"],)).fetchone()
+        if action == "requeue" and ended:
+            return {"status": REFUSED, "why": f"the study is {ended['status']}: the task would never start"}
         new = {"requeue": "queued", "cancel": "cancelled", "finish": "done"}[action]
         con.execute("UPDATE tasks SET status=?, note=? WHERE id=?", (new, f"{action}: {reason}", task_id))
         if action == "requeue":   # a requeue by the owner starts the retry counters again

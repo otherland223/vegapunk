@@ -11,15 +11,16 @@ export function squares(gs: { label: string; ok: number; n: number }[]): string 
   return gs.filter((g) => g.n).map((g) => `<div class="cell"><span>${esc(g.label)}</span><span class="dots${g.n < 9 ? " b" : ""}" aria-hidden="true">${'<i class="on"></i>'.repeat(g.ok)}${"<i></i>".repeat(g.n - g.ok)}</span><span class="n">${g.ok} of ${g.n}</span></div>`).join("");
 }
 const N = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-export function figure(f?: Figure | null): string {   // a result on one line: where it lies, how sure it is, and what it is compared with
+// a result on one line: where it lies, how sure it is (the thick bar), and what it is compared with (the upright line)
+export function figure(f?: Figure | null): string {
   if (!f || (f.type !== "ci" && f.type !== "step")) return "";
-  const W = 440, X = (v: unknown) => Math.round(Math.max(0, Math.min(W, ((N(v) - N(f.min)) / (N(f.max) - N(f.min) || 1)) * W)) * 10) / 10, rx = X(f.ref), anc = rx < 60 ? "start" : rx > 380 ? "end" : "middle";
-  const frame = (label: string, body: string) => `<svg class="figure" viewBox="0 0 ${W} 84" width="100%" role="img" aria-label="${esc(label)}"><path d="M0 40H${W}" class="ax"/><path d="M${rx} 20V58" class="ref"/><text x="${rx}" y="13" text-anchor="${anc}">${esc(f.refLabel)}</text>${body}<text x="0" y="78" class="soft">${esc(f.left)}</text><text x="${W}" y="78" text-anchor="end" class="soft">${esc(f.right)}</text></svg>`;
-  if (f.type === "step") {
-    const a = X(f.from), b = X(f.to), t = (x: number, s: string) => `<rect x="${x - 1.5}" y="28" width="3" height="24" class="pt"/><text x="${x}" y="22" text-anchor="middle">${esc(s)}</text>`;
-    return frame(`${f.fromLabel}: ${N(f.from)}. ${f.toLabel}: ${N(f.to)}. ${f.refLabel} is at ${N(f.ref)}.`, `<path d="M${a} 40H${b - 9}" class="move"/><path d="M${b - 10} 34l9 6-9 6z" class="pt"/>${t(a, f.fromLabel)}${t(b, f.toLabel)}`);
-  }
-  let a = X(f.lo), b = X(f.hi);
-  if (b - a < 6) [a, b] = [(a + b) / 2 - 3, (a + b) / 2 + 3];
-  return frame(`From ${N(f.lo)} to ${N(f.hi)}. ${f.refLabel} is at ${N(f.ref)}.`, `<rect x="${a}" y="34" width="${Math.round((b - a) * 10) / 10}" height="12" class="ci"/>${f.pt === undefined ? "" : `<rect x="${X(f.pt) - 1.5}" y="28" width="3" height="24" class="pt"/>`}`);
+  const pos = (v: unknown) => Math.round(Math.max(0, Math.min(100, ((N(v) - N(f.min)) / (N(f.max) - N(f.min) || 1)) * 100)) * 10) / 10, ref = pos(f.ref), high = ref > 60;   // a line far to the right gets its label one row higher
+  const num = (v: unknown) => `${N(f.min) < 0 && N(f.ref) === 0 && N(v) > 0 ? "+" : ""}${Math.abs(N(v)) < 0.1 || Number.isInteger(N(v)) ? N(v) : N(v).toFixed(2)}`.replace("-", "−");
+  const mark = (v: unknown, say = num(v), to = "") => { const x = pos(v), side = to || (!high && Math.abs(x - ref) < 14 ? (x < ref ? "l" : "r") : x > 88 ? "l" : x < 12 ? "r" : "m"); return `<i style="left:${x}%"></i><b class="${side}" style="${side === "r" && x > 88 ? "right:0" : `left:${x}%`}">${esc(say)}</b>`; };
+  const value = f.type === "step" ? f.to : (f.pt ?? (N(f.lo) + N(f.hi)) / 2), left = high || pos(value) > ref;
+  let m = `<i class="ref${high ? " high" : ""}" style="left:${ref}%"></i><span class="${left ? "l" : "r"}${high ? " high" : ""}" style="left:${ref}%">${esc(f.refLabel)}</span>`;
+  if (f.type === "ci") { m += `<i class="rg" style="left:${pos(f.lo)}%;width:${Math.round((pos(f.hi) - pos(f.lo)) * 10) / 10}%"></i>${f.pt === undefined ? "" : mark(f.pt)}`; }
+  else m += `<i class="way2" style="left:${Math.min(pos(f.from), pos(f.to))}%;width:${Math.abs(pos(f.to) - pos(f.from))}%"></i>${mark(f.from, f.fromLabel, "l")}${mark(f.to, f.toLabel, "r")}`;
+  const label = f.type === "step" ? `${f.fromLabel}: ${N(f.from)}. ${f.toLabel}: ${N(f.to)}. ${f.refLabel} is at ${N(f.ref)}.` : `From ${N(f.lo)} to ${N(f.hi)}. ${f.refLabel} is at ${N(f.ref)}.`;
+  return `<div class="scale" role="img" aria-label="${esc(label)}"><div class="plot">${m}</div><p class="ends"><span>${esc(f.left)}</span><span>${esc(f.right)}</span></p></div>`;
 }

@@ -1,0 +1,87 @@
+// The exchange. Above the board: a line of sockets for each study, from the first stage down to the last. Below the desk of the owner:
+// a cord for each study that waits or runs. README.md has the idea and how the board grows.
+import { back, headline, longest, money, n, plural, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study } from "../kit.ts";
+import { cls, even, path, rect, since, told } from "./parts.ts";
+import { phone } from "./phone.ts";
+
+type Strip = { x: Study; w: number; words: string[]; cx: number };
+type Unit = { lab: Lab; strips: Strip[]; files: Study[]; cols: number; fw: number; min: number; name: string[]; x: number; w: number };
+type Block = { stages: string[]; tag: number; units: Unit[]; x: number };
+type Tier = { blocks: Block[]; w: number };
+type Board = { tiers: Tier[]; th: number; head: number; foot: number };
+const TILE = 18, PITCH = 11.5, GAP = 18, CODE = 30, RAIL = 26;   // CODE: from the code of a study to its first socket
+
+const wordsOf = (x: Study) => (x.state === "done" ? x.answer : x.state === "ended" && x.after ? `now ${x.after}` : x.state === "rest" ? x.short : "").split(" ").filter(Boolean);
+// mode 0: a line for every study; 1: those that ended early lie in a file beside the lines; 2: the finished ones too; 3: the same, closer
+function board(s: State, W: number, H: number, mode: number, count: number): Board | null {
+  const close = mode > 2, SLOT = close ? 25 : 26, PAD = close ? 4 : 10, most = Math.max(2, ...s.labs.map((l) => l.stages.length)), th0 = (most - 1) * PITCH, rest = H / count, cap = rest - 3 * 14 - CODE - 22 > th0 ? 3 : 2;
+  if (rest - cap * 14 - 4 - CODE - 14 < th0) return null;
+  const units = s.labs.map((lab): Unit => { const away = (x: Study) => (mode > 0 && x.state === "ended") || (mode > 1 && x.state === "done"), files = lab.studies.filter(away), strips = lab.studies.filter((x) => !away(x)).map((x) => ({ x, w: Math.max(SLOT, wide(x.code, 12, 700) + 3), words: [], cx: 0 })), cols = Math.ceil(files.length / Math.floor((th0 + 8) / TILE)), fw = Math.max(0, ...files.map((x) => wide(x.code, 12, 700) + (close ? 6 : 10)));
+    let min = Math.max(longest(lab.name.split(" "), 13, 700), lab.note ? wide(lab.note, 12) : 0) + 8; while (wrap(lab.name, min - 6, 13, 700).length + (lab.note ? 1 : 0) > cap) min += 4; return { lab, strips, files, cols, fw, min, name: [], x: 0, w: 0 }; });
+  const need = (u: Unit) => Math.max(u.min, u.strips.reduce((a, q) => a + q.w, 0) + u.cols * (u.fw + 4) + PAD), groups: Unit[][] = []; for (const u of units) { const k = u.lab.stages.map((g) => g.name).join("|"), g = groups.find((q) => q[0].lab.stages.map((v) => v.name).join("|") === k); if (g) g.push(u); else groups.push([u]); }
+  // on two boards: cut the row of labs where both become about equally wide; if no cut fits, choose the labs of the first board one by one
+  const row = groups.flat(), tags = groups.map((g) => longest(g[0].lab.stages.map((q) => q.name), 12) + (close ? 12 : 16)), groupOf = (u: Unit) => groups.findIndex((g) => g.includes(u)), wideOf = (us: Unit[]) => us.reduce((a, u) => a + need(u), 0) + [...new Set(us.map(groupOf))].reduce((a, g) => a + tags[g], 0);
+  let parts: Unit[][] | null = null; if (count === 1) parts = [row]; else { let best = W + 0.01; const take = (p: Unit[], q: Unit[]) => { const w = Math.max(wideOf(p), wideOf(q)); if (p.length && q.length && w < best) { best = w; parts = [p, q]; } }; for (let i = 1; i < row.length; i++) take(row.slice(0, i), row.slice(i)); if (!parts && row.length < 13) for (let m = 1; m < 1 << (row.length - 1); m++) take(row.filter((_, i) => !((m >> i) & 1)), row.filter((_, i) => (m >> i) & 1)); }
+  if (!parts || parts.some((p) => wideOf(p) > W)) return null;
+  const tiers: Tier[] = parts.map((p) => ({ w: wideOf(p), blocks: groups.map((g, i): Block => ({ stages: g[0].lab.stages.map((q) => q.name), tag: tags[i], units: g.filter((u) => p.includes(u)), x: 0 })).filter((b) => b.units.length) }));
+  // words under a line as long as there is width: answers first
+  let foot = 0; for (const t of tiers) for (const b of t.blocks) for (const u of b.units) for (const q of u.strips) { const k = Math.max(0, ...q.x.rounds), w = Math.min(96, 2 * (6 + (k > 6 ? Math.ceil(k / 2) * 3.4 : k * 3)) + 4), before = need(u), old = q.w; if (w <= old) continue; q.w = w; const d = need(u) - before; if (t.w + d > W) q.w = old; else t.w += d; }
+  const rank = (x: Study) => (x.state === "done" ? 0 : x.state === "rest" ? 1 : 2);
+  for (const t of tiers) { const all = t.blocks.flatMap((b) => b.units.flatMap((u) => u.strips.map((q) => ({ q, u })))).sort((a, b) => rank(a.q.x) - rank(b.q.x)); for (const { q, u } of all) { const ws = wordsOf(q.x); if (!ws.length || ws.length > 5 || (count > 1 && q.x.state !== "done")) continue; const before = need(u), old = q.w; let lines = ws; for (let m = longest(ws, 12); lines.length > 3; m += 3) lines = wrap(q.x.state === "done" ? q.x.answer : ws.join(" "), m, 12); q.w = Math.max(q.w, longest(lines, 12) + 5); const d = need(u) - before; if (t.w + d > W) q.w = old; else { q.words = lines; t.w += d; foot = Math.max(foot, lines.length); } } }
+  if (foot && rest - cap * 14 - CODE - 24 - foot * 13 < th0) { foot = 0; for (const t of tiers) for (const b of t.blocks) for (const u of b.units) for (const q of u.strips) q.words = []; }
+  let head = 1; for (const t of tiers) { const free = W - t.w, k = t.blocks.reduce((a, b) => a + b.units.reduce((c, u) => c + 1 + u.strips.length, 0), 0) || 1; let x = 0;
+    for (const b of t.blocks) { b.x = x; x += b.tag; for (const u of b.units) { u.x = x; u.w = need(u) + (free / k) * (1 + u.strips.length); const inner = u.strips.reduce((a, q) => a + q.w, 0) + u.cols * (u.fw + 4), air = (u.w - inner) / (u.strips.length + 1); let sx = x + air / 2; for (const q of u.strips) { q.w += air; q.cx = sx + q.w / 2; sx += q.w; } x += u.w; u.name = wrap(u.lab.name, u.w - 6, 13, 700); head = Math.max(head, u.name.length + (u.lab.note ? 1 : 0)); } } }
+  const th = Math.min(rest - head * 14 - 4 - CODE - footH(foot), Math.max((most - 1) * 40, 260)); return th < th0 ? null : { tiers, th, head, foot };
+}
+
+const footH = (lines: number) => (lines ? lines * 13 + 20 : 14);
+// one loop for each time the study came back to this stage, as many as can be told apart
+function loops(cx: number, y: number, times: number, d: number, side: number, f: number): string {
+  const k = Math.min(times, Math.max(2, Math.floor((side - 4) / 2.2) * 2)), two = k > 6 || 6 + (k - 1) * 2.2 > side, half = two ? Math.ceil(k / 2) : k, step = Math.min(two ? 8 : 4.1, (side - 6) / Math.max(1, half - 1)); let g = "";
+  for (let j = 0; j < k; j++) { const w = 6 + (two ? Math.floor(j / 2) : j) * step, q = two && j % 2 ? -1 : 1; g += `M${n(cx)} ${n(y)}C${n(cx + q * w * 1.3)} ${n(y + 2 * f)} ${n(cx + q * w * 1.3)} ${n(y - f * (d - 2))} ${n(cx)} ${n(y - f * (d - 3))}`; } return path(g, "loop");
+}
+
+function exchange(s: State, size: Size, W: number, H: number): { h: number; svg: string; marks: Mark[] } | null {
+  const all = s.labs.flatMap((l) => l.studies), by = new Map(all.map((x) => [x.id, x])), desk = [...s.waiting, ...s.running].map((id) => by.get(id)!).filter(Boolean), cw = (W - 62) / Math.max(1, desk.length), head = headline(s); if (cw < 40) return null;
+  // the desk: with one board the cords come from above, with two boards it stands between them
+  const wayOf = (rich: number, two: boolean) => { const full = !two && cw >= 128 && rich > 0, tw = Math.min(cw - 44, 230), items = desk.map((x) => { const ask = full && rich > 1 ? even(x.question?.text || "", tw, 14, 600) : [], topic = full ? even(x.short, tw, 14, x.question && rich > 1 ? 500 : 600) : two && rich && cw >= 84 ? even(x.short, cw - 8, 12) : []; return { x, topic, ask: ask.length < 6 ? ask : [] }; }), lines = Math.max(0, ...items.map((q) => q.topic.length + q.ask.length)); return { full, items, h: full ? 80 + lines * 17 : !desk.length ? 14 : two ? 92 + lines * 14 : 72 }; };
+  let plan: Board | null = null, way = wayOf(0, false), two = false;
+  // as much as the height allows: a line for every study on one board, then files for the closed ones, then a second board; the desk gives way first
+  for (const [mode, count] of [[0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2], [3, 2]]) { two = count > 1; for (const rich of [2, 1, 0]) { way = wayOf(rich, two); plan = s.labs.length ? board(s, W - 10, H - way.h - RAIL - 10 - GAP * count - 6 * count, mode, count) : { tiers: [], th: 60, head: 0, foot: 0 }; if (plan) break; } if (plan) break; }
+  if (!plan) return null; const { tiers, th, foot } = plan, headH = plan.head * 14 + 4, tierH = headH + CODE + th + footH(foot), marks: Mark[] = [], at = new Map<string, { x: number; y: number; up: boolean }>();
+  two = tiers.length > 1; const T0 = two ? RAIL + 8 : 2, DY = T0 + tierH + GAP + 4, DH = way.h;
+  let bg = "", words = "", lines = "", nodes = "", cords = "", y = 0;
+  tiers.forEach((t, ti) => {   // the second board stands on its head: there the lines climb up to the desk
+    const f = ti ? -1 : 1, y0 = ti ? DY + DH + GAP : T0, end = y0 + tierH, r0 = ti ? end - headH - CODE : y0 + headH + CODE, r1 = r0 + f * th, hy = ti ? end - headH + 13 : y0 + 16; y = end; bg += rect(7, y0 + 6, W - 8, tierH, "back") + rect(1, y0, W - 8, tierH, "board");
+    t.blocks.forEach((b, bi) => { const X = 1 + b.x, k = 1, Y = (i: number) => r0 + (f * i * th) / Math.max(1, b.stages.length - 1); if (bi) bg += path(`M${n(X)} ${n(y0)}V${n(end)}`, "post"); const last = b.units[b.units.length - 1], x1 = 1 + (last.x + last.w);
+      b.stages.forEach((q, i) => { const e = i === b.stages.length - 1; words += text(X + b.tag - 6, Y(i) + 4.3, q, { size: 12, weight: e ? 700 : 500, anchor: "end", cls: e ? "" : "grey" }); bg += path(`M${n(X + b.tag)} ${n(Y(i))}H${n(x1 - 5)}`, "row"); });
+      b.units.forEach((u, ui) => { const ux = 1 + u.x, uw = u.w, mid = ux + uw / 2; if (ui) bg += path(`M${n(ux)} ${n(y0 + 8)}V${n(end - 8)}`, "thin"); u.name.forEach((q, i) => (words += text(mid, hy + i * 14, q, { size: 13, weight: 700, anchor: "middle" }))); if (u.lab.note) words += text(mid, hy + u.name.length * 14, u.lab.note, { size: 12, anchor: "middle", cls: "grey" });
+        for (const q of u.strips) { const x = q.x, cx = 1 + q.cx, sw = q.w, to = Y(x.stage), pitch = th / Math.max(1, b.stages.length - 1), d = Math.min(pitch, 34), half = sw / 2 - 2, r = Math.max(5, Math.min(half - 1, 22, pitch * 0.62, 0.9 * Math.sqrt(x.cost ?? 40))), c = cls(x); let g = "", h = "";
+          for (let i = x.stage + 1; i < b.stages.length; i++) bg += `<circle cx="${n(cx)}" cy="${n(Y(i))}" r="3.4" class="jack"/>`;
+          g += path(`M${n(cx)} ${n(r0)}V${n(to)}`, "way"); x.rounds.forEach((v, i) => { if (v && i <= x.stage) g += loops(cx, Y(i), v, i ? d : 17, half, f); }); for (let i = 0; i < x.stage; i++) g += `<circle cx="${n(cx)}" cy="${n(Y(i))}" r="3" class="dot"/>`;
+          h += `<circle cx="${n(cx)}" cy="${n(to)}" r="${n(r)}" class="node"/>`; if (x.state === "done") h += `<circle cx="${n(cx)}" cy="${n(to)}" r="2.2" class="dot"/>`; if (x.state === "ended") h += path(`M${n(cx - r - 3)} ${n(to + f * (r + 4))}h${n(2 * r + 6)}`, "stop"); if (x.state === "run") h += `<circle cx="${n(cx)}" cy="${n(to)}" r="${n(r + 3.5)}" class="halo${s.stopped ? "" : " turns"}"/>`;
+          h += text(cx, r0 + (ti ? 27 : -18), x.code, { size: 12, weight: 700, anchor: "middle", cls: "code" }); q.words.forEach((v, i) => (h += text(cx, ti ? r1 - 18 - (q.words.length - 1 - i) * 13 : r1 + 26 + i * 13, v, { size: 12, weight: x.state === "done" ? 600 : 500, anchor: "middle" }))); lines += `<g data-for="${x.id}" class="${c}">${g}</g>`; nodes += `<g data-for="${x.id}" class="${c}">${h}</g>`;
+          marks.push({ id: x.id, what: "study", x: cx - sw / 2 + 1.5, y: ti ? y0 + 3 : r0 - 30, w: sw - 3, h: ti ? r0 + 32 - y0 - 3 : end - 3 - r0 + 30 }); at.set(x.id, { x: cx, y: to, up: !!ti }); }
+        const per = Math.floor((th + 8) / TILE), fx = ux + uw - u.cols * (u.fw + 4) - 2; u.files.forEach((x, i) => { const l = fx + Math.floor(i / per) * (u.fw + 4), ty = ti ? r0 - 3 - (i % per) * TILE : r0 - 12 + (i % per) * TILE; nodes += `<g data-for="${x.id}" class="${cls(x)}">${rect(l, ty, u.fw - 1, TILE - 3, "tile")}${text(l + (u.fw - 1) / 2, ty + 12, x.code, { size: 12, weight: x.state === "done" ? 700 : 500, anchor: "middle" })}</g>`; marks.push({ id: x.id, what: "study", x: l - 1, y: ty - 1, w: u.fw + 1, h: TILE - 1 }); }); }); }); });
+  if (!tiers.length) { bg += rect(1, T0, W - 8, tierH, "board"); words += text(20, T0 + tierH / 2 + 5, "No lab is connected yet", { size: 14, weight: 600 }); }
+  // cords and plugs, from left to right in the order of the lines
+  const outs = s.outside.length, items = [...way.items].sort((a, b) => at.get(a.x.id)!.x - at.get(b.x.id)!.x), RY = two ? 1 : DY + DH; let things = "";
+  let dsk = two ? path(`M30 ${n(DY)}H${n(W - 36)}L${n(W - 8)} ${n(DY + DH / 2)}L${n(W - 36)} ${n(DY + DH)}H30L2 ${n(DY + DH / 2)}Z`, "desk") + rect(1, RY, W - 8, RAIL, "desk") : path(`M34 ${n(DY)}H${n(W - 38)}L${n(W - 6)} ${n(DY + DH)}V${n(DY + DH + RAIL)}H2V${n(DY + DH)}Z`, "desk") + path(`M2 ${n(DY + DH)}H${n(W - 6)}`, "rim");
+  items.forEach((q, i) => { const x = q.x, a = at.get(x.id)!, l = 28 + i * cw, px = way.full ? l + 22 : l + cw / 2, wait = x.state === "wait", days = x.since ? Math.max(0, s.now - x.since) / 86400 : 0, w = wait ? Math.min(13, 4 + Math.sqrt(days) * 1.5) : 3.4, c = cls(x), f = a.up ? -1 : 1, e = a.up ? DY + DH + GAP + 6 : DY - GAP - 6, e2 = a.up ? DY + DH : DY;
+    const d = `M${n(a.x)} ${n(a.y)}V${n(e)}C${n(a.x)} ${n(e2 + f * 6)} ${n(px)} ${n(e)} ${n(px)} ${n(e2 + f * 12)}`; cords += `<g data-for="${x.id}" class="${c}"><path d="${d}" class="edge" stroke-width="${n(w + 2.4)}"/><path d="${d}" class="cord" stroke-width="${n(w)}"/>${wait || s.stopped ? "" : path(d, "pulse flows")}</g>`;
+    const pw = Math.max(9, w + 3); let g = way.full ? rect(px - pw / 2 - 2, DY + 8, pw + 4, 24, "grip") + rect(px - pw / 2, DY + 32, pw, 12, "plug") : a.up ? rect(px - pw / 2 - 2, e2 - 22, pw + 4, 14, "grip") + rect(px - pw / 2, e2 - 29, pw, 7, "plug") : rect(px - pw / 2 - 2, DY + 8, pw + 4, 14, "grip") + rect(px - pw / 2, DY + 22, pw, 7, "plug");
+    if (way.full) { const tx = l + 42; let ty = DY + 28; g += `<circle cx="${n(px)}" cy="${n(DY + 60)}" r="8" class="bulb"/>` + text(tx, ty, x.code, { size: 20, weight: 700, cls: "on" }); const time = told(s, x), cx = tx + wide(x.code, 20, 700) + 8; if (cx + wide(time, 13, 600) <= l + cw - 2) g += text(cx, ty, time, { weight: 600, cls: "time" }); else g += text(cx, ty, since(s, x), { weight: 600, cls: "time" }); ty += 22; q.topic.forEach((v) => { g += text(tx, ty, v, { size: 14, weight: q.ask.length ? 500 : 600, cls: q.ask.length ? "low" : "on" }); ty += 17; }); q.ask.forEach((v) => { g += text(tx, ty, v, { size: 14, weight: 600, cls: "on" }); ty += 17; }); const b = back(x), t = `${b ? `${b}× back, ` : ""}${money(x.cost)}`; g += text(tx, ty + 2, wide(t, 12) < cw - 46 ? t : money(x.cost), { size: 12, cls: "low" }); }
+    else g += q.topic.map((v, j) => text(px, DY + 73 + j * 14, v, { size: 12, anchor: "middle", cls: "low" })).join("") + text(px, DY + 43, x.code, { size: 12, weight: 700, anchor: "middle", cls: "on" }) + text(px, DY + 57, since(s, x), { size: 12, weight: 600, anchor: "middle", cls: "time" });
+    things += `<g data-for="${x.id}" class="${c}">${g}</g>`; marks.push({ id: x.id, what: wait ? "question" : "study", x: l + 1, y: DY + 3, w: cw - 3, h: DH - 6 }); });
+  // the rail: the state in words, what was made outside, the queue
+  const by0 = RY + 18, say = `${head.waits}. ${head.runs}.`; dsk += `<circle cx="20" cy="${n(by0 - 5)}" r="5.5" class="${s.stopped ? "unlit" : "lit"}"/>` + text(34, by0, say, { size: 15, weight: 700, cls: "on" }); let rx = W - 18;
+  if (outs) { const tw = s.outside.map((x) => wide(x.code, 12, 700) + 10); for (let i = outs - 1; i >= 0; i--) { const x = s.outside[i]; if (rx - tw[i] < 60 + wide(say, 15, 700) + 60) return null; rx -= tw[i]; things += `<g data-for="${x.id}" class="${cls(x)}">${rect(rx, RY + 4, tw[i], 18, "tile")}${text(rx + tw[i] / 2, RY + 17, x.code, { size: 12, weight: 700, anchor: "middle" })}</g>`; marks.push({ id: x.id, what: "study", x: rx - 1, y: RY + 3, w: tw[i] + 2, h: 20 }); rx -= 5; } dsk += text(rx - 3, by0 - 1, "Outside", { size: 12, anchor: "end", cls: "low" }); rx -= wide("Outside", 12) + 24; }
+  const today = s.record.days[s.record.days.length - 1] || 0, more = [`${s.queue.ready} tasks can start, ${s.queue.held} on hold`, `${plural(s.record.runs, "run")} so far`, `${money(today)} today`]; while (more.length && wide(more.join(". "), 12) > rx - 34 - wide(say, 15, 700) - 24) more.pop(); if (more.length) dsk += text(rx, by0 - 1, more.join(". "), { size: 12, anchor: "end", cls: "low" });
+  return { h: two ? y + 7 : DY + DH + RAIL + 2, marks, svg: `${bg}${lines}${cords}${dsk}${words}${nodes}${things}` };
+}
+
+const draw: Draw = (s, size) => {
+  const h = headline(s), says = `${h.waits}. ${h.runs}.`; if (!size.phone) for (let k = 1; k < 6; k *= 1.12) { const d = exchange(s, size, size.w * k, size.h * k); if (!d) continue; const q = (v: number) => v / k; return { h: q(d.h), label: says, svg: k === 1 ? d.svg : `<g transform="scale(${(1 / k).toFixed(4)})">${d.svg}</g>`, marks: d.marks.map((m) => ({ ...m, x: q(m.x), y: q(m.y), w: q(m.w), h: q(m.h) })) }; }
+  return { ...phone(s, size), label: says };
+};
+export default draw;

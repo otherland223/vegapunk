@@ -1,74 +1,83 @@
-// Choosing a study on the home page. The drawing stays exactly as it is: this script only marks the stack and fills the
-// details area, which has a fixed size. The address follows (#Z30) without a jump; Back and Escape undo it, the arrow
-// keys go from study to study. Links work without this script: they open the full page of the study.
+// The frame of Home, Studies and Results: switching the view and choosing a study. A click marks the study and fills the right side;
+// nothing moves and the page does not scroll. View and study stand in the address, so a link, reload and Back work.
+// Links work without this script: they open the full page of the study.
 (() => {
-  const area = document.querySelector("[data-details]"); if (!area) return;
-  const body = area.querySelector("[data-details-body]"), rest = area.querySelector("[data-details-rest]"), shut = area.querySelector('[data-pick="close"]');
-  const drafts = new Map(), here = location.pathname + location.search; let chosen = "", turn = 0, timer = 0;
-  const all = () => [...document.querySelectorAll("[data-plate] a[data-study]")].filter((a) => a.getClientRects().length).sort((a, b) => a.dataset.at.localeCompare(b.dataset.at, "en", { numeric: true }));
-  const link = (id) => all().find((a) => a.dataset.study === id), byCode = (code) => { const a = [...document.querySelectorAll("a[data-study]")].find((x) => x.dataset.code === code); return a ? a.dataset.study : ""; };
-  const hash = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
+  const frame = document.querySelector("[data-frame]"); if (!frame) return;
+  const side = frame.querySelector("[data-side]"), body = side.querySelector("[data-side-body]"), first = frame.dataset.first;
+  const phone = matchMedia("(max-width:1000px)"), drafts = new Map(); let chosen = side.dataset.id, turn = 0, timer = 0, coming = null;
+  const views = [...frame.querySelectorAll("[data-view]")], view = () => views.find((v) => !v.hidden);
+  const seen = (a) => a.getClientRects().length > 0 && a.tabIndex >= 0, all = () => [...view().querySelectorAll("a[data-study]")].filter(seen), at = (id) => all().find((a) => a.dataset.study === id);
+  const code = (id) => [...document.querySelectorAll("a[data-study]")].find((a) => a.dataset.study === id)?.dataset.code || id.replace(/^level:/, "");
 
   function mark() {
-    for (const a of document.querySelectorAll("a[data-study]")) { if (area.contains(a)) continue; const on = !!chosen && a.dataset.study === chosen; a.classList.toggle("hot", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }
+    for (const a of frame.querySelectorAll("a[data-study]")) { if (side.contains(a)) continue; const on = a.dataset.study === chosen; a.classList.toggle("sel", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }
+    for (const c of frame.querySelectorAll("[data-mark]")) c.classList.toggle("sel", c.dataset.mark === chosen);
+    for (const c of frame.querySelectorAll(".draw [data-for]")) c.classList.toggle("sel", c.dataset.for === chosen);   // the parts of a drawing that belong to the study
   }
-  function keep() { for (const i of body.querySelectorAll("input.note[data-key],textarea.note[data-key]")) { if (i.value) drafts.set(i.dataset.key, i.value); else drafts.delete(i.dataset.key); } }
-  async function fill(url) {
-    const id = ++turn; let html = null;
+  function show(id) {
+    if (!views.some((v) => v.dataset.view === id)) id = first;
+    for (const v of views) v.hidden = v.dataset.view !== id;
+    for (const b of frame.querySelectorAll("[data-v]")) if (b.dataset.v === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    frame.toggleAttribute("data-list", view().hasAttribute("data-long")); load(view().querySelector("[data-lazy]"));
+  }
+  async function load(box) {   // a view that is shown for the first time
+    if (!box) return; const url = box.dataset.lazy; let html = null;
     try { const r = await fetch(url, { credentials: "same-origin" }); html = r.ok ? await r.text() : null; } catch { /* said below */ }
-    if (id !== turn) return;
-    keep();
+    if (html === null) { box.textContent = "This view could not be read. Choose it again."; return; }
+    delete box.dataset.lazy; box.dataset.frag = url; box.innerHTML = html; mark();
+  }
+  function address(how) {
+    const q = new URLSearchParams(), v = view().dataset.view; if (v !== first) q.set("view", v); if (chosen) q.set("study", code(chosen));
+    history[how === "push" ? "pushState" : "replaceState"]({ id: chosen, view: v }, "", location.pathname + (q.size ? "?" + q : ""));
+  }
+  function keep() { for (const i of body.querySelectorAll("input.note[data-key],textarea.note[data-key]")) if (i.value) drafts.set(i.dataset.key, i.value); else drafts.delete(i.dataset.key); }
+  async function fill(id) {
+    const n = ++turn, url = "/frag/side/" + encodeURIComponent(id || "none").replace("%3A", ":"); let html = null;
+    try { const r = await fetch(url, { credentials: "same-origin" }); html = r.ok ? await r.text() : null; } catch { /* said below */ }
+    if (n !== turn) return false;
+    keep(); hold(false);
     if (html === null) { body.textContent = "This could not be read. Try again."; delete body.dataset.frag; } else { body.innerHTML = html; body.dataset.frag = url; }
-    for (const i of body.querySelectorAll("[data-key]")) if (drafts.has(i.dataset.key) && "value" in i) i.value = drafts.get(i.dataset.key);
-    body.hidden = false; if (rest) rest.hidden = true; if (shut) shut.hidden = false; area.scrollTop = 0;
-    document.dispatchEvent(new CustomEvent("cp:swapped"));
+    for (const i of body.querySelectorAll("[data-key]")) if (drafts.has(i.dataset.key) && "value" in i) { i.value = drafts.get(i.dataset.key); const d = i.closest("details"); if (d) d.open = true; }
+    side.scrollTop = 0; document.dispatchEvent(new CustomEvent("cp:swapped")); return true;
   }
-  function clear() { turn++; keep(); chosen = ""; body.hidden = true; body.replaceChildren(); delete body.dataset.frag; if (rest) rest.hidden = false; if (shut) shut.hidden = true; mark(); }
-  // how: "push" for a click, "replace" while the arrow keys move on, "" when the address has changed already
+  // from the choice until its text is there, the side still shows the study before: nothing in it can be pressed, and no older reading may land in it
+  function hold(on) { body.inert = on; side.classList.toggle("wait", on); body.turn = (body.turn || 0) + 1; }
   function choose(id, how, wait = 0) {
-    if (id === chosen) return;
-    if (!id) return clear();
-    const code = (link(id) || document.querySelector(`a[data-study="${CSS.escape(id)}"]`))?.dataset.code; if (!code) return clear();
-    if (how) history[how === "push" && !history.state?.pick ? "pushState" : "replaceState"]({ pick: how === "push" || !!history.state?.pick }, "", "#" + encodeURIComponent(code));
-    chosen = id; mark(); clearTimeout(timer); timer = setTimeout(() => fill("/frag/study/" + encodeURIComponent(id)), wait);
+    if (phone.matches && how !== "back") side.classList.add("up");
+    if (id === chosen) { if (how !== "back") address("replace"); return coming || Promise.resolve(true); }
+    chosen = id; side.dataset.id = id; turn++; hold(true); mark(); if (how !== "back") address(how); clearTimeout(timer);
+    return (coming = new Promise((ok) => { timer = setTimeout(() => fill(id).then((x) => { if (x) coming = null; ok(x); }), wait); }));
   }
-  function undo() {
-    const id = chosen; if (!id && body.hidden) return;
-    if (history.state?.pick) history.back(); else { history.replaceState(null, "", here); clear(); }
-    link(id)?.focus({ preventScroll: true });
-  }
+  const into = () => (body.querySelector(".ask[tabindex]") || side).focus({ preventScroll: true });
+  const down = () => { side.classList.remove("up"); at(chosen)?.focus({ preventScroll: true }); };
 
   document.addEventListener("click", (e) => {
-    if (e.target.closest('[data-pick="close"]')) return undo();
-    const save1 = e.target.closest("button[data-save]"); if (save1) return save(save1.dataset.save);
-    const a = e.target.closest("a[data-study],a[data-more]"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    if (e.target.closest("[data-shut]")) return down();
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    const v = e.target.closest("a[data-v]"), a = e.target.closest("a[data-study]");
+    if (v) { e.preventDefault(); side.classList.remove("up"); if (v.dataset.v !== view().dataset.view) { show(v.dataset.v); address("push"); } return; }
+    if (!a) return;
     e.preventDefault();
-    if (a.dataset.more) { chosen = ""; mark(); fill("/frag/cell/" + a.dataset.more); return; }
-    if (a.dataset.study === chosen && e.detail === 0) return area.focus({ preventScroll: true });   // Enter on the chosen one goes into its details
-    choose(a.dataset.study, "push");
+    const same = a.dataset.study === chosen, inside = side.contains(a), key = e.detail === 0;   // a click by Enter has no detail
+    if (same && key && !inside) return into();
+    if (!inside) at(a.dataset.study)?.focus({ preventScroll: true });
+    choose(a.dataset.study, "push").then((ok) => { if (ok && inside) into(); });
   });
   document.addEventListener("keydown", (e) => {
-    const t = document.activeElement; if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || "")) return;
-    if (e.key === "Escape") return undo();
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!step || !t?.closest("[data-plate]")) return;
-    const xs = all(), i = xs.findIndex((a) => a === t || (chosen && a.dataset.study === chosen)), a = xs[(i + step + xs.length) % xs.length]; if (!a) return;
-    e.preventDefault(); a.focus({ preventScroll: true }); choose(a.dataset.study, history.state?.pick ? "replace" : "push", 120);
-  });
-  const follow = () => { const id = byCode(hash()); if (id !== chosen || (!id && !body.hidden)) choose(id, ""); };
-  addEventListener("popstate", follow);
-  document.addEventListener("cp:swapped", mark);   // app.js put a new drawing in the place of the old one
-  if (location.hash) follow();
-
-  // the picture to keep: 2400 x 1350, codes and lab names only, drawn by the server in the theme of this page
-  async function save(kind) {
-    let text = ""; try { const r = await fetch("/factory.svg" + (document.documentElement.dataset.theme === "dark" ? "?theme=dark" : ""), { credentials: "same-origin" }); if (r.ok) text = await r.text(); } catch { /* nothing to save */ } if (!text) return;
-    let blob = new Blob([text], { type: "image/svg+xml" });
-    if (kind === "png") {
-      const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
-      try { await img.decode(); } catch { return; }
-      const c = document.createElement("canvas"); c.width = 2400; c.height = 1350; c.getContext("2d").drawImage(img, 0, 0, 2400, 1350);
-      blob = await new Promise((r) => c.toBlob(r, "image/png")); if (!blob) return;
+    const t = document.activeElement; if (e.key === "Enter" && e.repeat && t?.closest("[data-frame]")) return e.preventDefault();   // a key held down gives no answer
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || "")) return;
+    if (e.key === "Escape") { if (side.contains(t) || side.classList.contains("up")) down(); return; }
+    if (e.key === "n" || e.key === "N") {   // the next open question, in the order of the page
+      const xs = all().filter((a) => a.classList.contains("need")), ids = [...new Set((document.querySelector("[data-view=questions]") ? [...document.querySelectorAll("[data-view=questions] a.need")] : xs).map((a) => a.dataset.study))]; if (!ids.length) return;
+      e.preventDefault(); const i = ids.indexOf(chosen), next = i >= 0 && !side.contains(t) ? chosen : ids[(i + 1) % ids.length]; choose(next, "push").then((ok) => ok && into()); return;
     }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "factory." + kind; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }
+    if (/^[1-9]$/.test(e.key)) { const b = body.querySelectorAll(".an button")[e.key - 1]; if (b) { e.preventDefault(); b.focus({ preventScroll: true }); } return; }   // points at an answer, never gives it
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!step || !t?.closest("[data-view]")) return;
+    const xs = all(), i = xs.indexOf(t), a = xs[(i + step + xs.length) % xs.length]; if (!a || i < 0) return;
+    e.preventDefault(); a.focus({ preventScroll: !a.closest("[data-long]") }); if (!phone.matches) choose(a.dataset.study, "replace", 120);
+  });
+  addEventListener("popstate", (e) => { const q = new URLSearchParams(location.search), s = e.state; show(s?.view || q.get("view") || first); side.classList.remove("up"); if (s?.id !== undefined) choose(s.id, "back"); });
+  document.addEventListener("cp:swapped", mark);   // app.js put a new drawing in the place of the old one
+  const old = location.hash.slice(1), a = old && [...document.querySelectorAll("a[data-study]")].find((x) => x.dataset.code === old);   // links from before had the study behind the #
+  mark(); history.replaceState({ id: chosen, view: view().dataset.view }, ""); if (a) choose(a.dataset.study, "replace");
 })();

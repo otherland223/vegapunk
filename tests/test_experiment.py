@@ -804,8 +804,23 @@ class P9SpendStop(Base):
             with self.assertRaises(ValueError):   # nor from a writer that is not the owner
                 owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "builder", "test", note="ceiling 500")
             self.assertEqual(self.proj()["status"], "paused_spend")
-            res = owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "owner:cli", "test", note="ceiling 5")
+            ask = lambda choice="resume", **k: owner_actions.answer(self.con, xp, pts[0]["id"], choice, "owner:cli", "test", **k)
+            for note in ("raise it to 45", "ceiling $45", "ceiling of 45", "no ceiling 2 weeks", "$45", "45", "USD45", "ceiling 45 and go", "Limit 45"):
+                for field in (None, 5.0):   # a free text never steers an amount, also not beside the field
+                    with self.subTest(note=note, field=field), self.assertRaisesRegex(ValueError, "field for the new ceiling"):
+                        ask(note=note, ceiling=field)
+            with self.assertRaisesRegex(ValueError, "above the spend"):
+                ask(ceiling=0.5)
+            with self.assertRaisesRegex(ValueError, "above the spend"):
+                ask(note="Ceiling 1")   # the exact old form, whatever its case, is still read
+            for bad in (float("nan"), float("inf"), -1.0, 0.0):
+                self.assertEqual(ask(ceiling=bad)["status"], "refused")
+            self.assertEqual(ask("stop", ceiling=5.0)["status"], "refused")
+            self.assertEqual(self.proj()["status"], "paused_spend")
+            self.assertFalse(self.con.execute("SELECT 1 FROM records WHERE project=? AND kind='spend_ceiling'", (self.PID,)).fetchone())
+            res = ask(note="the Z20 cells look sound", ceiling=5.0)
         self.assertEqual(res["status"], "applied")
+        self.assertIn("ceiling 5 USD", self.con.execute("SELECT verbatim FROM decisions WHERE id=?", (res["decision"],)).fetchone()[0])
         self.assertEqual(self.proj()["status"], "active")
         self.assertEqual(xp.status(self.con, self.PID, did)["ceiling_usd"], 5.0)
         self.work(5)

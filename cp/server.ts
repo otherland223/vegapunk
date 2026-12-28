@@ -12,6 +12,7 @@ import { loadConfig, other, type Config } from "./lib/config.ts";
 import { Model } from "./lib/model.ts";
 import { Pages } from "./lib/pages.ts";
 import { layout, esc } from "./lib/html.ts";
+import { styles } from "./lib/catalog.ts";
 import { chartFile } from "./lib/study.ts";
 import * as factory from "./lib/factory.ts";
 
@@ -20,7 +21,7 @@ const STATIC = join(HERE, "static");
 const SESSION_IDLE_S = 12 * 3600;
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
             "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
-const OPEN = new Set(["login.js", "theme.js", "tokens.css", "plate.css", "style.css", "fonts/schibsted-grotesk-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
+const OPEN = new Set(["login.js", "theme.js", "tokens.css", "draw.css", "style.css", "fonts/schibsted-grotesk-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".txt": "text/plain", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
 export function staticPath(path: string): string | null {
@@ -61,6 +62,7 @@ export function start(cfg: Config = loadConfig()) {
       if (overview.contract !== 1 || points.contract !== 1) throw new Error(`contract ${overview.contract} is not the supported 1`);
       s.m.views = { overview, points };
       s.m.viewError = "";
+      s.m.lastGood = Date.now() / 1000;
     } catch (e) {
       s.m.viewError = (e as Error).message.slice(0, 300);
     } finally {
@@ -101,6 +103,11 @@ export function start(cfg: Config = loadConfig()) {
   let specWatch: ReturnType<typeof watch> | null = null;
   if (existsSync(cfg.spec)) specWatch = watch(cfg.spec, () => broadcast("spec", {}));
 
+  // the page that follows an action shows its effect: read the factory again before the owner is told "Saved", but do not hold the answer up for long
+  async function reread(s: Source) {
+    const fresh = (async () => { while (s.refreshing) await new Promise((r) => setTimeout(r, 20)); s.lastRefresh = 0; await refresh(s); broadcast("ledger", { events: [], read: read() }); })().catch(() => {});
+    await Promise.race([fresh, new Promise((r) => setTimeout(r, 5000))]);
+  }
   // one owner action on one factory: check it against what is open now, then let the CLI decide
   async function act(s: Source, b: any, request: string): Promise<{ code: number; body: any }> {
     const { m } = s, refuse = (code: number, status: string, why: string) => {
@@ -115,6 +122,10 @@ export function start(cfg: Config = loadConfig()) {
       if (m.viewError) return refuse(503, "refused", "read-only: " + m.viewError);
       const p = (m.views.points?.points || []).find((x: any) => String(x.record) === String(b.args?.record));
       if (!p) return refuse(409, "conflict", "this point is no longer open");
+      // the owner answers what the page shows: the study chosen there and the text of the question there must be the ones of this record
+      if (typeof b.args?.body_sha !== "string" || !b.args.body_sha || typeof b.shown?.study !== "string") return refuse(400, "refused", "the page did not say which question it showed. Load it again");
+      if (b.shown.study !== p.project) return refuse(409, "conflict", "the page showed another study than the one of this answer");
+      if (b.args.body_sha !== p.body_sha) return refuse(409, "conflict", "the text of the question is not the one that the page showed");
       const c = String(b.args?.choice || "");
       if (p.options.length && !p.options.includes(c) && !c.toLowerCase().startsWith("other"))
         return refuse(400, "refused", "not an option of this point");
@@ -128,6 +139,7 @@ export function start(cfg: Config = loadConfig()) {
     } else if (b.action !== "stop" && m.viewError) {   // stop always works, also while the view is broken
       return refuse(503, "refused", "read-only: " + m.viewError);
     }
+    if (b.action === "start" && b.shown?.study !== b.args?.project) return refuse(409, "conflict", "the page showed another study than the one to start");
     let r: factory.Result;
     try { r = await factory.run(m.cfg, String(b.action), b.args || {}, request); }
     catch (e) { return refuse(400, "refused", (e as Error).message); }
@@ -141,8 +153,8 @@ export function start(cfg: Config = loadConfig()) {
       const p = await factory.run(m.cfg, "pilot", { project: b.args.project }, randomUUID());
       r.out = { ...r.out, running: p.status === "applied", busy: p.code === 4, why: p.status === "applied" ? "" : p.out?.why };
     }
-    s.lastRefresh = 0;
-    poll(s);
+    if (b.action === "answer" && ["applied", "already"].includes(r.status)) for (const n of [Number(b.args.record), ...(r.status === "applied" && !effect.startsWith("REFUSED") ? repeats : [])]) m.answered.add(n);
+    await reread(s);
     return { code: 200, body: effect.startsWith("REFUSED") ? { ...r, status: "no effect" } : r };
   }
 
@@ -180,6 +192,10 @@ export function start(cfg: Config = loadConfig()) {
         return send(res, 200, layout("Log in", `<p id="msg">Logging in...</p><script src="/static/login.js"></script>`, "", "", true));
       if (OPEN.has(path)) return serveStatic(res, path);
 
+      if (process.env.FACTORY_CP_DEMO === "1" && req.method !== "GET" && req.method !== "HEAD") {   // the demo has nothing to change, so it takes nothing
+        try { await readBody(req); } catch { return; }   // read to its end first: else the connection can break before the answer arrives
+        return send(res, 403, JSON.stringify({ status: "refused", why: "this is a demo, so nothing changes" }), "application/json");
+      }
       if (req.method === "POST") {   // CSRF: JSON only, own origin, custom header
         if (!(req.headers["content-type"] || "").startsWith("application/json") || req.headers.origin !== `http://${host}`
             || req.headers["x-factory-cp"] !== "1")
@@ -237,20 +253,22 @@ export function start(cfg: Config = loadConfig()) {
       if (req.method !== "GET") return send(res, 405, "method not allowed", "text/plain");
 
       await Promise.all(sources.filter((x) => !x.m.lastRead).map(refresh));
-      if (path === "/") return send(res, 200, pages.overview());
-      if (path === "/studies") return send(res, 200, pages.studies());
-      if (path === "/results") return send(res, 200, pages.results());
+      for (let i = 0; i < 200 && sources.some((x) => !x.m.lastRead); i++) await new Promise((r) => setTimeout(r, 50));   // the first read runs already: a page before its end would be empty
+      const q = (k: string) => (url.searchParams.get(k) || "").slice(0, 80);
+      if (path === "/") return send(res, 200, pages.overview(q("view"), q("study"), cookie(req, "cp_view"), cookie(req, "cp_tabs")));
+      if (path === "/studies") return send(res, 200, pages.studies(q("view"), q("study")));
+      if (path === "/results") return send(res, 200, pages.results(q("view"), q("study")));
+      if (path === "/views") return send(res, 200, pages.catalog(cookie(req, "cp_view"), cookie(req, "cp_tabs")));
+      if (path === "/views.css") return send(res, 200, styles(), "text/css", { "Cache-Control": "max-age=60" });
       if (path === "/notes") return send(res, 200, pages.notes());
       if (path === "/factory.svg") {   // the picture carries its font inside, so this one answer may read a font from data:
-        const h = pages.picture(url.searchParams.get("theme") === "dark");
+        const h = pages.picture(url.searchParams.get("theme") === "dark", q("view") || cookie(req, "cp_view"));
         return h ? send(res, 200, h, "image/svg+xml", { "Content-Security-Policy": `${CSP}; font-src 'self' data:`, "Content-Disposition": 'inline; filename="factory.svg"' }) : send(res, 404, "no lab to draw", "text/plain");
       }
       if (path === "/floor" || path === "/datasets") return send(res, 302, "", "text/plain", { Location: "/" });   // pages that are gone
       if (path === "/spec") return send(res, 200, pages.spec());
-      let m = path.match(/^\/frag\/study\/([A-Za-z0-9._-]{1,80})$/);
-      if (m) { const h = pages.details(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
-      m = path.match(/^\/frag\/cell\/([res])\/([A-Za-z0-9._-]{1,60})\/(\d{1,2}(?:-all)?|done)$/);
-      if (m) { const h = pages.cell(m[1], m[2], m[3]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      let m = path.match(/^\/frag\/side\/((?:level:)?[A-Za-z0-9._-]{1,80})$/);
+      if (m) { const h = pages.side(m[1] === "none" ? "" : m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})$/);
       if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such project.</p>")); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})\/file\/([^?#]{1,600})$/);
@@ -263,8 +281,12 @@ export function start(cfg: Config = loadConfig()) {
       if (m) { const h = pages.other(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such study.</p>")); }
       m = path.match(/^\/chart\/([A-Za-z0-9._-]{1,80})\/([A-Za-z0-9._-]{1,90})$/);
       if (m) { const o = pages.where(m[1]), b = o && chartFile(o, m[1], m[2]); return b ? send(res, 200, b, "image/png", { "Cache-Control": "private, max-age=300" }) : send(res, 404, "not found", "text/plain"); }
+      m = path.match(/^\/frag\/shot\/([a-z][a-z0-9-]{0,30})$/);
+      if (m) { const h = pages.shot(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      m = path.match(/^\/frag\/view\/([a-z][a-z0-9-]{0,30})$/);
+      if (m) { const h = pages.drawn(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/frag\/([a-z]{1,20})$/);
-      if (m) { const h = pages.fragment(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      if (m) { const h = pages.fragment(m[1], cookie(req, "cp_view"), cookie(req, "cp_tabs")); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/run\/([A-Za-z0-9-]{1,40})$/);
       if (m) { const h = pages.run(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such run.</p>")); }
       return send(res, 404, pages.page("Not found", `<p>Nothing at ${esc(path)}.</p>`));

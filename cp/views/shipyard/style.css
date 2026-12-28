@@ -1,0 +1,64 @@
+/* lines */
+path, rect, circle, ellipse { fill: none; stroke-linejoin: round }
+.o { stroke: var(--ink); stroke-width: 1.5 }
+.i { stroke: var(--ink); stroke-width: 1 }
+.f { stroke: var(--grey); stroke-width: .75 }
+.h { stroke: var(--hair); stroke-width: .8 }
+.cut { stroke: var(--ink); stroke-width: 2.4 }
+/* faces */
+.w { fill: var(--s-t) }
+.g { fill: var(--s-r) }
+.d { fill: var(--s-l) }
+.k { fill: var(--ink) }
+.soft { fill: var(--grey) }
+.light { fill: var(--paper) }
+.hatch { stroke: var(--paper); stroke-width: 1.4 }
+/* studies */
+.tag { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.2 }
+.sheet { fill: var(--s-t); stroke: var(--ink); stroke-width: .8 }
+.edge { stroke: var(--grey); stroke-width: .7 }
+.done .tag, .ended .tag { fill: var(--s-t) }
+.rest .tag { fill: color-mix(in srgb, var(--ink) 15%, var(--s-t)) }
+.ended .tag, .ended .sheet { stroke: var(--grey); stroke-dasharray: 3 2.4 }
+.ended text { fill: var(--grey) }
+.need .tag, .run .tag { fill: var(--c); stroke: var(--c) }
+.need .sheet, .run .sheet, .need .edge, .run .edge { stroke: var(--c) }
+.need .code, .run .code { fill: var(--on) }
+.back { stroke: var(--s-t); stroke-width: 5 }
+.wire { stroke: var(--c); stroke-width: 1.8 }
+.knob { fill: var(--c) }
+.hole { fill: var(--paper); stroke: var(--ink); stroke-width: .9 }
+.flag { fill: var(--c) }
+.red { fill: var(--c) }
+.man { fill: var(--s-t); stroke: var(--c); stroke-width: 1.5 }
+.you { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.7 }
+.head { fill: var(--ink) }
+.asked .you { stroke: var(--need) }
+.asked .head, .asked .name { fill: var(--need) }
+.runs { fill: var(--run) }
+/* the chosen study */
+.sel .wire { stroke-width: 3.4 }
+.sel .tag, .sel .paper { stroke: var(--ink); stroke-width: 2.4 }
+.arm { stroke: var(--c); stroke-width: 1.5 }
+.strike { stroke: var(--hair); stroke-width: 1.4 }
+.h2 { stroke: var(--hatch); stroke-width: .8 }
+.lap { stroke: var(--hatch); stroke-width: .8 }
+.need .lap, .run .lap { stroke: var(--c); stroke-opacity: .5 }
+.sel .lap { stroke-width: 1.5; stroke-opacity: 1 }
+.walk { stroke: var(--c); stroke-width: 1.8; stroke-dasharray: 7 13 }
+.wave { stroke: var(--hatch); stroke-width: .9 }
+.bow { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.2 }
+.rib { stroke: var(--grey); stroke-width: .8 }
+.need .bow, .run .bow { stroke: var(--c) }
+.need .rib, .run .rib { stroke: var(--c) }
+.rest .shut { fill: color-mix(in srgb, var(--ink) 15%, var(--s-t)) }
+.ended .bow { stroke: var(--grey); stroke-dasharray: 3 2.4 }
+.moor { stroke: var(--grey); stroke-width: .8 }
+.plate { stroke: var(--ink); stroke-width: 1.1 }
+.need .plate, .run .plate { stroke: var(--c) }
+.beam { fill: var(--s-t); stroke: var(--c); stroke-width: 1.2 }
+.gird { stroke: var(--c); stroke-width: 2 }
+.sel .bow { stroke: var(--ink); stroke-width: 2.4 }
+.cabin { fill: var(--s-t); stroke: var(--ink); stroke-width: .8 }
+.need .cabin, .run .cabin { stroke: none }
+.ended .cabin { stroke: var(--grey) }

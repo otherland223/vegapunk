@@ -9,7 +9,7 @@ import random
 import time
 from pathlib import Path
 
-from . import db, forecasts, gates
+from . import db, forecasts, gates, points
 
 FIRST_WINDOW = 7 * 86400
 OLD_POINT = 7 * 86400
@@ -148,7 +148,7 @@ def write(con, pack, now=None, state=None):
     state = Path(state or db.STATE)
     since = window(con, now)
     seed = int.from_bytes(os.urandom(4), "big")   # printed, so a sample can be drawn again
-    L = [f"# Factory digest ({time.strftime('%Y-%m-%d %H:%M', time.localtime(now))})", "",
+    L = [f"# Vegapunk digest ({time.strftime('%Y-%m-%d %H:%M', time.localtime(now))})", "",
          f"Window: {time.strftime('%Y-%m-%d %H:%M', time.localtime(since))} to now.", ""]
     L += ["## Oversight steps"] + oversight_lines(con, now)
     L += ["", "## Needs the owner"]
@@ -164,15 +164,16 @@ def write(con, pack, now=None, state=None):
     for r, b in open_points(con):   # open points only: an answered point needs nothing more
         n += 1
         L.append(f"{n}. {r['project']} (point {r['id']}): {b.get('question') or b.get('short', '')}")
+        L += points.advice_lines(b)
     if not n:
         L.append("Nothing.")
     L += ["", "## Projects"]
     for p in con.execute("SELECT * FROM projects"):
         L.append(f"- {p['id']} ({p['lab'] or 'adopted'}): stage {p['stage']}, {p['status']}, {p['mode']}")
-    L += ["", "## Runs (cost at list price, from the run JSON)", "", "| role | runs | passed | failed | cost USD | est USD | turns avg |", "|---|---|---|---|---|---|---|"]
-    for r in con.execute("SELECT role, COUNT(*) n, SUM(outcome='passed') ok, SUM(outcome='failed') bad, ROUND(SUM(cost_usd),2) c, "
-                         "ROUND(SUM(est_cost_usd),2) e, ROUND(AVG(turns),1) t FROM runs GROUP BY role"):
-        L.append(f"| {r['role']} | {r['n']} | {r['ok']} | {r['bad']} | {r['c']} | {r['e']} | {r['t']} |")
+    L += ["", "## Runs (cost at list price, from the run JSON)", "", "| role | runs | passed | failed | paused | cost USD | est USD | turns avg |", "|---|---|---|---|---|---|---|---|"]
+    for r in con.execute(f"SELECT role, COUNT(*) n, SUM(outcome='passed') ok, SUM(outcome='failed' AND NOT {db.paused_sql()}) bad, SUM({db.paused_sql()}) paused, ROUND(SUM(cost_usd),2) c, "
+                         "ROUND(SUM(est_cost_usd),2) e, ROUND(AVG(turns),1) t FROM runs u GROUP BY role"):
+        L.append(f"| {r['role']} | {r['n']} | {r['ok']} | {r['bad']} | {r['paused']} | {r['c']} | {r['e']} | {r['t']} |")
     unk = con.execute("SELECT COUNT(*) FROM runs WHERE cost_usd IS NULL AND ended IS NOT NULL").fetchone()[0]
     if unk:
         L += ["", f"{unk} runs have unknown cost and are not in the cost column."]

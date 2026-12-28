@@ -7,7 +7,7 @@ import html
 import json
 import time
 
-from . import gates
+from . import db, gates, points
 
 E = html.escape
 
@@ -121,6 +121,14 @@ def project_state(con, pack, p, tasks):
     return "bad", "Gate closed: " + "; ".join(g["missing"]), g, verdict
 
 
+CHECKPOINT = {   # a signature, not a button: the choices are the verdicts of `factory sign`
+    "happened": "The work of this stage is finished as far as the factory can take it, and the gate needs your signature.",
+    "blocks": "This project only. It cannot enter the next stage.",
+    "effects": {"approve": "The gate may open.", "reject": "The gate stays closed.", "veto": "The gate stays closed.", "correct": "The gate stays closed. Say in --note what is wrong."},
+    "recommendation": "", "reason": "A signature means that you read the item yourself, so the program gives no advice on it.",
+    "if_nothing": "The project waits at this stage. Nothing is lost."}
+
+
 def owner_points(con, pack):
     """All open items for the owner, with a stable id. kind 'checkpoint' is signed only in a terminal."""
     import hashlib
@@ -129,7 +137,7 @@ def owner_points(con, pack):
         g = gates.gate_status(con, pack, p["id"])
         if any("owner verdict" in m for m in g["missing"]) and not open_point(con, p["id"]):
             pts.append({"project": p["id"], "title": p["title"], "kind": "checkpoint", "short": f"Checkpoint at stage {g['stage']}",
-                        "full": "Owner checkpoint. Sign it yourself in a terminal.", "options": [],
+                        "full": "Owner checkpoint. Sign it yourself in a terminal.", "options": [], **CHECKPOINT,
                         "command": f"factory sign {p['id']} {g['stage']} <item> approve"})
         for short, full in (pack.owner_items(con, p) if hasattr(pack, "owner_items") else []):
             kind = "checkpoint" if "confirmatory" in short.lower() else "decision"
@@ -143,7 +151,7 @@ def owner_points(con, pack):
         pts.append({"project": r["project"], "title": r["title"], "kind": "decision", "record": r["id"],
                     "short": b.get("short") or b["question"][:90], "full": b["question"],
                     "options": b.get("options") or ([b["default"], "other (write a note)"] if b.get("default") else []),
-                    "default": b.get("default", ""), "command": ""})
+                    "default": b.get("default", ""), "command": "", **{k: b[k] for k in points.FIELDS if k in b}})
     for x in pts:
         x["id"] = "p" + hashlib.sha1((x["project"] + "|" + x["short"]).encode()).hexdigest()[:12]
     return pts
@@ -228,7 +236,7 @@ def oversee_line(con, now=None):
 def build(con, pack, spec_href="./", interactive=False):
     now = time.strftime("%Y-%m-%d %H:%M")
     projects = con.execute("SELECT * FROM projects ORDER BY created").fetchall()
-    runs = con.execute("SELECT * FROM runs ORDER BY started DESC").fetchall()
+    runs = con.execute(f"SELECT u.*, {db.outcome_sql()} AS counted FROM runs u ORDER BY started DESC").fetchall()
     tasks = con.execute("SELECT * FROM tasks ORDER BY id DESC").fetchall()
     cost = sum(r["cost_usd"] or 0 for r in runs)
     n_unknown = sum(1 for r in runs if r["cost_usd"] is None and r["ended"] is not None)
@@ -249,14 +257,14 @@ def build(con, pack, spec_href="./", interactive=False):
         queue.append((r["title"], b.get("short") or b["question"].split(":")[0][:90], b["question"] + (f" Default: {b['default']}." if b.get("default") else "")))
 
     H = ["<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>",
-         "<title>Factory Dashboard</title>",
+         "<title>Vegapunk dashboard</title>",
          "<link rel='stylesheet' href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap'>",
          f"<style>{CSS}{EXTRA_CSS}</style></head><body>",
-         f"<div class='bar'><div class='in'><span class='name'>Factory dashboard</span><span class='mono'>snapshot {now}</span><span class='sp'></span><a href='{spec_href}'>Specification</a></div></div>",
+         f"<div class='bar'><div class='in'><span class='name'>Vegapunk dashboard</span><span class='mono'>snapshot {now}</span><span class='sp'></span><a href='{spec_href}'>Specification</a></div></div>",
          "<main class='wrap'>",
          "<div><h1>Where we are</h1><div class='kpi'>"
          f"<span><b>{len(projects)}</b> projects</span><span><b>{len(runs)}</b> agent runs</span>"
-         f"<span><b>{sum(1 for r in runs if r['outcome'] == 'failed')}</b> failed</span><span><b>{cost:.2f}</b> USD at list price</span>"
+         f"<span><b>{sum(1 for r in runs if r['counted'] == 'failed')}</b> failed</span><span><b>{sum(1 for r in runs if r['counted'] == 'paused')}</b> planned pauses</span><span><b>{cost:.2f}</b> USD at list price</span>"
          + (f"<span><b>{n_unknown}</b> runs with unknown cost</span>" if n_unknown else "")
          + f"<span><b>{n_fc}</b> forecasts</span>{oversee_line(con)}<span>{E(getattr(pack, 'BANNER', ''))}</span></div></div>"]
 
@@ -293,9 +301,9 @@ def build(con, pack, spec_href="./", interactive=False):
         H.append(f"<details class='sub'><summary>Tasks ({len(mt)})</summary><div class='box'><table><thead><tr><th>#</th><th>Type</th><th>Status</th><th>Note</th></tr></thead><tbody>"
                  + "".join(f"<tr><td class='n'>{t['id']}</td><td>{E(t['type'])}</td><td>{pill(t['status'])}</td><td>{E((t['note'] or '')[:160])}</td></tr>" for t in mt)
                  + "</tbody></table></div></details>")
-        mr = con.execute("SELECT u.* FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started DESC", (p["id"],)).fetchall()
+        mr = con.execute(f"SELECT u.*, {db.outcome_sql()} AS counted FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started DESC", (p["id"],)).fetchall()
         H.append(f"<details class='sub'><summary>Runs ({len(mr)}, {sum(r['cost_usd'] or 0 for r in mr):.2f} USD)</summary><div class='box'><table><thead><tr><th>Role</th><th>Outcome</th><th>Turns</th><th>USD</th></tr></thead><tbody>"
-                 + "".join(f"<tr><td>{E(r['role'])}</td><td>{pill(r['outcome'] or 'running')}</td><td class='n'>{r['turns'] or ''}</td><td class='n'>{(r['cost_usd'] or 0):.2f}</td></tr>" for r in mr)
+                 + "".join(f"<tr><td>{E(r['role'])}</td><td>{pill(r['counted'] or 'running')}</td><td class='n'>{r['turns'] or ''}</td><td class='n'>{(r['cost_usd'] or 0):.2f}</td></tr>" for r in mr)
                  + "</tbody></table></div></details>")
         H.append("</div></details>")
     H.append("</section>")

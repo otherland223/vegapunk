@@ -55,6 +55,7 @@ Independence rules:
 
 - `script`: exactly `script_path`.
 - `numbers`: one entry per derived name, with `name` and `method_used` (the route in one or two lines, and how it differs from the obvious library route).
+- `not_derived`: one entry per name of `number_names` that your script cannot give, with `name` and `why` (what the plan, the data or the sandbox lacks for it).
 - `handoff`: what you derived, what you could not and why, and any ambiguity in the plan that the critic or the analyst should resolve.
 
 The runner joins the claimed values, writes the comparison and logs the run as verification, not as an analysis attempt. You never see the comparison in this run.

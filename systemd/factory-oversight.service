@@ -1,5 +1,5 @@
 [Unit]
-Description=Research factory daily oversight (backup, audit, re-verify sweep, digest)
+Description=Vegapunk daily oversight (backup, audit, re-verify sweep, digest)
 
 [Service]
 Type=oneshot

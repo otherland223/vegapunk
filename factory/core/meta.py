@@ -20,7 +20,7 @@ def ensure_project(con):
     if not (repo / ".git").exists():   # a repo left by a rolled-back write is reused
         new_repo(repo)
     con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, kind, created) VALUES(?,?,?,?,?,?,?,?,?)",
-                (META, "research", None, "Factory meta-audits (proposals only)", "audit", "exploratory", str(repo), "meta", time.time()))
+                (META, "research", None, "Vegapunk meta-audits (proposals only)", "audit", "exploratory", str(repo), "meta", time.time()))
     db.event(con, "project_created", META, stage="audit")
 
 

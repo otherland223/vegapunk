@@ -18,7 +18,7 @@ const NOW = Date.now() / 1000, STAGES = ["0-question", "1-novelty", "2-data", "3
 const RUN = (n: number) => `r20261101000000-${n.toString(16).padStart(6, "0")}`;
 function setup() {
   const db = new DatabaseSync(":memory:");
-  db.exec(`CREATE TABLE projects(id TEXT PRIMARY KEY, lab TEXT, title TEXT, stage TEXT, status TEXT, mode TEXT, created REAL, kind TEXT);
+  db.exec(`CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE projects(id TEXT PRIMARY KEY, lab TEXT, title TEXT, stage TEXT, status TEXT, mode TEXT, created REAL, kind TEXT);
     CREATE TABLE tasks(id INTEGER PRIMARY KEY, project TEXT, type TEXT, stage TEXT, status TEXT, note TEXT, created_by TEXT, lease_deadline REAL, input TEXT);
     CREATE TABLE runs(id TEXT PRIMARY KEY, task INTEGER, role TEXT, started REAL, ended REAL, outcome TEXT, failure_class TEXT, cost_usd REAL, structured TEXT, reason TEXT);
     CREATE TABLE records(id INTEGER PRIMARY KEY, project TEXT, kind TEXT, stage TEXT, body TEXT, run TEXT, created REAL, writer TEXT);
@@ -41,7 +41,7 @@ function setup() {
 const revise = (x: ReturnType<typeof setup>, n: number, issue: string, card = "rederivation (record 1)") => { const run = x.run(n, "labA-a1", { structured: { verdict: "REVISE", handoff: "sum", findings: [{ severity: "major", card, issue, fix: "Fit it with <b>200</b> draws." }] } }); x.rec("labA-a1", "verdict", { verdict: "REVISE", role: "critic" }, { run, at: NOW - 100 + n }); return run; };
 
 // the first screen with the details of every study it names: that is where the owner answers
-const asked = (pg: Pages) => { const h = pg.overview(); return h + [...new Set([...h.matchAll(/data-study="([^"]+)"/g)].map((x) => x[1]))].map((id) => pg.details(id) || "").join(""); };
+const asked = (pg: Pages) => { const h = pg.overview(); return h + [...new Set([...h.matchAll(/data-study="([^"]+)"/g)].map((x) => x[1]))].map((id) => pg.side(id) || "").join(""); };
 
 test("a round limit: the last objection, the rounds, the proposed fix and the past price stand on the card", () => {
   const x = setup(); x.project("labA-a1");
@@ -53,11 +53,31 @@ test("a round limit: the last objection, the rounds, the proposed fix and the pa
   assert.equal(rounds(m, p).length, 3);
   assert.match(e.lead.join(" "), /asked for changes 3 times.*same part each time: the second calculation.*“The second calculation went backwards\.”/);
   assert.match(e.effect["allow 6 more rounds"], /last 2 rounds cost \$2 each\. Nobody has estimated/);
-  assert.match(e.effect["stop the project"], /fixed default for every question of this kind, not a judgement/);
+  assert.match(e.effect["stop the project"], /^Ends the study without a result\. All records stay\.$/);
   const h = asked(new Pages([m]));
   assert.ok(h.includes("Proposed fix") && !h.includes("<b>200</b>") && !h.includes(EVIL) && !/Recommended/.test(h) && !/class="go" data-action="answer"/.test(h));
+  assert.ok(h.includes(">Allow 6 more rounds</button>") && h.includes(">Stop the project</button>"), "a choice is written as the ledger has it");
 });
 
+test("a study without planned work: what happened and what is asked in plain words, the choices stay as the ledger has them", () => {
+  const gate = "The gate is closed (the owner's answer 'carry it' on the mismatched primary number k_a (point 7); reviewer verdict ACCEPT (from the run's own result file, at this stage, started after the inputs)) and no task is queued.", options = ["queue a lab head round", "stop the project"];
+  const one = (body: any) => { const x = setup(); x.project("labA-a1"); x.ask("labA-a1", { action: "idle:5-analysis", short: "A1: no work planned at 5-analysis", options, default: options[0], ...body }); const m = x.model(), h = asked(new Pages([m])); return { e: explain(m, m.projects()[0], m.cards()[0]), h }; };
+  const old = one({ question: `${gate} Queue one more lab head round, or stop the project?` }); assert.equal(old.e.title, "A1 has run out of work at analysis. Plan more, or stop it?");
+  assert.equal(old.e.lead.join(" "), "To pass this stage it still needs your answer about a main number that did not match and the approval of the AI reviewer. No task is planned to get there.");
+  assert.ok(!/no work planned/.test(old.h) && old.h.includes('data-choice="queue a lab head round"') && old.h.includes('data-choice="stop the project"') && old.h.includes("The question as the factory wrote it")); assert.match(old.e.effect["stop the project"], /All records stay/);
+  const own = one({ question: `${gate} Queue one more?`, happened: gate, blocks: "All of project A1.", effects: { "stop the project": "It ends here." }, recommendation: options[0], reason: "Cheap.", if_nothing: "It stands still." });
+  assert.equal(own.e.title, old.e.title); assert.match(own.e.lead.join(" "), /No task is planned to get there\. It holds up: All of project A1\.$/); assert.equal(own.e.effect["stop the project"], "It ends here."); assert.equal(own.e.nothing, "It stands still.");
+  assert.match(one({ question: "The gate is closed (a new condition; reviewer verdict ACCEPT (x)) and no task is queued. Go on?" }).e.lead[0], /needs the approval of the AI reviewer, and more that is listed below\./); assert.match(one({ question: "Something else" }).e.lead[0], /^It has not passed this stage yet\./);
+});
+test("a study that has used its rounds: the next steps in plain words, the choices stay as the ledger has them", () => {
+  const steps = ["analysis_script", "run_script", "critic", "lab_head"], options = ["allow 15 more rounds", "stop here"];
+  const one = (body: any) => { const x = setup(); x.project("labA-a1"); x.ask("labA-a1", { action: "round_limit", short: "A1: round limit reached (15 lab head rounds)", options, default: "stop here", planned_tasks: steps, ...body }); const m = x.model(); return { e: explain(m, m.projects()[0], m.cards()[0]), h: asked(new Pages([m])) }; };
+  const old = one({ question: "The lab head wants to continue with ['analysis_script', 'run_script']. Allow more rounds?" }), lead = old.e.lead.join(" ");
+  assert.equal(old.e.title, "A1 has used all 15 rounds of work. Allow more?"); assert.match(lead, /^The lab head wants to go on\. The next round has \d steps: /); assert.ok(!/_|\[|'/.test(lead), lead);
+  assert.match(old.e.effect[options[0]], /After 15 more rounds you are asked again/); assert.ok(old.h.includes('data-choice="allow 15 more rounds"') && old.h.includes('data-choice="stop here"') && old.h.includes("The question as the factory wrote it"));
+  const own = one({ question: "The owner allowed the held round ['critic'], but the lab head round limit is reached. Allow more rounds?", happened: "The owner allowed the held round ['critic'], but the lab head round limit is reached.", blocks: "The next planned round of A1.", effects: { "stop here": "It stops." } });
+  assert.equal(own.e.title, old.e.title); assert.match(own.e.lead.join(" "), /^You allowed the next round, but the limit is reached\..*It holds up: The next planned round of A1\.$/); assert.equal(own.e.effect["stop here"], "It stops.");
+});
 test("a number that was never checked is not one that differs", () => {
   const x = setup(); x.project("labA-a1");
   const plan = x.rec("labA-a1", "plan", { primary: "k" }), run = x.run(1, "labA-a1"); assert.ok(plan);
@@ -94,7 +114,7 @@ test("a retired test entry is hidden, a study that was merely stopped is not, an
   x.run(1, "p-1", { at: Date.now() / 1000 - 0.6, cost: 7 });
   const m = x.model(), pg = new Pages([m]);
   assert.deepEqual([...m.retired()], ["p-1"]); assert.deepEqual(m.projects().map((p) => p.id), ["labA-a1", "labA-a2"]);
-  assert.match(pg.overview(), /1 entry of a test accident is not shown/); assert.match(pg.overview(), /A test accident, not a study/);
+  assert.match(pg.studies(), /1 entry of a test accident is not shown/); assert.match(pg.studies(), /A test accident, not a study/);
 });
 
 test("titles are cut between words, and the full question stands on the study page", () => {
@@ -126,7 +146,7 @@ test("a report that left its question open is no answer, and its plain paragraph
   const x = setup(); for (const id of ["labA-a1", "labA-a2"]) x.project(id, { status: "reported", stage: "reported" });
   const m = x.model(), put = (id: string, s: string) => { mkdirSync(dirname(m.reportFile(id)), { recursive: true }); writeFileSync(m.reportFile(id), s); };
   put("labA-a1", "# T\nThe question is unanswered.\n"); put("labA-a2", `# T\nIn plain words: it works ${EVIL}.\n`);
-  const h = new Pages([m]).results(); assert.match(h, /One answer so far\. One finished study left the question open\./); assert.ok(h.includes("It works &lt;img") && !h.includes(EVIL));
+  const h = new Pages([m]).results(); assert.match(h, /No answer, 1"/); assert.match(h, /Not graded, 1"/); assert.ok(h.includes("It works &lt;img") && !h.includes(EVIL));
 });
 
 test("the stop is on every page, says what it does and needs no reason", () => {

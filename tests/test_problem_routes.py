@@ -18,6 +18,11 @@ from factory.packs.research import pack  # noqa: E402
 FAIL = "DataError: script analysis/main.py failed (exit 1). Error output (last lines):\n"
 
 
+CARD = {"happened": "The gate failed.", "question": "which?", "blocks": "Stage 5.", "recommendation": "close it", "reason": "The rule was fixed first.",
+        "if_nothing": "The project waits.", "options": [{"choice": "close it", "effect": "A null report.", "then": "plan_again"},
+                                                        {"choice": "amend the gate", "effect": "Stages 3 to 5 again.", "then": "back_to_design"}]}
+
+
 class Routes(unittest.TestCase):
     n = 0
 
@@ -63,7 +68,7 @@ class Routes(unittest.TestCase):
     def test_a_pause_runs_the_same_script_again_and_keeps_the_inputs(self):
         for tt in ("run_script", "run_rederive"):
             got, types, inp = self.fail(self.make(), "DataError: SCRIPT STOP pause: 3 of 9 folds\n[checkpoint a]", tt, '{"x": 1}', [("critic", '{"y": 2}')])
-            self.assertEqual((got, types, inp), ("requeued", [tt, "critic"], [{"x": 1}, {"y": 2}]))
+            self.assertEqual((got, types, inp), ("paused", [tt, "critic"], [{"x": 1}, {"y": 2}]))
 
     def test_pauses_are_bounded_and_need_progress(self):
         pid = self.make()
@@ -111,10 +116,10 @@ class Routes(unittest.TestCase):
             pid = self.make(); self.fail(pid, "DataError: SCRIPT STOP decision: gate")
             self.assertTrue([x for x in self.head(pid, out, None)[0] if "still open" in x], out)
         pid = self.make(); self.fail(pid, "DataError: SCRIPT STOP decision: gate")
-        p, q = self.head(pid, {"status": "waiting_for_owner", "owner_question": "which?", "next_tasks": []}, None)
+        p, q = self.head(pid, {"status": "waiting_for_owner", "owner_question": CARD, "next_tasks": []}, None)
         self.assertEqual((p, q), ([], []))
         b = json.loads(pack.records(self.con, pid, "interaction_point")[-1]["body"])
-        self.assertEqual((b["question"], b["problem"]["type"]), ("which?", "run_script"))
+        self.assertEqual((b["question"], b["problem"]["type"]), ("The gate failed. which?", "run_script"))
 
     def test_the_route_reaches_the_author_and_the_problem_stays_open(self):
         pid = self.make(); self.fail(pid, "DataError: SCRIPT STOP decision: gate 3")

@@ -1,11 +1,11 @@
 # Daily oversight: setup (owner)
 
-`factory oversee` runs backup, audit, re-verify sweep and digest once. The user timer runs it daily. The build installs nothing. These steps are yours.
+`factory oversee` runs backup, audit, re-verify sweep, forecasts and digest once. The forecasts step resolves the forecasts that a critic verdict in the ledger answers without judgement (`factory forecasts` shows them first). The user timer runs it daily. The build installs nothing. These steps are yours.
 
 1. Do this only after Phase 7 is merged into ~/work/factory: the unit runs whatever is checked out there. Install the units: `cp ~/work/factory/systemd/factory-oversight.service ~/work/factory/systemd/factory-oversight.timer ~/.config/systemd/user/` and then `systemctl --user daemon-reload`.
 2. Enable the timer: `systemctl --user enable --now factory-oversight.timer`. Check it with `systemctl --user list-timers`.
 3. Let the timer run while you are logged out: `loginctl enable-linger $USER`.
-4. Smoke run once: `systemctl --user start factory-oversight.service`, then read the events: `sqlite3 -readonly ~/.local/share/factory/ledger.sqlite "SELECT datetime(created, 'unixepoch', 'localtime'), body FROM events WHERE kind='oversee_step' ORDER BY id DESC LIMIT 4"`. There is one event per step, and `STATE/digest.md` is new. `journalctl --user -u factory-oversight.service -n 20` shows the same lines.
+4. Smoke run once: `systemctl --user start factory-oversight.service`, then read the events: `sqlite3 -readonly ~/.local/share/factory/ledger.sqlite "SELECT datetime(created, 'unixepoch', 'localtime'), body FROM events WHERE kind='oversee_step' ORDER BY id DESC LIMIT 5"`. There is one event per step, and `STATE/digest.md` is new. `journalctl --user -u factory-oversight.service -n 20` shows the same lines.
 5. The unit sets `FACTORY_STATE=/home/owner/.local/share/factory` and calls `/home/owner/work/factory/bin-factory`. If you move either, edit the unit.
 
 Backups go to `STATE/backups`, the newest 7 are kept. Since Phase 8 (8.1) a backup also runs while tasks run, and it keeps `results` (without `ckpt`, `repro`, `tmp`) and `signatures`. On a low disk it leaves out the data store copy only (see HARDENING.md). That folder is on the same disk as the ledger, so it does not protect against a lost disk. A copy to another disk is your job.

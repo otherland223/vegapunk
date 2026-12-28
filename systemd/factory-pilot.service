@@ -1,5 +1,5 @@
 [Unit]
-Description=Research factory pilot (one worker per project while work is queued)
+Description=Vegapunk pilot (one worker per project while work is queued)
 Documentation=file:///home/owner/work/factory/README.md
 # a lasting failure stops after 5 starts in an hour, instead of opening the ledger every minute
 StartLimitIntervalSec=1h

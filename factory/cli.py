@@ -20,7 +20,7 @@ def new_repo(path: Path, files=None):
     subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
     for k, v in [("user.name", "Owner"), ("user.email", "owner@example.org")]:
         subprocess.run(["git", "-C", str(path), "config", k, v], check=True)
-    (path / "README.md").write_text(f"Factory project repo: {path.name}\n")
+    (path / "README.md").write_text(f"Vegapunk project repo: {path.name}\n")
     for rel, src in (files or {}).items():
         dst = path / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +63,7 @@ def _main(argv=None):
     a = sub.add_parser("enqueue"); a.add_argument("project"); a.add_argument("type"); a.add_argument("--input", default="{}"); a.add_argument("--after", default="", help="comma-separated task ids that must be done first")
     a = sub.add_parser("decide"); a.add_argument("--project"); a.add_argument("--text", required=True); a.add_argument("--scope", default=""); a.add_argument("--task", type=int); a.add_argument("--record", type=int); a.add_argument("--run"); a.add_argument("--source", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("answer"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--note", default=""); a.add_argument("--source", default="factory answer"); a.add_argument("--writer", required=True); a.add_argument("--expect-body-sha"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
+    a.add_argument("--ceiling", type=float, help="the new spending limit in USD, with 'resume' to a question about the spending limit")
     a.add_argument("--minutes", type=float, help="the minutes you spent on this answer (optional, counted in the digest)")
     a = sub.add_parser("task"); a.add_argument("id", type=int); a.add_argument("action", choices=["requeue", "cancel", "finish"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory task"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("project"); a.add_argument("id"); a.add_argument("action", choices=["pause", "resume", "stop"]); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory project"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
@@ -95,6 +96,7 @@ def _main(argv=None):
     a = sub.add_parser("analysis-env"); a.add_argument("project"); a.add_argument("name"); a.add_argument("--source", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("resolve"); a.add_argument("forecast", type=int); a.add_argument("outcome", choices=["0", "1", "void"]); a.add_argument("--source", required=True); a.add_argument("--correct")
     a.add_argument("--minutes", type=float)
+    a = sub.add_parser("forecasts", help="what the ledger answers by itself and what needs you. Reads only, unless --apply"); a.add_argument("--apply", action="store_true"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("dashboard"); a.add_argument("--out", required=True); a.add_argument("--spec", default="./"); a.add_argument("--interactive", action="store_true")
     a = sub.add_parser("points"); a.add_argument("--out", required=True)
     for name in ("stop", "resume"):
@@ -140,6 +142,17 @@ def _main(argv=None):
         from .core import views
         con = db.connect(readonly=True)
         print(json.dumps(views.build(con, research, args.what, args.id), indent=None if args.json else 2))
+        return
+    if args.cmd == "forecasts":   # without --apply the ledger is opened with mode=ro
+        from .core import forecast_rules
+        if args.apply and (gates.in_agent() or os.environ.get("CLAUDECODE")):
+            raise SystemExit("forecasts --apply refused: run it yourself in a terminal, not from an agent run or a Claude session")
+        con = db.connect(readonly=not args.apply)
+        done = forecast_rules.resolve_all(con) if args.apply else None
+        answers, rest = forecast_rules.plan(con)
+        answers = answers if done is None else done
+        print(json.dumps({"applied": args.apply, "answers": answers, "needs_owner": rest}, indent=2) if args.json
+              else forecast_rules.report(answers, rest, args.apply))
         return
     con = db.connect()
     try:
@@ -308,8 +321,12 @@ def dispatch(con, args):
     elif args.cmd == "answer":
         from .core import owner_actions
         pr = con.execute("SELECT p.* FROM records r JOIN projects p ON p.id=r.project WHERE r.id=?", (args.record,)).fetchone()
-        out(args, owner_actions.answer(con, runner.pack_for(pr, research) if pr else research, args.record, args.choice,
-                                       args.writer, args.source, args.note, args.request, args.expect_body_sha))
+        try:
+            res = owner_actions.answer(con, runner.pack_for(pr, research) if pr else research, args.record, args.choice,
+                                       args.writer, args.source, args.note, args.request, args.expect_body_sha, args.ceiling)
+        except ValueError as e:   # a pack says no while it acts, for example a ceiling below the spend: nothing is written, and the owner hears why
+            res = {"status": "refused", "why": str(e)}
+        out(args, res)
     elif args.cmd == "task":
         from .core import owner_actions
         out(args, owner_actions.task(con, args.id, args.action, args.reason, args.writer, args.source, args.request))

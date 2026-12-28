@@ -67,8 +67,8 @@ class Oversee(unittest.TestCase):
         r = factory(st, "oversee")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         steps = events(st, "oversee_step")
-        self.assertEqual([s["step"] for s in steps], ["backup", "audit", "reverify", "digest"])
-        self.assertTrue(all(s["outcome"] == "ok" for s in steps), steps)
+        self.assertEqual([s["step"] for s in steps], ["backup", "audit", "reverify", "forecasts", "digest"])
+        self.assertTrue(all(s["outcome"] == "ok" for s in steps if s["step"] != "forecasts"), steps)   # skipped in a Claude session
         self.assertEqual(len(backup.backups(st / "backups")), 1)
         self.assertTrue((st / "digest.md").is_file())
         self.assertEqual(len(list((st / "digests").glob("*.md"))), 1)
@@ -78,7 +78,7 @@ class Oversee(unittest.TestCase):
             r = factory(st, "oversee")
         self.assertEqual(r.returncode, 75, r.stdout + r.stderr)
         self.assertEqual(len(events(st, "oversee_busy")), 1)
-        self.assertEqual(len(events(st, "oversee_step")), 4)
+        self.assertEqual(len(events(st, "oversee_step")), 5)
 
     def test_oversee_without_ledger_creates_nothing(self):
         st = TMP / "o-none"
@@ -553,18 +553,17 @@ class Ledger(unittest.TestCase):
         lid = "labQ7-lab"
         self.lab(lid)
         self.record(lid, "card", {"id": "T01", "question": "q", "mode": "confirmatory"})
-        for q in ("Which dataset should the lab use first?", None):
-            if q:
-                os.environ["FAKE_OWNER_QUESTION"] = q
-            else:
-                os.environ.pop("FAKE_OWNER_QUESTION", None)
+        for q in ("Which dataset should the lab use first?", "none"):
+            os.environ["FAKE_OWNER_QUESTION"] = q
+            self.addCleanup(os.environ.pop, "FAKE_OWNER_QUESTION", None)
             os.environ["FAKE_SCENARIO"] = "head_unready"
             self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES(?,?,?,?,?)", (lid, "lab_head", "0-question", "{}", time.time()))
             done = runner.work(self.con, pack, 1, lid)
             r = self.con.execute("SELECT * FROM runs WHERE id=?", (done[0],)).fetchone()
-            self.assertEqual(r["outcome"], "passed", r["reason"])
+            self.assertEqual(r["outcome"], "passed" if q != "none" else "failed", r["reason"])
+        self.assertIn("needs owner_question", r["reason"])   # a wait without a decision card is refused
         pts = self.points(lid, "lab_head_wait")
-        self.assertEqual([json.loads(p["body"])["question"] for p in pts], ["Which dataset should the lab use first?", "candidate"])
+        self.assertEqual([json.loads(p["body"])["question"] for p in pts], ["T01 is the core question. Which dataset should the lab use first?"])
 
 
 if __name__ == "__main__":

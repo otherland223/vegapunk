@@ -9,7 +9,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import db, gates
+from . import db, gates, points
 
 UNFINISHED = ("queued", "ready", "running", "hold", "quarantine")
 
@@ -108,6 +108,12 @@ def queue_plan(con, pack, pid, stage, mode, created=None):
     return plan
 
 
+def signature_asked(con, pid, gate):
+    """The gate waits for the owner's signature and the page asks for it (dashboard.owner_points shows it while no other point is open)."""
+    return any("owner verdict" in m for m in gate["missing"]) and not con.execute(
+        "SELECT 1 FROM records WHERE project=? AND kind='interaction_point' AND COALESCE(json_extract(body, '$.status'), '')!='applied'", (pid,)).fetchone()
+
+
 def step(con, pack, pid):
     """Advance an exploratory project whose stage work is finished and whose gate is open."""
     con.execute("BEGIN IMMEDIATE")
@@ -128,20 +134,20 @@ def step(con, pack, pid):
             db.event(con, "advanced", pid, frm=g["stage"], to=g["next"], by="lifecycle")
             if g["next"] != "reported":
                 queue_plan(con, pack, pid, g["next"], gates.effective_mode(con, pid))
-        elif not con.execute("SELECT 1 FROM events WHERE project=? AND kind='idle' AND body LIKE ? AND created>=?",
-                             (pid, f'%"stage": "{p["stage"]}"%', gates.stage_entered(con, pid, p["stage"]))).fetchone():
-            # nothing queued and the gate is closed: say so once per stage (once per entry of a re-entered stage),
-            # and ask the owner where the stage has a plan
+        elif not points.deciding(con, pack, pid) and not signature_asked(con, pid, g):
+            # Nothing queued, the gate is closed and no open question decides how it goes on: ask, whatever was asked before. A study
+            # never stands still in silence, and it never has a second question that would buy the same round again.
             db.event(con, "idle", pid, stage=p["stage"], missing=g["missing"])
             if pack.stage_plan(p["stage"], p["mode"]):
-                con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
-                            (pid, "interaction_point", p["stage"], json.dumps({
-                                "type": "decision", "blocking": False, "raised_by": "runner", "action": f"idle:{p['stage']}",
-                                "short": f"{p['title']}: no work planned at {p['stage']}",
-                                "question": f"The gate is closed ({'; '.join(g['missing'])}) and no task is queued. "
-                                            "Queue one more lab head round, or stop the project?",
-                                "options": ["queue a lab head round", "stop the project"], "default": "queue a lab head round"}),
-                             "runner", time.time()))
+                points.add(con, pid, p["stage"], {
+                    "type": "decision", "blocking": False, "raised_by": "runner", "action": f"idle:{p['stage']}",
+                    "short": f"{p['title']}: no work planned at {p['stage']}", "default": "queue a lab head round",
+                    **points.memo(f"The gate is closed ({'; '.join(g['missing'])}) and no task is queued.",
+                                  "Queue one more lab head round, or stop the project?", f"All of project {pid}: it has no work left to do.",
+                                  {"queue a lab head round": "The lab head looks at what the gate still needs and plans the next tasks.",
+                                   "stop the project": "The project ends here. All records stay and its place in the lab is free."},
+                                  "queue a lab head round", "What the gate still needs is known (see above), and one planning round is the cheapest "
+                                  "way to find out whether it can be reached.", "The project stands still. This question stays open.")})
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")

@@ -1,0 +1,4 @@
+name = "Metro map"
+what = "Every line is one study: it leaves the runner, stops at the stage where the study is, and ends at its answer; each loop is one time sent back."
+shows = "How far each study is, where it went in circles, what waits for you and how it reaches you, what runs, and the answers."
+lacks = "Cost, data sets, spending and dates; many loops become a number."

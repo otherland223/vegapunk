@@ -276,7 +276,8 @@ elif sc in ("rederive_ok", "rederive_bad"):
           ANALYSIS.format(ds=os.environ.get("FAKE_DS", "toy"), variant=os.environ.get("FAKE_REDERIVE_VARIANT", "nofig"), confirm="/nonexistent",
                           shift=(0.25 if sc == "rederive_bad" else 0), link="/nonexistent"))
     out["structured_output"] = {"handoff": "re-derived", "script": target,
-                                "numbers": [{"name": "mean_choice", "method_used": "mean"}, {"name": "n_persons", "method_used": "count"}]}
+                                "numbers": [{"name": "mean_choice", "method_used": "mean"}, {"name": "n_persons", "method_used": "count"}],
+                                **({"not_derived": json.loads(os.environ["FAKE_NOT_DERIVED"])} if os.environ.get("FAKE_NOT_DERIVED") else {})}
 elif sc in ("interpret_ok", "interpret_bad"):
     write("analysis/claims/claims.md", "claims\n")
     out["structured_output"] = {"handoff": "claims", "file": "analysis/claims/claims.md", "claims": [
@@ -382,8 +383,12 @@ elif sc in ("head_ready", "head_unready"):
     out["structured_output"] = {"handoff": "candidate", "shortlist": [{"card": "T01", "mode": "confirmatory", "reason": "core question",
                                 "ready_for_owner": sc == "head_ready", "open_conditions": [] if sc == "head_ready" else ["read the thesis"]}],
                                 "exploratory_approved": [], "next_tasks": [], "status": "waiting_for_owner"}
-    if os.environ.get("FAKE_OWNER_QUESTION"):
-        out["structured_output"]["owner_question"] = os.environ["FAKE_OWNER_QUESTION"]
+    if os.environ.get("FAKE_OWNER_QUESTION") != "none":   # the decision card, "none": a lab head that leaves it out
+        out["structured_output"]["owner_question"] = {
+            "happened": "T01 is the core question.", "question": os.environ.get("FAKE_OWNER_QUESTION") or "Go on?", "blocks": "The next round.",
+            "options": [{"choice": "continue with the planned tasks", "effect": "One more round.", "then": "plan_again"},
+                        {"choice": "stop the lab loop", "effect": "No further round.", "then": "stop"}],
+            "recommendation": "", "reason": "It depends on your interest.", "if_nothing": "The work waits."}
 elif sc == "head_project":
     out["structured_output"] = {"handoff": "plan", "shortlist": [], "exploratory_approved": [],
                                 "next_tasks": [{"type": "scout", "reason": "r"}, {"type": "analysis_script", "reason": "not allowed"},

@@ -1,6 +1,6 @@
 """Daily oversight (Phase 7.1): `factory oversee`, started by the user timer factory-oversight.timer.
 
-Steps in order: backup, audit, re-verify sweep, digest. Each step writes one `oversee_step` event
+Steps in order: backup, audit, re-verify sweep, forecasts, digest. Each step writes one `oversee_step` event
 (step, outcome ok, skipped or failed, reason). A failing step does not stop the later ones. The only
 tasks this queues are the audit's meta-audits and the re-verify tasks. Nothing runs until the owner
 starts a worker.
@@ -47,6 +47,13 @@ def sweep_step(con, pack, now):
     return "ok", f"{pack.reverify_sweep(con, now)} re-verify tasks queued"
 
 
+def forecast_step(con):
+    from . import forecast_rules, gates
+    if gates.in_agent() or os.environ.get("CLAUDECODE"):   # as `resolve`: never from an agent run or a Claude session
+        return "skipped", "forecasts are not resolved from an agent run or a Claude session"
+    return "ok", f"{len(forecast_rules.resolve_all(con))} forecasts resolved from ledger records"
+
+
 def digest_step(con, pack, now):
     from . import digest
     return "ok", str(digest.write(con, pack, now))
@@ -66,7 +73,8 @@ def oversee(pack):
         return BUSY
     failed, run = False, time.time()   # the run id: every step event of this run carries it
     for name, fn in (("backup", lambda: backup_step(con)), ("audit", lambda: audit_step(con)),
-                     ("reverify", lambda: sweep_step(con, pack, time.time())), ("digest", lambda: digest_step(con, pack, time.time()))):
+                     ("reverify", lambda: sweep_step(con, pack, time.time())), ("forecasts", lambda: forecast_step(con)),
+                     ("digest", lambda: digest_step(con, pack, time.time()))):
         try:
             outcome, reason = fn()
         except Exception as e:

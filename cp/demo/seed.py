@@ -1,149 +1,253 @@
-"""Demo ledger for the control plane: every lab, project, run and number here is invented.
+"""Fills the ledger of the demo with the invented studies of studies.py.
 
 usage: FACTORY_STATE=<new temporary folder> seed.py create | step
 It refuses a state folder without the marker file that demo.ts writes, so it can never touch a real ledger.
 """
+import hashlib
 import json
 import os
 import random
+import shutil
 import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
 STATE = Path(os.environ.get("FACTORY_STATE") or "/nonexistent")
 if not (STATE / "DEMO").is_file():
     raise SystemExit("seed.py works only on a demo state (no DEMO marker file in FACTORY_STATE)")
 
 from factory.core import db  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
+import studies as S  # noqa: E402
 
 STAGES = list(research.stages("exploratory"))
-WORK = {"0-question": "synthesize", "1-novelty": "novelty", "2-data": "data_plan", "3-design": "analysis_plan", "4-access": "access",
-        "5-analysis": "analysis_script", "6-claims": "interpret", "7-verification": "converge", "8-writing": "write_report", "9-paper-review": "panel_primed"}
-NOW = time.time()
-FAR = NOW + 10 * 365 * 86400
-LABS = [("moss", "Moss Lab: clocks in plants"), ("echo", "Echo Lab: sound in empty rooms"), ("kite", "Kite Lab: wind near the ground")]
-P = [   # id, lab, title, stage, status, what happens now
-    ("moss-01", "moss", "Does moss keep time in the dark?", "5-analysis", "active", "run"),
-    ("moss-02", "moss", "Shade maps from phone photos", "2-data", "active", "queued"),
-    ("moss-03", "moss", "Watering by drum rhythm", "7-verification", "active", "owner"),
-    ("moss-04", "moss", "Fern growth on north walls", "reported", "reported", ""),
-    ("moss-05", "moss", "Leaf angles at noon", "reported", "reported", ""),
-    ("moss-06", "moss", "Lichen as a slow barometer", "0-question", "paused", ""),
-    ("echo-01", "echo", "Which stairwell sings the longest?", "5-analysis", "active", "back"),
-    ("echo-02", "echo", "Carpet and the lost consonants", "8-writing", "active", "run"),
-    ("echo-03", "echo", "Clap tests in glass houses", "1-novelty", "active", "run"),
-    ("echo-04", "echo", "Bells under snow", "reported", "reported", ""),
-    ("echo-05", "echo", "Humming bridges in autumn", "3-design", "stopped", ""),
-    ("kite-01", "kite", "Gusts between two hedges", "4-access", "active", "ready"),
-    ("kite-02", "kite", "Paper wings at walking speed", "6-claims", "active", "fault"),
-    ("kite-03", "kite", "Why do tails calm a kite?", "2-data", "active", "run"),
-    ("kite-04", "kite", "Sand ripples as wind diaries", "reported", "reported", ""),
-    ("kite-05", "kite", "Dandelion range on a calm day", "reported", "reported", ""),
-    ("kite-06", "kite", "Umbrella failure angles", "reported", "reported", ""),
-]
-rnd = random.Random(7)
+WORK = ["synthesize", "novelty", "data_plan", "analysis_plan", "access", "analysis_script", "interpret", "converge", "write_report", "panel_primed"]
+DONE_NOTE = ["The question is written down with its measure.", "Nothing published answers this question. The closest work is named.", "The data are chosen and their licence allows this use.",
+             "The plan is fixed. Nobody has looked at the result yet.", "The data are loaded and the files are complete.", "The analysis ran from start to end and gave its numbers.",
+             "Each claim names the number it rests on.", "All key numbers were calculated a second time.", "The report is written, with its limits on the first page.", "The report was read as a whole and accepted."]
+NOW, HOUR, DAY = time.time(), 3600, 86400
+rnd = random.Random(7)   # the same pictures at each start
 
 
-def rid(t):
-    return time.strftime("r%Y%m%d%H%M%S", time.gmtime(t)) + f"-{rnd.randrange(16 ** 6):06x}"
+class Ledger:
+    def __init__(self):
+        self.c = db.connect()
+
+    def project(self, pid, lab, title, stage, created, status="active", kind=None, pack="research"):
+        self.c.execute("INSERT INTO projects(id, pack, lab, title, stage, status, mode, repo, created, kind) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                       (pid, pack, lab, title, stage, status, "exploratory", "/nonexistent/demo", created, kind))
+
+    def task(self, pid, typ, stage, t, status="done", given=None):
+        return self.c.execute("INSERT INTO tasks(project, type, stage, input, status, created, created_by, lease_deadline) VALUES(?,?,?,?,?,?,?,?)",
+                              (pid, typ, stage, json.dumps(given or {}), status, t, "demo", NOW + 3650 * DAY if status == "running" else None)).lastrowid
+
+    def run(self, pid, typ, stage, t, minutes, cost, out=None, given=None, failure="", reason="", role=""):
+        """One finished run with its task. minutes=None: it still runs."""
+        live = minutes is None
+        n = self.task(pid, typ, stage, t, "running" if live else "failed" if failure else "done", given)
+        rid = time.strftime("r%Y%m%d%H%M%S", time.gmtime(t)) + f"-{rnd.randrange(16 ** 6):06x}"
+        self.c.execute("INSERT INTO runs(id, task, role, started, ended, outcome, failure_class, model, cost_usd, turns, reason, structured) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (rid, n, role or research.TASK_TYPES.get(typ, {}).get("role") or ("runner" if typ == "trial" else "critic"), t, None if live else t + minutes * 60,
+                        None if live else "failed" if failure else "passed", failure or None, "demo", None if live else round(cost, 3), None if live else rnd.randrange(6, 40), reason, json.dumps(out or {})))
+        return rid
+
+    def record(self, pid, kind, stage, body, t, run=None):
+        return self.c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)", (pid, kind, stage, json.dumps(body), run, "runner", t)).lastrowid
+
+    def event(self, pid, kind, t, **body):
+        self.c.execute("INSERT INTO events(project, kind, body, created) VALUES(?,?,?,?)", (pid, kind, json.dumps(body), t))
 
 
-def task(c, pid, typ, stage, status, ago=0.0, live=False):
-    t = NOW - ago
-    n = c.execute("INSERT INTO tasks(project, type, stage, status, created, created_by, lease_deadline) VALUES(?,?,?,?,?,?,?)",
-                  (pid, typ, stage, status, t, "demo", FAR if live else None)).lastrowid
-    run = None
-    if status in ("done", "failed", "running"):
-        run = rid(t)
-        end = None if live else t + rnd.uniform(60, 900)
-        c.execute("INSERT INTO runs(id, task, role, started, ended, outcome, failure_class, model, cost_usd, turns, reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                  (run, n, research.TASK_TYPES.get(typ, {}).get("role", "runner" if typ == "trial" else "critic"), t, end, None if live else "passed" if status == "done" else "failed",
-                   "check" if status == "failed" else None, "demo", None if live else round(rnd.uniform(0.05, 1.6), 3), None if live else rnd.randrange(4, 40),
-                   "demo: two numbers in the claims do not match the result file" if status == "failed" else ""))
-    return n, run
+def write(pid, path, text):
+    f = STATE / "projects" / pid / path
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def record(c, pid, kind, stage, body, run=None):
-    c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-              (pid, kind, stage, json.dumps(body), run, "runner", time.time()))
+def report(s):   # the long report is written by hand, the others are put together from what is known about the study
+    f = HERE / "reports" / f"{s['id']}.md"
+    if f.is_file():
+        return f.read_text()
+    left = "\n\nThe data were searched as planned, but the question remains open." if s.get("open") else ""
+    parts = "".join(f"\n## {h}\n\n{t}\n" for h, t in s["points"])
+    return (f"# {s['title']}\n\n*Demo report. The study, the data and every number are invented.*\n\nIn plain words: {s['answer']}\n\n## Question\n\n{s['card']['summary']}\n\n"
+            f"## Data\n\n{s['card']['data']}\n\n## Results\n\n{s['answer']} {s['why']}{left}\n{parts}")
 
 
-def project(c, pid, lab, title, stage, status="active", kind=None, pack="research"):
-    c.execute("INSERT INTO projects(id, pack, lab, title, stage, status, mode, repo, created, kind) VALUES(?,?,?,?,?,?,?,?,?,?)",
-              (pid, pack, lab, title, stage, status, "exploratory", "/nonexistent/demo", NOW - 9e5 + c.total_changes, kind))
+def steps(s):
+    """What happened in a study, oldest first: (stage, kind, text). One step is one run."""
+    out = []
+    for i in range(min(s["stage"], 9) + 1):
+        back, here, says = s["back"].get(i, 0), i == s["stage"], S.SAME_PART if s["act"] == "limit" and i == 5 else S.OBJECTIONS.get(i, [""])
+        for k in range(back):
+            out += [(i, "work", ""), (i, "back", says[k % len(says)])]
+        if here and s["act"] in ("limit", "stop", "run", "queued"):   # its last review is still open, or the work of the stage goes on
+            continue
+        out += [(i, "work", DONE_NOTE[i]), (i, "ok", "")] if i not in (4, 8) else [(i, "work", DONE_NOTE[i])]
+    return out
+
+
+def study(db_, s):
+    pid, code, over = s["id"], s["id"][0].upper() + s["id"][-2:], s["stage"] == 10
+    todo = steps(s)
+    ends = NOW - (s["ago"] * DAY + 2 * HOUR if s["id"] not in S.ASKS else S.ASKS[pid][0] * HOUR + 1500)
+    if s["act"] == "run":
+        ends = NOW - 3 * HOUR
+    times = [ends]
+    for _ in todo:
+        times.insert(0, times[0] - rnd.uniform(3, 19) * HOUR)
+    status = "reported" if over else "stopped" if s["act"] == "stop" else "active"
+    db_.project(pid, s["lab"], s["title"], "reported" if over else STAGES[s["stage"]], times[0], status)
+    db_.record(pid, "card", STAGES[0], {"question": s["title"], **s["card"]}, times[0])
+    write(pid, "cards/card.md", f"# {s['title']}\n\n" + "\n\n".join(s["card"].values()) + "\n")
+    share = [rnd.uniform(0.5, 1.5) * (0.5 if k in ("back", "ok") else 1) for _, k, _ in todo] or [1]
+    plan = result = None
+    for n, (i, kind, text) in enumerate(todo):
+        t, stage, cost = times[n], STAGES[i], s["cost"] * share[n] / sum(share)
+        minutes = rnd.uniform(6, 50)
+        done, last = t + minutes * 60, n + 1 == len(todo) or todo[n + 1][0] != i
+        if kind == "work":
+            run = db_.run(pid, WORK[i], stage, t, minutes, cost, {"handoff": text or "The remarks of the last review are worked in."})
+            db_.record(pid, "handoff", stage, {"role": research.TASK_TYPES[WORK[i]]["role"], "text": text or "The remarks of the last review are worked in."}, done, run)
+            if i == 2 and s.get("dataset"):
+                d = s["dataset"]
+                db_.record(pid, "dataset", stage, {**{k: d[k] for k in ("key", "id", "version", "licence")}, "files": [{"name": "table.csv", "size": d["mb"] * 1_000_000}]}, done, run)
+                db_.record(pid, "split", stage, {"key": d["key"], "id": d["id"], "units": d["units"], "unit_column": d["unit_column"]}, done, run)
+            if i == 3 and s.get("main"):
+                p = s.get("plan", {})
+                plan = db_.record(pid, "plan", stage, {"primary": s["main"][0], "hypotheses": [{"id": a, "text": b} for a, b in p.get("hypotheses", [])], "null_model": p.get("null", ""), "falsification": p.get("refute", "")}, done, run)
+                if p:
+                    write(pid, "analysis/plan.md", "# Plan\n\n" + "\n\n".join(f"{a}: {b}" for a, b in p["hypotheses"]) + f"\n\nCompared with chance: {p['null']}\n\nWhat would refute it: {p['refute']}\n")
+            if i == 5 and s.get("main"):
+                name, value, second, n_all, ok = s["main"]
+                numbers = {name: {"value": value}, **{f"number_{k}": {"value": k} for k in range(2, n_all + 1)}}
+                result = db_.record(pid, "result", stage, {"source": "analysis", "numbers": numbers}, done, run) and run
+                match = second is not None and value == second
+                rest = ok - match
+                rows = [{"name": name, "value": value, "derived": second, "match": match}] + [{"name": f"number_{k}", "value": k, "derived": k, "match": k - 2 < rest} for k in range(2, n_all + 1)]
+                db_.record(pid, "rederivation", stage, {"result_run": run, "comparison": rows}, done + 60, run)
+                pics = HERE / "charts" / pid
+                if pics.is_dir():
+                    shutil.copytree(pics, STATE / "results" / run / "out" / "figures")
+        else:
+            out = {"role": "critic", "verdict": "REVISE" if kind == "back" else "ACCEPT", "findings": [] if kind == "ok" else [{"severity": "major", "issue": text, **({"card": "rederivation"} if text in S.SAME_PART else {})}]}
+            run = db_.run(pid, WORK[i], stage, t, minutes, cost, {**out, "handoff": text or "Accepted."}, role="critic")
+            db_.record(pid, "verdict", stage, out, done, run)
+        if last and (over or i < s["stage"]):
+            db_.event(pid, "advanced", done + 90, frm=stage, to=(STAGES + ["reported"])[i + 1], by="demo")
+    now = STAGES[min(s["stage"], 9)]
+    if s["act"] == "run":
+        db_.run(pid, WORK[s["stage"]], now, NOW - rnd.uniform(4, 55) * 60, None, 0)
+    elif s["act"] == "queued":
+        db_.task(pid, WORK[s["stage"]], now, NOW - HOUR, "queued")
+    elif s["act"] == "stop":
+        db_.event(pid, "project_stopped", ends + HOUR, reason=f"The log books hold too few readings of the wind. {s['replaced']} asks a question that they can answer.")
+    words = {"code": code, "short": s["short"], "about": [{"h": h, "t": t} for h, t in s.get("about", []) + [("The question", s["card"]["summary"]), ("The data", s["card"]["data"])]]}
+    if s["stage"] > 2:
+        d = s.get("dataset") or {"key": f"{pid}-data", "version": "1", "licence": "CC BY 4.0"}
+        db_.c.execute("INSERT INTO datasets(key, version, licence, project, created) VALUES(?,?,?,?,?)", (d["key"], d["version"], d["licence"], pid, times[0]))
+    if s.get("replaced"):
+        words["replaced"] = s["replaced"]
+    if over:
+        words.update(answer=s["answer"], why=s["why"], evidence=s.get("evidence"), report=write(pid, "report/report.md", report(s)), points=[{"h": h, "t": t} for h, t in s["points"]])
+        words.update({k: s[k] for k in ("caption", "figure") if k in s})
+        if "checknote" in s:
+            words["check"] = s["checknote"]
+        words["charts"] = {"growth.png": "Growth by month: ferns on south walls (solid line) and on north walls (dashed line). Invented numbers."}
+    asks(db_, pid, now, result)
+    return words
+
+
+def asks(db_, pid, stage, run=None):
+    if pid in S.ASKS:
+        hours, q = S.ASKS[pid]
+        db_.record(pid, "interaction_point", stage, {"type": "decision", "blocking": True, "raised_by": "runner", **q, "action": q["action"].replace("{run}", run or "")}, NOW - hours * HOUR, run)
+
+
+def test(db_, s):
+    """A study that runs its own tests: a small one first, then the main study, which the owner signs."""
+    pid, lab, end = s["id"], S.TRIALS[0], NOW - s["ago"] * DAY - 2 * HOUR
+    runs = sum(sum(n for _, n in d[3].values()) for d in s["designs"])
+    t = end - runs * 900 - len(s["designs"]) * 30 * HOUR
+    db_.project(pid, lab, s["title"], "experiment", t, s["status"], "experiment", "experiment")
+    for name, pilot, trials, cells in s["designs"]:
+        sha = hashlib.sha256(f"{pid}{name}".encode()).hexdigest()
+        db_.record(pid, "design", "experiment", {"id": name, "sha": sha, "pilot": pilot, "trials": trials}, t)
+        write(pid, f"designs/{name}/design.json", json.dumps({"id": name, "trials": trials, "cells": [{"id": c} for c in (s["designs"][0][3])], "primary_contrast": s["compare"], "stop": {"spend_usd": 60}}, indent=1))
+        for k in range((s["back"] if pilot or len(s["designs"]) == 1 else 0) + 1):
+            t += 4 * HOUR
+            ok = k == (s["back"] if pilot or len(s["designs"]) == 1 else 0)
+            out = {"design_id": name, "design_sha": sha, "verdict": "ACCEPT" if ok else "REVISE", "findings": [] if ok else [{"severity": "major", "issue": "The two settings differ in length as well. Then length alone could give the result."}]}
+            run = db_.run(pid, "design_review", "experiment", t, 12, 0.9, out, {"design_id": name}, role="critic")
+            db_.record(pid, "design_review", "experiment", out, t + 720, run)
+        if not pilot and cells:
+            t += 6 * HOUR
+            db_.c.execute("INSERT INTO owner_verdicts(project, stage, item, verdict, reviewed, created) VALUES(?,?,?,?,?,?)", (pid, "design", f"design:{name}:{sha}", "approve", 1, t))
+        did = 0
+        for cell, (good, n) in cells.items():
+            for k in range(n):
+                t, did = t + 800, did + 1
+                run = db_.run(pid, "trial", "experiment", t, rnd.uniform(2, 9), rnd.uniform(0.06, 0.24), given={"design_id": name, "cell_id": cell})
+                db_.record(pid, "trial", "experiment", {"design_id": name, "cell_id": cell, "all_pass": int(k < good)}, t + 500, run)
+        bad = S.ASKS[pid][1]["infra_failures"] if pid in S.ASKS else 0
+        for k in range(bad):
+            db_.run(pid, "trial", "experiment", t + 60 * k, 1, 0.02, given={"design_id": name, "cell_id": "long"}, failure="infra", reason="URLError: the connection was closed")
+        live = 2 if s.get("act") == "run" else 0
+        for k in range(live):
+            db_.run(pid, "trial", "experiment", NOW - 200 - 70 * k, None, 0, given={"design_id": name, "cell_id": "twice"})
+        for k in range(trials - did - bad - live if cells else 0):
+            db_.task(pid, "trial", "experiment", t, "queued", {"design_id": name, "cell_id": "long"})
+        t += 5 * HOUR
+    asks(db_, pid, "experiment")
+    out = {"code": "T" + pid[-2:], "short": s["short"], "caption": "Each square is one test run, a filled one was solved.", "about": [{"h": "What is compared", "t": s["compare"]}]}
+    if s["answer"]:
+        out.update(answer=s["answer"], why=s["why"])
+    if s["labels"]:
+        out["groups"] = [{"label": s["labels"][c], "design": s["designs"][-1][0], "cells": [c]} for c in s["designs"][-1][3]]
+    return out
 
 
 def create():
-    c = db.connect()
-    for lab, title in LABS:
-        project(c, f"{lab}-lab", lab, title, "0-question", kind="lab")
+    d = Ledger()
+    projects = {}
+    for k, (lab, name, sub) in enumerate(S.LABS):
+        d.project(f"{lab}-lab", lab, f"{name}: {sub}", STAGES[0], NOW - 60 * DAY + k, kind="lab")
         for i in range(3):
-            task(c, f"{lab}-lab", "synthesize", "0-question", "done", 8e5 - i * 3e4)
-    for pid, lab, title, stage, status, act in P:
-        project(c, pid, lab, title, stage, status)
-        at = STAGES.index(stage) if stage in STAGES else len(STAGES)
-        for i in range(at):
-            _, run = task(c, pid, WORK[STAGES[i]], STAGES[i], "done", 6e5 - i * 4e4 - rnd.uniform(0, 9e3))
-            db.event(c, "advanced", pid, frm=STAGES[i], to=(STAGES + ["reported"])[i + 1], by="demo")
-        if act == "run":
-            task(c, pid, WORK[stage], stage, "running", rnd.uniform(60, 1500), live=True)
-        elif act == "queued":
-            task(c, pid, WORK[stage], stage, "queued")
-        elif act == "ready":
-            _, run = task(c, pid, "access", stage, "done", 4000)
-            record(c, pid, "access", stage, {"note": "demo"}, run)
-        elif act == "fault":
-            task(c, pid, WORK[stage], stage, "failed", 900)
-        elif act == "owner":
-            record(c, pid, "interaction_point", stage, {"type": "decision", "class": "interpretation", "importance": 3, "short": "Count the rainy days, or leave them out?",
-                   "question": "Four of the thirty days had rain. The result is smaller with them. Which version goes into the report?",
-                   "options": ["count them", "leave them out", "report both"], "default": "report both"})
-        elif act == "back":
-            db.event(c, "advanced", pid, frm="5-analysis", to="6-claims", by="demo")
-            db.event(c, "advanced", pid, frm="6-claims", to="7-verification", by="demo")
-            db.event(c, "advanced", pid, frm="7-verification", to="5-analysis", by="demo")
-            task(c, pid, "analysis_script", stage, "running", 420, live=True)
-    # an experiment lab: hundreds of trials, shown only as counts
-    for pid, title, done, open_, status in (("maze-01", "Left turns or right turns first?", 268, 0, "active"), ("maze-02", "Smaller mazes, same lesson", 61, 42, "active"),
-                                            ("maze-03", "Mazes with one moving wall", 18, 6, "paused_spend")):
-        project(c, pid, "Maze Lab", title, "experiment", status, "experiment", "experiment")
-        for i in range(3):
-            task(c, pid, "design_review", "experiment", "done", 5e5 - i * 1e4)
-        for i in range(done):
-            task(c, pid, "trial", "experiment", "failed" if pid == "maze-01" and i in (40, 41, 97) else "done", 4e5 - i * 300)
-        if pid == "maze-02":
-            for i in range(2):
-                task(c, pid, "trial", "experiment", "running", 200 + 90 * i, live=True)
-        for i in range(open_):
-            task(c, pid, "trial", "experiment", "queued")
+            d.run(f"{lab}-lab", "synthesize", STAGES[0], NOW - (59 - i) * DAY, 20, 0.8)
+    for s in S.STUDIES:
+        projects[s["id"]] = study(d, s)
+    for s in S.TESTS:
+        projects[s["id"]] = test(d, s)
+    for pid, w in projects.items():   # the stamp of lib/model.ts: the words hold for this state of the study only
+        p = d.c.execute("SELECT status, stage, (SELECT COALESCE(MAX(id), 0) FROM records WHERE project=p.id) FROM projects p WHERE id=?", (pid,)).fetchone()
+        w["stamp"] = "|".join(map(str, tuple(p)))
+    d.c.commit()
+    labs = {lab: {"name": name, "sub": sub} for lab, name, sub in S.LABS}
+    labs[S.TRIALS[0]] = {"name": S.TRIALS[0], "sub": S.TRIALS[1], "tests": "Our own tests"}
+    (STATE / "control" / "words.json").write_text(json.dumps({"labs": labs, "projects": projects, "cards": {}}))
 
 
 def step():
-    """One small change of the demo story: a run ends, its project moves on, the next run starts."""
-    c = db.connect()
-    rows = c.execute("SELECT t.id, t.project, p.stage FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status='running' AND p.kind IS NULL "
-                     "ORDER BY t.id LIMIT 1").fetchall()
-    if not rows:
+    """One small change of the demo story: a run ends, its study moves on, the next run starts."""
+    d, c, t = Ledger(), None, time.time()
+    c = d.c
+    row = c.execute("SELECT t.id, t.project, p.stage FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status='running' AND p.kind IS NULL ORDER BY t.id LIMIT 1").fetchone()
+    if not row:
         return
-    tid, pid, stage = rows[0]
+    tid, pid, stage = row
     c.execute("BEGIN IMMEDIATE")
-    c.execute("UPDATE runs SET ended=?, outcome='passed', cost_usd=0.4, turns=12 WHERE task=? AND ended IS NULL", (time.time(), tid))
+    c.execute("UPDATE runs SET ended=?, outcome='passed', cost_usd=0.4, turns=12 WHERE task=? AND ended IS NULL", (t, tid))
     c.execute("UPDATE tasks SET status='done', lease_deadline=NULL WHERE id=?", (tid,))
     i = STAGES.index(stage)
-    if stage == "9-paper-review" and random.random() < 0.5:
-        new = "5-analysis"
-    else:
-        new = (STAGES + ["reported"])[i + 1]
+    new = STAGES[5] if i == 9 and random.random() < 0.5 else (STAGES + ["reported"])[i + 1]
     c.execute("UPDATE projects SET stage=?, status=? WHERE id=?", (new, "reported" if new == "reported" else "active", pid))
-    db.event(c, "advanced", pid, frm=stage, to=new, by="demo")
+    d.event(pid, "advanced", t, frm=stage, to=new, by="demo")
     if new != "reported":
-        global NOW
-        NOW = time.time()
-        rnd.seed(NOW)
-        task(c, pid, WORK[new], new, "running", live=True)
+        rnd.seed(t)
+        d.run(pid, WORK[STAGES.index(new)], new, t, None, 0)
     c.execute("COMMIT")
 
 

@@ -2,7 +2,7 @@
 import { broke } from "./broke.ts";
 import { count, dollars, esc, num, plural, span, stamp, usd } from "./html.ts";
 import { STAGES, stageWord, type Model, type Proj } from "./model.ts";
-import { dayStart, sumCost, type Cost } from "./stats.ts";
+import { dayStart, PAUSED, sumCost, type Cost } from "./stats.ts";
 
 const LEASE = 300;   // LEASE_SECONDS in runner.py: a run at work renews its lease each minute to this long from then
 const QUIET = LEASE + 60;   // longer than this without a sign of life is odd while something should be running
@@ -16,7 +16,7 @@ export const roleWord = (r: unknown) => { const s = (/^hip_/.test(String(r)) ? "
 const VERDICT: Record<string, string> = { ACCEPT: "accepted", REVISE: "asked for changes", REJECT: "rejected" };
 export function verdictOf(r: { structured?: unknown }): string { try { return VERDICT[JSON.parse(String(r.structured ?? "null"))?.verdict] || ""; } catch { return ""; } }
 // a review that asked for changes did its own work well, but nobody should read it as "passed"
-export const outcome = (r: any) => (!r.outcome ? "running" : r.outcome !== "passed" ? `<span class="bad">failed</span>` : verdictOf(r) ? `<b>${verdictOf(r)}</b>` : "passed");
+export const outcome = (r: any) => (!r.outcome ? "running" : r.paused ? "paused" : r.outcome !== "passed" ? `<span class="bad">failed</span>` : verdictOf(r) ? `<b>${verdictOf(r)}</b>` : "passed");
 
 // ---------- signs of life ----------
 export function beat(m: Model, run = ""): number {   // the last time a run at work renewed its lease
@@ -30,13 +30,16 @@ export const ago = (t: number, busy = false) => `<time data-ago="${Number(t)}"${
 // the line on every page: who needs you, what runs, and the age of the newest event; it stands out when a factory at work has gone quiet
 export function alive(models: Model[], need: number, run: number): string {
   const now = Date.now() / 1000, all = models.map((m) => ({ busy: m.running().length > 0, t: lastEvent(m) })).filter((x) => x.t), work = all.filter((x) => x.busy), stopped = models.length > 0 && models.every((m) => m.stopped());
+  const lost = models.filter((m) => m.viewError), seen = Math.min(...lost.map((m) => m.lastGood));
+  if (lost.length) return `<span class="pulse">${lost.length === models.length ? "State not known" : "State of one factory not known"}.${seen > 0 ? ` Last read ${ago(seen)} ago.` : ""}</span>`;
   const say = `${need ? `${count(need)} ${need === 1 ? "needs" : "need"} you` : "Nothing needs you"}, ${stopped ? "the factory is stopped" : run ? `${count(run).toLowerCase()} ${run === 1 ? "runs" : "run"}` : work.length ? "agents are at work" : "nothing runs"}.`;
   const t = work.length ? Math.min(...work.map((x) => x.t)) : Math.max(0, ...all.map((x) => x.t));
-  return `<span class="pulse">${say} ${t ? `<span class="age${work.length && now - t > QUIET ? " old" : ""}">Last event ${ago(t, work.length > 0)} ago</span>` : "No event yet"}</span>`;
+  const loud = stopped || (work.length > 0 && now - t > QUIET);   // else only a screen reader hears it: the pages stay calm while all is well
+  return `<span class="pulse${loud ? "" : " vh"}">${say} ${t ? `<span class="age${work.length && now - t > QUIET ? " old" : ""}">Last event ${ago(t, work.length > 0)} ago</span>` : "No event yet"}</span>`;
 }
 
 // ---------- a study under way ----------
-export const lastRuns = (m: Model, id: string, n: number): any[] => m.all("SELECT u.*, t.type FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started DESC, u.id DESC LIMIT ?", id, n);
+export const lastRuns = (m: Model, id: string, n: number): any[] => m.all(`SELECT u.*, ${PAUSED} AS paused, t.type FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started DESC, u.id DESC LIMIT ?`, id, n);
 export function sinceAccepted(m: Model, id: string): { t: number; cost: Cost } | null {
   const t = m.one("SELECT MAX(created) AS t FROM events WHERE project=? AND kind='advanced'", id)?.t;
   return t ? { t, cost: sumCost(m.all("SELECT u.cost_usd, u.ended FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND u.started>=?", id, t)) } : null;
@@ -46,14 +49,14 @@ export function atWork(m: Model, p: Proj): string {
   if (live.length) return live.map((r) => { const b = beat(m, r.run), quiet = b > 0 && Date.now() / 1000 - b > QUIET;
     return `<p class="say">${esc(roleWord(r.role))}: ${esc(taskWord(r.type))}</p><p class="mut">For <time data-since="${Number(r.started)}">${span(Date.now() / 1000 - r.started)}</time>. ${b ? `<span class="age${quiet ? " old" : ""}">Last sign of life ${ago(b, true)} ago.</span>` : "No sign of life is recorded."}${r.run ? ` <a href="/run/${esc(r.run)}">Open this run</a>` : ""}</p>`; }).join("");
   const [r] = lastRuns(m, p.id, 1), next = m.one("SELECT type FROM tasks WHERE project=? AND status IN ('queued','ready') ORDER BY id LIMIT 1", p.id);
-  return `<p class="say">Nothing is running.</p><p class="mut">${r ? `The last run ended ${ago(r.ended || r.started)} ago: ${esc(roleWord(r.role))}, ${esc(taskWord(r.type))}, ${r.outcome === "passed" ? verdictOf(r) || "passed" : "failed"}.` : "No run yet."}${next ? ` Next in line: ${esc(taskWord(next.type))}.` : ""}</p>`;
+  return `<p class="say">Nothing is running.</p><p class="mut">${r ? `The last run ended ${ago(r.ended || r.started)} ago: ${esc(roleWord(r.role))}, ${esc(taskWord(r.type))}, ${r.outcome === "passed" ? verdictOf(r) || "passed" : r.paused ? "paused" : "failed"}.` : "No run yet."}${next ? ` Next in line: ${esc(taskWord(next.type))}.` : ""}</p>`;
 }
 export function runTable(rs: any[]): string {
-  return `<div class="wide"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th><th>Why</th><th class="n">Cost</th></tr></thead><tbody>${rs.map((r) => `<tr><td><a href="/run/${esc(r.id)}">${stamp(r.started)}</a></td><td>${esc(roleWord(r.role))}</td><td>${esc(taskWord(r.type))}</td><td>${outcome(r)}</td><td>${r.outcome === "failed" ? esc(broke(r)) : ""}</td><td class="n">${esc(r.ended ? usd(r.cost_usd) : "not known yet")}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="wide"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th><th>Why</th><th class="n">Cost</th></tr></thead><tbody>${rs.map((r) => `<tr><td><a href="/run/${esc(r.id)}">${stamp(r.started)}</a></td><td>${esc(roleWord(r.role))}</td><td>${esc(taskWord(r.type))}</td><td>${outcome(r)}</td><td>${r.paused || r.outcome === "failed" ? esc(broke(r)) : ""}</td><td class="n">${esc(r.ended ? usd(r.cost_usd) : "not known yet")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 // failed runs by what broke, the most frequent first
 export function failures(m: Model, id: string): { n: number; html: string } {
-  const all = m.all("SELECT u.id, u.role, u.started, u.ended, u.reason, u.failure_class, u.cost_usd FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND u.outcome='failed' ORDER BY u.started DESC", id), by = new Map<string, any[]>();
+  const all = m.all(`SELECT u.id, u.role, u.started, u.ended, u.reason, u.failure_class, u.cost_usd, ${PAUSED} AS paused FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND (u.outcome='failed' OR ${PAUSED}) ORDER BY u.started DESC`, id), by = new Map<string, any[]>();
   for (const r of all) { const k = broke(r); by.set(k, [...(by.get(k) || []), r]); }
   return { n: all.length, html: [...by].sort((a, b) => b[1].length - a[1].length).map(([why, rs]) => `<details class="fail" data-key="fail-${esc(why)}"><summary><span>${esc(why)}</span><span class="mut">${num(rs.length)}×</span><span class="mut">${esc(dollars(sumCost(rs)))}</span></summary><ul class="plain">${
     rs.slice(0, 50).map((r) => `<li><a href="/run/${esc(r.id)}">${stamp(r.started)}</a> ${esc(roleWord(r.role))} <span class="mut mono">${esc(String(r.reason || "no message").replace(/\s+/g, " ").slice(0, 160))}</span></li>`).join("")}${rs.length > 50 ? `<li class="mut">and ${num(rs.length - 50)} older ones</li>` : ""}</ul></details>`).join("") };

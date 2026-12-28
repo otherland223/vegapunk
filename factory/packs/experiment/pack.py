@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-from ...core import db
+from ...core import db, points
 from . import design as D
 from . import grading, taskgen
 
@@ -318,11 +318,11 @@ def _open_point(con, pid, action):
     return False
 
 
-def _point(con, pid, action, short, question, extra=None):
-    con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                (pid, "interaction_point", STAGE, json.dumps({"type": "conflict", "blocking": True, "raised_by": "runner",
-                 "action": action, "short": short, "question": question, "options": ["resume", "stop"], **(extra or {})}),
-                 None, "runner", time.time()))
+def _point(con, pid, action, short, memo, extra=None):
+    points.add(con, pid, STAGE, {"type": "conflict", "blocking": True, "raised_by": "runner", "action": action, "short": short, **memo, **(extra or {})})
+
+
+STOPPED = "The waiting trials of this design are cancelled. The finished ones stay and can be exported."
 
 
 def after_run(con, proj, task, run_id):
@@ -338,9 +338,11 @@ def after_run(con, proj, task, run_id):
     if s >= c and not _open_point(con, pid, f"spend_stop:{d['id']}"):
         con.execute("UPDATE projects SET status='paused_spend' WHERE id=?", (pid,))
         _point(con, pid, f"spend_stop:{d['id']}", f"Spend stop of design {d['id']}: {s:.2f} of {c:.2f} USD",
-               f"Design {d['id']} has spent {s:.2f} USD, at or over its ceiling of {c:.2f} USD. No new trial is leased. "
-               "Answer 'resume' with --note 'ceiling <USD>' (a new ceiling above the spend), or 'stop' (cancel the design's "
-               "waiting trials).", {"design_id": d["id"], "spent": round(s, 4)})
+               points.memo(f"Design {d['id']} has spent {s:.2f} USD, at or over its ceiling of {c:.2f} USD. No new trial is leased.",
+                           "Answer 'resume' with --ceiling <USD> (a new ceiling above the spend), or 'stop' (cancel the design's "
+                           "waiting trials).", f"All trials of project {pid}.",
+                           {"resume": "The trials go on up to the new ceiling. You set it in its own field.", "stop": STOPPED},
+                           "", "Only you set how much money an experiment may cost.", "No trial starts and no money is spent."), {"design_id": d["id"], "spent": round(s, 4)})
         db.event(con, "spend_stop", pid, design=d["id"], spent=s, ceiling=c)
     runs = trial_runs(con, pid, d["id"], inp["cell_id"])
     bad = sum(1 for r in runs if r["failure_class"] == "infra")
@@ -353,10 +355,27 @@ def after_run(con, proj, task, run_id):
     if rate > d["stop"]["infra_rate"] and bad > acked and not _open_point(con, pid, f"infra_stop:{d['id']}:{inp['cell_id']}"):
         con.execute("UPDATE projects SET status='paused_infra' WHERE id=?", (pid,))
         _point(con, pid, f"infra_stop:{d['id']}:{inp['cell_id']}", f"Infrastructure stop in cell {inp['cell_id']}",
-               f"Cell {inp['cell_id']} of design {d['id']} has {bad} infrastructure failures in {len(runs)} trial runs "
-               f"({rate:.0%}, stop above {d['stop']['infra_rate']:.0%}). Answer 'resume' after the cause is fixed, or 'stop'.",
+               points.memo(f"Cell {inp['cell_id']} of design {d['id']} has {bad} infrastructure failures in {len(runs)} trial runs "
+                           f"({rate:.0%}, stop above {d['stop']['infra_rate']:.0%}).", "Answer 'resume' after the cause is fixed, or 'stop'.",
+                           f"All trials of project {pid}.",
+                           {"resume": "The trials go on. You are asked again when one more trial in this cell fails for a technical reason.", "stop": STOPPED},
+                           "", "The program counts the failures but does not know their cause. Resume makes sense only once that is repaired.",
+                           "No trial starts and no money is spent."),
                {"design_id": d["id"], "cell": inp["cell_id"], "infra_failures": bad})
         db.event(con, "infra_stop", pid, design=d["id"], cell=inp["cell_id"], failures=bad, runs=len(runs))
+
+
+def new_ceiling(body):
+    """The ceiling the owner set, in USD, or None: from its own field, or from a note that is exactly the old form "ceiling 45".
+    Any other note that names a ceiling or an amount is refused: a free text never steers an amount."""
+    note, field = str(body.get("note") or "").strip(), body.get("ceiling_usd")
+    old = re.fullmatch(r"ceiling\s+([0-9]+(?:\.[0-9]+)?)", note, re.I)
+    if old and field is None:
+        return float(old.group(1))
+    if re.search(r"ceiling|limit|usd|dollar|euro|[$€]|(?<![a-z0-9])[0-9]", note, re.I):
+        raise ValueError("the note names a ceiling or a number. Write the amount in the field for the new ceiling (--ceiling <USD> in the "
+                         "terminal) and leave it out of the note")
+    return field
 
 
 def apply_answer(con, rec, body, choice):
@@ -366,7 +385,7 @@ def apply_answer(con, rec, body, choice):
     c = choice.lower().removeprefix("other:").strip()
     if action.startswith(("spend_stop:", "infra_stop:")):
         design_id = body["design_id"]
-        if c == "stop":
+        if choice.lower().strip() == "stop":   # never from a free note
             n = con.execute("UPDATE tasks SET status='cancelled', note='design stopped by the owner' WHERE project=? AND type='trial' "
                             "AND status IN ('queued','ready','hold','quarantine') AND json_extract(input, '$.design_id')=?",
                             (pid, design_id)).rowcount
@@ -379,11 +398,11 @@ def apply_answer(con, rec, body, choice):
             import os
             if os.environ.get("CLAUDECODE") or os.environ.get("FACTORY_RUN_ID") or not owner_actions.is_owner(body.get("writer")):
                 raise ValueError("a new spend ceiling is set only by the owner, in the owner's own terminal or the web view (D-053)")
-            m = re.search(r"ceiling\s+([0-9]+(?:\.[0-9]+)?)", body.get("note") or "")
-            if not m or float(m.group(1)) <= spent(con, pid, design_id):
-                raise ValueError(f"resume needs --note 'ceiling <USD>' above the spend of {spent(con, pid, design_id):.2f} USD")
+            usd = new_ceiling(body)
+            if usd is None or not usd > spent(con, pid, design_id):
+                raise ValueError(f"resume needs a new ceiling (--ceiling <USD>) above the spend of {spent(con, pid, design_id):.2f} USD")
             con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                        (pid, "spend_ceiling", STAGE, json.dumps({"design_id": design_id, "usd": float(m.group(1)), "point": rec["id"]}),
+                        (pid, "spend_ceiling", STAGE, json.dumps({"design_id": design_id, "usd": usd, "point": rec["id"]}),
                          None, "owner-answer", time.time()))
         con.execute("UPDATE projects SET status='active' WHERE id=?", (pid,))
         return f"design {design_id} resumed"
@@ -459,7 +478,7 @@ def export_task(ctx, wt):
     for t in trials:
         by_cell.setdefault(t["cell_id"], []).append(t)
     readme = "\n".join([
-        f"# Factory experiment export: design {d['id']}", "",
+        f"# Vegapunk experiment export: design {d['id']}", "",
         f"Question {d['question']}. Design sha256 {s}. Claude Code {d['claude']['version']}. Window {d['window_tokens']} tokens.",
         f"{len(trials)} trials of {ctx['n_planned']} planned, "
         + (f"up to {nrep} replicates per task and cell (column replicate). " if nrep > 1 else "one replicate per task and cell. ")
@@ -507,7 +526,7 @@ def export_task(ctx, wt):
         "1. Owner: check the export, then sign the manifest in your own terminal:", "",
         f"   factory sign {ctx['project']} export manifest:{msha} approve", "",
         "2. DATA-REGISTER row (studies docs/DATA-REGISTER.md), draft:", "",
-        f"| Factory experiment export {d['id']} (local:{msha}) | {len(trials)} trials | Claude Code trials, example question | n/a | "
+        f"| Vegapunk experiment export {d['id']} (local:{msha}) | {len(trials)} trials | Claude Code trials, example question | n/a | "
         f"{d['licence']} (owner) | yes | none (own trials) | exported {manifest['date']}, manifest sha256 {msha} |", "",
         "3. Lab C card, data line:", "", f"   Data: local:{msha} (factory experiment export {d['id']}, unit task_id)", ""])
     (rd / "HANDOFF.md").write_text(handoff)

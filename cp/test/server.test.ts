@@ -21,6 +21,7 @@ process.env.FACTORY_CP_CONFIG = join(TMP, "cpconf");
 process.env.FACTORY_CP_PORT = String(PORT);
 process.env.FACTORY_BIN = join(ROOT, "bin-factory");
 process.env.FACTORY_SPEC = join(TMP, "spec.html");
+process.env.FACTORY_CP_VIEWS = join(ROOT, "cp", "test");   // the example views, a good one and a bad one
 process.env.PATH = `${join(ROOT, "tests", "fake_claude")}:${process.env.PATH}`;
 writeFileSync(process.env.FACTORY_SPEC, `<title>Spec</title><meta http-equiv="refresh" content="0;url=http://evil.example">
 <meta content="1>x;url=http://evil.example" http-equiv="refresh">
@@ -51,7 +52,14 @@ const H = () => ({ Cookie: cookie, Host: HOST });
 const JSONH = { "Content-Type": "application/json", Origin: ORIGIN, "X-Factory-CP": "1" };
 const post = (path: string, obj: unknown) => raw("POST", path, { ...H(), ...JSONH }, typeof obj === "string" ? obj : JSON.stringify(obj));
 const act = async (action: string, args: Record<string, unknown> = {}, request: string = crypto.randomUUID()) =>
-  JSON.parse((await post("/api/action", { action, args, request })).body);
+  JSON.parse((await post("/api/action", { action, args, request, shown: { study: args.project } })).body);
+// an answer as the page sends it: the study and the text of the question that were on the page
+const sees = (record: string) => JSON.parse(py(`from factory.core import db, owner_actions\nr = db.connect().execute("SELECT project, body FROM records WHERE id=${record}").fetchone()\nprint(json.dumps({"study": r["project"], "sha": owner_actions.body_sha(r["body"])}))`));
+const answer = async (record: string, choice: string, request: string = crypto.randomUUID(), other: any = {}) => {
+  const s = { ...sees(record), ...other }, r = await post("/api/action", { action: "answer", args: { record, choice, body_sha: s.sha }, shown: { study: s.study }, request });
+  return { code: r.status, ...JSON.parse(r.body) };
+};
+const answers = (record: string) => Number(py(`from factory.core import db\nprint(db.connect().execute("SELECT COUNT(*) FROM decisions WHERE record=${record}").fetchone()[0])`));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const journal = () => readFileSync(join(process.env.FACTORY_STATE!, "control", "requests.jsonl"), "utf8");
 
@@ -76,6 +84,16 @@ for st in ("failed", "quarantine", "queued", "ready", "hold", "done", "cancelled
 after(async () => { await srv.close(); });
 process.on("exit", () => rmSync(TMP, { recursive: true, force: true, maxRetries: 3 }));   // 340 MB each time: 34 of them once filled the disk
 
+test("a question shows what it holds up, what each choice does, the recommendation and what happens without an answer", async () => {
+  const { Pages } = await import("../lib/pages.ts");
+  const draw = (pt: any): string => (Pages.prototype as any).plainPoint.call({ fac: () => "", direction: () => "", mute: (_m: any, h: string) => h, advice: (Pages.prototype as any).advice }, {}, { live: true, record: 1, short: "s", question: "q", ...pt }, "", "k");
+  const now = draw({ options: ["go", "stop"], default: "stop", blocks: "Stage 5", effects: { go: "It runs <b>", stop: "It ends" }, recommendation: "go", reason: "It is cheap.", if_nothing: "It waits." });
+  for (const s of ["Holds up: Stage 5", "<dt>go</dt><dd>It runs &lt;b&gt;</dd>", "Recommendation: <b>go</b>. It is cheap.", "If you do nothing: It waits."]) assert.ok(now.includes(s), s);
+  assert.match(now, /data-choice="go"[^>]*class="go"/); assert.ok(!now.includes("would choose"));
+  assert.ok(draw({ options: ["go", "stop"], blocks: "x", recommendation: "", reason: "Only you know.", if_nothing: "y" }).includes("No recommendation. Only you know."));
+  assert.ok(draw({ options: ["go", "stop"], default: "stop" }).includes("The factory would choose: stop"));   // an older question
+});
+
 test("own host name only, and login", async () => {
   assert.equal((await raw("GET", "/", { Host: "evil.example:80" })).status, 421);
   assert.equal((await raw("GET", "/", { Host: `127.0.0.1:${PORT}` })).status, 421);   // the cookie scope is factory.localhost only
@@ -94,7 +112,7 @@ test("own host name only, and login", async () => {
 
 test("pages render with a strict CSP and inert agent text", async () => {
   const pid = (await raw("GET", "/project/w-proj", H()));
-  for (const r of [await raw("GET", "/", H()), pid, await raw("GET", "/frag/needs", H())]) {
+  for (const r of [await raw("GET", "/", H()), pid, await raw("GET", "/frag/questions", H())]) {
     assert.equal(r.status, 200);
     assert.ok(!r.body.includes("<script>alert(1)</script>"));
     assert.ok(!r.body.includes("<form action=x>"));
@@ -105,16 +123,20 @@ test("pages render with a strict CSP and inert agent text", async () => {
 });
 
 test("the drawing and its picture need a session, and the picture has no title and no link", async () => {
-  for (const p of ["/frag/plate", "/factory.svg", "/frag/study/w-proj", "/studies", "/static/app.js", "/static/pick.js"]) assert.equal((await raw("GET", p, { Host: HOST })).status, 401);
-  const r = await raw("GET", "/frag/plate", H()), x = await raw("GET", "/factory.svg", H()), c = await raw("GET", "/frag/study/w-proj", H());
-  assert.ok(r.status === 200 && r.body.includes('data-study="w-proj"'));
+  for (const p of ["/frag/view/plain-view", "/factory.svg", "/views", "/views.css", "/frag/views", "/frag/shot/plain-view", "/frag/side/w-proj", "/studies", "/static/app.js", "/static/pick.js"]) assert.equal((await raw("GET", p, { Host: HOST })).status, 401);
+  const r = await raw("GET", "/frag/view/plain-view", H()), x = await raw("GET", "/factory.svg?view=plain-view", H()), c = await raw("GET", "/frag/side/w-proj", H());
+  assert.ok(r.status === 200 && r.body.includes('class="view-plain-view"'));
   assert.match(x.headers["content-type"], /image\/svg\+xml/); assert.ok(x.body.includes('width="2400" height="1350"') && !/<a |Web &lt;b/.test(x.body));
   assert.match(c.body, /Web &lt;b&gt;test&lt;\/b&gt; project/);
-  for (const p of ["/frag/study/none", "/frag/cell/r/none/0", "/frag/cell/r/..%2f/0", "/frag/cell/x/labA/0", "/frag/floor3d", "/frag/iso", "/static/iso.js", "/static/looks.js"]) assert.equal((await raw("GET", p, H())).status, 404, p);
+  for (const p of ["/frag/side/level:nope", "/frag/side/..%2f", "/frag/cell/r/none/0", "/frag/floor3d", "/frag/iso", "/frag/view/nope", "/frag/view/constructor", "/frag/wheel", "/static/wheel.css", "/static/iso.js", "/static/looks.js"]) assert.equal((await raw("GET", p, H())).status, 404, p);
   assert.ok(x.headers["content-security-policy"]!.includes("font-src 'self' data:") && x.body.includes("url(data:font/woff2;base64,") && !x.body.includes("/static/")); assert.ok(!String(r.headers["content-security-policy"]).includes("font-src"));
-  const night = (await raw("GET", "/factory.svg?theme=dark", H())).body; assert.ok(night.includes('data-theme="dark"') && !x.body.includes('data-theme="dark"'));
-  for (const p of ["tokens.css", "plate.css", "style.css", "theme.js"]) assert.equal((await raw("GET", `/static/${p}`, { Host: HOST })).status, 200, p);   // the login page needs them
+  const night = (await raw("GET", "/factory.svg?theme=dark&view=plain-view", H())).body; assert.ok(night.includes('data-theme="dark"') && !x.body.includes('data-theme="dark"'));
+  for (const p of ["tokens.css", "draw.css", "style.css", "theme.js"]) assert.equal((await raw("GET", `/static/${p}`, { Host: HOST })).status, 200, p);   // the login page needs them
   const font = await raw("GET", "/static/fonts/schibsted-grotesk-wght.woff2", { Host: HOST }); assert.equal(font.headers["content-type"], "font/woff2");
+  const other = (path: string, c: string) => raw("GET", path, { ...H(), Cookie: `${H().Cookie || ""}; ${c}` }), kept = await other("/", "cp_view=plain-view; cp_tabs=plain-view.bad-view"), odd = await other("/", "cp_view=%3Cscript%3E; cp_tabs=%3Cscript%3E");
+  assert.match(kept.body, /data-first="plain-view"/); assert.match(kept.body, /Bad example is left out/); assert.ok(!/data-v="bad-view"/.test(kept.body) && kept.body.includes('data-v="questions"')); assert.ok(odd.status === 200 && !odd.body.includes("cript%3E"), "a choice that is no view falls back");
+  const cat = (await other("/views", "cp_view=plain-view")).body; assert.match(cat, /data-use="plain-view" aria-pressed="true"/); assert.ok(cat.includes('data-shot="/frag/shot/plain-view"') && !cat.includes("<svg viewBox") && /Left out[^]*Bad example/.test(cat), "the page draws no preview itself and names what is left out");
+  assert.match((await raw("GET", "/frag/shot/plain-view", H())).body, /<svg viewBox/); assert.match((await raw("GET", "/frag/shot/bad-view", H())).body, /Left out/); assert.equal((await raw("GET", "/frag/shot/nope", H())).status, 404); assert.match((await raw("GET", "/views.css", H())).body, /^\.view-/m);
   const home = (await raw("GET", "/", H())).body;
   assert.ok(home.includes('href="/project/w-proj"') && !/<script(?! src="\/static\/| type="application\/json")/.test(home));
   for (const p of ["/floor", "/datasets"]) assert.equal((await raw("GET", p, H())).headers.location, "/");
@@ -161,9 +183,10 @@ test("an answer writes one decision, a second click says already", async () => {
   const request = crypto.randomUUID();
   const bad = await post("/api/action", { action: "answer", args: { record: rec, choice: "maybe" }, request: crypto.randomUUID() });
   assert.equal(bad.status, 400);
-  assert.equal((await act("answer", { record: rec, choice: "yes" }, request)).status, "applied");
-  await sleep(1500);
-  assert.equal((await act("answer", { record: rec, choice: "yes" }, request)).status, "already");
+  assert.equal((await answer(rec, "yes", request)).status, "applied");
+  assert.ok(!(await raw("GET", "/frag/side/w-proj", H())).body.includes(`data-record="${rec}"`), "the answered question is gone from the first page after the answer");
+  assert.ok(!srv.pages.main.views.points.points.some((p: any) => String(p.record) === rec), "and the factory was read again before the owner was told so");
+  assert.equal((await answer(rec, "yes", request)).status, "already");
   const rows = JSON.parse(py(`from factory.core import db\nprint(json.dumps([dict(r) for r in db.connect().execute("SELECT writer, source, request FROM decisions WHERE record=${rec}")]))`));
   assert.deepEqual(rows, [{ writer: "owner:web", source: "control-plane", request }]);
   assert.ok(journal().includes(request));
@@ -171,12 +194,48 @@ test("an answer writes one decision, a second click says already", async () => {
   assert.equal(audit.trim(), "[]");
 });
 
+test("an answer counts only for the study and the text that the page showed", async () => {
+  const rec = addPoint("w-proj", "which text");
+  for (let i = 0; i < 200 && !(await raw("GET", "/frag/side/w-proj", H())).body.includes("which text"); i++) await sleep(100);
+  for (const [other, status, why] of [[{ sha: "" }, "refused", /did not say/], [{ sha: undefined }, "refused", /did not say/], [{ study: undefined }, "refused", /did not say/], [{ sha: "0".repeat(64) }, "conflict", /text of the question/], [{ study: "a-proj" }, "conflict", /another study/]] as [any, string, RegExp][]) {
+    const r = await answer(rec, "yes", crypto.randomUUID(), other);
+    assert.equal(r.status, status, JSON.stringify(other)); assert.match(r.why, why);
+  }
+  assert.equal(answers(rec), 0);
+  assert.equal((await answer(rec, "yes")).status, "applied"); assert.equal(answers(rec), 1);
+});
+
+test("a command that breaks still says why", async () => {
+  const bin = join(TMP, "breaks"); writeFileSync(bin, "#!/bin/sh\necho Traceback >&2\necho 'ValueError: the ceiling is below the spend' >&2\nexit 1\n", { mode: 0o755 });
+  assert.equal((await factory.run({ ...loadConfig(), factoryBin: bin }, "requeue", { task: "1" }, crypto.randomUUID())).out.why, "ValueError: the ceiling is below the spend");
+  writeFileSync(bin, "#!/bin/sh\nexit 4\n", { mode: 0o755 });
+  assert.match((await factory.run({ ...loadConfig(), factoryBin: bin }, "requeue", { task: "1" }, crypto.randomUUID())).out.why, /gave no reason/);
+});
+
+test("a factory that cannot be read: not known, the last state with its time, no answer", async () => {
+  addPoint("w-proj", "still asked");
+  for (let i = 0; i < 200 && !(await raw("GET", "/frag/side/w-proj", H())).body.includes("still asked"); i++) await sleep(100);
+  const m = srv.pages.main, bin = m.cfg.factoryBin, broken = join(TMP, "breaks"); writeFileSync(broken, "#!/bin/sh\necho gone >&2\nexit 1\n", { mode: 0o755 });
+  const before = m.cards().length; m.cfg.factoryBin = broken; addPoint("w-proj", "never read");
+  try {
+    for (let i = 0; i < 200 && !m.viewError; i++) await sleep(50);
+    assert.ok(m.viewError); assert.equal(m.cards().length, before, "no question vanishes");
+    const page = (await raw("GET", "/?study=w-proj", H())).body, side = (await raw("GET", "/frag/side/w-proj", H())).body, status = (await raw("GET", "/frag/status", H())).body;
+    assert.match(page, /is not known\.<\/b> It cannot be read now\. What stands here is its last known state, from [^.]+\d/);
+    assert.match(status, /State not known\. Last read .+ ago/); assert.ok(!/needs? you/.test(status));
+    assert.ok(side.includes("still asked"));
+    for (const p of ["/", "/studies", "/notes", "/project/w-proj", "/frag/side/w-proj"]) assert.deepEqual([...(await raw("GET", p, H())).body.matchAll(/data-action="(\w+)"/g)].map((x) => x[1]).filter((a) => a !== "stop"), [], p);
+  } finally { m.cfg.factoryBin = bin; }
+  for (let i = 0; i < 200 && m.viewError; i++) await sleep(50);
+  assert.match((await raw("GET", "/frag/side/w-proj", H())).body, /data-action="answer"/);
+});
+
 test("two points written close together both appear", async () => {
   addPoint("w-proj", "first-fresh");
   await sleep(300);
   addPoint("w-proj", "second-fresh");
   let body = "";
-  for (let i = 0; i < 40 && !body.includes("second-fresh"); i++) { await sleep(100); body = (await raw("GET", "/frag/study/w-proj", H())).body; }
+  for (let i = 0; i < 40 && !body.includes("second-fresh"); i++) { await sleep(100); body = (await raw("GET", "/frag/side/w-proj", H())).body; }
   assert.ok(body.includes("first-fresh") && body.includes("second-fresh"), "a change was lost by the refresh throttle");
 });
 
@@ -250,8 +309,8 @@ c.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('w-pro
 });
 
 test("pilot: a second one is refused, a broken binary is an error and the server lives", async () => {
-  const holder = spawn("/usr/bin/python3", ["-c", `import fcntl, time; f = open(${JSON.stringify(join(process.env.FACTORY_STATE!, "pilot.lock"))}, "w"); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(8)`], { stdio: "ignore" });
-  await sleep(400);
+  const holder = spawn("/usr/bin/python3", ["-c", `import fcntl, time; f = open(${JSON.stringify(join(process.env.FACTORY_STATE!, "pilot.lock"))}, "w"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); time.sleep(60)`], { stdio: ["ignore", "pipe", "ignore"] });
+  await new Promise((r) => holder.stdout!.once("data", r));
   assert.equal((await act("pilot")).status, "refused");
   holder.kill();
   const broken = { ...loadConfig(), factoryBin: join(TMP, "no-such-factory") };
@@ -301,7 +360,7 @@ for i in range(3):
   const cfg = { ...loadConfig(), port: PORT + 3, extra: [{ name: "second", state: st2, bin: process.env.FACTORY_BIN! }, { name: "gone", state: join(TMP, "nowhere"), bin: "/x" }] };
   const two: any = start(cfg);
   try {
-    await sleep(1500);
+    for (let i = 0; i < 200 && !two.pages.models.every((m: any) => m.lastRead); i++) await sleep(100);
     assert.deepEqual(two.pages.models.map((m: any) => m.cfg.name), ["main", "second"]);
     const h = { Cookie: `cp_session=${"b".repeat(64)}`, Host: `factory.localhost:${PORT + 3}`, "Content-Type": "application/json", Origin: `http://factory.localhost:${PORT + 3}`, "X-Factory-CP": "1" };
     two.sessions.set("b".repeat(64), Date.now() / 1000);
@@ -314,8 +373,9 @@ for i in range(3):
     assert.deepEqual([...card.repeats].sort(), [ids[0], ids[1]], "three copies of one question are one card");
     assert.equal((await send({ action: "answer", args: { record: ids[2], choice: "yes" } })).status, "refused", "record numbers repeat between ledgers, so it must say which one");
     assert.equal((await send({ action: "answer", args: { record: ids[2], choice: "yes" }, factory: "nobody" })).status, "refused");
+    const seen2 = { sha: card.point.body_sha, study: "z-proj" }, ask2 = { action: "answer", args: { record: ids[2], choice: "yes", body_sha: seen2.sha }, shown: { study: seen2.study }, factory: "second" };
     const main0 = py(`from factory.core import db\nprint(db.connect().execute("SELECT COUNT(*) FROM decisions").fetchone()[0])`);
-    assert.equal((await send({ action: "answer", args: { record: ids[2], choice: "yes" }, factory: "second" })).status, "applied");
+    assert.equal((await send(ask2)).status, "applied");
     const bodies = (db.prepare("SELECT body FROM records WHERE kind='interaction_point' ORDER BY id").all() as any[]).map((r) => JSON.parse(r.body)).slice(0, 3);
     assert.deepEqual(bodies.map((b) => b.status), ["applied", "applied", "applied"]);
     assert.match(bodies[0].answer, /^other: the same question/);
@@ -343,7 +403,7 @@ test("the server starts through a symlinked path", async () => {
   const child = spawn(process.execPath, [join(link, "server.ts")], { env: { ...process.env, FACTORY_CP_PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   child.stdout.on("data", (c) => (out += c));
-  for (let i = 0; i < 40 && !out.includes("control plane on"); i++) await sleep(100);
+  for (let i = 0; i < 200 && !out.includes("control plane on"); i++) await sleep(100);   // it starts in under a second, but not on a busy computer
   child.kill();
   assert.match(out, /control plane on http:\/\/factory\.localhost/);
 });

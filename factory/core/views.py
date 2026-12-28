@@ -7,7 +7,8 @@ the caller passes a read-only connection.
 import hashlib
 import json
 
-from . import dashboard, gates
+from . import dashboard, db, gates
+from .points import FIELDS
 from .runner import spent_today
 
 CONTRACT = 1
@@ -49,6 +50,7 @@ def points(con, pack):
             body = r["body"] if r else None
         out.append({"id": x["id"], "record": x.get("record"), "project": x["project"], "title": x["title"], "kind": x["kind"],
                     "short": x["short"], "question": x["full"], "options": x.get("options") or [], "default": x.get("default", ""),
+                    **{k: x[k] for k in FIELDS if k in x},   # since 2026-12-28, missing on older points
                     "body_sha": hashlib.sha256(body.encode()).hexdigest() if body else None,
                     "sign_command": x.get("command") if x["kind"] == "checkpoint" else None})
     return {"contract": CONTRACT, "points": out}
@@ -60,7 +62,7 @@ def project(con, pack, pid):
         return {"contract": CONTRACT, "error": f"no project {pid}"}
     tasks = [dict(t) for t in con.execute("SELECT id, project, type, stage, status, created_by, depends_on, note FROM tasks WHERE project=? ORDER BY id", (pid,))]
     runs = [dict(r) for r in con.execute(
-        "SELECT u.id, u.task, u.role, u.started, u.ended, u.outcome, u.failure_class, u.reason, u.cost_usd, u.turns, u.model, u.merged "
+        f"SELECT u.id, u.task, u.role, u.started, u.ended, {db.outcome_sql()} AS outcome, u.failure_class, u.reason, u.cost_usd, u.turns, u.model, u.merged "
         "FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started", (pid,))]
     recs = [{"id": r["id"], "kind": r["kind"], "stage": r["stage"], "run": r["run"], "writer": r["writer"], "created": r["created"]}
             for r in con.execute("SELECT id, kind, stage, run, writer, created FROM records WHERE project=? ORDER BY id", (pid,))]

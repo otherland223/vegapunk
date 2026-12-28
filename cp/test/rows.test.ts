@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { figure, squares, strength } from "../lib/figure.ts";
-import { days, found, waiting } from "../lib/home.ts";
+import { days } from "../lib/home.ts";
 import { outsideRow, questionOf, row, rows, splitAnswer } from "../lib/rows.ts";
 
 const EVIL = `<img src=x onerror=alert(1)>"'`;
@@ -53,9 +53,4 @@ test("figures name no colour, and broken data draws nothing", () => {
   assert.equal(strength("huge"), "Not rated"); assert.match(strength("moderate"), /Moderate/); assert.equal(figure(null), ""); assert.ok(!/#[0-9A-F]{6}/i.test(figure({ type: "ci", lo: -1, hi: 1, min: -2, max: 2, ref: 0, point: 0 } as any)));
 });
 
-test("the sections of the home page hold for none, one and many, with ledger text inert", () => {
-  assert.match(found([]), /No finished study yet/); assert.equal(waiting([], 0), "");
-  const m = model(), rs = Array.from({ length: 12 }, (_, i) => row(m, proj(`p${i}`, { title: EVIL, code: EVIL, reported: i }))), h = found(rs), w = waiting(rs.map((r) => ({ p: proj("x"), r: { ...r, stage: EVIL }, state: "waits" })), 3);
-  assert.equal(h.split('class="find"').length - 1, 3); assert.ok(h.includes("12 studies") && !h.includes("<img") && !w.includes("<img") && w.includes("4 more studies wait"));
-  assert.equal(days([{ stats: { runsSince: () => [] } } as any]).length, 7);
-});
+test("what each of the last days cost has seven days", () => { assert.equal(days([{ stats: { runsSince: () => [] } } as any]).length, 7); });

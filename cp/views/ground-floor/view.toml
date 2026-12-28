@@ -1,0 +1,4 @@
+name = "Ground floor"
+what = "The factory as a floor plan: each wing is a lab, each room a stage, and a red line on the floor leads from every study that waits to your desk."
+shows = "Where every study is, what waits for you and how long, what runs, how often a study was sent back where it stands, and the answers."
+lacks = "The cost of a study, its past rounds at other stages, and which study took the place of an old one."

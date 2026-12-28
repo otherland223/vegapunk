@@ -14,10 +14,14 @@ function asked(m: Model, p: Proj): string {   // the whole question; the ledger'
   const r = m.one("SELECT json_extract(body,'$.question') AS q FROM records WHERE project=? AND kind='card' AND json_valid(body) ORDER BY id DESC LIMIT 1", p.id);
   return text(r?.q);
 }
-function steps(m: Model, p: Proj): Step[] {
-  const all = STAGES[p.belt], keys: string[] = m.views.overview?.stages?.[p.mode] || [], done = p.state === "done", back = new Map<number, number>();
+export function sentBack(m: Model, p: Proj): Map<number, number> {   // place of a stage in the list of the factory -> how often reviewers sent the study back there
+  const keys: string[] = m.views.overview?.stages?.[p.mode] || [], back = new Map<number, number>();
   if (p.belt === "e") { if (p.design) back.set(0, Number(m.one("SELECT COUNT(*) AS n FROM records WHERE project=? AND kind='design_review' AND json_valid(body) AND json_extract(body,'$.verdict')='REVISE' AND json_extract(body,'$.design_id')=?", p.id, p.design.id)?.n || 0)); }
   else for (const r of m.all("SELECT stage, COUNT(*) AS n FROM records WHERE project=? AND kind='verdict' AND json_valid(body) AND json_extract(body,'$.verdict')='REVISE' AND json_extract(body,'$.role') IN ('critic','adjudicator') GROUP BY stage", p.id)) back.set(keys.indexOf(r.stage), Number(r.n));
+  return back;
+}
+function steps(m: Model, p: Proj): Step[] {
+  const all = STAGES[p.belt], done = p.state === "done", back = sentBack(m, p);
   return all.map((s, i) => ({ name: s.name, back: back.get(i) || 0, at: done || i < p.at ? "past" : i === p.at ? "now" : "next" }));
 }
 function moved(m: Model, p: Proj): string {   // an answer of the owner can send a study back to an earlier stage

@@ -8,7 +8,8 @@ import { taskWord } from "./now.ts";
 
 export type Kind = "fault" | "decision" | "signature";
 export type Fold = { key: string; title: string; text?: string; runs?: { id: string; t: number; why: string; exact: string }[] };
-export type Case = { title: string; lead: string[]; full: boolean; effect: Record<string, string>; hint: string; folds: Fold[] };
+export type Case = { title: string; lead: string[]; full: boolean; effect: Record<string, string>; hint: string; folds: Fold[];
+  best: string; reason: string; nothing: string };   // what the question itself recommends, why, and what happens without an answer; "" where it says nothing
 
 const parse = (s: unknown): any => { try { const v = JSON.parse(String(s ?? "null")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -20,9 +21,6 @@ export function kindOf(c: Card): Kind {
 }
 const RANK: Record<Kind, number> = { fault: 0, decision: 1, signature: 2 };
 export const byUrgency = (a: { kind: Kind; since: number }, b: { kind: Kind; since: number }) => Number(b.kind === "fault") - Number(a.kind === "fault") || (a.since || Infinity) - (b.since || Infinity) || 0;
-
-// on the home page the newest question comes first: it is the one that has just stopped work
-export const newest = <T extends { since: number }>(xs: T[]): T[] => [...xs].sort((a, b) => b.since - a.since);
 
 // one card for each study: the first question is asked, the others of the same study wait folded behind it
 export type Group = { main: Card; also: Card[]; kind: Kind; since: number };
@@ -99,6 +97,12 @@ export const CHECKED = { matched: "Matched by a second calculation", differed: "
 
 // ---------- the case ----------
 const STOPS = "Ends the study without a result. All records stay.";
+// what a closed gate still needs (gate_status in the factory's gates.py), in plain words; "" for what is not known here
+function lacks(s: string): string {
+  if (/^reviewer verdict ACCEPT/.test(s)) return "the approval of the AI reviewer"; if (/^a passing green_check/.test(s)) return "a check in which every key number matches";
+  if (/^the owner's answer .*mismatched primary number/.test(s)) return "your answer about a main number that did not match"; if (/^open blocking HIP record/.test(s)) return "your answer to another open question";
+  return "";
+}
 const NO_PRICE = "Nobody has estimated what this costs.";
 function listed(m: Model, c: Card): Fold[] {
   const b = c.point.body, rs = m.all("SELECT u.id, u.started, u.reason, u.failure_class FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND t.type='trial' AND json_valid(t.input) AND json_extract(t.input,'$.design_id')=? AND json_extract(t.input,'$.cell_id')=? AND u.outcome='failed' AND u.failure_class='infra' ORDER BY u.started DESC LIMIT 20", c.project, b.design_id || "", b.cell || "");
@@ -108,7 +112,7 @@ function listed(m: Model, c: Card): Fold[] {
 export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   const pt = c.point, b = pt.body || {}, action = String(b.action || ""), code = p?.code || c.project, q = String(pt.question || ""), opts: string[] = pt.options || [];
   const raw = String(pt.short || "").replace(String(p?.view?.title || "\u0000"), "").replace(/^[\s:]+/, "") || q, at = p ? stageWord(p.belt, p.at) : "";
-  const out: Case = { title: raw, lead: [], full: false, effect: {}, hint: "", folds: [] }, set = (re: RegExp, s: string) => { for (const o of opts) if (re.test(o)) out.effect[o] = s; };
+  const out: Case = { title: raw, lead: [], full: false, effect: {}, hint: "", folds: [], best: opts.includes(b.recommendation) ? b.recommendation : "", reason: text(b.reason), nothing: text(b.if_nothing) }, set = (re: RegExp, s: string) => { for (const o of opts) if (re.test(o)) out.effect[o] = s; };
   const whole = () => { if (q) out.folds.push({ key: "q", title: "The question as the factory wrote it", text: q }); };
   if (action.startsWith("revise_limit:") && p) {
     const rs = rounds(m, p), last = rs[rs.length - 1], n = opts.map((o) => o.match(/^allow (\d+)/)?.[1]).find(Boolean), part = samePart(rs), said = clean(last?.finding?.issue), k = check(m, p.id);
@@ -150,6 +154,16 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
     set(/^stop/, "Nothing more is planned. The study stays where it is, and nothing is deleted.");
     const go = opts.find((o) => o.startsWith("continue"));
     out.hint = go ? `The text can name more choices than the buttons. To pick one, write it in the note and press “${cap(go)}”.` : "";
+  } else if (action.startsWith("idle:")) {   // lifecycle.py: the work of the stage is done, its gate is closed and nothing is queued
+    const parts = (text(b.happened) || q).match(/^The gate is closed \(([^]*)\) and no task is queued\./)?.[1].split("; ") || [], known = [...new Set(parts.map(lacks).filter(Boolean))], more = parts.some((x) => !lacks(x));
+    out.title = `${code} has run out of work${at ? ` at ${at}` : ""}. Plan more, or stop it?`;
+    out.lead.push(`${known.length ? `To pass this stage it still needs ${known.join(" and ")}${more ? ", and more that is listed below" : ""}.` : "It has not passed this stage yet."} No task is planned to get there.`);
+    set(/^queue a lab head round/, `The lab head looks at what is still needed and plans the next tasks. ${NO_PRICE}`); set(/^stop/, STOPS); whole();
+  } else if (action === "round_limit" && /\bround limit reached \(\d+ lab head rounds?\)/.test(raw)) {   // the research pack: the lab head has planned as many rounds as it may
+    const used = raw.match(/\((\d+) lab head/)![1], plan: string[] = (Array.isArray(b.planned_tasks) ? b.planned_tasks : []).filter((x: unknown) => typeof x === "string"), more = opts.map((o) => o.match(/^allow (\d+)/)?.[1]).find(Boolean), steps = [...new Set(plan.map(taskWord))];
+    out.title = `${code} has used all ${used} rounds of work. Allow more?`;
+    out.lead.push(`${/owner allowed/.test(text(b.happened)) ? "You allowed the next round, but the limit is reached." : "The lab head wants to go on."}${steps.length ? ` The next round has ${plural(steps.length, "step")}: ${steps.join("; ")}.` : ""}`);
+    set(/^allow/, `The next round runs now.${more ? ` After ${more} more rounds you are asked again.` : ""} ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "The next round does not run, and no other one is planned. The study stays where it is, and all records stay."); whole();
   } else if (action === "round_limit") {
     out.lead.push(q); set(/^allow/, `The work goes on. ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "Nothing more is queued. The study stays where it is."); out.full = true;
   } else if (/^Task \d+ \(/.test(q)) {
@@ -159,9 +173,10 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
     out.lead.push(q === raw ? "" : q); out.full = true;
     set(/^stop the project/, STOPS);
   }
-  for (const o of opts) out.effect[o] ??= "";
-  const same = opts.find((o) => o === b.recommendation) ? "" : opts.find((o) => o === pt.default && /^stop/.test(o));
-  if (same && action) out.effect[same] = `${out.effect[same]} This is the factory’s fixed default for every question of this kind, not a judgement of this case.`.trim();
+  // a question that carries its own explanation (core/points.py in the factory) speaks for itself; an older one is explained from the rules above
+  const own = b.effects && typeof b.effects === "object" ? b.effects : {}, happened = text(b.happened);
+  if (happened && (action.startsWith("idle:") || out.title.endsWith("rounds of work. Allow more?"))) { if (text(b.blocks)) out.lead.push(`It holds up: ${text(b.blocks)}`); } else if (happened) { const rest = q.startsWith(happened) ? q.slice(happened.length).trim() : ""; out.title = rest || out.title; out.lead = [happened, text(b.blocks) && `It holds up: ${text(b.blocks)}`]; out.full = false; out.folds = out.folds.filter((x) => x.key !== "q"); }
+  for (const o of opts) out.effect[o] = text(own[o]) || out.effect[o] || "";
   out.lead = out.lead.filter(Boolean);
   return out;
 }

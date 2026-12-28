@@ -60,6 +60,109 @@ class CPCore(unittest.TestCase):
         body = self.con.execute("SELECT body FROM records WHERE id=?", (rid,)).fetchone()[0]
         self.assertEqual(cli.main(["answer", str(rid), "yes", "--writer", "w", "--expect-body-sha", owner_actions.body_sha(body)]), 0)
 
+    # ---------- a question about missing work, and the one that holds the next round ----------
+    def asked(self, pid, action, options, stage="0-question", created=None, **more):
+        return self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)", (pid, "interaction_point", stage,
+            json.dumps({"type": "decision", "blocking": False, "action": action, "short": action, "question": "q?", "options": options, **more}), "runner", created or time.time())).lastrowid
+
+    def open_tasks(self, pid):
+        return self.con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND status IN ('queued','ready','running','hold','quarantine')", (pid,)).fetchone()[0]
+
+    def test_a_round_is_not_bought_twice(self):
+        self.project("c-twice")
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project='c-twice'")
+        limit = self.asked("c-twice", "round_limit", ["allow 15 more rounds", "stop here"], planned_tasks=["critic", "lab_head"])
+        idle = self.asked("c-twice", "idle:0-question", ["queue a lab head round", "stop the project"])
+        ask = lambda rec, choice: owner_actions.answer(self.con, pack, rec, choice, "owner:web", "test")
+        no = ask(idle, "queue a lab head round")   # pressed first: the round it buys could not run
+        self.assertEqual(no["status"], "refused"); self.assertIn(f"question {limit}", no["why"])
+        self.assertEqual(self.open_tasks("c-twice"), 0)
+        self.assertEqual(ask(limit, "allow 15 more rounds")["status"], "applied")
+        n = self.open_tasks("c-twice")
+        self.assertGreater(n, 0)
+        no = ask(idle, "queue a lab head round")
+        self.assertEqual(no["status"], "refused"); self.assertIn("already open", no["why"])
+        self.assertEqual(self.open_tasks("c-twice"), n)
+        self.assertNotIn("status", json.loads(self.con.execute("SELECT body FROM records WHERE id=?", (idle,)).fetchone()[0]))   # still open, for later
+        self.con.execute("UPDATE tasks SET status='done' WHERE project='c-twice'")
+        self.assertEqual(ask(idle, "queue a lab head round")["status"], "applied")   # nothing is planned any more: now it is a real offer
+        self.assertEqual(self.open_tasks("c-twice"), 1)
+
+    def test_no_second_question_while_the_next_round_waits(self):
+        from factory.core import lifecycle
+        self.project("c-one")
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project='c-one'")
+        idle = lambda: self.con.execute("SELECT COUNT(*) FROM records WHERE project='c-one' AND body LIKE '%\"idle:%'").fetchone()[0]
+        limit = self.asked("c-one", "round_limit", ["allow 15 more rounds", "stop here"])
+        lifecycle.step(self.con, pack, "c-one")
+        self.assertEqual(idle(), 0)
+        self.con.execute("UPDATE records SET body=json_set(body, '$.status', 'applied') WHERE id=?", (limit,))
+        lifecycle.step(self.con, pack, "c-one")
+        self.assertEqual(idle(), 1)
+
+    def quiet(self, pid):
+        """An active study without work, and a function that lets the lifecycle look at it and counts its open idle questions."""
+        from factory.core import lifecycle
+        self.project(pid)
+        self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=?", (pid,))
+        def look():
+            lifecycle.step(self.con, pack, pid)
+            return self.con.execute("SELECT COUNT(*) FROM records WHERE project=? AND json_extract(body, '$.action') LIKE 'idle:%' AND "
+                                    "COALESCE(json_extract(body, '$.status'), '')!='applied'", (pid,)).fetchone()[0]
+        return look
+
+    def test_a_study_without_work_never_stands_still_in_silence(self):
+        old = time.time() - 30 * 86400
+        for name, stage, action, status, asks in (("here", "0-question", "round_limit", None, 0), ("left", "2-data", "round_limit", None, 1), ("done", "0-question", "round_limit", "applied", 1),
+                                                  ("wait", "2-data", "lab_head_wait", None, 1), ("pick", "0-question", "pick_candidate:X1", None, 1), ("note", "0-question", "", None, 1)):
+            with self.subTest(name):
+                look = self.quiet(f"c-q-{name}")
+                self.asked(f"c-q-{name}", action, ["allow 15 more rounds", "stop here"], stage, old, **({"status": status} if status else {}))   # its age never counts
+                self.assertEqual(look(), asks)
+                self.assertEqual(look(), asks)   # and never a second one
+
+    def test_a_settled_idle_question_is_asked_again_when_the_work_runs_out_again(self):
+        look = self.quiet("c-again")
+        self.assertEqual(look(), 1)
+        rec = self.con.execute("SELECT MAX(id) FROM records WHERE project='c-again'").fetchone()[0]
+        self.assertEqual(owner_actions.answer(self.con, pack, rec, "queue a lab head round", "owner:web", "test")["status"], "applied")
+        self.assertEqual(look(), 0)   # work is queued
+        self.con.execute("UPDATE tasks SET status='failed' WHERE project='c-again'")   # and leads nowhere
+        self.assertEqual(look(), 1)
+
+    def test_a_round_limit_is_no_second_way_to_buy_the_round(self):
+        look = self.quiet("c-second")
+        r = self.asked("c-second", "round_limit", ["allow 15 more rounds", "stop here"], planned_tasks=["critic"])
+        self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('c-second','lab_head','0-question','{}',1)")
+        self.assertIn("already open", owner_actions.answer(self.con, pack, r, "allow 15 more rounds", "owner:web", "test")["why"])
+        self.assertEqual(self.open_tasks("c-second"), 1)
+
+    def test_an_ended_study_takes_no_answer(self):
+        self.project("c-end")
+        self.con.execute("INSERT INTO tasks(project, type, stage, input, status, created) VALUES('c-end','critic','0-question','{}','failed',1)")
+        self.con.execute("UPDATE projects SET status='reported' WHERE id='c-end'")
+        asks = [(a, ["go", "queue a lab head round", "allow 6 more rounds", "stop the project", "resume", "stop"]) for a in ("idle:0-question", "round_limit", "revise_limit:0-question", "lab_head_wait")]
+        for action, options in asks:
+            r = self.asked("c-end", action, options)
+            for choice in options + ["other: go on"]:
+                res = owner_actions.answer(self.con, pack, r, choice, "owner:web", "test")
+                self.assertEqual(res["status"], "refused", (action, choice)); self.assertIn("the study is reported", res["why"])
+        t = self.con.execute("SELECT id FROM tasks WHERE project='c-end' LIMIT 1").fetchone()[0]
+        self.assertEqual(owner_actions.task(self.con, t, "requeue", "r", "owner:web", "test")["status"], "refused")
+        self.assertEqual(self.open_tasks("c-end"), 0)
+        self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='c-end'").fetchone()[0], "reported")
+        self.assertEqual(owner_actions.answer(self.con, pack, point(self.con, "c-end"), "yes", "owner:web", "test")["status"], "applied")   # a plain note can still be closed
+
+    def test_a_refusal_while_acting_has_its_reason(self):
+        import contextlib, io
+        from unittest import mock
+        self.project("c-why")
+        rid, said = point(self.con, "c-why"), io.StringIO()
+        with mock.patch.object(pack, "apply_answer", side_effect=ValueError("resume needs a ceiling above 25.00 USD")), contextlib.redirect_stdout(said):
+            self.assertEqual(cli.main(["answer", str(rid), "yes", "--writer", "owner:web", "--json"]), 4)
+        self.assertEqual(json.loads(said.getvalue().strip().splitlines()[-1])["why"], "resume needs a ceiling above 25.00 USD")
+        self.assertFalse(self.con.execute("SELECT 1 FROM decisions WHERE record=?", (rid,)).fetchone())
+
     def test_answer_needs_a_writer(self):
         self.project("c-wr")
         rid = point(self.con, "c-wr")

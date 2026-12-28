@@ -108,6 +108,8 @@ def connect(path=None, readonly=False):
     if not con.execute("SELECT 1 FROM meta WHERE key='ledger_id'").fetchone():   # written once per ledger (a read when it exists)
         import secrets
         con.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('ledger_id', ?)", (secrets.token_hex(16),))
+    if not con.execute("SELECT 1 FROM meta WHERE key='paused_outcome_since'").fetchone():   # written once: older pauses are stored as failed
+        con.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('paused_outcome_since', ?)", (repr(time.time()),))
     if "split_final_at" not in {r[1] for r in con.execute("PRAGMA table_info(datasets)")}:   # ledgers from before Phase 3
         con.execute("ALTER TABLE datasets ADD COLUMN split_final_at REAL")
     return con
@@ -209,6 +211,21 @@ CREATE TRIGGER IF NOT EXISTS holdout_locks_no_update BEFORE UPDATE ON holdout_lo
 CREATE TRIGGER IF NOT EXISTS holdout_locks_no_delete BEFORE DELETE ON holdout_locks BEGIN SELECT RAISE(ABORT, 'a holdout lock is never released'); END;
 CREATE UNIQUE INDEX IF NOT EXISTS one_row_per_signature ON owner_verdicts(signature) WHERE signature IS NOT NULL;
 """
+
+
+def paused_sql(a="u"):
+    """SQL condition on a runs row (alias `a`): a script that stopped at its time limit on purpose and went on later. A run
+    started since the ledger knows the outcome 'paused' (meta paused_outcome_since) counts by its stored outcome only. Older
+    pauses are stored as failed and are known by their pause event or, before there was one, by the script's own words."""
+    return (f"COALESCE({a}.outcome='paused' OR {a}.outcome='failed' "
+            f"AND {a}.started < COALESCE((SELECT CAST(value AS REAL) FROM meta WHERE key='paused_outcome_since'), 9e99) "
+            f"AND ({a}.reason LIKE '%time budget%' AND {a}.reason NOT LIKE '%SCRIPT STOP%' "
+            f"OR {a}.id IN (SELECT json_extract(body, '$.run') FROM events WHERE kind='script_pause')), 0)")
+
+
+def outcome_sql(a="u"):
+    """SQL value: the outcome of a runs row as readers count it, with the older pauses as 'paused'."""
+    return f"CASE WHEN {paused_sql(a)} THEN 'paused' ELSE {a}.outcome END"
 
 
 def event(con, kind, project=None, **body):

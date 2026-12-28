@@ -1004,6 +1004,8 @@ class ReviewFixes(Base):
             ev = self.con.execute("SELECT body FROM events WHERE project=? AND kind='confirm_run_failed'", (pid,)).fetchone()["body"]
             self.assertEqual(json.loads(ev)["error_class"], "other error")
             self.assertEqual(json.loads(ev)["exit"], "nonzero")
+            q = json.loads(self.con.execute("SELECT body FROM records WHERE project=? AND kind='interaction_point' AND body LIKE '%task_hold:%'", (pid,)).fetchone()["body"])
+            self.assertEqual(q["options"], ["cancel the task", "stop the project"])   # never a second run on the confirmation part
             self.assertIn("other error", r["reason"])
             for text in (ev, r["reason"]):
                 self.assertNotIn(leak, text)

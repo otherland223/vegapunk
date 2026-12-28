@@ -1,0 +1,48 @@
+.l { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: butt }
+.rest .l, .ended .l { stroke: var(--grey); stroke-width: 1.2 }
+.need .l { stroke: var(--need); stroke-width: 2.4 }
+.run .l { stroke: var(--run); stroke-width: 2.4 }
+.track { fill: none; stroke: var(--hair); stroke-width: 1 }
+.lead { fill: none; stroke: var(--hair); stroke-width: 1 }
+.loop { fill: none; stroke: var(--ink); stroke-width: 1.05 }
+.rest .loop, .ended .loop { stroke: var(--grey) }
+.need .loop { stroke: var(--need) }
+.run .loop { stroke: var(--run) }
+.cap { fill: var(--paper); stroke: var(--ink); stroke-width: 1.4 }
+.tick { stroke: var(--grey); stroke-width: 1; fill: none }
+.dot { fill: var(--paper); stroke: var(--ink); stroke-width: 1.4 }
+.stop { fill: var(--paper); stroke: var(--paper); stroke-width: 1.4 }
+.need .stop { fill: var(--need) }
+.run .stop { fill: var(--run) }
+.rest .stop { fill: color-mix(in srgb, var(--ink) 24%, var(--paper)); stroke: var(--grey) }
+.ended .stop { fill: var(--paper); stroke: var(--grey) }
+.done .stop { fill: var(--paper); stroke: var(--ink); stroke-width: 1.7 }
+.end { stroke: var(--grey); stroke-width: 1.7; fill: none }
+.halo { fill: none; stroke: var(--run); stroke-width: 1.3; stroke-dasharray: 3 2 }
+.moves { fill: none; stroke: var(--on); stroke-width: 1.2; stroke-dasharray: 4 16 }
+.need .plate { fill: var(--need) }
+.run .plate { fill: var(--run) }
+.on { fill: var(--on) }
+.soft { fill: var(--grey) }
+.ended text, .rest .code { fill: var(--grey) }
+.need .code { fill: var(--need) }
+.run .code { fill: var(--run) }
+.reds { fill: none; stroke: var(--need); stroke-linejoin: round; stroke-linecap: round }
+.under { fill: none; stroke: var(--paper); stroke-linejoin: round }
+.waits { fill: var(--need) }
+.runs { fill: var(--run) }
+.you { fill: var(--s-t); stroke: var(--ink); stroke-width: 2.6 }
+.you2 { fill: none; stroke: var(--ink); stroke-width: 1 }
+.man { fill: var(--ink) }
+.need .you, .need .you2 { stroke: var(--need) }
+.need .man, .need .name { fill: var(--need) }
+.band { fill: var(--ink); stroke: var(--ink); stroke-width: 1.4 }
+.off { fill: var(--paper); stroke: var(--ink); stroke-width: 1.4 }
+.task { fill: none; stroke: var(--ink); stroke-width: .9 }
+.full { fill: var(--ink) }
+.brace { fill: none; stroke: var(--grey); stroke-width: 1 }
+.back { fill: var(--paper) }
+.sel .l { stroke-width: 4 }
+.sel .loop { stroke-width: 1.9 }
+.sel .stop { stroke: var(--ink); stroke-width: 2.4 }
+.sel .lead { stroke: var(--ink); stroke-width: 1.8 }

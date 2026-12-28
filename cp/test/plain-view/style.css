@@ -1,0 +1,5 @@
+.box { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.2 }
+.need .box { fill: var(--need) }
+.run .box { fill: var(--run) }
+.need text, .run text { fill: var(--on) }
+.sel .box { stroke-width: 3 }

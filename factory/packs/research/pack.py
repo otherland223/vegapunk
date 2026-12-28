@@ -11,7 +11,7 @@ import re
 import time
 from pathlib import Path
 
-from ...core import db
+from ...core import db, points
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 
@@ -134,7 +134,13 @@ TASK_TYPES = {
                 "open_conditions": {"type": "array", "items": {"type": "string"}}},
                 "required": ["card", "mode", "reason", "ready_for_owner", "open_conditions"]}},
             "exploratory_approved": {"type": "array", "items": {"type": "string"}},
-            "owner_question": {"type": "string"},   # optional: the question of a waiting point (else the handoff)
+            "owner_question": {"type": "object", "properties": {   # needed with status waiting_for_owner (owner_question_problems)
+                **{k: {"type": "string"} for k in ("happened", "question", "blocks", "recommendation", "reason", "if_nothing")},
+                "options": {"type": "array", "items": {"type": "object", "properties": {
+                    "choice": {"type": "string"}, "effect": {"type": "string"},
+                    "then": {"type": "string", "enum": ["planned_tasks", "plan_again", "back_to_design", "stop"]}},
+                    "required": ["choice", "effect", "then"]}}},
+                "required": ["happened", "question", "blocks", "options", "recommendation", "reason", "if_nothing"]},
             "next_tasks": {"type": "array", "items": {"type": "object", "properties": {
                 "type": {"type": "string", "enum": LAB_HEAD_TASKS},
                 "reason": {"type": "string"}}, "required": ["type", "reason"]}},
@@ -515,7 +521,9 @@ TASK_TYPES["critic_rederive"] = {
     "schema": {"type": "object", "properties": {
         "handoff": {"type": "string"}, "script": {"type": "string"},
         "numbers": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "method_used": {"type": "string"}},
-                                               "required": ["name", "method_used"]}}},
+                                               "required": ["name", "method_used"]}},
+        "not_derived": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "why": {"type": "string"}},
+                                                   "required": ["name", "why"]}}},
         "required": ["handoff", "script", "numbers"]}}
 for _t in ("access", "run_script", "run_rederive", "simulate"):
     TASK_TYPES[_t] = {"role": "runner", "runner_task": True, "tools": [], "scope": ["data/catalogue/*"] if _t == "access" else [],
@@ -787,14 +795,17 @@ def write_tags(con, project, stage, run_id, now):
     prim = primary_key(con, project)
     if mode_of(con, project) != "confirmatory" and prim and main_tags(con, project)[1].get(prim) == "mismatch" \
             and not primary_point(con, project, res_run)[0]:
-        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                    (project, "interaction_point", stage, json.dumps({
-                        "type": "decision", "blocking": True, "raised_by": "runner", "action": primary_action(res_run),
-                        "short": f"primary number {prim} differs from the blind re-derivation",
-                        "question": f"The main result's primary number {prim} (run {res_run}) differs from the blind re-derivation. "
-                                    "Under D-037 it can go on as a tag: the report labels it and no claim may rest on it. "
-                                    "Carry it as a tag, or stop the project?",
-                        "options": ["carry it as a tag", "stop the project"], "default": "stop the project"}), run_id, "runner", now))
+        points.add(con, project, stage, {
+            "type": "decision", "blocking": True, "raised_by": "runner", "action": primary_action(res_run),
+            "short": f"primary number {prim} differs from the blind re-derivation", "default": "stop the project",
+            **points.memo(f"The main result's primary number {prim} (run {res_run}) differs from the blind re-derivation. "
+                          "Under D-037 it can go on as a tag: the report labels it and no claim may rest on it.",
+                          "Carry it as a tag, or stop the project?", "The end of the analysis stage: claims and report wait.",
+                          {"carry it as a tag": "The analysis gate may open. The report says that this number was not confirmed, and no claim may use it.",
+                           "stop the project": "The project ends here without a report. All records stay."},
+                          "carry it as a tag", "The label keeps an unconfirmed number out of every claim, and the numbers that did match "
+                          "are kept. Stop only if the project has no value without this number.",
+                          "The analysis gate stays closed. Nothing is lost.")}, run_id, now)
 
 
 def carried_missing(con, project, stage, kind):
@@ -970,13 +981,16 @@ def on_check_failure(con, proj, task, reason, run_id):
         return "hold"   # confirmatory: no fix loop, the owner decides (an amendment needs a critic change_class and a signature)
     if task["type"] == "run_script" and f"{NE_PRIMARY}:" in reason:   # M2: no script round can fix the data, the owner decides
         prim = primary_key(con, pid)
-        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                    (pid, "interaction_point", st, json.dumps({
-                        "type": "decision", "blocking": True, "raised_by": "runner", "action": f"not_estimable_primary:{run_id}",
-                        "short": f"primary number {prim} is not estimable",
-                        "question": f"The primary number {prim} is not estimable on this data: change the plan (a new plan version "
-                                    "with a recorded deviation) or stop the project",
-                        "options": ["change the plan", "stop the project"], "default": "stop the project"}), run_id, "runner", time.time()))
+        points.add(con, pid, st, {
+            "type": "decision", "blocking": True, "raised_by": "runner", "action": f"not_estimable_primary:{run_id}", "task": task["id"],
+            "short": f"primary number {prim} is not estimable", "default": "stop the project",
+            **points.memo(f"The primary number {prim} is not estimable on this data.",
+                          "Change the plan (a new plan version with a recorded deviation), or stop the project?",
+                          f"The analysis of project {pid}, and every stage after it.",
+                          {"change the plan": "The project goes back to design for one plan amendment, then stages 4 and 5 run again. Your note tells the planner what to change.",
+                           "stop the project": "The project ends here. All records stay."},
+                          "", "Whether the question is still worth asking without this number is a scientific choice, and the program cannot make it.",
+                          "The task stays on hold and the project does not move.")}, run_id)
         return "hold"
     if task["type"] == "build_report" and "a confirmatory report" in reason:
         return None   # no writer round can fix this: the task holds
@@ -991,7 +1005,8 @@ def on_check_failure(con, proj, task, reason, run_id):
             tail = [(r["type"], json.loads(r["input"] or "{}"), r["created_by"]) for r in con.execute(
                 "SELECT type, input, created_by FROM tasks WHERE project=? AND stage=? AND id>? AND status IN ('queued','ready') ORDER BY id",
                 (pid, st, task["id"]))]
-            return next_steps(con, pid, st, task, run_id, [(task["type"], json.loads(task["input"] or "{}"), f"pause {run_id}")] + tail)
+            next_steps(con, pid, st, task, run_id, [(task["type"], json.loads(task["input"] or "{}"), f"pause {run_id}")] + tail)
+            return "paused"
     stopped = reason.startswith(f"DataError: {SCRIPT_STOP} ")
     if mode_of(con, proj) == "exploratory" and task["type"] != "simulate" and (stopped or same_error_before(con, task, reason, run_id)):
         # no further round of the author: it ended on purpose, or the last round changed nothing about the error
@@ -1371,9 +1386,9 @@ def error_key(text, numbers=True):
 
 def same_error_before(con, task, reason, run_id):
     """True when the last judged run of this task type in this stage entry failed with the same error."""
-    from ...core import gates
+    from ...core import db as _db, gates
     r = con.execute("SELECT r.outcome, r.reason FROM runs r JOIN tasks t ON t.id=r.task WHERE t.project=? AND t.stage=? AND t.type=? AND r.id<>? AND t.id<? "
-                    "AND (r.outcome='passed' OR r.outcome='failed' AND r.failure_class='check') AND t.created>=? ORDER BY r.started DESC, r.rowid DESC LIMIT 1",
+                    f"AND (r.outcome='passed' OR r.outcome='failed' AND r.failure_class='check' AND NOT {_db.paused_sql('r')}) AND t.created>=? ORDER BY r.started DESC, r.rowid DESC LIMIT 1",
                     (task["project"], task["stage"], task["type"], run_id, task["id"], gates.stage_entered(con, task["project"], task["stage"]))).fetchone()
     n = task["type"] in ("run_script", "run_rederive")   # elsewhere a number can be the name of a record
     return bool(r and r["outcome"] == "failed") and error_key(r["reason"], n) == error_key(reason, n)
@@ -2362,9 +2377,10 @@ def report_context(con, proj):
                                            (pid, *ref.split(":", 1))).fetchone()[0]
     deviations = [d for r in records(con, pid, "analysis_script") if r["writer"] == "runner" for d in json.loads(r["body"]).get("deviations", [])]
     attempts = {}
-    for row in con.execute("SELECT t.type, u.outcome, COUNT(*) n FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? "
+    from ...core import db as _db
+    for row in con.execute(f"SELECT t.type, {_db.outcome_sql()} AS outcome, COUNT(*) n FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? "
                            "AND t.type IN ('analysis_script','run_script','critic_rederive','run_rederive','interpret','converge','critic') "
-                           "GROUP BY t.type, u.outcome", (pid,)):
+                           "GROUP BY 1, 2", (pid,)):
         attempts[f"{row['type']} runs {row['outcome']}"] = row["n"]
     attempts["fix rounds"] = con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND created_by LIKE 'fix loop %'", (pid,)).fetchone()[0]
     reds = [json.loads(r["body"]) for r in records(con, pid, "rederivation") if r["writer"] == "runner"]
@@ -2694,10 +2710,8 @@ def reported_at(con, pid):
 
 
 def _info_point(con, project, stage, run_id, now, action, short, question):
-    con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                (project, "interaction_point", stage, json.dumps({
-                    "type": "information", "blocking": False, "raised_by": "runner", "action": action, "short": short,
-                    "question": question, "options": ["noted"], "default": "noted"}), run_id, "runner", now))
+    points.add(con, project, stage, {"type": "information", "blocking": False, "raised_by": "runner", "action": action, "short": short,
+                                     "question": question, "options": ["noted"], "default": "noted"}, run_id, now)
 
 
 def reversal_check(con, lab, task, run_id, out, prev, now):
@@ -2966,14 +2980,20 @@ def read_scope(task, inp):
 
 
 def allowed_rounds(answer, default):
-    """'allow 5 more rounds' -> 5, 'allow more rounds' -> default, anything else -> 0 (also for 'other: allow ...')."""
-    import re as _re
-    a = str(answer).lower()
-    a = a[len("other:"):].strip() if a.startswith("other:") else a
-    if not a.startswith("allow"):
-        return 0
-    m = _re.search(r"allow\s+(\d+)", a)
-    return int(m.group(1)) if m else default
+    """'allow 5 more rounds' -> 5, 'allow more rounds' -> default, anything else -> 0, also a longer free note that begins
+    with allow. The owner may type another number: 'other: allow 5 more rounds'."""
+    m = re.fullmatch(r"(?:other:)?\s*allow(?:\s+(\d+))?(?:\s+more)?(?:\s+rounds?)?[\s.]*", str(answer).lower())
+    return 0 if not m else int(m.group(1)) if m.group(1) else default
+
+
+def chosen(body, choice):
+    """The choice in an answer in lower case, or "" for a free note, whatever words it begins with. Only an option of the
+    question counts, or a send back typed in full (older points did not list it). A point without options takes its own words."""
+    c, opts = choice.lower().strip(), [str(o).lower().strip() for o in body.get("options") or []]
+    if c in opts or (not opts and c in ("stop", "stop the project", str(body.get("default") or "").lower())):
+        return c
+    c = c.removeprefix("other:").strip()
+    return c if c in (BACK_TO_ANALYSIS, BACK_TO_DESIGN, "send back to design") else ""
 
 
 def extensions(con, project, action, since_id=0, per=1):
@@ -3032,16 +3052,24 @@ def revise_limit(con, proj, task, run_id):
     con.execute("UPDATE projects SET status='waiting' WHERE id=?", (proj["id"],))
     from ...core import meta
     meta.trigger(con, "revise_loop", proj["id"], st, run_id)
-    con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                (proj["id"], "interaction_point", st, json.dumps({
-                    "type": "decision", "blocking": True, "raised_by": "runner", "action": f"revise_limit:{st}",
-                    "short": f"{proj['title']}: {n} REVISE verdicts at {st}",
-                    "question": f"The reviewers asked for revision {n} times at stage {st}. The project waits. Allow {more} more rounds or stop?"
-                                + (" Or send it back to analysis: one stage 5 round registers the numbers the review asks for, "
-                                   "then claims, verification, writing and the paper review run again." if back else ""),
-                    "options": [f"allow {more} more rounds"] + ([BACK_TO_ANALYSIS] if back else []) + ["stop the project"],
-                    "default": "stop the project"}),
-                 run_id, "runner", time.time()))
+    allow = f"allow {more} more rounds"
+    serious = [sum(f.get("severity") in ("critical", "major") for f in json.loads(r["body"]).get("findings", []))
+               for r in records(con, proj["id"], "verdict") if r["stage"] == st and r["writer"] == "runner"][-n:]
+    falling = len(serious) > 1 and serious[-1] < serious[0]
+    trend = f"Serious findings per review in this series: {', '.join(map(str, serious))}."
+    points.add(con, proj["id"], st, {
+        "type": "decision", "blocking": True, "raised_by": "runner", "action": f"revise_limit:{st}",
+        "short": f"{proj['title']}: {n} REVISE verdicts at {st}", "default": "stop the project",
+        **points.memo(f"The reviewers asked for revision {n} times at stage {st}. The project waits. {trend}",
+                      f"Allow {more} more rounds or stop?" + (" Or send it back to analysis?" if back else ""), f"All work of project {proj['id']}.",
+                      {allow: f"The project goes on. After {more} more verdicts of revise at this stage you are asked again.",
+                       **({BACK_TO_ANALYSIS: "One stage 5 round registers the numbers the review asks for, then claims, verification, "
+                           "writing and the paper review run again."} if back else {}),
+                       "stop the project": "The project ends here. All records stay."},
+                      allow if falling else "",
+                      f"The number of serious findings fell from {serious[0]} to {serious[-1]}, so the rounds do improve the work." if falling else
+                      "The number of serious findings has not fallen over these rounds. The program cannot tell whether the work or the reviews are at fault: "
+                      "read the last review.", "The project waits. Nothing is lost.")}, run_id)
 
 
 def candidate_point(con, project, card):
@@ -3110,9 +3138,63 @@ def raise_again(con, rec, body, note):
     """A free note on a point that needs a decision: record it and ask the same question again."""
     b = {k: v for k, v in body.items() if k not in ("status", "answer", "note", "decision")}
     b["earlier_note"] = str(note)[:600]
-    con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                (rec["project"], "interaction_point", rec["stage"], json.dumps(b), rec["run"], "runner", time.time()))
+    points.add(con, rec["project"], rec["stage"], b, rec["run"])
     return "note recorded, the point is raised again"
+
+
+def overtaken(con, rec, body):
+    """True when a newer analysis has replaced the run whose number the question is about: the new one is compared on its own."""
+    about = re.fullmatch(r"carried_primary:(r[0-9]{14}-[0-9a-f]{6})", str(body.get("action") or ""))
+    now = newest_analysis_result(con, rec["project"]) if about else None
+    return bool(now and now["run"] and now["run"] != about.group(1))
+
+
+def outdated_not_estimable(con, rec, body):
+    """Why the question about a primary number that cannot be estimated no longer stands, or ""."""
+    proj = con.execute("SELECT stage, status FROM projects WHERE id=?", (rec["project"],)).fetchone()
+    if proj["status"] in points.ENDED:
+        return f"the project is {proj['status']}"
+    if proj["stage"] != rec["stage"]:
+        return f"the project is at {proj['stage']} by now, the question is from {rec['stage']}"
+    t = con.execute("SELECT id, status FROM tasks WHERE id=COALESCE(?, (SELECT task FROM runs WHERE id=?))", (body.get("task"), rec["run"])).fetchone()
+    if t and t["status"] == "done":
+        return f"task {t['id']} is done by now"
+    # the failed run is in the action. A question that was raised again is younger than the run it is about, so the ledger
+    # order after that run counts, and the first record of the question for what happened to the plan since.
+    failed = body["action"].split(":", 1)[1]
+    r = con.execute("SELECT r.id FROM runs r JOIN tasks t ON t.id=r.task WHERE t.project=? AND t.type='run_script' AND r.outcome='passed' "
+                    "AND r.rowid>(SELECT rowid FROM runs WHERE id=?)", (rec["project"], failed)).fetchone()
+    if r:
+        return f"the analysis script has passed since (run {r['id']})"
+    first = next(p for p in records(con, rec["project"], "interaction_point") if json.loads(p["body"]).get("action") == body["action"])
+    plan = newest_runner(con, rec["project"], "plan")
+    if (plan and plan["id"] > first["id"]) or any(json.loads(e["body"] or "{}").get("frm") == rec["stage"] for e in con.execute(
+            "SELECT body FROM events WHERE project=? AND kind='advanced' AND created>=?", (rec["project"], first["created"]))):
+        return "the project has left this stage since and come back"
+    return ""
+
+
+def refusal(con, rec, body, choice):
+    """Why this answer cannot be applied, or "". Asked before anything is written, so the question stays open."""
+    if str(body.get("action", "")).startswith("idle:") and chosen(body, choice).startswith("queue"):   # it offers a round because nothing is planned
+        n = con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND status IN ('queued','ready','running','hold','quarantine')", (rec["project"],)).fetchone()[0]
+        if n:
+            return f"{n} task{' is' if n == 1 else 's are'} already open in this project, so no further round is needed"
+        if held := points.round_limit_open(con, SELF, rec["project"]):
+            return f"the next round is planned already and waits for your answer to question {held}: answer that one"
+    if body.get("action") == "round_limit" and allowed_rounds(choice, 1):   # the other way round: the round was bought with another answer
+        p = con.execute("SELECT * FROM projects WHERE id=?", (rec["project"],)).fetchone()
+        n = con.execute("SELECT COUNT(*) FROM tasks WHERE project=? AND status IN ('queued','ready','running','hold','quarantine')", (rec["project"],)).fetchone()[0]
+        if n and is_project(p):
+            return f"{n} task{' is' if n == 1 else 's are'} already open in this project, so no further round is needed"
+    then = (body.get("then") or {}).get(choice)
+    if body.get("action") != "lab_head_wait" or not (then in ("planned_tasks", "plan_again") or chosen(body, choice) == "continue with the planned tasks"):
+        return ""
+    proj = con.execute("SELECT * FROM projects WHERE id=?", (rec["project"],)).fetchone()
+    steps = ["lab_head"] if then == "plan_again" else body.get("planned_tasks") or ["lab_head"]
+    if not is_project(proj) or proj["stage"] != rec["stage"] or set(steps) & set(allowed_tasks(proj["stage"], mode_of(con, proj))):
+        return ""
+    return f"stage {proj['stage']} has no such round ({', '.join(steps)}): nothing would start. Take another choice"
 
 
 def apply_answer(con, rec, body, choice):
@@ -3120,7 +3202,7 @@ def apply_answer(con, rec, body, choice):
     action = body.get("action", "")
     pid = rec["project"]
     if action.startswith("carried_primary:"):   # D-037 adjudication: a mismatched primary number
-        c = choice.lower().removeprefix("other:").strip()
+        c = chosen(body, choice)
         if c.startswith("carry"):
             return "the primary number goes on as a tag: the stage 5 gate may open"
         if c.startswith("stop"):
@@ -3128,15 +3210,27 @@ def apply_answer(con, rec, body, choice):
             return "project stopped"
         return raise_again(con, rec, body, choice)
     if action.startswith("not_estimable_primary:"):   # M2: the owner changes the plan or stops
-        c = choice.lower().removeprefix("other:").strip()
+        c, old = chosen(body, choice), outdated_not_estimable(con, rec, body)
+        ended = con.execute("SELECT status FROM projects WHERE id=?", (pid,)).fetchone()[0] in points.ENDED
+        if old and (ended or not c.startswith("stop")):   # a stop is still a stop, on a project that goes on
+            return f"the question is outdated ({old}): it closes, nothing else changed"
         if c.startswith("stop"):
             con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
             return "project stopped"
-        if c.startswith("change"):
+        if c.startswith("change") and not body.get("task"):   # a point from before 2026-12-28
             return "the plan changes: a new plan version with a recorded deviation comes first, the held run_script stays held"
+        if c.startswith("change"):
+            held = con.execute("SELECT status FROM tasks WHERE id=?", (body["task"],)).fetchone()["status"]
+            if held in ("hold", "quarantine"):
+                con.execute("UPDATE tasks SET status='cancelled', note='the owner changes the plan' WHERE id=?", (body["task"],))
+            words = str(body.get("note") or "").strip() or f"{body['happened']} Amend the plan so that its primary number can be estimated, and record the deviation."
+            done = back_to_design_answer(con, rec, {**body, "note": words}, choice, con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone())
+            if done.startswith("refused"):
+                con.execute("UPDATE tasks SET status=? WHERE id=?", (held, body["task"]))
+            return done
         return raise_again(con, rec, body, choice)
     if action.startswith("revise_limit:"):
-        if choice.lower().removeprefix("other:").strip().startswith(BACK_TO_ANALYSIS):
+        if chosen(body, choice) == BACK_TO_ANALYSIS:
             if action != "revise_limit:9-paper-review":
                 return raise_again(con, rec, body, choice)
             if mode_of(con, pid) == "confirmatory":
@@ -3164,26 +3258,49 @@ def apply_answer(con, rec, body, choice):
                 adj = [json.loads(r["body"]) for r in records(con, pid, "verdict") if r["stage"] == "9-paper-review" and r["writer"] == "runner"]
                 send_back_to_writing(con, pid, adj[-1].get("findings", []) if adj else [], f"owner answer record {rec['id']}")
             return f"project active again, {n} more REVISE rounds"
-        if choice.lower().removeprefix("other:").strip().startswith("stop"):
+        if chosen(body, choice).startswith("stop"):
             con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
             return "project stopped"
         return raise_again(con, rec, body, choice)   # a free note: the project still waits, so ask again
     if action.startswith("idle:"):
-        choice = choice.lower().removeprefix("other:").strip()
-        if not choice.startswith(("queue", "stop")):
+        c = chosen(body, choice)
+        if not c.startswith(("queue", "stop")):
             return raise_again(con, rec, body, choice)
-        if choice.startswith("queue"):
+        if c.startswith("queue"):
             st = con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()[0]
             con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
                         (pid, "lab_head", st, json.dumps({"after": "idle"}), f"owner answer record {rec['id']}", time.time()))
-            return "lab head round queued"
+            return points.told(con, pid, "lab head round queued")
         con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
         return "project stopped"
+    if action.startswith(("confirm_release:", "confirm_mismatch:")):
+        c = chosen(body, choice)
+        if c.startswith("stop"):
+            con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
+            return "project stopped"
+        if c == "pause the project":
+            con.execute("UPDATE projects SET status='paused' WHERE id=?", (pid,))
+            return "project paused"
+        if c == "try the release again":
+            con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                        (pid, "access", rec["stage"], "{}", f"owner answer record {rec['id']}", time.time()))
+            return points.told(con, pid, "access task queued")
+        return raise_again(con, rec, body, choice)
     if action.startswith("pick_candidate:"):
         return "the factory starts the confirmatory project at its next tick" if choice.startswith("pick") else "candidate stays exploratory"
     if action == "lab_head_wait":
-        c = choice.lower().removeprefix("other:").strip()
+        c = chosen(body, choice)
         proj = con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
+        then = (body.get("then") or {}).get(choice)   # the lab head's own choices, each bound to one of four actions
+        if then == "stop":
+            if is_project(proj):
+                con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
+                return "project stopped"
+            return "lab loop stopped"
+        if then == "back_to_design":   # the chosen text is the owner's choice: it is the note when the owner adds none
+            return back_to_design_answer(con, rec, {**body, "note": str(body.get("note") or "").strip() or f"{choice}. {body['effects'][choice]}"}, choice, proj)
+        if then in ("planned_tasks", "plan_again"):
+            c = "continue with the planned tasks"
         if c == "stop the lab loop":
             return "lab loop stopped"   # a project stays waiting
         if c.startswith("send back to design"):
@@ -3199,24 +3316,27 @@ def apply_answer(con, rec, body, choice):
                                     for r in records(con, pid, "interaction_point")):
             return "the project waits on the REVISE limit: answer that point first, nothing queued"
         steps = body.get("planned_tasks") or ["lab_head"]
+        answered = {"question": body["question"], "answer": choice, "note": str(body.get("note") or "")}
+        if then == "plan_again":
+            steps = ["lab_head"]
         if is_project(proj):
             steps = [t for t in steps if t in allowed_tasks(proj["stage"], mode_of(con, proj))]
         used, allowed = lab_head_rounds(con, pid)
         if used >= allowed:
-            con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                        (pid, "interaction_point", proj["stage"], json.dumps({"type": "decision", "blocking": False, "raised_by": "runner",
-                         "action": "round_limit", "short": f"{proj['title']}: round limit reached ({used} lab head rounds)",
-                         "question": f"The owner allowed the held round {steps}, but the lab head round limit is reached. Allow more rounds?",
-                         "planned_tasks": steps, **{k: body[k] for k in ("problem", "reasons") if k in body},
-                         "options": [f"allow {limit(con, pid, 'lab_head_rounds')} more rounds", "stop here"], "default": "stop here"}), rec["run"], "runner", time.time()))
+            round_limit_point(con, proj, proj["stage"], rec["run"], used, f"The owner allowed the held round {steps}, but the lab head round limit is reached.",
+                              {"planned_tasks": steps, **{k: body[k] for k in ("problem", "reasons") if k in body},
+                               **({"owner_answer": answered} if then == "plan_again" else {})})
             return "round limit reached: a round limit point is raised"
         if is_project(proj):
             con.execute("UPDATE projects SET status='active' WHERE id=? AND status='waiting'", (pid,))
         steps = normal_round(steps)
-        for t, inp in zip(steps, planned_inputs(con, proj, proj["stage"], steps, body.get("problem"), body.get("reasons"))):
+        inputs = planned_inputs(con, proj, proj["stage"], steps, body.get("problem"), body.get("reasons"))
+        if then == "plan_again":
+            inputs = [{**inputs[0], "after": "owner_answer", "owner_answer": answered}]
+        for t, inp in zip(steps, inputs):
             con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
                         (pid, t, proj["stage"], json.dumps(inp), f"lab_head run {rec['run']}", time.time()))
-        return f"planned tasks queued: {normal_round(steps)}"
+        return points.told(con, pid, f"planned tasks queued: {normal_round(steps)}")
     if action == "round_limit":
         if allowed_rounds(choice, limit(con, pid, "lab_head_rounds")):
             proj = con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
@@ -3225,11 +3345,14 @@ def apply_answer(con, rec, body, choice):
                 steps = normal_round([t for t in steps if t in allowed_tasks(proj["stage"], mode_of(con, proj))])
                 con.execute("UPDATE projects SET status='active' WHERE id=? AND status='waiting'", (pid,))
             prob = body.get("problem") if proj["stage"] == rec["stage"] else None
-            for t, inp in zip(steps, planned_inputs(con, proj, proj["stage"], steps, prob, body.get("reasons"))):
+            inputs = planned_inputs(con, proj, proj["stage"], steps, prob, body.get("reasons"))
+            if body.get("owner_answer") and steps == ["lab_head"]:   # the round that the owner's earlier answer asked for
+                inputs = [{**inputs[0], "after": "owner_answer", "owner_answer": body["owner_answer"]}]
+            for t, inp in zip(steps, inputs):
                 con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
                             (pid, t, proj["stage"], json.dumps(inp), f"lab_head run {rec['run']}", time.time()))
-            return f"planned tasks queued: {steps}"
-        if choice.lower().removeprefix("other:").strip().startswith("stop"):
+            return points.told(con, pid, f"planned tasks queued: {steps}")
+        if chosen(body, choice).startswith("stop"):
             return "loop stays stopped"
         return raise_again(con, rec, body, choice)
     return ""
@@ -3245,6 +3368,90 @@ def normal_round(steps):
     if "synthesize" in steps and "critic" not in steps[steps.index("synthesize"):]:
         steps.insert(steps.index("synthesize") + 1, "critic")   # new cards always get a critic
     return steps
+
+
+def round_limit_point(con, proj, stage, run_id, used, happened, extra):
+    more = limit(con, proj, "lab_head_rounds")
+    points.add(con, proj["id"], stage, {
+        "type": "decision", "blocking": False, "raised_by": "runner", "action": "round_limit", "default": "stop here",
+        "short": f"{proj['title']}: round limit reached ({used} lab head rounds)", **extra,
+        **points.memo(happened, "Allow more rounds?", f"The next planned round of {proj['id']}. Nothing else is queued for it.",
+                      {f"allow {more} more rounds": f"The planned round runs now. After {more} more rounds you are asked again.",
+                       "stop here": "The planned round does not run. You are then asked whether to plan another one or to end the study. All records stay."},
+                      "", f"The limit only counts rounds ({used} so far). Whether another one is worth its cost shows in the last handoff and the last review, "
+                      "and the program cannot judge them.", "No further round runs. Nothing is lost.")}, run_id)
+
+
+# What an owner choice in a lab head's question can make the factory do. Nothing else is offered.
+THEN = ("planned_tasks", "plan_again", "back_to_design", "stop")
+
+
+def owner_question_memo(q):
+    """The question of a lab head run as the fields of a point (its form was checked in check_output)."""
+    opts = q["options"]
+    return {**points.memo(q["happened"].strip(), q["question"].strip(), q["blocks"].strip(), {o["choice"].strip(): o["effect"].strip() for o in opts},
+                          q["recommendation"].strip(), q["reason"].strip(), q["if_nothing"].strip()),
+            "then": {o["choice"].strip(): o["then"] for o in opts}}
+
+
+def plain_wait_memo(con, proj, task, text, steps):
+    """A waiting point from a plain text, for a caller without a checked question."""
+    back = is_project(proj) and task["stage"] == "5-analysis" and mode_of(con, proj) != "confirmatory"
+    return {**points.memo(str(text).strip()[:3000], "", f"The next round of {proj['id']}.",
+                          {"continue with the planned tasks": f"These tasks run: {', '.join(steps) or 'lab_head'}.",
+                           **({BACK_TO_DESIGN: "The plan gets one amendment from your note, then stages 4 and 5 run again."} if back else {}),
+                           "stop the lab loop": "No further round is planned. All records stay."},
+                          "", "The lab head gave no recommendation in a form that the program can read. See its text above.",
+                          "The work waits. Nothing is lost."), "question": str(text).strip()[:3000], "default": "stop the lab loop"}
+
+
+def owner_question_problems(con, proj, task, out):
+    """The form of a lab head's question: what happened, what it holds up, two to four choices bound to an action that the
+    factory has here, a recommendation or an honest none, and what happens without an answer."""
+    q = out.get("owner_question")
+    if not isinstance(q, dict):
+        return ["status waiting_for_owner needs owner_question with happened, question, blocks, options, recommendation, reason and if_nothing"]
+    texts = ("happened", "question", "blocks", "recommendation", "reason", "if_nothing")
+    opts = q.get("options") if isinstance(q.get("options"), list) else []
+    if any(not isinstance(q.get(k), str) for k in texts) or not all(isinstance(o, dict) and all(isinstance(o.get(k), str) for k in ("choice", "effect", "then")) for o in opts):
+        return ["owner_question: every field is a text, and each option has choice, effect and then"]
+    m = owner_question_memo(q)
+    p = ["owner_question: " + x for x in points.problems({**m, "question": q["question"], "options": [o["choice"].strip() for o in opts]})]
+    p += [f"owner_question: {k} is longer than {n} characters" for k, n in (("happened", 1500), ("question", 600), ("blocks", 400), ("reason", 800), ("if_nothing", 400))
+          if len(q[k]) > n]
+    here = allowed_tasks(task["stage"], mode_of(con, proj)) if is_project(proj) else None
+    planned = [t["type"] for t in out.get("next_tasks", []) if here is None or t["type"] in here]
+    for o in opts:
+        if o["then"] not in THEN:
+            p.append(f"owner_question: then {o['then']!r} is not one of {', '.join(THEN)}")
+        elif o["then"] == "planned_tasks" and not planned:
+            p.append(f"owner_question: choice {o['choice']!r} runs the planned tasks, but next_tasks has none that is allowed here")
+        elif o["then"] == "plan_again" and here is not None and "lab_head" not in here:
+            p.append(f"owner_question: choice {o['choice']!r} plans another lab head round, but stage {task['stage']} has none")
+        elif o["then"] == "back_to_design" and not (is_project(proj) and task["stage"] == "5-analysis" and mode_of(con, proj) != "confirmatory"):
+            p.append(f"owner_question: choice {o['choice']!r} sends back to design, which only an exploratory project at 5-analysis can do")
+    return p
+
+
+def can_ask_lab_head(con, task):
+    """A held task can go to the lab head instead: in an exploratory lab or project, not for the lab head's own task."""
+    proj = con.execute("SELECT * FROM projects WHERE id=?", (task["project"],)).fetchone()
+    return task["type"] != "lab_head" and (is_project(proj) or proj["kind"] == "lab") and mode_of(con, proj) == "exploratory"
+
+
+def ask_lab_head(con, task, run_id, happened, by):
+    """The owner's answer on a held task: one lab head round that gets the error. Returns what changed."""
+    r = con.execute("SELECT reason FROM runs WHERE id=?", (run_id,)).fetchone() if run_id else None
+    text = (r and r["reason"]) or happened
+    text = split_reason(text) if task["type"] == "split" else text[-2500:]   # as in on_check_failure: no member name, no count
+    held = {"task": task["id"], "run": run_id, "type": task["type"], "text": text}
+    script = run_id and task["type"] in ("run_script", "run_rederive", "build_report", "fetch", "split")   # the types with a fix route
+    inp = {"after": "same_error", "problem": held} if script else {"after": "held_task", "held_task": held}
+    con.execute("UPDATE tasks SET status='cancelled', note='replaced by a lab head round' WHERE project=? AND stage=? AND id>? "
+                "AND status IN ('queued','ready')", (task["project"], task["stage"], task["id"]))
+    con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
+                (task["project"], "lab_head", task["stage"], json.dumps(inp), by, time.time()))
+    return "one lab head round queued with the error"
 
 
 def plan_next(con, proj, task, run_id, out):
@@ -3276,12 +3483,11 @@ def plan_next(con, proj, task, run_id, out):
         if status == "drop":
             con.execute("UPDATE projects SET status='dropped' WHERE id=?", (proj["id"],))
             db.event(con, "dropped", proj["id"], run=run_id, stage=task["stage"])
-            con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                        (proj["id"], "interaction_point", task["stage"], json.dumps({
-                            "type": "information", "blocking": False, "raised_by": "lab_head", "action": "dropped",
-                            "short": f"{proj['title']}: dropped by the lab head after a REJECT",
-                            "question": f"The lab head dropped this project at {task['stage']}: {out.get('handoff', '')[:600]}",
-                            "options": ["ok", "reopen (write a note)"], "default": "ok"}), run_id, "runner", time.time()))
+            points.add(con, proj["id"], task["stage"], {   # information: no answer ever reopened a dropped project
+                "type": "information", "blocking": False, "raised_by": "lab_head", "action": "dropped",
+                "short": f"{proj['title']}: dropped by the lab head after a REJECT",
+                "question": f"The lab head dropped this project at {task['stage']}: {out.get('handoff', '')[:600]}",
+                "options": ["noted"], "default": "noted"}, run_id)
             return
         allowed = allowed_tasks(task["stage"], mode_of(con, proj))
         if any(t not in allowed for t in steps):
@@ -3291,25 +3497,16 @@ def plan_next(con, proj, task, run_id, out):
         steps = normal_round(steps)   # the held round, as the loop would queue it
         if is_project(proj):
             con.execute("UPDATE projects SET status='waiting' WHERE id=?", (proj["id"],))   # no idle point, no advance
-        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                    (proj["id"], "interaction_point", task["stage"], json.dumps({
-                        "type": "decision", "blocking": False, "raised_by": "lab_head", "action": "lab_head_wait",
-                        "short": f"{proj['title']}: the lab head waits for the owner",
-                        "question": (out.get("owner_question") or "").strip()[:3000] or out.get("handoff", "")[:3000], "planned_tasks": steps, **held,
-                        "options": ["continue with the planned tasks"]
-                                   + ([BACK_TO_DESIGN] if is_project(proj) and task["stage"] == "5-analysis"
-                                      and mode_of(con, proj) != "confirmatory" else [])
-                                   + ["stop the lab loop"], "default": "stop the lab loop"}),
-                     run_id, "runner", time.time()))
+        q = out.get("owner_question")
+        points.add(con, proj["id"], task["stage"], {
+            "type": "decision", "blocking": False, "raised_by": "lab_head", "action": "lab_head_wait",
+            "short": f"{proj['title']}: the lab head waits for the owner", "planned_tasks": steps, **held,
+            **(owner_question_memo(q) if isinstance(q, dict) else plain_wait_memo(con, proj, task, q or out.get("handoff", ""), steps))}, run_id)
         return
     if status != "continue" or not steps:
         return
     if rounds >= allowed_rounds_now:
-        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                    (proj["id"], "interaction_point", task["stage"], json.dumps({"type": "decision", "blocking": False, "raised_by": "runner", "action": "round_limit",
-                     "short": f"{proj['title']}: round limit reached ({rounds} lab head rounds)",
-                     "question": f"The lab head wants to continue with {steps}. Allow more rounds?", "planned_tasks": normal_round(steps), **held,
-                     "options": [f"allow {limit(con, proj, 'lab_head_rounds')} more rounds", "stop here"], "default": "stop here"}), run_id, "runner", time.time()))
+        round_limit_point(con, proj, task["stage"], run_id, rounds, f"The lab head wants to continue with {steps}.", {"planned_tasks": normal_round(steps), **held})
         return
     steps = normal_round(steps)
     for t, inp in zip(steps, planned_inputs(con, proj, task["stage"], steps, prob, reasons)):
@@ -3530,13 +3727,14 @@ def build_prompt(con, proj, task, inp):
     else:
         ctx["context"] = (proj["kind"] or "lab")
     if tt == "meta_audit":
+        from ...core import db as _db
         ctx["event"] = inp
         rows = con.execute("SELECT id, kind, stage, body FROM records WHERE project=? ORDER BY id DESC LIMIT 15",
                            (inp.get("project"),)).fetchall()
         ctx["event_records"] = [{"id": r["id"], "kind": r["kind"], "stage": r["stage"], "body": json.loads(r["body"])} for r in rows]
         ids += [r["id"] for r in rows]
         ctx["event_runs"] = [dict(r) for r in con.execute(
-            "SELECT u.id, u.role, u.outcome, u.failure_class, u.reason, u.cost_usd, u.turns FROM runs u JOIN tasks t ON t.id=u.task "
+            f"SELECT u.id, u.role, {_db.outcome_sql()} AS outcome, u.failure_class, u.reason, u.cost_usd, u.turns FROM runs u JOIN tasks t ON t.id=u.task "
             "WHERE t.project=? ORDER BY u.started DESC LIMIT 20", (inp.get("project"),))]
         ctx["role_definitions"] = {f.stem: f.read_text() for f in sorted(PROMPTS.glob("*.md"))}
     if tt in ("synthesize", "lab_head", "verify", "novelty", "amend"):
@@ -3564,6 +3762,13 @@ def build_prompt(con, proj, task, inp):
         mr = main_result(con, proj["id"]) if mode_of(con, proj) == "confirmatory" else None
         if mr:   # confirmatory: the primary result (or the newest secondary if the primary failed), not simply the newest
             ctx["result"] = json.loads(mr["body"])
+        if tt == "critic" and task["stage"] == "5-analysis" and "rederivation" in ctx:   # what the blind author could not derive, and differences that went away
+            src = newest_runner(con, proj["id"], "rederive_script")
+            now_ = {x["name"] for x in ctx["rederivation"].get("comparison", []) if not x["match"]}
+            cov = {"not_derivable": json.loads(src["body"]).get("not_derived") if src else None,
+                   "earlier_mismatch": sorted(n for n, s in main_tags(con, proj["id"])[1].items() if s == "mismatch" and n not in now_)}
+            if any(cov.values()):
+                ctx["recalculation"] = {k: v for k, v in cov.items() if v}
         if "result" in ctx:   # the numbers, not the run's internals
             ctx["result"] = {k: ctx["result"][k] for k in ("script", "numbers", "figures", "mounts", "source") if k in ctx["result"]}
         if "rederivation" in ctx and tt in ("analysis_plan", "analysis_script", "explore_scan"):   # never the critic's values or script
@@ -3896,6 +4101,8 @@ def check_output(con, proj, task, out, wt):
                      "waiting_for_owner with an owner_question. The project would stop here without a word")
         elif out.get("status") != "continue":
             p.append("the problem in input.problem is still open: status continue with tasks, or waiting_for_owner with an owner_question")
+    if tt == "lab_head" and out.get("status") == "waiting_for_owner":
+        p += owner_question_problems(con, proj, task, out)
     if tt == "lab_head":
         cards = {json.loads(r["body"])["id"] for r in records(con, proj["id"], "card")}
         for s in out.get("shortlist", []):
@@ -3960,14 +4167,21 @@ def ingest(con, proj, task, run_id, out):
         for s_ in out["shortlist"]:
             if (not is_project(proj) and card_mode(con, pid, s_["card"]) == "confirmatory" and s_.get("ready_for_owner")
                     and not candidate_point(con, pid, s_["card"])):
-                con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                            (pid, "interaction_point", st, json.dumps({
-                                "type": "decision", "blocking": False, "raised_by": "lab_head", "action": f"pick_candidate:{s_['card']}",
-                                "short": f"{proj['title']}: confirmatory candidate {s_['card']} is ready",
-                                "question": f"The lab head marks {s_['card']} ready for a confirmatory project. {s_['reason']} "
-                                            "Pick it to start a confirmatory project (you sign its stage 0 checkpoint later), or reject it.",
-                                "options": ["pick: start a confirmatory project", "reject", "not now"], "default": "not now"}),
-                             run_id, "runner", now))
+                from ...core.owner_actions import confirmatory_hold
+                shut = confirmatory_hold(con)
+                pick = "pick: start a confirmatory project"
+                points.add(con, pid, st, {
+                    "type": "decision", "blocking": False, "raised_by": "lab_head", "action": f"pick_candidate:{s_['card']}",
+                    "short": f"{proj['title']}: confirmatory candidate {s_['card']} is ready", "default": "not now",
+                    **points.memo(f"The lab head marks {s_['card']} ready for a confirmatory project. {s_['reason']}",
+                                  "Pick it to start a confirmatory project (you sign its stage 0 checkpoint later), or reject it.",
+                                  f"Only the confirmatory study of {s_['card']}. The lab goes on with its other questions.",
+                                  {pick: "The factory creates the project at its next step. You sign its first checkpoint before any data is opened.",
+                                   "reject": f"{s_['card']} stays exploratory. You are not asked about it again.",
+                                   "not now": f"{s_['card']} stays exploratory for now. You are not asked again, but you can start it later with factory spawn."},
+                                  "not now" if shut else "", f"Confirmatory work is switched off at the moment ({shut}), so the project could not run." if shut else
+                                  "The lab head says that no condition is open (its reason is above). Whether the question deserves a confirmatory study is yours to decide.",
+                                  f"{s_['card']} stays exploratory and the lab goes on.")}, run_id, now)
     if task["type"] == "data_plan":
         rec("data_plan", {"plan_file": out["plan_file"], "datasets": out["datasets"]})
     if task["type"] in ("fetch", "fetch_docs"):
@@ -4020,9 +4234,15 @@ def ingest(con, proj, task, run_id, out):
                 _data.release_confirm(con, pid, g["key"])
         except _data.DataError as e:
             db.event(con, "confirm_release_refused", pid, run=run_id, why=str(e)[:500])
-            con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                        (pid, "interaction_point", st, json.dumps({"type": "conflict", "blocking": True, "raised_by": "runner",
-                         "question": f"The confirmation part was not released: {str(e)[:600]}"}), run_id, "runner", now))
+            points.add(con, pid, st, {
+                "type": "conflict", "blocking": True, "raised_by": "runner", "action": f"confirm_release:{run_id}",
+                "short": "the confirmation data was not released",
+                **points.memo(f"The confirmation part was not released: {str(e)[:600].rstrip('. ')}.", "Try the release again, or stop the project?",
+                              f"The confirmatory analysis of project {pid}.",
+                              {"try the release again": "One access task checks the release again. It gives the data only when the reason above is gone.",
+                               "stop the project": "The project ends here. The confirmation data stays unread."},
+                              "", "The release needs your signature and unchanged files. Only you can remove the reason above, and a new try before that fails again.",
+                              "The confirmation data stays closed and the project does not move.")}, run_id, now)
             out = dict(out, grants=[])
     if task["type"] == "access" and out["grants"]:
         rec("access", {"grants": out["grants"]})
@@ -4038,7 +4258,7 @@ def ingest(con, proj, task, run_id, out):
     if task["type"] in ("analysis_script", "explore_scan"):
         rec(task["type"], {k: out[k] for k in out if k != "handoff"})
     if task["type"] == "critic_rederive":
-        rec("rederive_script", {"script": out["script"], "numbers": out["numbers"]})
+        rec("rederive_script", {"script": out["script"], "numbers": out["numbers"], **({"not_derived": out["not_derived"]} if out.get("not_derived") else {})})
     if task["type"] in ("run_script", "run_rederive"):
         from ...core import data as _data
         body = {k: out[k] for k in ("script", "script_sha", "env", "input_hashes", "mounts", "numbers", "figures", "files", "store",
@@ -4056,10 +4276,16 @@ def ingest(con, proj, task, run_id, out):
                                  **({"comparison_rule": out["comparison_rule"]} if "comparison_rule" in out else {})})
             write_tags(con, pid, st, run_id, now)   # D-037: the key numbers that did not match, from this comparison
             if out.get("confirm") and not out["all_pass"]:   # the one re-derivation on the confirmation part: a mismatch goes to the owner
-                con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                            (pid, "interaction_point", st, json.dumps({"type": "conflict", "blocking": True, "raised_by": "runner",
-                             "question": "The blind re-derivation on the confirmation part does not match the primary numbers. "
-                                         "There is no fix loop on the confirmation part: you decide."}), run_id, "runner", now))
+                points.add(con, pid, st, {
+                    "type": "conflict", "blocking": True, "raised_by": "runner", "action": f"confirm_mismatch:{run_id}",
+                    "short": "the confirmation result was not reproduced",
+                    **points.memo("The blind re-derivation on the confirmation part does not match the primary numbers. "
+                                  "There is no fix loop on the confirmation part: you decide.", "Pause the project while you look at both scripts, or stop it?",
+                                  f"The verification gate of project {pid}. It stays closed: only a match opens it.",
+                                  {"pause the project": "Nothing runs until you resume it (factory project <id> resume). Use the time to compare the two scripts.",
+                                   "stop the project": "The project ends without a confirmed result. All records stay."},
+                                  "pause the project", "One of the two scripts is wrong, and you can see which before you give the study up. The pause can be undone.",
+                                  "The gate stays closed. Tasks that are already queued go on.")}, run_id, now)
         if out.get("ckpt") and not out.get("confirm"):   # a registered success: its checkpoint folder goes (D-024, K1)
             from ...core import analysis as _analysis
             _analysis.drop_ckpt(out["ckpt"])
@@ -4102,12 +4328,15 @@ def ingest(con, proj, task, run_id, out):
     if task["type"] == "meta_audit":
         rec("proposal", {k: out[k] for k in ("proposal_file", "issues", "changes", "not_recommended", "metrics")})
         if any(c["loosens"] for c in out["changes"]):
-            con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                        (pid, "interaction_point", st, json.dumps({
-                            "type": "decision", "blocking": False, "raised_by": "meta_auditor",
-                            "short": "A meta-audit proposal would loosen a check",
-                            "question": f"Proposal {out['proposal_file']} loosens a critic, gate or threshold. Only you can accept that.",
-                            "options": ["accept (then a contract test must pass)", "reject"], "default": "reject"}), run_id, "runner", now))
+            points.add(con, pid, st, {
+                "type": "decision", "blocking": False, "raised_by": "meta_auditor", "default": "reject",
+                "short": "A meta-audit proposal would loosen a check",
+                **points.memo(f"Proposal {out['proposal_file']} loosens a critic, gate or threshold. Only you can accept that.", "Accept or reject it?",
+                              "Only this proposal. All projects go on under the present rules.",
+                              {"accept (then a contract test must pass)": "Your decision is recorded. The program changes nothing by itself: the change is made by hand and needs a contract test.",
+                               "reject": "Your decision is recorded and the rule stays as it is."},
+                              "", "The program cannot weigh the errors that a looser check lets through against the work it saves. Read the proposal.",
+                              "The rule stays as it is.")}, run_id, now)
     for f in out.get("forecasts", []):
         con.execute("INSERT INTO forecasts(project, run, statement, probability, resolution_rule, resolver, deadline, created) "
                     "VALUES(?,?,?,?,?,?,?,?)", (pid, run_id, f["statement"], f["probability"],

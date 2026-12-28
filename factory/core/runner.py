@@ -17,7 +17,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import db
+from . import db, points
 
 CORE = Path(__file__).resolve().parent
 GUARD = CORE / "hooks" / "guard.py"
@@ -258,10 +258,7 @@ def _reap_one(con, task_id, now):
     if new_status == "hold":
         why = (f"the commit of run {orphan[0]['id']} reached main but the run was never recorded" if orphan
                else f"reaped {n_inf} times")
-        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                    (t["project"], "interaction_point", t["stage"], json.dumps({"type": "conflict", "blocking": True,
-                     "raised_by": "runner", "question": f"Task {t['id']} ({t['type']}) is on hold: {why}"}),
-                     rows[0]["id"] if rows else None, "runner", now))
+        points.hold(con, None, t, why, rows[0]["id"] if rows else None, "infra", merged=bool(orphan), now=now)
     why = "reaped: resumes from its checkpoint folder" if resume else "reaped: worker gone or lease expired"
     for r in rows:
         con.execute("UPDATE runs SET ended=?, outcome=?, failure_class='infra', reason=? WHERE id=?",
@@ -355,18 +352,10 @@ def disk_low():
 
 def disk_point(con, t):
     """One open owner point for a low state disk, whatever the number of tasks it holds back. Caller holds the lock."""
-    for r in con.execute("SELECT body FROM records WHERE kind='interaction_point' AND writer='runner'"):
-        b = json.loads(r["body"])
-        if b.get("action") == "disk_floor" and b.get("status") != "applied":
-            return
+    if points.disk_asked(con):
+        return
     free = shutil.disk_usage(db.STATE).free
-    con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                (t["project"], "interaction_point", t["stage"], json.dumps({
-                    "type": "conflict", "blocking": False, "raised_by": "runner", "action": "disk_floor",
-                    "short": f"State disk low: {free / 2**30:.1f} GB free, sandbox and fetch tasks wait",
-                    "question": f"The state disk ({db.STATE}) has {free / 2**30:.1f} GB free, below the floor of "
-                                f"{disk_floor() / 2**30:.0f} GB. No sandbox or fetch task is leased until space is freed "
-                                f"(first held: task {t['id']}, {t['type']}). Other tasks go on."}), None, "runner", time.time()))
+    points.disk(con, t, free, disk_floor(), db.STATE)
     db.event(con, "disk_floor", t["project"], task=t["id"], free=free, floor=disk_floor())
 
 
@@ -533,7 +522,7 @@ def run_task(con, pack, task):
                   + ("the design record pins it, pass 4 must run again on a new version" if pin else "isolation must be re-tested first"))
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
-        settle_failure(con, task, "policy", reason, run_id)
+        settle_failure(con, task, "policy", reason, run_id, pack)
         con.execute("COMMIT")
         return run_id
     from .gates import effective_mode
@@ -542,14 +531,14 @@ def run_task(con, pack, task):
         reason = f"POLICY {why}"
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
-        settle_failure(con, task, "policy", reason, run_id)
+        settle_failure(con, task, "policy", reason, run_id, pack)
         con.execute("COMMIT")
         return run_id
     if effective_mode(con, proj["id"]) == "confirmatory" and "+dirty" in loaded and not os.environ.get("FACTORY_ALLOW_DIRTY_TEST"):
         reason = "POLICY the factory code has uncommitted changes: confirmatory runs need a committed factory version"
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
-        settle_failure(con, task, "policy", reason, run_id)
+        settle_failure(con, task, "policy", reason, run_id, pack)
         con.execute("COMMIT")
         return run_id
     frozen = frozen_paths(con, proj["id"])
@@ -558,7 +547,7 @@ def run_task(con, pack, task):
         reason = f"POLICY the project tree holds instruction or config files that runs would load: {bad[:5]}"
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
-        settle_failure(con, task, "policy", reason, run_id)
+        settle_failure(con, task, "policy", reason, run_id, pack)
         con.execute("COMMIT")
         return run_id
     git(repo, "worktree", "add", "-q", "-b", branch, str(wt), base)
@@ -835,7 +824,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
         if fclass and confirm_run:   # a run on the confirmation part: no fix loop, no retry, the task holds for the owner
             con.execute("UPDATE tasks SET check_retries=2, budget_retries=1, infra_retries=5 WHERE id=?", (task["id"],))
             settle_failure(con, con.execute("SELECT * FROM tasks WHERE id=?", (task["id"],)).fetchone(),
-                           "check" if fclass == "infra" else fclass, reason, run_id)
+                           "check" if fclass == "infra" else fclass, reason, run_id, pack)
             fclass = None
         if fclass == "check" and hasattr(pack, "on_check_failure"):   # the lab definition may send the error back to the author
             handled = pack.on_check_failure(con, proj, task, reason or "", run_id)
@@ -843,11 +832,16 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
             con.execute("UPDATE tasks SET status='failed', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
                         "lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?", (f"check: {(reason or '')[:300]}", task["id"]))
             db.event(con, "fix_loop", task["project"], task=task["id"], run=run_id)
+        elif handled == "paused":   # a planned pause: neither a failure nor a pass, and a new task goes on from the saved units
+            con.execute("UPDATE runs SET outcome='paused', failure_class=NULL WHERE id=?", (run_id,))
+            con.execute("UPDATE tasks SET status='cancelled', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
+                        "lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?",
+                        (f"planned pause, a new task goes on: {(reason or '')[:300]}", task["id"]))
         elif fclass:
             if handled == "hold":
                 con.execute("UPDATE tasks SET check_retries=2 WHERE id=?", (task["id"],))   # no unchanged retry: hold now
                 task = con.execute("SELECT * FROM tasks WHERE id=?", (task["id"],)).fetchone()   # settle_failure counts from the row
-            settle_failure(con, task, fclass, reason, run_id)
+            settle_failure(con, task, fclass, reason, run_id, pack)
         if hasattr(pack, "after_run"):   # experiment pack: spend stop and infra stop after every trial (E6, E1)
             pack.after_run(con, proj, task, run_id)
         code_at_end(con, run_id)
@@ -921,7 +915,7 @@ def merge(repo, wt, branch, base, run_id, con=None, expected=None):
     return True, None, pending
 
 
-def settle_failure(con, task, fclass, reason, run_id=None):
+def settle_failure(con, task, fclass, reason, run_id=None, pack=None):
     pid = task["project"]
     if fclass == "infra":
         n = (task["infra_retries"] if "infra_retries" in task.keys() and task["infra_retries"] else 0) + 1
@@ -946,10 +940,7 @@ def settle_failure(con, task, fclass, reason, run_id=None):
         con.execute("UPDATE tasks SET status='quarantine', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, lease_deadline=NULL, note=? WHERE id=?",
                     (reason, task["id"]))
     if status in ("hold", "quarantine"):
-        con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                    (pid, "interaction_point", task["stage"],
-                     json.dumps({"type": "conflict", "blocking": True, "question": f"Task {task['id']} ({task['type']}) is on {status}: {reason}",
-                                 "raised_by": "runner"}), run_id, "runner", time.time()))
+        points.hold(con, pack, task, reason or "no reason recorded", run_id, fclass)
         if pid != "meta" and fclass != "infra":   # a held meta-audit does not audit itself, infra holds are about no role
             from . import meta
             meta.trigger(con, "task_hold", pid, task["stage"], run_id, task=task["id"], failure_class=fclass)
@@ -1028,10 +1019,7 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
                              tip if merged else run["commit_sha"], run["id"]))
             cur_t = con.execute("SELECT * FROM tasks WHERE id=?", (t["id"],)).fetchone()
             if merged and fenced(con, t, "UPDATE tasks SET status='hold', lease_pid=NULL, lease_pgid=NULL, lease_token=NULL, child_pid=NULL, child_pgid=NULL, note=? WHERE 1=1", (reason,)):
-                con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                            (t["project"], "interaction_point", t["stage"], json.dumps({"type": "conflict", "blocking": True, "raised_by": "runner",
-                             "question": f"Task {t['id']} ({t['type']}): its commit reached main but the ledger write failed ({reason}). Check and finish or revert."}),
-                             run["id"], "runner", time.time()))
+                points.hold(con, None, t, f"its commit reached main but the ledger write failed ({reason})", run["id"], "infra", merged=True)
             elif cur_t["lease_token"] == t["lease_token"]:
                 settle_failure(con, cur_t, "infra", reason, rid[0] if rid else None)
             db.event(con, "runner_exception", t["project"], task=t["id"], reason=reason)

@@ -1,0 +1,68 @@
+/* walls and vaults */
+.od-vault { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.5 }
+.od-vault.od-dim { fill: var(--paper) }
+.od-shell { fill: none; stroke: var(--ink); stroke-width: .9 }
+.od-brick { fill: none; stroke: var(--ink); stroke-width: .7 }
+.od-slab { fill: var(--s-l) }
+.od-side { fill: var(--s-r) }
+.od-side.od-dim { fill: var(--s-l) }
+.od-back { fill: var(--s-t); stroke: var(--g-r); stroke-width: .7 }
+.od-back.od-dim { fill: var(--s-r) }
+.od-back.od-asks { fill: color-mix(in srgb, var(--need) 14%, var(--s-t)) }
+.od-back.od-works { fill: color-mix(in srgb, var(--run) 16%, var(--s-t)) }
+.od-edge { fill: none; stroke: var(--g-r); stroke-width: .7 }
+.od-wall { fill: none; stroke: var(--ink); stroke-width: 1.9 }
+.od-beam { fill: none; stroke: var(--ink); stroke-width: 3.4 }
+.od-ground { fill: none; stroke: var(--ink); stroke-width: 4 }
+.od-soil { fill: none; stroke: var(--ink); stroke-width: 1.8 }
+.od-hatch { fill: none; stroke: var(--g-r); stroke-width: .8 }
+.od-prop { fill: none; stroke: var(--ink); stroke-width: 1 }
+.od-truss { fill: none; stroke: var(--ink); stroke-width: .8 }
+.od-thin { fill: none; stroke: var(--ink); stroke-width: 1.2 }
+.od-thing { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
+.od-plot { fill: none; stroke: var(--g-r); stroke-width: 1; stroke-dasharray: 5 4 }
+.od-plan { fill: none; stroke: var(--g-r); stroke-width: .8; stroke-dasharray: 3 4 }
+.od-kit > * { fill: var(--s-t); stroke: color-mix(in srgb, var(--grey) 78%, var(--s-t)); stroke-width: 1 }
+.od-kit > .od-deep { fill: color-mix(in srgb, var(--grey) 45%, var(--s-t)) }
+text.od-soft { fill: var(--grey) }
+text.od-blue { fill: var(--run) }
+text.od-red { fill: var(--need) }
+text.od-inv, text.od-on { fill: var(--on) }
+/* studies */
+.od-tag { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
+.od-rest .od-tag { fill: color-mix(in srgb, var(--grey) 38%, var(--s-t)) }
+.od-ended .od-tag { stroke: var(--grey); stroke-dasharray: 3 2.4 }
+.od-ended text { fill: var(--grey) }
+.need .od-tag, .run .od-tag { fill: var(--c); stroke: none }
+.need .od-tag + text, .run .od-tag + text { fill: var(--on) }
+.od-who { fill: var(--run) }
+.od-ring { fill: none; stroke: var(--g-r); stroke-width: .95 }
+.need .od-ring, .run .od-ring { stroke: var(--c) }
+.sel .od-tag { stroke: var(--ink); stroke-width: 2.4 }
+.sel .od-ring { stroke-width: 1.6 }
+/* the way from a study to your desk */
+.od-under { fill: none; stroke: var(--s-t) }
+.od-way { fill: none; stroke: var(--c) }
+.od-rim { fill: var(--s-t); stroke: var(--c); stroke-width: 1.4 }
+.sel .od-under { stroke: var(--ink) }
+.od-sheet { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
+.od-strip { fill: var(--need) }
+.sel .od-sheet { stroke-width: 2.6 }
+/* you */
+.od-block { fill: var(--ink) }
+.od-leg { fill: none; stroke: var(--ink); stroke-width: 2 }
+.od-seat { fill: none; stroke: var(--ink); stroke-width: 3.6 }
+.od-chair.od-hot > * { stroke: var(--need) }
+.od-ball { fill: var(--ink) }
+.od-code { fill: none; stroke: var(--ink) }
+/* what all labs share */
+.od-core { fill: color-mix(in srgb, var(--ink) 84%, var(--paper)) }
+.od-core.od-halted { fill: var(--s-l); stroke: var(--ink) }
+.od-wheel :is(circle, path) { fill: none; stroke: var(--on); stroke-width: 1.2 }
+.od-wheel.od-off :is(circle, path) { stroke: var(--grey) }
+.od-wheel.od-off .od-bolt { stroke: var(--ink); stroke-width: 3 }
+.od-task { fill: none; stroke: var(--on); stroke-width: .8 }
+.od-task.od-go { fill: var(--on) }
+.od-coin { fill: none; stroke: var(--on); stroke-width: .9 }
+.od-halted ~ .od-task, .od-halted ~ .od-coin { stroke: var(--ink) }
+.od-halted ~ .od-task.od-go { fill: var(--ink) }

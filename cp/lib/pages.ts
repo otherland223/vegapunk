@@ -4,35 +4,39 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { blocks, type Block } from "./belts.ts";
 import { brief } from "./brief.ts";
 export { broke } from "./broke.ts";
 import { broke } from "./broke.ts";
-import { CHECKED, check, explain, figureText, group, kindOf, newest, type Fold, type Group } from "./decide.ts";
-import { cell, meta, studyCard } from "./details.ts";
+import { CHECKED, check, explain, figureText, group, kindOf, type Fold, type Group } from "./decide.ts";
+import { door, meta, studyCard } from "./details.ts";
 export { figure } from "./figure.ts";
 import { figure, squares, strength } from "./figure.ts";
-import { dot, found, sinceThen, waiting } from "./home.ts";
+import { frame, type View1 } from "./frame.ts";
+import { front, type Front } from "./front.ts";
+import { dot, sinceThen } from "./home.ts";
 import { count, dollars, dur, esc, layout, longDay, money, num, plural, span, stamp, usd, when } from "./html.ts";
 import { STAGES, stageWord, type Card, type Model, type Proj } from "./model.ts";
 import { ago, alive, atWork, failures, lastRuns, runTable, sinceAccepted, spent, verdictOf, type Seen } from "./now.ts";
 import { pace, type Pace } from "./pace.ts";
-import { picture, plate, type PlateOpt } from "./plate.ts";
-import { OUTCOME, questionOf, REVIEWED, rows, said, type Row } from "./rows.ts";
-import { dayStart, firstLine } from "./stats.ts";
+import { level, levelSide, LEVELS, list, resultSide, results, shelf } from "./results.ts";
+import { questionOf, REVIEWED, rows, said, type Row } from "./rows.ts";
+import { dayStart, firstLine, PAUSED, sumCost } from "./stats.ts";
 import { about, context, doc, docBody, progress } from "./story.ts";
+import { atIdeas, studies } from "./studies.ts";
 import { chart, facts, points, report, type Fact } from "./study.ts";
+import { choice, keep, MOST, pick, place, preview, VIEWS } from "./catalog.ts";
+import { questions } from "./questions.ts";
+import { drawState, veil } from "./state.ts";
+import type { State } from "../views/kit.ts";
 
 const RUN_ID = /^r[0-9]{14}-[0-9a-f]{6}$/;
 export const WEB_TASK = { requeue: ["failed", "quarantine"], cancel: ["queued", "ready", "hold"] };   // owner_actions.py task()
-const PLANNED = "u.outcome='failed' AND u.reason LIKE '%TIME BUDGET%'";   // a long analysis that stopped at its time limit and went on from its saved state
 // the stages of the software lab as the factory names them, in the order of STAGES.s
 const SOFT = ["0-requirements", "1-design", "2-tests", "3-build", "4-verify", "5-release"];
-const LEVEL = { weak: 1, moderate: 2, strong: 3 } as const, STATIC = join(dirname(fileURLToPath(import.meta.url)), "..", "static");
+const STATIC = join(dirname(fileURLToPath(import.meta.url)), "..", "static");
 const TASK_WORD: Record<string, string> = { trial: "test run", design_review: "design review", meta_audit: "self-check" };
 
 const KIDS = ["you", "run", "pause", "done", "stop"];
-const KIND = { fault: "Fault", decision: "Decision", signature: "Signature" };
 type View = { m: Model; cards: Card[]; asks: Group[]; projects: Proj[]; pace: Map<string, Pace> };
 const CHECK_SHORT = { matched: "Matched", differed: "Differed", mixed: "Differed once, later matched", unchecked: "Not checked" };
 
@@ -41,60 +45,71 @@ export class Pages {
   constructor(models: Model[]) { this.models = models; }
   get main(): Model { return this.models[0]; }
 
-  page(title: string, body: string, active = ""): string { return layout(title, body, active, this.bar()); }
+  page(title: string, body: string, active = ""): string { return layout(title, body, active, this.bar(), false, Math.max(...this.models.map((m) => m.lastRead))); }
   views(): View[] { return this.models.map((m) => { const cards = m.cards(); const projects = m.projects(cards); return { m, cards, asks: group(m, cards), projects, pace: pace(m, projects, cards) }; }); }
-  blocks(vs: View[]): Block[] { return blocks(vs.map((v) => v.m), new Map(vs.map((v) => [v.m, v.projects]))); }
+  // what the visualizations in cp/views draw, and what the questions and the right side need
+  state(vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs)): State { return drawState(vs, d, rs); }
+  front(vs = this.views(), rs = this.rows(vs)): Front { return front(vs.map((v) => ({ m: v.m, projects: v.projects, asks: v.asks, since: (p) => v.pace.get(p.id)?.since || 0, ask: (c) => this.askOf(v, c) })), rs); }
   where(project: string): Model | null { return this.models.find((m) => m.one("SELECT 1 FROM projects WHERE id=?", project)) || null; }
   fac(m: Model): string { return (m.cfg.autostart ? " data-auto" : "") + (this.models.length > 1 ? ` data-factory="${esc(m.cfg.name)}"` : ""); }
   facName(m: Model): string { return this.models.length < 2 ? "the factory" : m.views.overview?.pack === "software" ? "the software factory" : "the research factory"; }
 
-  fragment(name: string): string | null {
-    const f: Record<string, () => string> = { status: () => this.bar(), plate: () => this.drawing(this.views()), needs: () => this.asking(this.views()), below: () => this.below(this.views()), alarm: () => this.alarm(this.views()),
-      studies: () => this.studiesBody(), notes: () => this.notesBody(), results: () => this.resultsBody() };
+  fragment(name: string, chosen = "", favourites = ""): string | null {
+    const f: Record<string, () => string> = { status: () => this.bar(), alarm: () => this.alarm(this.views()), notes: () => this.notesBody(), start: () => this.start(this.views()), since: () => this.sinceBody(this.views()),
+      bystate: () => this.studyList("state"), bylab: () => this.studyList("lab"), shelf: () => shelf(this.rows()), list: () => list(this.rows()), questions: () => questions(this.front()), views: () => this.shelfOfViews(chosen, favourites) };
     return Object.hasOwn(f, name) ? f[name]() : null;
   }
-  // the drawing of the factory (plate.ts), and the same as a picture to keep: it shows codes and lab names, never a title or a question
-  plate(o: PlateOpt, vs = this.views()): string { return plate(this.blocks(vs), { ...o, pace: this.paces(vs) }); }
-  picture(dark = false): string {
-    const font = readFileSync(join(STATIC, "fonts/schibsted-grotesk-wght.woff2")).toString("base64"), css = ["tokens.css", "plate.css"].map((f) => readFileSync(join(STATIC, f), "utf8")).join("").replace("url(/static/fonts/schibsted-grotesk-wght.woff2)", `url(data:font/woff2;base64,${font})`), vs = this.views();
-    return picture(this.blocks(vs), { css, dark, pace: this.paces(vs) });
+  // one visualization with the state of now
+  drawn(id: string, vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs)): string | null {
+    if (!Object.hasOwn(VIEWS, id) || !VIEWS[id].draw) return null; const live = new Map(d.live.map((s) => [s.id, s])), code = new Map(rs.map((r) => [r.id, r.code]));
+    return place(VIEWS[id], this.state(vs, rs, d), (x) => live.get(x)?.href || rs.find((r) => r.id === x)?.href || `/project/${x}`, (x) => live.get(x)?.key || code.get(x) || x) || `<p class="left-out">${esc(VIEWS[id].name)} is left out: it stopped with an error. These are the questions.</p>${questions(d)}`;
   }
-  details(id: string): string | null {
-    const vs = this.views(), v = vs.find((x) => x.projects.some((p) => p.id === id)), p = v?.projects.find((x) => x.id === id);
-    if (!v || !p) {   // a lab or the factory itself can ask, too
-      const w = vs.find((x) => x.asks.some((g) => g.main.project === id));
-      return w ? `${this.needs(w, id)}<p class="door"><a class="btn go" href="/project/${esc(id)}">Open its page</a></p>` : null;
+  // the picture to keep shows codes and names of labs and stages, never a topic, a question or an answer
+  picture(dark = false, view = ""): string {
+    const id = pick(view); if (!id) return "";
+    const font = readFileSync(join(STATIC, "fonts/schibsted-grotesk-wght.woff2")).toString("base64"), css = ["tokens.css", "draw.css"].map((f) => readFileSync(join(STATIC, f), "utf8")).join("").replace("url(/static/fonts/schibsted-grotesk-wght.woff2)", `url(data:font/woff2;base64,${font})`);
+    return keep(VIEWS[id], veil(this.state()), css, dark);
+  }
+  // the right side: one study with its question, or what it found out, or one shelf of the results
+  side(id: string, vs = this.views()): string | null {
+    if (!id) return this.quiet(vs);
+    if (id.startsWith("level:")) return levelSide(this.rows(vs), id.slice(6));
+    const v = vs.find((x) => x.projects.some((p) => p.id === id)), p = v?.projects.find((x) => x.id === id);
+    if (!v || !p) {   // a study from outside, or a lab or the factory itself that asks
+      const w = vs.find((x) => x.asks.some((g) => g.main.project === id)), r = this.rows(vs).find((x) => x.id === id);
+      return r ? resultSide(r) : w ? `<p class="k need"><b>Needs you</b></p>${this.needs(w, id)}${door(`/project/${id}`)}` : null;
     }
-    const f = v.pace.get(id), g = v.asks.find((x) => x.main.project === id);
-    return studyCard(p, v.m.labName(p.lab), brief(v.m, p, f, this.stateLine(v, p)), g ? this.ask(v, g) : "", this.since(p, f));
+    const f = v.pace.get(id), g = v.asks.find((x) => x.main.project === id), r = this.rows(vs).find((x) => x.id === id)!, off = this.putOff(v, p), back = off && `<p class="gap">${off}</p>`;
+    if (level(r)) return resultSide(r) + back;
+    const body = studyCard(p, v.m.labName(p.lab), brief(v.m, p, f, this.stateLine(v, p)), g ? this.ask(v, g) : "", this.since(p, f, g), p.state === "run" ? atWork(v.m, p) : "") + back;
+    if (g) return body;
+    const next = this.front(vs).live.find((s) => s.need); return next ? `${body}<p><a class="btn next" href="${esc(next.href)}" data-study="${esc(next.id)}" data-code="${esc(next.key)}" data-next>Next question, ${esc(next.code)}</a></p>` : body;
   }
-  cell(kind: string, lab: string, at: string): string | null { return cell(this.blocks(this.views()), kind, lab, at); }
-  since(p: Proj, f?: Pace): string { return !f?.since || p.state === "stop" ? "" : p.state === "you" ? `waiting ${ago(f.since)}` : p.state === "run" ? `for ${ago(f.since)}` : p.state === "done" ? `since ${longDay(f.since)}` : ""; }
+  quiet(vs: View[]): string {
+    if (vs.some((v) => v.m.viewError)) return `<p class="k"><span>The state is not known</span></p><h2 class="ttl">Nobody can say what needs you</h2><p>${vs.some((v) => v.m.viewError && v.m.lastGood) ? "Nothing needed you when the factory was last read." : "The factory could not be read yet."}</p>`;
+    const ideas = atIdeas(this.front(vs)); if (ideas) return `<p class="k run"><b>At work</b></p><h2 class="ttl">Nothing needs you</h2>${ideas}`;
+    const off = vs.length > 0 && vs.every((v) => v.m.stopped()); return `<p class="k"><span>${off ? "The factory is stopped" : "Nothing runs"}</span></p><h2 class="ttl">Nothing needs you</h2><p>${off ? "You can allow new runs again at the top of the page." : `<a href="/studies#ready">See what would start</a>`}</p>`; }
+  // the id behind a code or an id in the address
+  find(code: string, rs: Row[], d: Front): string { return code && (rs.find((r) => r.code === code || r.id === code)?.id || d.live.find((s) => s.key === code)?.id || (LEVELS.some((l) => l.key === code) ? `level:${code}` : "")) || ""; }
+  since(p: Proj, f?: Pace, g?: Group): string { return !f?.since || p.state === "stop" ? "" : p.state === "you" ? `${g?.kind === "fault" ? "fault, " : ""}${ago(f.since)}` : p.state === "run" ? `for ${ago(f.since)}` : p.state === "done" ? `since ${longDay(f.since)}` : ""; }
 
   // on every page: who needs you, what runs, how old the newest event is, the theme, and the stop. The stop needs no reason and asks nothing back.
   bar(vs = this.views()): string {
     const stopped = this.models.filter((m) => m.stopped()), both = this.models.length > 1, ready = this.models.reduce((a, m) => a + (m.viewError ? 0 : m.ready().reduce((b, r) => b + r.n, 0)), 0);
-    const stop = `<details class="stop" data-key="stop"><summary>Stop<span class="w"> the factory</span></summary><div class="stopbox"><p><b>Stops ${both ? "both factories" : "the factory"} at once.</b></p><ul><li>No new run starts.${ready ? ` ${plural(ready, "task is", "tasks are")} ready to run and will wait.` : ""}</li><li>An agent at work can use no more tools, so it ends without finishing.</li><li>A script or test run already under way still runs to its end.</li><li>The result of a run that ends after the stop is not used. Most such work is queued again.</li></ul>
+    const stop = `<details class="stop" data-key="stop"><summary>Stop the factory</summary><div class="stopbox"><p><b>Stops ${both ? "both factories" : "the factory"} at once.</b></p><ul><li>No new run starts.${ready ? ` ${plural(ready, "task is", "tasks are")} ready to run and will wait.` : ""}</li><li>An agent at work can use no more tools, so it ends without finishing.</li><li>A script or test run already under way still runs to its end.</li><li>The result of a run that ends after the stop is not used. Most such work is queued again.</li></ul>
       <p>Nothing is deleted. You can allow new runs again at any time.</p><label>Why? You can leave it empty.<input class="note" data-key="stop-why" maxlength="500"></label><button class="go" data-action="stop">Stop now</button></div></details>`;
-    return `${alive(this.models, vs.reduce((a, v) => a + v.asks.length, 0), vs.reduce((a, v) => a + v.projects.filter((p) => p.state === "run").length, 0))}<button type="button" class="ln theme" data-theme-switch><span class="vh">Switch to the </span><span class="to-dark">Dark</span><span class="to-light">Light</span><span class="vh"> theme</span></button>${
-      stopped.length ? `<button class="go" data-action="resume">Allow new runs again</button>` : ""}${stopped.length < this.models.length ? stop : ""}`;
+    const today = sumCost(this.models.flatMap((m) => m.stats.runsSince(dayStart(Date.now() / 1000))));
+    return `${alive(this.models, vs.reduce((a, v) => a + v.asks.length, 0), vs.reduce((a, v) => a + v.projects.filter((p) => p.state === "run").length, 0))}<a class="today" href="/studies#since">${today.n ? `${esc(spent(today))} today` : "No runs today"}</a><button type="button" class="ln theme" data-theme-switch><span class="vh">Switch to the </span><span class="to-dark">Dark</span><span class="to-light">Light</span><span class="vh"> theme</span></button>${
+      stopped.some((m) => !m.viewError) ? `<button class="go" data-action="resume">Allow new runs again</button>` : ""}${stopped.length < this.models.length ? stop : ""}`;
   }
 
   // ---------- home ----------
   alarm(vs: View[]): string {   // a factory that cannot be read, and labs that work without a study
     const bad = vs.filter((v) => v.m.viewError), name = (v: View) => (this.models.length > 1 ? this.facName(v.m)[0].toUpperCase() + this.facName(v.m).slice(1) : "The factory");
-    return bad.map((v) => `<p class="bad alarm">${esc(name(v))} cannot be read, so nothing can be changed there: ${esc(v.m.viewError)}</p>`).join("");
+    return bad.map((v) => `<div class="alarm" role="alert"><p><b>The state of ${esc(name(v)[0].toLowerCase() + name(v).slice(1))} is not known.</b> ${v.m.lastGood ? `It cannot be read now. What stands here is its last known state, from ${stamp(v.m.lastGood)}.` : "It could not be read since this page was started, so nothing about it can be shown."} You can answer again when it can be read.</p><details data-key="alarm-${esc(v.m.cfg.name)}"><summary>The exact message</summary><p class="pre">${esc(v.m.viewError)}</p></details></div>`).join("");
   }
-  // The first screen. Its arrangement is separate from its parts: the drawing, the list of what needs the owner, and the details area.
-  drawing(vs: View[]): string { return `${this.plate({ w: 920, h: 640, cls: "wide" }, vs)}${this.plate({ w: 358, h: 390, compact: true, cls: "phone" }, vs)}`; }
-  asking(vs: View[]): string {
-    const asks = newest(vs.flatMap((v) => v.asks.map((g) => ({ v, g, since: g.since })))), run = vs.flatMap((v) => v.projects.filter((p) => p.state === "run").map((p) => ({ v, p }))), a = (p: Proj | undefined, id: string, t: string) => `<a href="/project/${esc(id)}" data-study="${esc(id)}" data-code="${esc(p?.code || id)}">${t}</a>`;
-    const idle = `<li><p class="meta"><b>Nothing runs</b></p><p>${vs.length && vs.every((v) => v.m.stopped()) ? "The factory is stopped." : `<a href="/studies#ready">See what would start</a>`}</p></li>`;
-    return `<h2>${asks.length ? `${count(asks.length)} ${asks.length === 1 ? "study needs" : "studies need"} you` : "Nothing needs you"}</h2><ul class="calls">${asks.map(({ v, g }) => { const p = v.projects.find((x) => x.id === g.main.project), id = g.main.project;
-      return `<li class="need"><p class="meta"><b>${esc(p?.code || id)}</b>${g.since ? `, ${ago(g.since)}` : ""}${g.kind === "fault" ? ` <span class="fault">Fault</span>` : ""}</p><h3>${a(p, id, esc(p ? questionOf(p) : id))}</h3><p class="ask">${esc(this.askOf(v, g.main))}</p></li>`; }).join("")}${
-      run.map(({ v, p }) => `<li class="run"><p class="meta"><b>${esc(p.code)} is running</b></p><h3>${a(p, p.id, esc(questionOf(p)))}</h3><p class="ask">${esc(STAGES[p.belt][p.at].name)}, stage ${p.at + 1} of ${STAGES[p.belt].length}</p>${atWork(v.m, p)}</li>`).join("") || idle}${
-      vs.flatMap((v) => v.m.ledgerProjects().filter((x) => x.kind === "lab" && v.m.running().some((q) => q.project === x.id)).map((x) => `<li class="run"><p class="ask">The ${esc(v.m.labName(x.lab))} works on its ideas.</p></li>`)).join("")}</ul>`;
-  }
+  // while the factory cannot be read, a button would act on an old state: its words stay, the button goes. Only the stop always works.
+  mute(m: Model, h: string): string { return m.viewError ? h.replace(/<button\b[^>]*\bdata-action="(?!stop")[^>]*>([^]*?)<\/button>/g, '<b class="was">$1</b>') : h; }
   askOf(v: View, c: Card): string {   // the question itself, in one line
     const p = v.projects.find((x) => x.id === c.project), n = c.design ? Math.min(50, c.design.trials - c.design.done) : 0;
     return c.words?.title || (c.design ? (c.design.done ? `Run the next ${plural(n, "run")} of ${p?.code || c.project}?` : `Start the main study of ${p?.code || c.project}?`) : explain(v.m, p, c).title);
@@ -104,7 +119,7 @@ export class Pages {
   start(vs: View[]): string {
     const parts = vs.filter((v) => !v.m.viewError && !v.m.stopped()).map((v) => ({ v, ready: v.m.ready(), out: v.m.all("SELECT id FROM projects WHERE kind='meta' AND status='paused'") })).filter((x) => x.ready.length || x.out.length);
     const total = parts.reduce((a, x) => a + x.ready.reduce((b, r) => b + r.n, 0), 0);
-    if (!parts.length) return "";
+    if (!parts.length) return `<p class="mut">${vs.length && vs.every((v) => v.m.stopped()) ? "The factory is stopped." : vs.some((v) => v.m.viewError) ? "Not known: the factory cannot be read." : "Nothing is ready to run."}</p>`;
     const name = (v: View, id: string) => { const p = v.projects.find((x) => x.id === id), l = v.m.ledgerProjects().find((x) => x.id === id); return p ? `${p.code}, ${p.title}` : l?.kind === "meta" ? "Self-checks of the factory" : l?.lab ? v.m.labName(v.m.labKey(l.lab)) : id; };
     const word = (r: any) => plural(r.n, TASK_WORD[r.type] || r.type.replace(/_/g, " ") + " task");
     return `<details class="start" data-key="start"><summary>${total ? `${plural(total, "task is", "tasks are")} ready to run. See what would start` : "Nothing is ready to run"}</summary>${parts.map(({ v, ready, out }) => {
@@ -115,40 +130,38 @@ export class Pages {
         ready.length ? `<p><button class="go" data-action="pilot"${this.fac(v.m)} data-confirm="Start ${esc(this.facName(v.m))} now? It runs AI agents and costs money.">Start ${esc(this.facName(v.m))}</button> <span class="mut">${known || !blind ? `About ${dollars(known)}${blind ? " plus the part with no known cost" : ""}, guessed from past runs. ` : ""}These tasks can queue more work. It runs until nothing is left or you stop it.${v.m.cfg.autostart ? " You do not have to press this: queued studies also start by themselves within ten minutes. “Leave out” stops that." : ""}</span></p>` : ""}</div>`; }).join("")}</details>`;
   }
 
-  paces(vs: View[]): Map<string, Pace> { return new Map(vs.flatMap((v) => [...v.pace])); }
-
   needs(v: View, id: string): string { return v.asks.filter((g) => g.main.project === id).map((g) => this.ask(v, g)).join(""); }
 
-  // one card for one study. Everything else that is open about it is folded behind the first question.
+  // one question of one study. Everything else that is open about it is folded behind it.
   ask(v: View, g: Group): string {
-    const p = v.projects.find((x) => x.id === g.main.project), id = g.main.project, lab = p ? v.m.labName(p.lab) : v.m.ledgerProjects().find((x) => x.id === id)?.title || "";
-    const old = v.m.points(id).filter((x) => !x.live && /^a newer analysis/.test(x.why)).length;
-    const top = `<p class="meta kind"><b>${g.kind === "fault" ? `<span class="fault">Fault</span>` : KIND[g.kind]}</b>${p ? ` at ${esc(STAGES[p.belt][p.at].name)}` : `. ${esc(lab)}`}${g.since ? `, waiting ${ago(g.since)}` : ""}</p>`;
-    const also = g.also.map((c) => `<details data-key="also-${esc(c.key)}"><summary>Also open: ${esc(c.words?.title || (c.point ? explain(v.m, p, c).title : "the start of its main study"))}</summary>${this.card(v, c, `<p class="lb">${KIND[kindOf(c)]}</p>`)}</details>`).join("");
-    return this.card(v, g.main, top, `${also}${old ? `<p class="mut s">${plural(old, "older question")} about this study ${old === 1 ? "is" : "are"} overtaken: a newer analysis has replaced the run. See <a href="/notes">older notes</a>.</p>` : ""}`);
+    const id = g.main.project, p = v.projects.find((x) => x.id === id), old = v.m.points(id).filter((x) => !x.live && /^a newer analysis/.test(x.why)).length;
+    const also = g.also.map((c) => `<details data-key="also-${esc(v.m.cfg.name)}-${esc(c.key)}"><summary>Also open: ${esc(c.words?.title || (c.point ? explain(v.m, p, c).title : "the start of its main study"))}</summary>${this.card(v, c)}</details>`).join("");
+    return this.card(v, g.main, `${also}${old ? `<p class="mut">${plural(old, "older question")} about this study ${old === 1 ? "is" : "are"} overtaken: a newer analysis has replaced the run. See <a href="/notes">older notes</a>.</p>` : ""}`);
   }
 
-  card(v: View, c: Card, top: string, after = ""): string {
-    const p = v.projects.find((x) => x.id === c.project), pt = c.point, w = c.words, d = c.design, f = this.fac(v.m), key = `card-${c.key}`, kind = kindOf(c), open = (h: string) => `<article class="point q ${kind}" data-key="${esc(key)}">${top}<h3 class="ask">${esc(h)}</h3>`;
-    const again = c.repeats.length ? ` It also closes ${c.repeats.length === 1 ? "one older copy" : `${c.repeats.length} older copies`} of this question.` : "";
+  // The buttons are the choices of the ledger, all of them and nothing else. words.json may give one a plainer label; then the words of the factory stand under it.
+  card(v: View, c: Card, after = ""): string {
+    const p = v.projects.find((x) => x.id === c.project), pt = c.point, w = c.words, d = c.design, f = this.fac(v.m), key = `card-${v.m.cfg.name}-${c.key}`, up = (o: string) => o[0].toUpperCase() + o.slice(1);
+    const wrap = (h: string, lead: string, choices: string, more = "") => `<article class="point ${kindOf(c)}" data-key="${esc(key)}" data-of="${esc(c.project)}"><h3 class="ask" tabindex="-1">${esc(h)}</h3>${lead}${choices ? this.mute(v.m, `<ul class="an">${choices}</ul>`) : ""}${this.mute(v.m, more)}${after}</article>`;
+    const choice = (button: string, help: string) => `<li>${button}${help ? `<p>${help}</p>` : ""}</li>`;
     if (d) {
-      const n = Math.min(50, d.trials - d.done), id = c.project, more = d.done > 0;
-      const ask = `This approves the plan and starts ${plural(n, "run")} now. ${w?.start || "They cost real money."}\n\nType ${id} to start.`;
-      return `${open(this.askOf(v, c))}<p>${esc(w?.text || (more ? `${num(d.done)} of ${num(d.trials)} runs are done. Nothing more runs until you say so.` : `The plan has ${num(d.trials)} runs and the AI reviewer accepted it.`))}</p>
-        <dl><dt><button class="go" data-action="start" data-project="${esc(id)}" data-item="${esc(c.key)}" data-type="${esc(ask)}"${f}>${more ? "Run" : "Start"} ${plural(n, "run")}</button></dt><dd>${esc(`${w?.start ? w.start + " " : "Nobody has estimated what this costs. "}Only this study runs, and it stops after ${n === 1 ? "it" : `these ${num(n)}`}. You type ${id} to confirm.`)}</dd><dt><button data-action="later" data-item="${esc(c.key)}"${f}>Not now</button></dt><dd>${esc(w?.later || "Nothing runs and nothing waits for it. It moves to the list of waiting projects.")}</dd></dl>${after}</article>`;
+      const n = Math.min(50, d.trials - d.done), id = c.project, more = d.done > 0, ask = `This approves the plan and starts ${plural(n, "run")} now. ${w?.start || "They cost real money."}\n\nType ${id} to start.`;
+      return wrap(this.askOf(v, c), `<p>${esc(w?.text || (more ? `${num(d.done)} of ${num(d.trials)} runs are done. Nothing more runs until you say so.` : `The plan has ${num(d.trials)} runs and the AI reviewer accepted it.`))}</p>`,
+        choice(`<button data-action="start" data-project="${esc(id)}" data-item="${esc(c.key)}" data-type="${esc(ask)}"${f}>${more ? "Run" : "Start"} ${plural(n, "run")}</button>`, esc(`${w?.start ? `${w.start} ` : "Nobody has estimated what this costs. "}Only this study runs, and it stops after ${n === 1 ? "it" : `these ${num(n)}`}. You type ${id} to confirm.`))
+        + choice(`<button data-action="later" data-item="${esc(c.key)}"${f}>Not now</button>`, esc(w?.later || "Nothing runs and nothing waits for it. It moves to the list of waiting studies.")));
     }
-    const ans = (choice: string, label: string, main: boolean, note = "", confirm = "") => `<button${main ? ' class="go"' : ""} data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(choice)}" data-sha="${esc(pt.body_sha || "")}"${note ? ` data-note="${esc(note)}"` : ""}${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${f}>${esc(label)}</button>`;
-    if (w?.buttons?.length && pt.options?.length && w.buttons.every((b) => pt.options.includes(b.choice)))
-      return `${open(w.title)}<p>${esc(w.text)}</p><dl>${w.buttons.map((b) => `<dt>${ans(b.choice, b.label, !!b.main, b.note, b.confirm)}</dt><dd>${esc(b.help)}${esc(again)}</dd>`).join("")}</dl>${this.direction(v.m, pt, key, w.example)}${after}</article>`;
-    const e = explain(v.m, p, c), said = (pt.options || []).length > 0, t = pt.task, up = (o: string) => o[0].toUpperCase() + o.slice(1);
-    const fold = (x: Fold) => `<details data-key="${esc(key)}-${x.key}"><summary>${esc(x.title || `The ${plural(x.runs!.length, "failed run")}`)}</summary>${x.text ? `<p class="pre s">${esc(x.text)}</p>` : ""}${x.runs ? `<ul class="plain s">${x.runs.map((r) => `<li><a href="/run/${esc(r.id)}">${longDay(r.t)}</a> ${esc(r.why)}<br><span class="mut mono">${esc(r.exact.replace(/\s+/g, " ").slice(0, 300) || "no message")}</span></li>`).join("")}</ul>` : ""}</details>`;
-    const opts = (pt.options || []).map((o: string) => { const good = o === pt.body?.recommendation;
-      return `<dt>${ans(o, up(o), good, "", /^stop/i.test(o) ? `Answer “${o}”?` : "")}</dt><dd>${good ? "<b>Recommended by the factory.</b> " : ""}${esc(e.effect[o] || "The ledger does not say what this does or costs.")}</dd>`; }).join("");
-    const task = t ? (WEB_TASK.requeue.includes(t.status) ? `<dt><button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button></dt><dd>The same task runs once more. Nobody has estimated what this costs.</dd>` : "") + (WEB_TASK.cancel.includes(t.status) ? `<dt><button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button></dt><dd>This task does not run. The study stays.</dd>` : "") : "";
-    const free = pt.record && !said ? `<button data-action="answer" data-free data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${f}>Close with this note</button>` : "";
-    return `${open(e.title)}${e.lead.map((x) => `<p${e.full ? ' class="pre"' : ""}>${esc(x)}</p>`).join("")}${e.folds.map(fold).join("")}${again ? `<p class="mut">${esc(again.trim())}</p>` : ""}${opts || task ? `<dl>${opts}${task}</dl>` : ""}${
-      pt.record ? `${e.hint ? `<p class="hint1">${esc(e.hint)}</p>` : ""}<div class="opts"><input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(e.title)}" placeholder="${said ? "Note (optional)" : "Your note"}">${free}</div>` : ""}${this.direction(v.m, pt, key)}${
-      pt.sign_command ? `<p>Sign it in your own terminal.<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code></p>` : ""}${after}</article>`;
+    const e = explain(v.m, p, c), opts: string[] = pt.options || [], t = pt.task, told = new Map((w?.buttons || []).map((b) => [b.choice, b])), silent = !opts.some((o) => told.get(o)?.help || e.effect[o]);   // silent: no choice says what it does
+    const own = opts.map((o) => { const b = told.get(o), good = o === e.best, confirm = b?.confirm || (/^stop/i.test(o) ? `Answer “${o}”?` : "");
+      return choice(`<button${good ? ' class="go"' : ""} data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${b?.note ? ` data-note="${esc(b.note)}"` : ""}${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${f}>${esc(up(b?.label || o))}</button>`,
+        `${good ? `<b>Recommended by the factory.</b> ${e.reason ? `${esc(e.reason)} ` : ""}` : ""}${esc(b?.help || e.effect[o] || (silent ? "" : "The ledger does not say what this does or costs."))}${b?.label && b.label.toLowerCase() !== o.toLowerCase() ? ` In the factory’s words: “${esc(o)}”.` : ""}${b?.note ? ` Sends the note “${esc(b.note)}”. Your own note goes with it.` : ""}`); }).join("");
+    const task = t ? (WEB_TASK.requeue.includes(t.status) ? choice(`<button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button>`, "The same task runs once more. Nobody has estimated what this costs.") : "") + (WEB_TASK.cancel.includes(t.status) ? choice(`<button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button>`, "This task does not run. The study stays.") : "") : "";
+    const fold = (x: Fold) => `<details data-key="${esc(key)}-${x.key}"><summary>${esc(x.title || `The ${plural(x.runs!.length, "failed run")}`)}</summary>${x.text ? `<p class="pre">${esc(x.text)}</p>` : ""}${x.runs ? `<ul class="plain">${x.runs.map((r) => `<li><a href="/run/${esc(r.id)}">${longDay(r.t)}</a> ${esc(r.why)}<br><span class="mut mono">${esc(r.exact.replace(/\s+/g, " ").slice(0, 300) || "no message")}</span></li>`).join("")}</ul>` : ""}</details>`;
+    const none = opts.length ? "" : `<p class="without">${pt.sign_command ? "This is signed in your own terminal, not here." : `The factory wrote no choices for this question.${pt.record ? " You can close it with a note." : ""}`}</p>`, title = w?.title || e.title;
+    const text = w ? `<p>${esc(w.text)}</p>` : e.full ? e.lead.map((x) => `<p class="pre">${esc(x)}</p>`).join("") : e.lead.length ? `<p>${esc(e.lead.join(" "))}</p>` : "";
+    const note = pt.record ? (opts.length ? `<details data-key="${esc(key)}-add"${e.hint && !w ? " open" : ""}><summary>Add a note</summary>${e.hint && !w ? `<p>${esc(e.hint)}</p>` : ""}<div class="opts"><input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(title)}" placeholder="Sent with your answer"></div></details>`
+      : `<div class="opts"><input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(title)}" placeholder="Your note"><button data-action="answer" data-free data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${f}>Close with this note</button></div>`) : "";
+    return wrap(title, `${text}${none}`, own + task, `${silent && opts.length ? `<p class="mut">The ledger does not say what ${opts.length === 1 ? "this choice does or costs" : "these choices do or cost"}.</p>` : ""}${!e.best && e.reason ? `<p><b>No recommendation.</b> ${esc(e.reason)}</p>` : ""}${e.nothing ? `<p><b>If you do nothing:</b> ${esc(e.nothing)}</p>` : ""}${pt.sign_command ? `<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code>` : ""}${
+      c.repeats.length ? `<p class="mut">An answer also closes ${c.repeats.length === 1 ? "one older copy" : `${c.repeats.length} older copies`} of this question.</p>` : ""}${note}${this.direction(v.m, pt, key, w?.example)}${e.folds.map(fold).join("")}`);
   }
 
   // neither option fits: your own words, and the stage from which the work goes on with them (software lab)
@@ -161,17 +174,23 @@ export class Pages {
       <p class="mut">The lab works on from that stage with your words and the open problems. An earlier stage repeats more of the work. A new wish belongs to Requirements.</p></details>`;
   }
 
+  // what a question holds up, what each choice does, the recommendation and what happens without an answer (points since 2026-12-28)
+  advice(pt: any): string {
+    const effects = Object.entries(pt.effects || {}).map(([o, e]) => `<dt>${esc(o)}</dt><dd>${esc(e)}</dd>`).join("");
+    return `<p>Holds up: ${esc(pt.blocks || "")}</p>${effects ? `<dl>${effects}</dl>` : ""}<p>${pt.recommendation ? `Recommendation: <b>${esc(pt.recommendation)}</b>. ` : "No recommendation. "}${esc(pt.reason)}</p><p class="mut">If you do nothing: ${esc(pt.if_nothing || "")}</p>`;
+  }
+
   // a question as the factory wrote it, with every button that the factory accepts
   plainPoint(m: Model, pt: any, top: string, key: string, again = ""): string {
-    const f = this.fac(m), q = String(pt.question || ""), short = String(pt.short || ""), said = (pt.options || []).length > 0, t = pt.task;
-    const opts = (pt.options || []).map((o: string) => `<button data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${/^stop/i.test(o) ? ` data-confirm="Answer “${esc(o)}”?"` : o === pt.default ? ' class="go"' : ""}${f}>${esc(o[0].toUpperCase() + o.slice(1))}</button>`).join("");
+    const f = this.fac(m), held = !!pt.held, q = String(pt.question || ""), short = String(pt.short || ""), said = (pt.options || []).length > 0, t = pt.task;
+    const opts = (pt.options || []).map((o: string) => `<button data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${/^stop/i.test(o) ? ` data-confirm="Answer “${esc(o)}”?"` : o === (pt.reason ? pt.recommendation : pt.default) ? ' class="go"' : ""}${f}>${esc(o[0].toUpperCase() + o.slice(1))}</button>`).join("");
     const tasks = t ? (WEB_TASK.requeue.includes(t.status) ? `<button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button>` : "") + (WEB_TASK.cancel.includes(t.status) ? `<button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button>` : "") : "";
     const free = pt.record && !said ? `<button data-action="answer" data-free data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${f}>Close with this note</button>` : "";
-    return `<article class="point q${pt.live ? "" : " gone"}" data-key="${esc(key)}">${top}<h3>${esc(short)}</h3>${pt.live ? "" : `<p class="mut">Probably settled: ${esc(pt.why)}.</p>`}${q && q !== short ? `<p>${esc(firstLine(q, 420))}</p>${q.length > 420 ? `<details data-key="${esc(key)}-q"><summary>Full text</summary><p class="pre">${esc(q)}</p></details>` : ""}` : ""}${
-      pt.default ? `<p class="mut">The factory would choose: ${esc(pt.default)}</p>` : ""}${again ? `<p class="mut">${esc(again.trim())}</p>` : ""}${
-      pt.record ? `<div class="opts">${opts}${tasks}<input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(short)}" placeholder="${said ? "Note (optional)" : "Your note"}">${free}</div>` : ""}${
-      this.direction(m, pt, key)}${
-      pt.sign_command ? `<p>Sign it in your own terminal.<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code></p>` : ""}</article>`;
+    return this.mute(m, `<article class="point q${pt.live ? "" : " gone"}" data-key="${esc(key)}" data-of="${esc(pt.project)}">${top}<h3>${esc(short)}</h3>${pt.live ? "" : `<p class="mut">${held ? "Not asked now" : "Probably settled"}: ${esc(pt.why)}.</p>`}${q && q !== short ? `<p>${esc(firstLine(q, 420))}</p>${q.length > 420 ? `<details data-key="${esc(key)}-q"><summary>Full text</summary><p class="pre">${esc(q)}</p></details>` : ""}` : ""}${
+      pt.reason ? this.advice(pt) : pt.default ? `<p class="mut">The factory would choose: ${esc(pt.default)}</p>` : ""}${again ? `<p class="mut">${esc(again.trim())}</p>` : ""}${
+      pt.record && !held ? `<div class="opts">${opts}${tasks}<input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(short)}" placeholder="${said ? "Note (optional)" : "Your note"}">${free}</div>` : ""}${
+      held ? "" : this.direction(m, pt, key)}${
+      pt.sign_command ? `<p>Sign it in your own terminal.<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code></p>` : ""}</article>`);
   }
 
   // ---------- findings ----------
@@ -186,37 +205,51 @@ export class Pages {
     return `<b>At ${esc(stageWord(p.belt, p.at))}.</b>${v.m.stats.queued().get(p.id) ? " Its next task is ready to run." : ""}${last}`;
   }
 
-  putOff(v: View, p: Proj): string { const k = Object.keys(v.m.later()).find((x) => p.design && x === `design:${p.design.id}:${p.design.sha}`); return k ? ` You put it off. <button class="ln" data-action="back" data-item="${esc(k)}"${this.fac(v.m)}>Ask me again</button>` : ""; }
-  below(vs: View[]): string {   // everything under the first screen
-    const rs = this.rows(vs), by = new Map(rs.map((r) => [r.id, r])), wait = vs.flatMap((v) => v.projects.filter((p) => p.state === "pause").map((p) => ({ p, r: by.get(p.id)!, state: this.stateLine(v, p).replace(/<\/?b>/g, "") + this.putOff(v, p) }))).sort((a, b) => b.p.last - a.p.last);
+  putOff(v: View, p: Proj): string { const k = Object.keys(v.m.later()).find((x) => p.design && x === `design:${p.design.id}:${p.design.sha}`); return k ? this.mute(v.m, ` You put it off. <button class="ln" data-action="back" data-item="${esc(k)}"${this.fac(v.m)}>Ask me again</button>`) : ""; }
+  sinceBody(vs: View[]): string {
     const from = dayStart(Date.now() / 1000, -1), seen: Seen[] = vs.map((v) => ({ m: v.m, projects: v.projects, stuck: new Set(v.asks.filter((g) => [g.main, ...g.also].some((c) => (c.created || (c.design ? g.since : 0)) >= from)).map((g) => g.main.project)) }));
-    return `${found(rs)}${waiting(wait, vs.reduce((a, v) => a + v.projects.filter((p) => p.state === "stop").length, 0))}${sinceThen(seen, this.foot(vs))}`;
+    return sinceThen(seen, this.foot(vs));
   }
   foot(vs: View[]): string {
     const lab = vs.filter((v) => v.m.views.overview?.pack !== "software"), done = lab.reduce((a, v) => a + v.projects.filter((p) => p.belt === "r" && p.state === "done").length, 0), live = this.openNotes().filter((x) => x.pt.live).length, gone = this.models.reduce((a, m) => a + m.retired().size, 0);
     const paid = lab.reduce((a, v) => a + v.m.one("SELECT COALESCE(SUM(u.cost_usd), 0) AS s FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE COALESCE(p.kind, '')!='experiment'").s, 0);
-    return `${done ? `A finished report has cost about ${dollars(paid / done)} on average, with lab work and stopped projects included. ` : ""}${this.main.words.foot ? `${esc(this.main.words.foot)} ` : ""}${live ? `<a href="/notes">${plural(live, "older note")}</a> ${live === 1 ? "is" : "are"} still open.` : `<a href="/notes">Older notes</a>`}${gone ? ` ${plural(gone, "entry", "entries")} of a test accident ${gone === 1 ? "is" : "are"} not shown. Their cost is in the totals.` : ""}`;
+    return `${done ? `A finished report has cost about ${dollars(paid / done)} on average, with lab work and stopped projects included. ` : ""}${this.main.words.foot ? `${esc(this.main.words.foot)} ` : ""}${live ? `<a href="/notes">${plural(live, "older note")}</a> ${live === 1 ? "is" : "are"} still open.` : `<a href="/notes">Older notes</a>`}${gone ? ` ${plural(gone, "entry", "entries")} of a test accident ${gone === 1 ? "is" : "are"} not shown. Their cost is in the totals.` : ""} <span class="nb">Picture of the factory: <button type="button" class="ln" data-save="png">PNG</button>, <button type="button" class="ln" data-save="svg">SVG</button></span>`;
   }
 
-  overview(): string {
-    const vs = this.views();
-    return this.page("Vegapunk", `<h1 class="vh">The factory</h1><div data-frag="/frag/alarm">${this.alarm(vs)}</div><section class="first" aria-label="The factory now"><div class="stage1"><div data-plate data-frag="/frag/plate">${this.drawing(vs)}</div><p class="key">Each stack is a study on the belt of its lab. The higher, the more it has cost. Red needs you, blue runs, grey waits, white is finished. <span class="nb">Save the picture: <button type="button" class="ln" data-save="png">PNG</button> <button type="button" class="ln" data-save="svg">SVG</button></span></p></div>
-      <aside class="details" data-details tabindex="-1" aria-label="Details"><button type="button" class="ln shut" data-pick="close" hidden>Close</button><div data-details-body aria-live="polite" hidden></div><div data-details-rest data-frag="/frag/needs">${this.asking(vs)}</div></aside></section><div data-frag="/frag/below">${this.below(vs)}</div><script src="/static/pick.js" defer></script>`, "/");
+  // a page in the frame: the views on the left, the chosen study on the right. The address names both.
+  framed(title: string, active: string, o: { label: string; views: View1[]; view: string; study: string; first: string; under?: string; over?: string; more?: string }, vs: View[]): string {
+    let id = o.study, side = id ? this.side(id, vs) : null; if (side === null) { id = o.first; side = this.side(id, vs) || ""; }
+    return this.page(title, `<h1 class="vh">${title === "Vegapunk" ? "The factory" : esc(title)}</h1><div data-frag="/frag/alarm">${this.alarm(vs)}</div>${o.over || ""}${frame({ ...o, side, study: id, url: `/frag/side/${id || "none"}` })}<script src="/static/pick.js" defer></script>`, active);
   }
+  // Home: the chosen visualization, the other ones when they are asked for, and the plain list of questions
+  overview(view = "", study = "", chosen = "", favourites = ""): string {
+    const vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs), c = choice(chosen, favourites), first = c.first || "questions", now = view === "questions" || (Object.hasOwn(VIEWS, view) && VIEWS[view].draw) ? view : first;
+    const views: View1[] = [...c.tabs, ...(now !== "questions" && !c.tabs.includes(now) ? [now] : [])].map((id) => VIEWS[id]).map((v) => ({ id: v.id, name: v.name, frag: `/frag/view/${v.id}`, lazy: true, html: v.id === now ? this.drawn(v.id, vs, rs, d)! : "" }));
+    return this.framed("Vegapunk", "/", { label: "View of the factory", view: now, study: this.find(study, rs, d), first: d.live[0]?.id || "", views: [...views, { id: "questions", name: "Questions", frag: "/frag/questions", html: questions(d) }], over: c.lost.length ? `<p class="left-out">${esc(c.lost.map((id) => VIEWS[id].name).join(", "))} ${c.lost.length === 1 ? "is" : "are"} left out. <a href="/views">See why</a></p>` : "", more: `<a class="more" href="/views">All views (${Object.keys(VIEWS).length})</a>` }, vs);
+  }
+  // The catalog. A preview is drawn when it comes near the screen (static/app.js), so the page itself draws none.
+  shelfOfViews(chosen = "", favourites = ""): string {
+    const c = choice(chosen, favourites), xs = Object.values(VIEWS); if (!xs.length) return `<p class="none">No view is installed. Home shows the questions as a list.</p>`;
+    const good = xs.filter((v) => v.draw), order = [...c.tabs.map((id) => VIEWS[id]), ...good.filter((v) => !c.tabs.includes(v.id))], bad = xs.filter((v) => !v.draw);
+    return `<ul class="cat">${order.map((v) => { const first = v.id === c.first, tab = c.tabs.includes(v.id); return `<li data-id="${esc(v.id)}"><a class="shot" href="/?view=${esc(v.id)}" data-shot="/frag/shot/${esc(v.id)}" tabindex="-1" aria-hidden="true"></a><h2><a href="/?view=${esc(v.id)}">${esc(v.name)}</a></h2><p>${esc(v.what)}</p><details data-key="view-${esc(v.id)}"><summary>What it shows</summary><p>${esc(v.shows)}</p><p><b>Not shown:</b> ${esc(v.lacks)}</p></details>
+      <p class="use"><button type="button" data-use="${esc(v.id)}" aria-pressed="${first}">Start page</button><button type="button" data-fav="${esc(v.id)}" aria-pressed="${tab}"${first ? " disabled" : ""}>Tab on Home</button></p></li>`; }).join("")}</ul>${bad.length ? `<section class="group"><h2>Left out</h2><p class="mut">These views break a rule or an error stops them. The others are not affected.</p><ul class="plain">${bad.map((v) => `<li><b>${esc(v.name)}</b> ${esc(v.why)}</li>`).join("")}</ul></section>` : ""}`;
+  }
+  catalog(chosen = "", favourites = ""): string { return this.page("Views", `<div class="top"><div><h1>Views</h1><p>Pictures of the factory, all with its state of now. Home starts with one and has up to ${MOST} as tabs. This browser remembers your choice.</p></div></div><div data-frag="/frag/views">${this.shelfOfViews(chosen, favourites)}</div>`, "/"); }
+  // one preview. The state is the expensive part, so all previews of a few seconds share it.
+  shared: { at: number; s: State } | null = null;
+  shot(id: string): string | null { if (!Object.hasOwn(VIEWS, id)) return null; const t = Date.now(); if (!this.shared || t - this.shared.at > 10_000) this.shared = { at: t, s: this.state() }; return preview(VIEWS[id], this.shared.s); }
 
   // ---------- all studies ----------
-  studiesBody(): string {
-    const vs = this.views(), rs = this.rows(vs), by = new Map(vs.flatMap((v) => v.projects.map((p) => [p.id, { v, p }] as const))), rank = ["you", "run", "pause", "done", "stop"], labs = [...new Set(rs.filter((r) => !r.outside).map((r) => r.labKey))], out = rs.filter((r) => r.outside);
-    const line = (r: Row) => { const x = by.get(r.id); return `<tr><td><b>${esc(r.code)}</b></td><td><a href="${esc(r.href)}">${esc(r.question)}</a></td><td>${x ? (r.state === "you" ? `<b class="needs">Needs you</b> at ${esc(r.stage)}` : r.state === "run" ? `<b class="runs">Running</b> at ${esc(r.stage)}` : r.state === "done" ? `<b>${esc(r.outcome ? OUTCOME[r.outcome] : "Finished")}</b>` : dot(this.stateLine(x.v, x.p)) + this.putOff(x.v, x.p)) : `<b>${esc(r.outcome ? OUTCOME[r.outcome] : "")}</b>`}</td><td class="n">${esc(r.costText)}</td></tr>`; };
-    const table = (xs: Row[]) => `<div class="wide"><table class="list"><thead><tr><th>Study</th><th>Question</th><th>Where it stands</th><th class="n">Cost</th></tr></thead><tbody>${[...xs].sort((a, b) => rank.indexOf(a.state) - rank.indexOf(b.state) || b.finished - a.finished || b.last - a.last).map(line).join("")}</tbody></table></div>`;
-    return `<div class="top"><div><h1>${count(rs.length)} ${rs.length === 1 ? "study" : "studies"}</h1></div></div>${labs.map((k) => { const xs = rs.filter((r) => !r.outside && r.labKey === k), end = xs.filter((r) => r.state === "stop"), open = xs.filter((r) => r.state !== "stop");
-      return `<section class="part" id="${esc(k)}"><h2>${esc(xs[0].lab)}</h2><div>${open.length ? table(open) : ""}${end.length ? `<details data-key="ended-${esc(k)}"><summary>${plural(end.length, "study", "studies")} ended early</summary>${table(end)}</details>` : ""}</div></section>`; }).join("")}${
-      out.length ? `<section class="part"><h2>Outside the factory</h2><div><p class="mut">Run by hand, without the factory’s checks.</p>${table(out)}</div></section>` : ""}<section class="part" id="ready"><h2>Ready to run</h2><div>${this.start(vs) || `<p class="mut">${vs.length && vs.every((v) => v.m.stopped()) ? "The factory is stopped." : "Nothing is ready to run."}</p>`}</div></section>`;
+  studyList(by: "state" | "lab", vs = this.views()): string { const rs = this.rows(vs); return studies(rs, this.front(vs, rs), by); }
+  studies(view = "", study = ""): string {
+    const vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs);
+    return this.framed("Studies", "/studies", { label: "Order of the studies", view, study: this.find(study, rs, d), first: d.live[0]?.id || rs[0]?.id || "",
+      views: [{ id: "state", name: "By state", frag: "/frag/bystate", html: studies(rs, d, "state"), list: true }, { id: "lab", name: "By lab", frag: "/frag/bylab", html: studies(rs, d, "lab"), list: true }],
+      under: `<section class="group" id="ready"><h2>Ready to run</h2><div data-frag="/frag/start">${this.start(vs)}</div></section><div data-frag="/frag/since">${this.sinceBody(vs)}</div>` }, vs);
   }
-  studies(): string { return this.page("Studies", `<div data-frag="/frag/studies">${this.studiesBody()}</div>`, "/studies"); }
 
   // ---------- older notes ----------
-  openNotes(): { m: Model; pt: any }[] { return this.models.flatMap((m) => (m.viewError ? [] : m.points().filter((p) => !m.isCard(p)).map((pt) => ({ m, pt })))); }
+  openNotes(): { m: Model; pt: any }[] { return this.models.flatMap((m) => m.points().filter((p) => !m.isCard(p)).map((pt) => ({ m, pt }))); }
   notesBody(project = ""): string {
     const all = this.openNotes().filter((x) => !project || x.pt.project === project), live = all.filter((x) => x.pt.live), gone = all.filter((x) => !x.pt.live);
     const one = ({ m, pt }: { m: Model; pt: any }) => this.plainPoint(m, pt, `<p class="lb"><a href="/project/${esc(pt.project)}">${esc(pt.title)}</a>${pt.created ? ` · ${longDay(pt.created)}` : ""}</p>`, `note-${m.cfg.name}-${pt.record ?? pt.id}`);
@@ -225,16 +258,10 @@ export class Pages {
   notes(): string { return this.page("Older notes", `<div class="top"><div><h1>Older notes</h1><p>Old questions and messages. No study that is under way waits for them.</p></div></div><div class="notes" data-frag="/frag/notes">${this.notesBody()}</div>`); }
 
   // ---------- results ----------
-  resultsBody(): string {   // plain on purpose: the page reads rows.ts alone, so a new layout replaces only this function
-    const rs = this.rows(), all = rs.filter((r) => r.state === "done" && !r.outside && r.kind !== "e").sort((a, b) => b.finished - a.finished), xs = rs.filter((r) => r.kind === "e").sort((a, b) => Number(b.checked) - Number(a.checked) || b.last - a.last), out = rs.filter((r) => r.outside);
-    const left = all.filter((r) => ["open", "untested", "unknown"].includes(r.outcome)).length, got = all.length - left, firm = all.filter((r) => r.checked && r.outcome !== "open" && (LEVEL[r.evidence as "weak"] || 0) > 1).length;
-    const head = all.length ? `${count(got)} ${got === 1 ? "answer" : "answers"} so far${firm ? `, ${count(firm).toLowerCase()} of them on firmer ground` : ""}.${left ? ` ${count(left)} finished ${left === 1 ? "study" : "studies"} left the question open.` : ""}` : "No finished study yet.";
-    const one = (r: Row) => { const pic = `${figure(r.figure)}${squares(r.squares)}${r.caption ? `<figcaption>${esc(r.caption)}</figcaption>` : ""}`, more = `${r.why ? `<p>${esc(r.why)}</p>` : ""}${r.checkNote ? `<p class="mut">All key numbers: ${esc(r.checkNote)}.</p>` : ""}${pic ? `<figure>${pic}</figure>` : ""}`, none = r.kind === "e" ? "No summary yet." : "";
-      return `<article class="find"><div><h3><a href="${esc(r.href)}">${esc(r.question)}</a></h3><p class="meta"><b>${esc(r.code)}</b>, ${esc(r.lab)}</p></div><div><p class="ver${r.verdict.length > 34 ? " long" : ""}">${esc(r.verdict || none)}</p><p>${esc(r.rest)}</p>${more ? `<details data-key="res-${esc(r.id)}"><summary>${pic ? "Why, and the figure" : "Why"}</summary>${more}</details>` : ""}</div><dl class="mini"><dt>Outcome</dt><dd>${r.outcome ? OUTCOME[r.outcome] : `${esc(r.stage)}${r.count ? `, ${esc(r.count.replace("/", " of "))}` : ""}`}</dd>${r.kind === "e" ? "" : `<dt>Main number</dt><dd${r.check?.state === "differed" ? ' class="bad"' : ""}>${r.check ? CHECK_SHORT[r.check.state] : "Not recorded"}</dd><dt>Evidence</dt><dd>${strength(r.evidence)}</dd>`}<dt>Finished</dt><dd>${r.finished ? longDay(r.finished) : esc(r.dateText) || (r.kind === "e" && r.state !== "done" ? "not yet" : "not known")}</dd><dt>Cost</dt><dd>${esc(r.costText)}</dd></dl></article>`; };
-    const block = (h: string, note: string, list: Row[]) => (list.length ? `<section class="sec grid"><h2>${h}</h2><p class="note">${note}</p>${list.map(one).join("")}</section>` : "");
-    return `<div class="top"><div><h1>${head}</h1>${all.length ? `<p>Everything here is exploratory: good for choosing what to test next, not yet proof.</p>` : ""}</div></div>${block("Studies", "Newest first", all)}${block("Experiments", "Each square is one run, filled when the task was solved", xs)}${block("Outside the factory", "Run by hand, without the factory’s checks", out)}`;
+  results(view = "", study = ""): string {
+    const vs = this.views(), rs = this.rows(vs), got = results(rs), d = this.front(vs, rs), id = this.find(study, got, { live: [], rooms: [] }), first = LEVELS.flatMap((l) => got.filter((r) => level(r) === l.key))[0]?.id || "level:open";
+    return this.framed("Results", "/results", { label: "View of the results", view, study: d.live.some((s) => s.id === id) ? "" : id, first, views: [{ id: "shelf", name: "Shelf", frag: "/frag/shelf", html: shelf(rs) }, { id: "list", name: "List", frag: "/frag/list", html: list(rs), list: true }] }, vs);
   }
-  results(): string { return this.page("Results", `<div data-frag="/frag/results">${this.resultsBody()}</div>`, "/results"); }
 
   // a study that ran outside the factory, on the same kind of page
   other(id: string): string | null {
@@ -250,7 +277,7 @@ export class Pages {
     const m = this.where(id);
     if (!m) return null;
     const vs = this.views(), v = vs.find((x) => x.m === m)!;
-    return part === "head" ? this.projectHead(v, id) : part === "needs" ? this.needs(v, id) : part === "sum" ? this.projectSum(v, id) : part === "progress" ? this.projectPart(v, id, progress) : part === "context" ? this.projectPart(v, id, (m, p) => context(m, p, vs, (x) => this.see(x, vs))) : part === "more" ? this.projectMore(v, id) : null;
+    return part === "head" ? this.mute(m, this.projectHead(v, id)) : part === "needs" ? this.needs(v, id) : part === "sum" ? this.projectSum(v, id) : part === "progress" ? this.projectPart(v, id, progress) : part === "context" ? this.projectPart(v, id, (m, p) => context(m, p, vs, (x) => this.see(x, vs))) : part === "more" ? this.mute(m, this.projectMore(v, id)) : null;
   }
 
   // the question, small, and what the owner can do with the project
@@ -263,7 +290,7 @@ export class Pages {
       return `${top(row.kind === "lab" ? "Lab" : "Factory", esc(row.kind === "lab" ? m.labName(row.lab) : row.title), `${esc(row.kind === "lab" ? m.words.labs[row.lab]?.sub || row.title : "")}${c ? ` ${esc(spent(c.cost))} in ${plural(c.n, "run")} of its own.` : ""}`)}${kids.length ? kids.sort((a, b) => KIDS.indexOf(a.state) - KIDS.indexOf(b.state) || b.last - a.last).map((k) => `<div class="r"><a class="id" href="/project/${esc(k.id)}">${esc(k.code)}</a><span>${esc(k.title)}</span><span class="st">${k.state === "done" ? "<b>Finished.</b>" : k.state === "you" ? "<b>Needs you.</b>" : k.state === "run" ? "<b>Running.</b>" : this.stateLine(v, k)}</span><span class="c">${esc(spent(k.cost))}</span></div>`).join("") : `<p class="mut">No study yet.</p>`}${points(m.words.labs[m.labKey(row.lab)] || {}, (x) => this.see(x))}`;
     }
     const lab = m.ledgerProjects().find((x) => x.kind === "lab" && x.lab === p.lab), q = questionOf(p);
-    return `<p class="crumb"><a href="/">Home</a> / ${lab ? `<a href="/project/${esc(lab.id)}">${esc(m.labName(p.lab))}</a>` : esc(m.labName(p.lab))} / ${esc(p.code)}</p><div class="sid"><div>${meta(p, m.labName(p.lab), this.since(p, v.pace.get(id)))}<h1${q.length > 90 ? ' class="long"' : ""}>${esc(q)}</h1>${[p.title.endsWith("…") ? "" : p.title, p.ask].filter((x) => x && x !== q).map((x) => `<p>${esc(x)}</p>`).join("")}</div>${pause ? `<div class="act">${pause}</div>` : ""}</div>`;
+    return `<p class="crumb"><a href="/">Home</a> / ${lab ? `<a href="/project/${esc(lab.id)}">${esc(m.labName(p.lab))}</a>` : esc(m.labName(p.lab))} / ${esc(p.code)}</p><div class="sid"><div>${meta(p, this.since(p, v.pace.get(id), v.asks.find((g) => g.main.project === id)))}<h1${q.length > 90 ? ' class="long"' : ""}>${esc(q)}</h1>${[p.title.endsWith("…") ? "" : p.title, p.ask].filter((x) => x && x !== q).map((x) => `<p>${esc(x)}</p>`).join("")}</div>${pause ? `<div class="act">${pause}</div>` : ""}</div>`;
   }
 
   sum(label: string, head: string, why: string, more: string, pic: string): string {   // the one large sentence of the page
@@ -280,7 +307,7 @@ export class Pages {
     const m = v.m, p = v.projects.find((x) => x.id === id);
     if (!p) return "";
     const w = p.words, has = existsSync(m.reportFile(id)), secs = m.one("SELECT COALESCE(SUM(u.ended-u.started), 0) AS s FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=?", id).s;
-    const work = `${secs >= 86400 ? `${(secs / 86400).toFixed(1)} days` : esc(dur(secs))} of agent work`, breaks = m.one(`SELECT COUNT(*) AS n FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND ${PLANNED}`, id).n, cost: Fact = ["Cost", esc(spent(p.cost)), `${plural(p.runs, "run")}, ${p.failed - breaks} failed${breaks ? `, ${plural(breaks, "planned pause")}` : ""}`];
+    const work = `${secs >= 86400 ? `${(secs / 86400).toFixed(1)} days` : esc(dur(secs))} of agent work`, breaks = m.one(`SELECT COUNT(*) AS n FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND ${PAUSED}`, id).n, cost: Fact = ["Cost", esc(spent(p.cost)), `${plural(p.runs, "run")}, ${p.failed} failed${breaks ? `, ${plural(breaks, "planned pause")}` : ""}`];
     const read = has ? `<a class="btn" href="#report">Read the report</a>` : "", cells = squares((w.groups || []).map((g) => ({ label: g.label, ...m.solved(id, g.design, g.cells) })));
     const pic = figure(w.figure) + cells + (w.caption ? `<figcaption>${esc(w.caption)}</figcaption>` : cells ? `<figcaption>Each square is one run, filled when the task was solved.</figcaption>` : "");
     if (p.state === "done" && p.belt !== "e") {
@@ -303,7 +330,7 @@ export class Pages {
     const line = `<p class="say status ${p.state}"><b>${esc(state)}</b> at ${esc(at)}${p.count ? `, ${esc(p.count.replace("/", " of "))} runs done` : `, stage ${p.at + 1} of ${STAGES[p.belt].length}`}${for_}.${q?.rounds ? ` Sent back ${q.rounds === 1 ? "once" : `${num(q.rounds)} times`} at this stage.` : ""}</p>${p.fresh && w.state && !ok ? `<p class="mut">${esc(w.state)}</p>` : ""}`;
     const head = ok ? w.answer! : w.answer ? "Something changed since the last summary. The squares are up to date." : "No summary yet. The squares are up to date.";
     return `<section class="under">${line}<h2>Now</h2>${atWork(m, p)}</section>${ok || cells ? this.sum(label, head, ok ? w.why || "" : "", "", pic) : ""}${
-      facts([["Cost so far", esc(spent(p.cost)), `${plural(p.runs, "run")}, ${p.failed - breaks} failed${breaks ? `, ${plural(breaks, "planned pause")}` : ""}${p.cost.unknown ? `. ${plural(p.cost.unknown, "run")} without a known cost` : ""}`],
+      facts([["Cost so far", esc(spent(p.cost)), `${plural(p.runs, "run")}, ${p.failed} failed${breaks ? `, ${plural(breaks, "planned pause")}` : ""}${p.cost.unknown ? `. ${plural(p.cost.unknown, "run")} without a known cost` : ""}`],
         since ? ["Since the last accepted stage", esc(spent(since.cost)), `${plural(since.cost.n, "run")} since ${longDay(since.t)}`] : ["Work so far", secs ? work.replace(" of agent work", "") : "None", ""],
         p.belt === "s" ? ["Tests", tests?.cases ? `${num(Number(tests.cases) - Number(tests.failed || 0))} of ${num(Number(tests.cases))} passed` : "None yet", tests?.cases ? "In the last full check" : ""] : k ? ["Main number", k.value === null ? "No value" : figureText(k.value), CHECKED[k.state]] : ["Main number", "None yet", ""], ["Last run", p.last ? longDay(p.last) : "None", p.last ? "" : "No run yet"]])}`;
   }
@@ -333,7 +360,7 @@ export class Pages {
     const m = this.where(id);
     if (!m) return null;
     const vs = this.views(), v = vs.find((x) => x.m === m)!, p = v.projects.find((x) => x.id === id), g = `/frag/project/${esc(id)}`, src = p && existsSync(m.reportFile(id)) ? readFileSync(m.reportFile(id), "utf8") : "";
-    const more = `<section class="rows"><h2>Runs, tasks and records</h2><div data-frag="${g}/more">${this.projectMore(v, id)}</div></section>`, head = `<div data-frag="${g}/head">${this.projectHead(v, id)}</div>`;
+    const more = `<section class="rows"><h2>Runs, tasks and records</h2><div data-frag="${g}/more">${this.mute(m, this.projectMore(v, id))}</div></section>`, head = `<div data-frag="${g}/head">${this.mute(m, this.projectHead(v, id))}</div>`;
     if (!p) return this.page(m.one("SELECT title FROM projects WHERE id=?", id).title, `${head}<div class="single" data-frag="${g}/needs">${this.needs(v, id)}</div>${more}`);
     const nav = [["about", "About"], ["now", p.state === "you" ? "Needs you" : p.state === "done" ? "Answer" : p.state === "stop" ? "How it ended" : "Now"], ["progress", "Progress"], ["context", "Context"], ...(src ? [["report", "Report"]] : [])].map(([a, t]) => `<a href="#${a}"${a === "now" && p.state === "you" ? ' class="you"' : ""}>${t}</a>`).join("");
     return this.page(`${p.code} ${p.title}`, `${head}<nav class="jump" aria-label="Parts of this page">${nav}</nav>${about(m, p, (x) => this.see(x, vs))}<section class="part" id="now"><h2>Where it stands</h2><div class="single" data-frag="${g}/needs">${this.needs(v, id)}</div><div data-frag="${g}/sum">${this.projectSum(v, id)}</div></section>
@@ -350,7 +377,7 @@ export class Pages {
   // ---------- one run ----------
   run(id: string): string | null {
     if (!RUN_ID.test(id)) return null;
-    const sql = "SELECT u.*, t.project, t.type, t.stage FROM runs u JOIN tasks t ON t.id=u.task WHERE u.id=?", m = this.models.find((x) => x.one(sql, id)), r = m?.one(sql, id);
+    const sql = `SELECT u.*, ${PAUSED} AS paused, t.project, t.type, t.stage FROM runs u JOIN tasks t ON t.id=u.task WHERE u.id=?`, m = this.models.find((x) => x.one(sql, id)), r = m?.one(sql, id);
     if (!m || !r) return null;
     const dir = join(m.cfg.runs, id), read = (f: string, max = 200_000) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8").slice(0, max) : "");
     let blocked = 0;
@@ -360,14 +387,14 @@ export class Pages {
     });
     const tooling = parse(r.tooling), out = parse(r.structured), counts = Object.entries(parse(r.tool_calls)).filter(([, n]) => typeof n === "number").sort((a: any, b: any) => b[1] - a[1]);
     const trace = createHash("sha256").update(id).digest("hex").slice(0, 32), lf = m.cfg.langfuseProject ? `<a href="${esc(m.cfg.langfuseBase)}/project/${esc(m.cfg.langfuseProject)}/traces/${trace}">Langfuse trace</a>` : `Langfuse trace id ${trace}`;
-    const tries = m.all("SELECT id, outcome FROM runs WHERE task=? ORDER BY started, id", r.task), k = tries.findIndex((t) => t.id === id) + 1;
+    const tries = m.all(`SELECT u.id, CASE WHEN ${PAUSED} THEN 'paused' ELSE u.outcome END AS outcome FROM runs u WHERE u.task=? ORDER BY u.started, u.id`, r.task), k = tries.findIndex((t) => t.id === id) + 1;
     const beside = (op: string, d: string) => m.one(`SELECT u.id FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND (u.started ${op} ? OR (u.started=? AND u.id ${op} ?)) ORDER BY u.started ${d}, u.id ${d} LIMIT 1`, r.project, r.started, r.started, id)?.id;
     const prev = beside("<", "DESC"), next = beside(">", "ASC"), v = this.views().find((x) => x.m === m)!, p = v.projects.find((x) => x.id === r.project);
     const verdict = typeof out.verdict === "string" ? out.verdict : "", findings = Array.isArray(out.findings) ? out.findings : [], others = Object.fromEntries(Object.entries(out).filter(([key]) => !["handoff", "verdict", "findings"].includes(key)));
     const fold = (key: string, title: string, body: string) => `<details class="fold" data-key="${key}"><summary>${title}</summary>${body}</details>`, role = String(r.role).replace(/_/g, " ");
     return this.page(`Run of ${r.role}`, `<div${r.ended ? "" : " data-live-run"}></div><p class="crumb"><a href="/">Home</a> / <a href="/project/${esc(r.project)}">${esc(p?.code || r.project)}</a> / run</p>
-      <div class="top"><div><h1>${esc(role[0]?.toUpperCase() + role.slice(1))}: ${r.outcome === "passed" ? verdictOf(r) || "done" : r.outcome ? "failed" : "running"}</h1><p>${stamp(r.started)}. ${r.ended ? dur(r.ended - r.started) : `<time data-since="${Number(r.started)}">${span(Date.now() / 1000 - r.started)}</time> so far`}. ${r.cost_usd === null ? (r.ended ? "Cost not known." : "The cost is known when it ends.") : `${esc(usd(r.cost_usd))}.`}${tries.length > 1 ? ` Try ${k} of ${tries.length} for this task.` : ""}</p></div><nav class="act" aria-label="Runs of this project">${prev ? `<a class="btn" href="/run/${esc(prev)}">Earlier run</a>` : ""}${next ? `<a class="btn" href="/run/${esc(next)}">Later run</a>` : ""}</nav></div>
-      ${r.outcome && r.outcome !== "passed" ? `<section class="rows tight"><h2>What broke</h2><p class="say">${esc(broke(r))}</p>${r.reason ? fold("why", "The exact message", `<pre>${esc(r.reason)}</pre>`) : ""}</section>` : r.reason ? `<p class="mut">${esc(firstLine(r.reason, 400))}</p>` : ""}
+      <div class="top"><div><h1>${esc(role[0]?.toUpperCase() + role.slice(1))}: ${r.outcome === "passed" ? verdictOf(r) || "done" : r.paused ? "paused" : r.outcome ? "failed" : "running"}</h1><p>${stamp(r.started)}. ${r.ended ? dur(r.ended - r.started) : `<time data-since="${Number(r.started)}">${span(Date.now() / 1000 - r.started)}</time> so far`}. ${r.cost_usd === null ? (r.ended ? "Cost not known." : "The cost is known when it ends.") : `${esc(usd(r.cost_usd))}.`}${tries.length > 1 ? ` Try ${k} of ${tries.length} for this task.` : ""}</p></div><nav class="act" aria-label="Runs of this project">${prev ? `<a class="btn" href="/run/${esc(prev)}">Earlier run</a>` : ""}${next ? `<a class="btn" href="/run/${esc(next)}">Later run</a>` : ""}</nav></div>
+      ${r.outcome && r.outcome !== "passed" ? `<section class="rows tight"><h2>${r.paused ? "Why it stopped" : "What broke"}</h2><p class="say">${esc(broke(r))}</p>${r.reason ? fold("why", "The exact message", `<pre>${esc(r.reason)}</pre>`) : ""}</section>` : r.reason ? `<p class="mut">${esc(firstLine(r.reason, 400))}</p>` : ""}
       ${tries.length > 1 ? `<p class="facts">${tries.map((t, i) => (t.id === id ? `<b>Try ${i + 1}</b>` : `<a href="/run/${esc(t.id)}">Try ${i + 1}, ${esc(t.outcome || "running")}</a>`)).join(" ")}</p>` : ""}
       ${out.handoff || verdict || findings.length ? `<section class="rows"><h2>What it reported</h2>${verdict ? `<p class="say">Verdict: ${esc(verdictOf(r) || verdict)}</p>` : ""}${out.handoff ? `<p class="pre">${esc(out.handoff)}</p>` : ""}${findings.length ? `<ol class="findings">${findings.map((x: any) => `<li>${x?.severity ? `<b>${esc(x.severity)}.</b> ` : ""}${esc(x?.issue ?? (typeof x === "string" ? x : JSON.stringify(x)))}${x?.fix ? `<p class="mut">Fix: ${esc(x.fix)}</p>` : ""}</li>`).join("")}</ol>` : ""}</section>` : ""}
       <section class="rows"><h2>Behind it</h2>${Object.keys(others).length ? fold("out", "Other result fields", `<pre>${esc(JSON.stringify(others, null, 2).slice(0, 20000))}</pre>`) : ""}${calls.length ? fold("calls", `${plural(calls.length, "tool call")}${blocked ? `, ${blocked} blocked` : ""}`, `<ul class="plain mono">${calls.join("")}</ul>`) : ""}${fold("raw", "Raw details", `<div class="wide"><table class="kv"><tbody>${[
