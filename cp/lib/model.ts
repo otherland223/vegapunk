@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "./config.ts";
-import { pointTask, Stats, triage, type Cost } from "./stats.ts";
+import { DECIDES, ENDED, pointTask, Stats, triage, type Cost } from "./stats.ts";
 import { loadWords, type CardWords, type ProjectWords, type Words } from "./words.ts";
 
 export type State = "you" | "run" | "pause" | "stop" | "done";
@@ -151,11 +151,14 @@ export class Model {
   // every open point, with what the ledger knows about it. Nothing is dropped: what is not a card is on the notes page.
   points(project = ""): any[] {
     const gone = this.retired(), pts = ((this.views.points?.points || []) as any[]).filter((p) => (!project || p.project === project) && !gone.has(p.project) && !this.answered.has(p.record));
-    const projects = new Map(this.all("SELECT id, status, stage FROM projects").map((p) => [p.id, p]));
-    const task = this.db.prepare("SELECT id, status, type FROM tasks WHERE id=?"), rec = this.db.prepare("SELECT created, body FROM records WHERE id=?");
+    const projects = new Map(this.all("SELECT id, status, stage, kind FROM projects").map((p) => [p.id, p]));
+    const task = this.db.prepare("SELECT id, status, type FROM tasks WHERE id=?"), rec = this.db.prepare("SELECT created, stage, body FROM records WHERE id=?");
     const out = pts.map((p) => {
       const t = pointTask(p), row = t === null ? null : (task.get(t) as any) || null, r = p.record ? (rec.get(p.record) as any) : null;
-      return { ...p, task: row, created: r?.created ?? 0, body: parse(r?.body), status: projects.get(p.project)?.status, ...triage(p, projects.get(p.project), row, parse(r?.body), this.mainRun(p.project)) };
+      const at = projects.get(p.project), body = parse(r?.body), acts = DECIDES.test(String(body.action || "")), research = this.views.overview?.pack !== "software";
+      // decides: the study waits for this answer. settled: the study has ended, and the factory takes no answer any more
+      return { ...p, task: row, created: r?.created ?? 0, body, status: at?.status, settled: acts && ENDED.includes(at?.status),
+               decides: at?.kind !== "lab" && (acts || (!body.action && body.blocking === true && p.options?.length > 0)), ...triage(research ? { ...p, stage: r?.stage } : p, at, row, body, this.mainRun(p.project)) };
     }).sort((a, b) => (b.record || 0) - (a.record || 0));
     // the factory asks a round limit again each time it hits it: the newest one stands for all of them
     // Only the software pack closes a copy without an effect: the research pack takes any free answer as "ask me again".
@@ -169,11 +172,13 @@ export class Model {
     }
     // "nothing is planned, buy a round?" is no question while work is open, or while another question decides whether the study goes on.
     // The factory refuses that round too (refusal() in the research pack), so it is not offered. `held`: it may come back.
-    const open = this.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE project=? AND status IN ('queued','ready','running','hold','quarantine')");
+    const seen = new Set<string>(), open = this.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE project=? AND status IN ('queued','ready','running','hold','quarantine')");
     for (const p of out) {
-      if (!p.live || !/^idle:/.test(String(p.body.action || ""))) continue;
-      const n = Number((open.get(p.project) as any).n), first = n ? null : out.find((q) => q !== p && q.live && q.project === p.project && !/^idle:/.test(String(q.body.action || "")) && this.isCard(q));
+      const idle = /^idle:/.test(String(p.body.action || "")); if (!p.live || !(idle || (p.body.action === "round_limit" && !closes))) continue;
+      const n = Number((open.get(p.project) as any).n), first = n || !idle ? null : out.find((q) => q !== p && q.live && q.project === p.project && !/^idle:/.test(String(q.body.action || "")) && (q.decides || q.kind === "checkpoint") && this.isCard(q));
       if (n || first) { p.live = false; p.held = true; p.why = n ? `${n === 1 ? "one task of this study is" : `${n} tasks of this study are`} queued or at work` : `${first.record ? `question ${first.record} of this study` : "the signature this study waits for"} comes first`; }
+      else if (idle && seen.has(p.project)) { p.live = false; p.held = true; p.why = "a newer note asks the same"; }
+      else if (idle) seen.add(p.project);
     }
     return out;
   }
@@ -187,7 +192,7 @@ export class Model {
     if (!p.live || p.status === "paused") return false;
     if (p.options?.length === 1 && p.options[0] === "noted") return false;
     if (p.kind === "checkpoint") return true;
-    return (p.body.blocking === true && p.options?.length > 0) || now - p.created < RECENT;
+    return p.decides || (p.body.blocking === true && p.options?.length > 0) || now - p.created < RECENT;
   }
 
   cards(): Card[] {

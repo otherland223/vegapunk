@@ -301,6 +301,21 @@ test("of two questions that depend on each other, only the one that matters is a
   assert.ok(home([pt(recs[1])]).includes('data-choice="queue a lab head round"'), "nothing is planned any more: now it is a real offer");
 });
 
+test("a question that holds a study stays on Home whatever its age; one of another stage does not hide the need for a new one", () => {
+  const db = ledger(); addProject(db, "p"); addProject(db, "e", { status: "reported" }); const old = NOW - 60 * 86400, options = ["allow 15 more rounds", "stop here"];
+  const put = (id: number, project: string, action: string, stage: string, created = old) => db.prepare("INSERT INTO records(id, project, kind, stage, body, created) VALUES(?,?,'interaction_point',?,?,?)").run(id, project, stage, JSON.stringify({ action, options }), created);
+  const pt = (record: number, project = "p", o = options) => point({ record, project, short: `s${record}`, question: `q${record}`, options: o, default: "" }), cards = (xs: any[]) => modelFor(db, xs).cards().map((c) => c.point.record);
+  put(7, "p", "round_limit", "2-data"); assert.deepEqual(cards([pt(7)]), [7], "it is 60 days old, and the study still waits for it");
+  put(8, "p", "round_limit", "0-question"); put(9, "p", "idle:2-data", "2-data", NOW); assert.deepEqual(cards([pt(8), pt(9)]), [9], "the study has left that stage: the new question counts");
+  put(10, "p", "idle:2-data", "2-data", NOW); assert.deepEqual(cards([pt(9), pt(10)]), [10], "never the same question twice");
+  put(11, "p", "", "2-data", NOW); assert.ok(cards([pt(10), pt(11)]).includes(10), "a mere note does not hide it");
+  addTask(db, 1, "p", { status: "queued" }); assert.deepEqual(cards([pt(7)]), [], "the round is bought already"); db.exec("DELETE FROM tasks");
+  // an ended study: the question is listed, without a choice, and a plain note can still be closed
+  put(20, "e", "idle:2-data", "2-data"); put(21, "e", "", "2-data"); addTask(db, 5, "e", { status: "failed" });
+  const h = pagesFor(db, [pt(20, "e", ["queue a lab head round", "stop the project"]), pt(21, "e", ["noted"]), point({ record: null, id: "x", project: "e", question: "Task 5 (critic) is on hold: x", short: "t", options: [], default: "" })]).notes();
+  assert.ok(h.includes("q20") && !h.includes('data-record="20"') && h.includes('data-record="21"') && !h.includes('data-action="requeue"'));
+});
+
 test("a paused study says who paused it, and studies that ended early have their total", () => {
   const db = ledger(); addProject(db, "p1", { status: "paused" }); addProject(db, "p2", { status: "paused_limit" }); addProject(db, "p3"); addProject(db, "s1", { status: "stopped" }); addProject(db, "s2", { status: "stopped" });
   ["s1", "s2"].forEach((p, i) => { addTask(db, i + 1, p); addRun(db, i + 1, { cost: i + 2, started: NOW - 5 * 86400 }); });

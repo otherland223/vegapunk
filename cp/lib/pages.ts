@@ -20,7 +20,7 @@ import { ago, alive, atWork, failures, lastRuns, runTable, sinceAccepted, spent,
 import { pace, type Pace } from "./pace.ts";
 import { level, levelSide, LEVELS, list, resultSide, results, shelf } from "./results.ts";
 import { questionOf, REVIEWED, rows, said, type Row } from "./rows.ts";
-import { dayStart, firstLine, PAUSED, sumCost } from "./stats.ts";
+import { dayStart, ENDED, firstLine, PAUSED, sumCost } from "./stats.ts";
 import { about, context, doc, docBody, progress } from "./story.ts";
 import { atIdeas, studies } from "./studies.ts";
 import { chart, facts, points, report, type Fact } from "./study.ts";
@@ -139,6 +139,11 @@ export class Pages {
     return this.card(v, g.main, `${also}${old ? `<p class="mut">${plural(old, "older question")} about this study ${old === 1 ? "is" : "are"} overtaken: a newer analysis has replaced the run. See <a href="/notes">older notes</a>.</p>` : ""}`);
   }
 
+  // the new spending limit has a field of its own: a free note never steers an amount
+  ceiling(m: Model, pt: any, choice: string, key: string, preset = ""): { field: string; attr: string } {
+    if (m.viewError || choice !== "resume" || !String(pt.body?.action || "").startsWith("spend_stop:")) return { field: "", attr: "" };
+    return { field: `<label class="money">New ceiling in $ <input class="money" type="number" inputmode="decimal" min="0" step="any" data-key="${esc(key)}-ceiling" value="${esc(preset)}"></label>`, attr: " data-ceiling" };
+  }
   // The buttons are the choices of the ledger, all of them and nothing else. words.json may give one a plainer label; then the words of the factory stand under it.
   card(v: View, c: Card, after = ""): string {
     const p = v.projects.find((x) => x.id === c.project), pt = c.point, w = c.words, d = c.design, f = this.fac(v.m), key = `card-${v.m.cfg.name}-${c.key}`, up = (o: string) => o[0].toUpperCase() + o.slice(1);
@@ -151,9 +156,9 @@ export class Pages {
         + choice(`<button data-action="later" data-item="${esc(c.key)}"${f}>Not now</button>`, esc(w?.later || "Nothing runs and nothing waits for it. It moves to the list of waiting studies.")));
     }
     const e = explain(v.m, p, c), opts: string[] = pt.options || [], t = pt.task, told = new Map((w?.buttons || []).map((b) => [b.choice, b])), silent = !opts.some((o) => told.get(o)?.help || e.effect[o]);   // silent: no choice says what it does
-    const own = opts.map((o) => { const b = told.get(o), good = o === e.best, confirm = b?.confirm || (/^stop/i.test(o) ? `Answer “${o}”?` : "");
-      return choice(`<button${good ? ' class="go"' : ""} data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${b?.note ? ` data-note="${esc(b.note)}"` : ""}${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${f}>${esc(up(b?.label || o))}</button>`,
-        `${good ? `<b>Recommended by the factory.</b> ${e.reason ? `${esc(e.reason)} ` : ""}` : ""}${esc(b?.help || e.effect[o] || (silent ? "" : "The ledger does not say what this does or costs."))}${b?.label && b.label.toLowerCase() !== o.toLowerCase() ? ` In the factory’s words: “${esc(o)}”.` : ""}${b?.note ? ` Sends the note “${esc(b.note)}”. Your own note goes with it.` : ""}`); }).join("");
+    const own = opts.map((o) => { const b = told.get(o), amount = b?.note?.trim().match(/^ceiling\s+(\d+(?:\.\d+)?)$/i)?.[1], cap = this.ceiling(v.m, pt, o, key, amount), preset = cap.attr && amount ? "" : b?.note, good = o === e.best, confirm = b?.confirm || (/^stop/i.test(o) ? `Answer “${o}”?` : "");
+      return choice(`${cap.field}<button${good ? ' class="go"' : ""} data-action="answer"${cap.attr} data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${preset ? ` data-note="${esc(preset)}"` : ""}${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${f}>${esc(up(b?.label || o))}</button>`,
+        `${good ? `<b>Recommended by the factory.</b> ${e.reason ? `${esc(e.reason)} ` : ""}` : ""}${esc(b?.help || e.effect[o] || (silent ? "" : "The ledger does not say what this does or costs."))}${b?.label && b.label.toLowerCase() !== o.toLowerCase() ? ` In the factory’s words: “${esc(o)}”.` : ""}${preset ? ` Sends the note “${esc(preset)}”. Your own note goes with it.` : ""}`); }).join("");
     const task = t ? (WEB_TASK.requeue.includes(t.status) ? choice(`<button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button>`, "The same task runs once more. Nobody has estimated what this costs.") : "") + (WEB_TASK.cancel.includes(t.status) ? choice(`<button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button>`, "This task does not run. The study stays.") : "") : "";
     const fold = (x: Fold) => `<details data-key="${esc(key)}-${x.key}"><summary>${esc(x.title || `The ${plural(x.runs!.length, "failed run")}`)}</summary>${x.text ? `<p class="pre">${esc(x.text)}</p>` : ""}${x.runs ? `<ul class="plain">${x.runs.map((r) => `<li><a href="/run/${esc(r.id)}">${longDay(r.t)}</a> ${esc(r.why)}<br><span class="mut mono">${esc(r.exact.replace(/\s+/g, " ").slice(0, 300) || "no message")}</span></li>`).join("")}</ul>` : ""}</details>`;
     const none = opts.length ? "" : `<p class="without">${pt.sign_command ? "This is signed in your own terminal, not here." : `The factory wrote no choices for this question.${pt.record ? " You can close it with a note." : ""}`}</p>`, title = w?.title || e.title;
@@ -183,13 +188,13 @@ export class Pages {
   // a question as the factory wrote it, with every button that the factory accepts
   plainPoint(m: Model, pt: any, top: string, key: string, again = ""): string {
     const f = this.fac(m), held = !!pt.held, q = String(pt.question || ""), short = String(pt.short || ""), said = (pt.options || []).length > 0, t = pt.task;
-    const opts = (pt.options || []).map((o: string) => `<button data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${/^stop/i.test(o) ? ` data-confirm="Answer “${esc(o)}”?"` : o === (pt.reason ? pt.recommendation : pt.default) ? ' class="go"' : ""}${f}>${esc(o[0].toUpperCase() + o.slice(1))}</button>`).join("");
-    const tasks = t ? (WEB_TASK.requeue.includes(t.status) ? `<button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button>` : "") + (WEB_TASK.cancel.includes(t.status) ? `<button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button>` : "") : "";
+    const cap = (o: string) => this.ceiling(m, pt, o, key), opts = (pt.settled ? [] : pt.options || []).map((o: string) => `${cap(o).field}<button data-action="answer"${cap(o).attr} data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${/^stop/i.test(o) ? ` data-confirm="Answer “${esc(o)}”?"` : o === (pt.reason ? pt.recommendation : pt.default) ? ' class="go"' : ""}${f}>${esc(o[0].toUpperCase() + o.slice(1))}</button>`).join("");
+    const tasks = t ? (WEB_TASK.requeue.includes(t.status) && !ENDED.includes(pt.status) ? `<button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button>` : "") + (WEB_TASK.cancel.includes(t.status) ? `<button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button>` : "") : "";
     const free = pt.record && !said ? `<button data-action="answer" data-free data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${f}>Close with this note</button>` : "";
     return this.mute(m, `<article class="point q${pt.live ? "" : " gone"}" data-key="${esc(key)}" data-of="${esc(pt.project)}">${top}<h3>${esc(short)}</h3>${pt.live ? "" : `<p class="mut">${held ? "Not asked now" : "Probably settled"}: ${esc(pt.why)}.</p>`}${q && q !== short ? `<p>${esc(firstLine(q, 420))}</p>${q.length > 420 ? `<details data-key="${esc(key)}-q"><summary>Full text</summary><p class="pre">${esc(q)}</p></details>` : ""}` : ""}${
       pt.reason ? this.advice(pt) : pt.default ? `<p class="mut">The factory would choose: ${esc(pt.default)}</p>` : ""}${again ? `<p class="mut">${esc(again.trim())}</p>` : ""}${
-      pt.record && !held ? `<div class="opts">${opts}${tasks}<input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(short)}" placeholder="${said ? "Note (optional)" : "Your note"}">${free}</div>` : ""}${
-      held ? "" : this.direction(m, pt, key)}${
+      pt.record && !held && !pt.settled ? `<div class="opts">${opts}${tasks}<input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(short)}" placeholder="${said ? "Note (optional)" : "Your note"}">${free}</div>` : ""}${
+      held || pt.settled ? "" : this.direction(m, pt, key)}${
       pt.sign_command ? `<p>Sign it in your own terminal.<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code></p>` : ""}</article>`);
   }
 
@@ -253,7 +258,7 @@ export class Pages {
   notesBody(project = ""): string {
     const all = this.openNotes().filter((x) => !project || x.pt.project === project), live = all.filter((x) => x.pt.live), gone = all.filter((x) => !x.pt.live);
     const one = ({ m, pt }: { m: Model; pt: any }) => this.plainPoint(m, pt, `<p class="lb"><a href="/project/${esc(pt.project)}">${esc(pt.title)}</a>${pt.created ? ` · ${longDay(pt.created)}` : ""}</p>`, `note-${m.cfg.name}-${pt.record ?? pt.id}`);
-    return `${live.map(one).join("") || `<p class="mut">No older note is open.</p>`}${gone.length ? `<details class="gone" data-key="gone${esc(project)}"><summary>${plural(gone.length, "note is", "notes are")} probably settled</summary><p class="mut">Nobody answered them, but the project ended or the task moved on. You can still answer each one.</p>${gone.map(one).join("")}</details>` : ""}`;
+    return `${live.map(one).join("") || `<p class="mut">No older note is open.</p>`}${gone.length ? `<details class="gone" data-key="gone${esc(project)}"><summary>${plural(gone.length, "note is", "notes are")} probably settled</summary><p class="mut">Nobody answered them, but the project ended or the task moved on. Where an answer still changes something, you can give it.</p>${gone.map(one).join("")}</details>` : ""}`;
   }
   notes(): string { return this.page("Older notes", `<div class="top"><div><h1>Older notes</h1><p>Old questions and messages. No study that is under way waits for them.</p></div></div><div class="notes" data-frag="/frag/notes">${this.notesBody()}</div>`); }
 

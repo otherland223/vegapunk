@@ -39,6 +39,7 @@
       if (n) n.open = d.open;
     }
     for (const o of box.querySelectorAll("ol.how:not([hidden])")) show(root, o.id, true);
+    for (const i of box.querySelectorAll("input.money")) if (i.value !== i.defaultValue) { const n = find(root, keyOf(i)); if (n) n.value = i.value; }
     const kept = [];
     for (const i of box.querySelectorAll("input.note,textarea.note,select[data-key]")) {
       if (!i.value) continue;
@@ -128,8 +129,7 @@
     const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
     return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join("-");
   }
-  // the note a choice brings with it, and the one the owner wrote: both go out. Only a ceiling of the owner's own takes the place of the preset one.
-  function withPreset(preset, text) { const limit = /\bceiling\s+\d/i; return !preset || (limit.test(preset) && limit.test(text)) ? text : preset + ". " + text; }
+  const AMOUNT = /ceiling|limit|usd|dollar|euro|[$€]|(?<![a-z0-9])[0-9]/i;   // the same rule as new_ceiling() in the experiment pack
   // the pressed button is gone: the focus goes to what comes next, never to the top of the page
   function land(host, b) {
     const seen = (el) => el && el.isConnected && el.getClientRects().length > 0, part = host?.closest("section") || host;
@@ -154,9 +154,16 @@
       const direct = b.hasAttribute("data-direct"), needsText = direct || b.hasAttribute("data-free") || /write a note/i.test(args.choice || "");
       if (needsText && !text) { note.focus(); say(direct ? "Write your direction first." : "Write a note first, then press the button.", "bad"); return; }
       if (direct) { args.choice = "other: direction from " + box.querySelector(".dir select").value; args.note = text; }
-      else if (b.hasAttribute("data-free")) args.choice = text; else if (text) args.note = withPreset(args.note, text);
+      else if (b.hasAttribute("data-free")) args.choice = text; else if (text) args.note = args.note ? args.note + ". " + text : text;   // the note of the choice and the owner's own: both go out
     }
-    if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+    let sure = b.dataset.confirm || "";
+    if (b.hasAttribute("data-ceiling")) {   // an amount has its own field, and the owner sees it once more before it counts
+      const field = box.querySelector("input.money"), usd = field.value.trim();
+      if (!/^\d{1,6}(\.\d{1,2})?$/.test(usd) || !(Number(usd) > 0)) { field.focus(); say("Write the new ceiling in its field first, for example 45.", "bad"); return; }
+      if (AMOUNT.test(text)) { field.focus(); say("Your note names a ceiling or a number. Write the amount in the field for the new ceiling and leave it out of the note.", "bad"); return; }
+      args.ceiling = usd; sure = "This sets the ceiling to $" + usd + "." + (sure ? "\n\n" + sure : "");
+    }
+    if (sure && !confirm(sure)) return;
     if (b.dataset.type) {
       const t = prompt(b.dataset.type, "");
       if (t === null) return;

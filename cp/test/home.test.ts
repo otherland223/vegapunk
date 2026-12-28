@@ -93,6 +93,12 @@ test("the buttons are the choices in the ledger, all of them, and a plainer labe
   const h = card({ options: ["carry it", "stop the project", "send back"] }, {}, { title: "T", text: "x", buttons: [{ choice: "carry it", label: "Invented label", help: "It goes on." }] });
   assert.deepEqual(buttons(h), [["carry it", "Invented label"], ["stop the project", "Stop the project"], ["send back", "Send back"]]); assert.ok(h.includes("In the factory’s words: “carry it”.") && h.includes("It goes on.")); assert.equal(h.split("In the factory’s words").length, 2); assert.ok(!h.includes("Recommended"));
 });
+test("the new spending limit has its own field, filled with the preset one, and the preset is no note any more", () => {
+  const body = { action: "spend_stop:x", options: ["resume", "stop"], effects: { resume: "The note must say it, for example: ceiling 50.", stop: "S" }, reason: "R" }, words = (note: string) => ({ title: "T", text: "x", buttons: [{ choice: "resume", label: "Finish it", help: "H", note }] });
+  const h = card(body, {}, words("ceiling 30")); assert.match(h, /<input class="money" type="number"[^>]*value="30">/); assert.match(h, /data-choice="resume"[^>]*>Finish it</); assert.match(h, /<button[^>]*data-action="answer" data-ceiling[^>]*data-choice="resume"/); assert.ok(!h.includes("data-note"));
+  const plain = card(body); assert.match(plain, /<input class="money"[^>]*value="">/); assert.ok(!plain.includes("note must say it")); assert.equal(plain.split("data-ceiling").length, 2, "only the choice that sets it");
+  const other = card({ ...body, action: "infra_stop:x" }, {}, words("ceiling 30")); assert.ok(!other.includes('class="money"') && other.includes('data-note="ceiling 30"'));
+});
 test("a question without choices says so", () => { const h = card({ options: [] }); assert.deepEqual(buttons(h), []); assert.match(h, /The factory wrote no choices for this question\./); assert.match(h, /data-free/); });
 test("recommendation, effects and what happens without an answer are shown when the question has them", () => {
   const own = { happened: "It broke.", question: "It broke. Go on?", options: ["go on", "stop"], effects: { "go on": "Costs two rounds." }, recommendation: "go on", reason: "It is cheap.", if_nothing: "It waits." }, h = card(own);

@@ -30,7 +30,7 @@
     const q = new URLSearchParams(), v = view().dataset.view; if (v !== first) q.set("view", v); if (chosen) q.set("study", code(chosen));
     history[how === "push" ? "pushState" : "replaceState"]({ id: chosen, view: v }, "", location.pathname + (q.size ? "?" + q : ""));
   }
-  function keep() { for (const i of body.querySelectorAll("input.note[data-key],textarea.note[data-key]")) if (i.value) drafts.set(i.dataset.key, i.value); else drafts.delete(i.dataset.key); }
+  function keep() { for (const i of body.querySelectorAll("input.note[data-key],textarea.note[data-key]")) if (i.value) drafts.set(i.dataset.key, i.value); else drafts.delete(i.dataset.key); for (const i of body.querySelectorAll("input.money")) if (i.value !== i.defaultValue) drafts.set(i.dataset.key, i.value); else drafts.delete(i.dataset.key); }
   async function fill(id) {
     const n = ++turn, url = "/frag/side/" + encodeURIComponent(id || "none").replace("%3A", ":"); let html = null;
     try { const r = await fetch(url, { credentials: "same-origin" }); html = r.ok ? await r.text() : null; } catch { /* said below */ }

@@ -66,10 +66,16 @@ export class Stats {
 // ---------- triage of the open points ----------
 // The ledger keeps a point open until it is answered, also when its task has moved on. This says what the ledger
 // knows about that. Nothing is hidden: the page lists the overtaken points too, with every button.
+// The questions whose answer decides how a study goes on, the same list as DECIDES in core/points.py. A study that ended takes no answer to them.
+export const DECIDES = /^(idle:|round_limit|revise_limit:|lab_head_wait|confirm_release:|confirm_mismatch:|carried_primary:|not_estimable_primary:|spend_stop:|infra_stop:)/;
+export const ENDED = ["reported", "stopped", "dropped"];
 export function triage(point: any, project: any, task: any, body: any = {}, main = ""): { live: boolean; why: string } {
-  if (project && ["reported", "stopped", "dropped"].includes(project.status)) return { live: false, why: `the project is ${project.status}` };
+  if (project && ENDED.includes(project.status)) return { live: false, why: `the project is ${project.status}` };
   if (task && !["hold", "quarantine", "failed"].includes(task.status)) return { live: false, why: `task ${task.id} is ${task.status} now` };
   // the factory refuses the answer to a round limit of a stage that the project is not at (software pack, apply_answer)
+  // these questions of the research pack are about one stage: once the study has left it, the factory takes no answer and asks anew (core/points.py, deciding)
+  if (point.stage && project?.stage && point.stage !== project.stage && /^(idle:|round_limit$|revise_limit:|lab_head_wait$)/.test(String(body.action || "")))
+    return { live: false, why: `it is about ${point.stage}, the study is at ${project.stage}` };
   if (body.action === "round_limit" && body.stage && project?.stage && body.stage !== project.stage && body.reopen_from !== project.stage)
     return { live: false, why: `it is about ${body.stage}, the project is at ${project.stage}` };
   // it asks about the numbers of one run; a newer analysis has other numbers and is compared on its own

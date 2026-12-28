@@ -144,8 +144,7 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   } else if (action.startsWith("spend_stop:")) {
     out.title = `${code} has reached its spending limit. Raise it?`;
     const x = q.match(/has spent ([\d.]+) USD, at or over its ceiling of ([\d.]+) USD/); if (x) out.lead.push(`It has spent $${x[1]} of $${x[2]}.`);
-    out.hint = "To go on, write the new limit in the note, for example: ceiling 30";
-    set(/^resume/, "The study goes on up to the new limit. It needs that limit in the note."); set(/^stop/, "Cancels the waiting runs of this plan. Finished results stay."); whole();
+    set(/^resume/, "The study goes on until it has spent the new ceiling. Then you are asked again."); set(/^stop/, "Cancels the waiting runs of this plan. Finished results stay."); whole();
   } else if (action === "lab_head_wait") {
     const plan: string[] = Array.isArray(b.planned_tasks) ? b.planned_tasks.filter((x: unknown) => typeof x === "string") : [];
     out.title = `The lab head of ${code} asks how to go on${at ? ` at ${at}` : ""}`; out.full = true; out.lead = [q];
@@ -163,7 +162,7 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
     const used = raw.match(/\((\d+) lab head/)![1], plan: string[] = (Array.isArray(b.planned_tasks) ? b.planned_tasks : []).filter((x: unknown) => typeof x === "string"), more = opts.map((o) => o.match(/^allow (\d+)/)?.[1]).find(Boolean), steps = [...new Set(plan.map(taskWord))];
     out.title = `${code} has used all ${used} rounds of work. Allow more?`;
     out.lead.push(`${/owner allowed/.test(text(b.happened)) ? "You allowed the next round, but the limit is reached." : "The lab head wants to go on."}${steps.length ? ` The next round has ${plural(steps.length, "step")}: ${steps.join("; ")}.` : ""}`);
-    set(/^allow/, `The next round runs now.${more ? ` After ${more} more rounds you are asked again.` : ""} ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "The next round does not run, and no other one is planned. The study stays where it is, and all records stay."); whole();
+    set(/^allow/, `The next round runs now.${more ? ` After ${more} more rounds you are asked again.` : ""} ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "The next round does not run, and you are then asked whether to plan another one or to end the study. All records stay."); whole();
   } else if (action === "round_limit") {
     out.lead.push(q); set(/^allow/, `The work goes on. ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "Nothing more is queued. The study stays where it is."); out.full = true;
   } else if (/^Task \d+ \(/.test(q)) {
@@ -176,7 +175,7 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   // a question that carries its own explanation (core/points.py in the factory) speaks for itself; an older one is explained from the rules above
   const own = b.effects && typeof b.effects === "object" ? b.effects : {}, happened = text(b.happened);
   if (happened && (action.startsWith("idle:") || out.title.endsWith("rounds of work. Allow more?"))) { if (text(b.blocks)) out.lead.push(`It holds up: ${text(b.blocks)}`); } else if (happened) { const rest = q.startsWith(happened) ? q.slice(happened.length).trim() : ""; out.title = rest || out.title; out.lead = [happened, text(b.blocks) && `It holds up: ${text(b.blocks)}`]; out.full = false; out.folds = out.folds.filter((x) => x.key !== "q"); }
-  for (const o of opts) out.effect[o] = text(own[o]) || out.effect[o] || "";
+  for (const o of opts) out.effect[o] = (action.startsWith("spend_stop:") && /^resume/.test(o) ? "" : text(own[o])) || out.effect[o] || "";   // an older spending question still says "write it in the note": the field took its place
   out.lead = out.lead.filter(Boolean);
   return out;
 }

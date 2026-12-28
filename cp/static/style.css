@@ -73,7 +73,7 @@ button.go:hover,.btn.go:hover{background:var(--grey)}
 button:disabled{opacity:.45;cursor:wait}
 button.ln{border:0;padding:0;font:inherit;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
 button.ln:hover{background:none;text-decoration-thickness:2px}
-input.note,textarea,select{font:inherit;font-size:var(--t-s);color:var(--ink);background:var(--s-t);border:1px solid var(--grey);border-radius:0;padding:.4rem .65rem}
+input.note,input.money,textarea,select{font:inherit;font-size:var(--t-s);color:var(--ink);background:var(--s-t);border:1px solid var(--grey);border-radius:0;padding:.4rem .65rem}
 input.note{flex:1 1 12rem;min-width:0}
 ::placeholder{color:var(--grey);opacity:1}
 summary{cursor:pointer}
@@ -175,6 +175,7 @@ details>summary:hover{color:var(--ink)}
 .side .say{font-size:inherit;line-height:inherit;margin-top:.4rem}
 .an{list-style:none;padding:0;margin-top:1.25rem}
 .an li+li{margin-top:1rem}
+.money{display:block;margin-bottom:.6rem}input.money{display:inline-block;width:6rem;margin:0 0 0 .5rem}
 .an li p{color:var(--grey);margin-top:.35rem}
 .an li p b{color:var(--ink)}
 .point>p{margin-top:.8rem}.point>.ask+p{margin-top:.4rem}

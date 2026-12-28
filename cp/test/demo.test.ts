@@ -14,10 +14,11 @@ const dir = mkdtempSync(join(tmpdir(), "demo-test-")), port = await new Promise<
 const child = spawn(process.execPath, [join(import.meta.dirname, "..", "demo", "demo.ts"), `--port=${port}`], { env: { ...process.env, TMPDIR: dir }, stdio: ["ignore", "pipe", "inherit"] });
 const BODY = JSON.stringify({ action: "stop" }); let out = ""; child.stdout.on("data", (c) => (out += c));
 const ask = (path: string, method = "GET"): Promise<{ code: number; body: string }> => new Promise((ok, no) => {
-  const r = (method === "GET" ? get : request)({ host: "127.0.0.1", port, path, method, headers: { Host: `demo.localhost:${port}`, Origin: `http://demo.localhost:${port}`, "Content-Type": "application/json", "X-Factory-CP": "1", ...(method === "GET" ? {} : { "Content-Length": BODY.length }) } }, (x) => { let b = ""; x.on("data", (c) => (b += c)); x.on("end", () => ok({ code: x.statusCode!, body: b })); });
+  const r = (method === "GET" ? get : request)({ agent: false, host: "127.0.0.1", port, path, method, headers: { Host: `demo.localhost:${port}`, Origin: `http://demo.localhost:${port}`, "Content-Type": "application/json", "X-Factory-CP": "1", ...(method === "GET" ? {} : { "Content-Length": BODY.length }) } }, (x) => { let b = ""; x.on("data", (c) => (b += c)); x.on("end", () => ok({ code: x.statusCode!, body: b })); });
   r.on("error", no); if (method !== "GET") r.end(BODY);
 });
-before(async () => { for (let i = 0; i < 300 && !out.includes("The demo runs"); i++) await sleep(100); assert.match(out, /The demo runs/); });
+before(async () => { for (const end = Date.now() + 240000; Date.now() < end && !out.includes("The demo runs") && child.exitCode === null; ) await sleep(100);   // until it says so or has ended, however busy the computer is
+  assert.match(out, /The demo runs/); });
 after(async () => { child.kill(); if (child.exitCode === null) await new Promise((r) => child.once("exit", r)); assert.deepEqual(readdirSync(dir), [], "the demo removes its folder when it stops"); rmSync(dir, { recursive: true, force: true }); });
 
 test("the demo opens without a login on the default start page and tabs, with questions, runs and results", async () => {

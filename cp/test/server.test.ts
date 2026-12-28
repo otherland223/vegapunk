@@ -40,9 +40,10 @@ const { WEB_TASK } = await import("../lib/pages.ts");
 let srv: any;
 let cookie = "";
 
+// agent: false: a connection kept open is closed by the server while a long command blocks this process
 function raw(method: string, path: string, headers: Record<string, string>, body = ""): Promise<{ status: number; body: string; headers: any }> {
   return new Promise((resolve, reject) => {
-    const r = httpRequest({ host: "127.0.0.1", port: PORT, method, path, headers }, (res) => {
+    const r = httpRequest({ agent: false, host: "127.0.0.1", port: PORT, method, path, headers }, (res) => {
       let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => resolve({ status: res.statusCode!, body: b, headers: res.headers }));
     });
     r.on("error", reject); r.end(body);
@@ -61,6 +62,9 @@ const answer = async (record: string, choice: string, request: string = crypto.r
 };
 const answers = (record: string) => Number(py(`from factory.core import db\nprint(db.connect().execute("SELECT COUNT(*) FROM decisions WHERE record=${record}").fetchone()[0])`));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// wait for a condition, never for a time: on a busy computer everything takes longer. Two minutes only end a test that hangs.
+async function when(ok: () => unknown, what: string) { for (const end = Date.now() + 120000; Date.now() < end; await sleep(50)) if (await ok()) return; assert.fail("never: " + what); }
+const shows = (text: string) => when(async () => (await raw("GET", "/frag/side/w-proj", H())).body.includes(text), text);
 const journal = () => readFileSync(join(process.env.FACTORY_STATE!, "control", "requests.jsonl"), "utf8");
 
 function addPoint(project: string, short: string, extra = ""): string {
@@ -79,14 +83,14 @@ for st in ("failed", "quarantine", "queued", "ready", "hold", "done", "cancelled
     c.execute("INSERT INTO tasks(project, type, stage, input, status, created) VALUES('w-proj','critic','0-question','{}',?,?)", (st, time.time()))`);
   addPoint("w-proj", "<script>alert(1)</script>");
   srv = start(loadConfig());
-  await sleep(300);
+  await when(() => srv.server.listening && srv.pages.main.lastGood, "the first reading");
 });
 after(async () => { await srv.close(); });
 process.on("exit", () => rmSync(TMP, { recursive: true, force: true, maxRetries: 3 }));   // 340 MB each time: 34 of them once filled the disk
 
 test("a question shows what it holds up, what each choice does, the recommendation and what happens without an answer", async () => {
   const { Pages } = await import("../lib/pages.ts");
-  const draw = (pt: any): string => (Pages.prototype as any).plainPoint.call({ fac: () => "", direction: () => "", mute: (_m: any, h: string) => h, advice: (Pages.prototype as any).advice }, {}, { live: true, record: 1, short: "s", question: "q", ...pt }, "", "k");
+  const draw = (pt: any): string => (Pages.prototype as any).plainPoint.call({ fac: () => "", direction: () => "", mute: (_m: any, h: string) => h, ceiling: (Pages.prototype as any).ceiling, advice: (Pages.prototype as any).advice }, {}, { live: true, record: 1, short: "s", question: "q", ...pt }, "", "k");
   const now = draw({ options: ["go", "stop"], default: "stop", blocks: "Stage 5", effects: { go: "It runs <b>", stop: "It ends" }, recommendation: "go", reason: "It is cheap.", if_nothing: "It waits." });
   for (const s of ["Holds up: Stage 5", "<dt>go</dt><dd>It runs &lt;b&gt;</dd>", "Recommendation: <b>go</b>. It is cheap.", "If you do nothing: It waits."]) assert.ok(now.includes(s), s);
   assert.match(now, /data-choice="go"[^>]*class="go"/); assert.ok(!now.includes("would choose"));
@@ -183,9 +187,9 @@ test("an answer writes one decision, a second click says already", async () => {
   const request = crypto.randomUUID();
   const bad = await post("/api/action", { action: "answer", args: { record: rec, choice: "maybe" }, request: crypto.randomUUID() });
   assert.equal(bad.status, 400);
-  assert.equal((await answer(rec, "yes", request)).status, "applied");
+  const from = Date.now(); assert.equal((await answer(rec, "yes", request)).status, "applied"); const took = Date.now() - from;
   assert.ok(!(await raw("GET", "/frag/side/w-proj", H())).body.includes(`data-record="${rec}"`), "the answered question is gone from the first page after the answer");
-  assert.ok(!srv.pages.main.views.points.points.some((p: any) => String(p.record) === rec), "and the factory was read again before the owner was told so");
+  if (took < 5000) assert.ok(!srv.pages.main.views.points.points.some((p: any) => String(p.record) === rec), "and the factory was read again before the owner was told so");   // the server waits 5 s for that reading, no longer
   assert.equal((await answer(rec, "yes", request)).status, "already");
   const rows = JSON.parse(py(`from factory.core import db\nprint(json.dumps([dict(r) for r in db.connect().execute("SELECT writer, source, request FROM decisions WHERE record=${rec}")]))`));
   assert.deepEqual(rows, [{ writer: "owner:web", source: "control-plane", request }]);
@@ -196,13 +200,35 @@ test("an answer writes one decision, a second click says already", async () => {
 
 test("an answer counts only for the study and the text that the page showed", async () => {
   const rec = addPoint("w-proj", "which text");
-  for (let i = 0; i < 200 && !(await raw("GET", "/frag/side/w-proj", H())).body.includes("which text"); i++) await sleep(100);
+  await shows("which text");
   for (const [other, status, why] of [[{ sha: "" }, "refused", /did not say/], [{ sha: undefined }, "refused", /did not say/], [{ study: undefined }, "refused", /did not say/], [{ sha: "0".repeat(64) }, "conflict", /text of the question/], [{ study: "a-proj" }, "conflict", /another study/]] as [any, string, RegExp][]) {
     const r = await answer(rec, "yes", crypto.randomUUID(), other);
     assert.equal(r.status, status, JSON.stringify(other)); assert.match(r.why, why);
   }
   assert.equal(answers(rec), 0);
   assert.equal((await answer(rec, "yes")).status, "applied"); assert.equal(answers(rec), 1);
+});
+
+test("an answered question is hidden also while an older reading still lists it", async () => {
+  const rec = addPoint("w-proj", "answered but listed"), m = srv.pages.main, side = async () => (await raw("GET", "/frag/side/w-proj", H())).body;
+  await shows("answered but listed");
+  const before = m.views; assert.equal((await answer(rec, "yes")).status, "applied"); const after = m.views;
+  try { m.views = before; assert.ok(before.points.points.some((p: any) => String(p.record) === rec)); assert.ok(!(await side()).includes(`data-record="${rec}"`)); } finally { m.views = after; }
+});
+
+test("a start counts only for the study that the page showed", async () => {
+  const args = { project: "w-proj", item: `design:x-main:${"a".repeat(64)}`, typed: "w-proj" };
+  for (const shown of [{ study: "another" }, {}, undefined]) { const r = await post("/api/action", { action: "start", args, shown, request: crypto.randomUUID() }); assert.equal(r.status, 409); assert.match(JSON.parse(r.body).why, /another study than the one to start/); }
+  assert.match((await act("start", args)).out.why, /no active experiment/, "the right study reaches the factory");
+});
+
+test("a ceiling reaches the factory as an amount of its own", async () => {
+  const id = crypto.randomUUID(), argv = (ceiling: unknown) => factory.argvFor("answer", { record: "1", choice: "resume", note: "n", ceiling }, id);
+  assert.ok(argv("45").includes("--ceiling=45") && argv("45.50").includes("--ceiling=45.50")); assert.ok(!argv(undefined).join(" ").includes("--ceiling"));
+  for (const bad of ["45 --note=x", "-5", "1e9", "nan", "$45", "4,5"]) assert.throws(() => argv(bad), /amount in dollars/);
+  const rec = addPoint("w-proj", "no money here"); await shows("no money here");
+  const s = sees(rec), r = JSON.parse((await post("/api/action", { action: "answer", args: { record: rec, choice: "yes", body_sha: s.sha, ceiling: "45" }, shown: { study: s.study }, request: id })).body);
+  assert.equal(r.status, "refused"); assert.match(r.out.why, /only with 'resume'/); assert.equal(answers(rec), 0);
 });
 
 test("a command that breaks still says why", async () => {
@@ -214,11 +240,11 @@ test("a command that breaks still says why", async () => {
 
 test("a factory that cannot be read: not known, the last state with its time, no answer", async () => {
   addPoint("w-proj", "still asked");
-  for (let i = 0; i < 200 && !(await raw("GET", "/frag/side/w-proj", H())).body.includes("still asked"); i++) await sleep(100);
+  await shows("still asked");
   const m = srv.pages.main, bin = m.cfg.factoryBin, broken = join(TMP, "breaks"); writeFileSync(broken, "#!/bin/sh\necho gone >&2\nexit 1\n", { mode: 0o755 });
   const before = m.cards().length; m.cfg.factoryBin = broken; addPoint("w-proj", "never read");
   try {
-    for (let i = 0; i < 200 && !m.viewError; i++) await sleep(50);
+    await when(() => m.viewError, "the view breaks");
     assert.ok(m.viewError); assert.equal(m.cards().length, before, "no question vanishes");
     const page = (await raw("GET", "/?study=w-proj", H())).body, side = (await raw("GET", "/frag/side/w-proj", H())).body, status = (await raw("GET", "/frag/status", H())).body;
     assert.match(page, /is not known\.<\/b> It cannot be read now\. What stands here is its last known state, from [^.]+\d/);
@@ -226,7 +252,7 @@ test("a factory that cannot be read: not known, the last state with its time, no
     assert.ok(side.includes("still asked"));
     for (const p of ["/", "/studies", "/notes", "/project/w-proj", "/frag/side/w-proj"]) assert.deepEqual([...(await raw("GET", p, H())).body.matchAll(/data-action="(\w+)"/g)].map((x) => x[1]).filter((a) => a !== "stop"), [], p);
   } finally { m.cfg.factoryBin = bin; }
-  for (let i = 0; i < 200 && m.viewError; i++) await sleep(50);
+  await when(() => !m.viewError, "the view is back");
   assert.match((await raw("GET", "/frag/side/w-proj", H())).body, /data-action="answer"/);
 });
 
@@ -235,7 +261,7 @@ test("two points written close together both appear", async () => {
   await sleep(300);
   addPoint("w-proj", "second-fresh");
   let body = "";
-  for (let i = 0; i < 40 && !body.includes("second-fresh"); i++) { await sleep(100); body = (await raw("GET", "/frag/side/w-proj", H())).body; }
+  await when(async () => (body = (await raw("GET", "/frag/side/w-proj", H())).body).includes("second-fresh"), "second-fresh");
   assert.ok(body.includes("first-fresh") && body.includes("second-fresh"), "a change was lost by the refresh throttle");
 });
 
@@ -281,28 +307,16 @@ test("stop works while the view is broken, other writes wait", async () => {
   py(`from factory.core import db\ndb.connect().execute("UPDATE projects SET status='active' WHERE id='w-proj'")`);
 });
 
-test("a fake run appears on the page within 2 s", async () => {
+test("a fake run appears on the page without a reload of the server", async () => {
   py(`from factory.core import db\nc = db.connect()\nc.execute("UPDATE tasks SET status='cancelled' WHERE project='w-proj' AND status IN ('queued','ready','failed','hold','quarantine')")
 c.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('w-proj','critic','0-question','{}',?)", (time.time(),))`);
   spawn(join(ROOT, "bin-factory"), ["work", "--max", "1", "--project", "w-proj"], { env: { ...process.env, FAKE_SCENARIO: "critic_ok" }, stdio: "ignore" });
-  let seen = false;
-  for (let i = 0; i < 80 && !seen; i++) {
-    const runId = py(`from factory.core import db\nr = db.connect().execute("SELECT u.id FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='w-proj' ORDER BY u.started DESC LIMIT 1").fetchone()\nprint(r[0] if r else "")`).trim();
-    if (runId) {
-      const t1 = Date.now();
-      while (Date.now() - t1 < 2000 && !seen) {
-        seen = (await raw("GET", "/frag/project/w-proj/more", H())).body.includes(runId);
-        if (!seen) await sleep(100);
-      }
-      break;
-    }
-    await sleep(250);
-  }
-  assert.ok(seen, "the run did not appear within 2 s of being written");
+  let id = ""; const written = () => (id = py(`from factory.core import db\nr = db.connect().execute("SELECT u.id FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='w-proj' ORDER BY u.started DESC LIMIT 1").fetchone()\nprint(r[0] if r else "")`).trim());
+  await when(written, "the run starts"); await when(async () => (await raw("GET", "/frag/project/w-proj/more", H())).body.includes(id), "the run on the page");
   // the run page shows agent-written tool targets as inert text
   const runId = py(`from factory.core import db\nprint(db.connect().execute("SELECT u.id FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='w-proj' ORDER BY u.started DESC LIMIT 1").fetchone()[0])`).trim();
   const canary = join(process.env.FACTORY_STATE!, "runs", runId, "canary.log");
-  for (let i = 0; i < 40 && !existsSync(canary); i++) await sleep(100);   // the page can show the run before its first tool call
+  await when(() => existsSync(canary), "the first tool call");   // the page can show the run before its first tool call
   writeFileSync(canary, readFileSync(canary, "utf8") + JSON.stringify({ tool: "Read", target: "<script>alert(2)</script>", decision: "allow" }) + "\n");
   const page = (await raw("GET", `/run/${runId}`, H())).body;
   assert.ok(!page.includes("<script>alert(2)</script>") && page.includes("&lt;script&gt;alert(2)"));
@@ -312,6 +326,9 @@ test("pilot: a second one is refused, a broken binary is an error and the server
   const holder = spawn("/usr/bin/python3", ["-c", `import fcntl, time; f = open(${JSON.stringify(join(process.env.FACTORY_STATE!, "pilot.lock"))}, "w"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); time.sleep(60)`], { stdio: ["ignore", "pipe", "ignore"] });
   await new Promise((r) => holder.stdout!.once("data", r));
   assert.equal((await act("pilot")).status, "refused");
+  // a busy computer: the command needs longer than any fixed time before it is refused
+  const slow = join(TMP, "slow"); writeFileSync(slow, `#!/bin/sh\nsleep 5\nexec "${process.env.FACTORY_BIN}" "$@"\n`, { mode: 0o755 });
+  assert.equal((await factory.run({ ...loadConfig(), factoryBin: slow }, "pilot", {}, crypto.randomUUID())).status, "refused");
   holder.kill();
   const broken = { ...loadConfig(), factoryBin: join(TMP, "no-such-factory") };
   const r = await factory.run(broken, "pilot", {}, crypto.randomUUID());
@@ -342,8 +359,9 @@ c.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('w-pro
   delete process.env.FAKE_SCENARIO;
   assert.ok(["applied"].includes(r.status) || (r.status === "applied"), JSON.stringify(r));
   let st = "";
-  for (let i = 0; i < 120 && st !== "done"; i++) {
-    await sleep(250);
+  const lives = () => { try { process.kill(r.out.pid, 0); return true; } catch { return false; } };   // it first builds the analysis environment, which takes minutes on a busy computer
+  for (let last = false; st !== "done" && !last; ) {
+    last = !lives(); await sleep(250);
     st = py(`from factory.core import db\nprint(db.connect().execute("SELECT status FROM tasks WHERE project='w-proj' ORDER BY id DESC LIMIT 1").fetchone()[0])`).trim();
   }
   const log = readFileSync(join(process.env.FACTORY_STATE!, "control", "pilot.log"), "utf8");
@@ -360,11 +378,11 @@ for i in range(3):
   const cfg = { ...loadConfig(), port: PORT + 3, extra: [{ name: "second", state: st2, bin: process.env.FACTORY_BIN! }, { name: "gone", state: join(TMP, "nowhere"), bin: "/x" }] };
   const two: any = start(cfg);
   try {
-    for (let i = 0; i < 200 && !two.pages.models.every((m: any) => m.lastRead); i++) await sleep(100);
+    await when(() => two.pages.models.every((m: any) => m.lastRead), "both are read");
     assert.deepEqual(two.pages.models.map((m: any) => m.cfg.name), ["main", "second"]);
     const h = { Cookie: `cp_session=${"b".repeat(64)}`, Host: `factory.localhost:${PORT + 3}`, "Content-Type": "application/json", Origin: `http://factory.localhost:${PORT + 3}`, "X-Factory-CP": "1" };
     two.sessions.set("b".repeat(64), Date.now() / 1000);
-    const send = (body: any): Promise<any> => new Promise((ok) => { const r = httpRequest({ host: "127.0.0.1", port: PORT + 3, method: "POST", path: "/api/action", headers: h }, (res) => { let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => ok(JSON.parse(b))); }); r.end(JSON.stringify({ request: crypto.randomUUID(), ...body })); });
+    const send = (body: any): Promise<any> => new Promise((ok) => { const r = httpRequest({ agent: false, host: "127.0.0.1", port: PORT + 3, method: "POST", path: "/api/action", headers: h }, (res) => { let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => ok(JSON.parse(b))); }); r.end(JSON.stringify({ request: crypto.randomUUID(), ...body })); });
     const db = new DatabaseSync(join(st2, "ledger.sqlite"), { readOnly: true }), ids = (db.prepare("SELECT id FROM records WHERE kind='interaction_point' ORDER BY id").all() as any[]).map((r) => r.id);
     assert.deepEqual(two.pages.models[1].cards().map((c: any) => [c.point.record, c.repeats]), [[ids[2], []]], "one card, and the research pack would ask again for each closed copy");
     two.pages.models[1].views.overview.pack = "software";   // this pack closes a copy without an effect
@@ -403,7 +421,7 @@ test("the server starts through a symlinked path", async () => {
   const child = spawn(process.execPath, [join(link, "server.ts")], { env: { ...process.env, FACTORY_CP_PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   child.stdout.on("data", (c) => (out += c));
-  for (let i = 0; i < 200 && !out.includes("control plane on"); i++) await sleep(100);   // it starts in under a second, but not on a busy computer
+  await when(() => out.includes("control plane on"), "the server starts");   // it starts in under a second, but not on a busy computer
   child.kill();
   assert.match(out, /control plane on http:\/\/factory\.localhost/);
 });

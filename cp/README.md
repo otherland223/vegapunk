@@ -77,6 +77,7 @@ No dependencies and no build step: `server.ts` makes the pages, and `static/` ho
 - The buttons of a question are its `options` in the ledger, all of them and nothing else. `STATE/control/words.json` can
   hold plainer texts for studies and a plainer label for a choice; the words of the factory then stand under the button.
 - An answer carries the study and the text of the question that the page showed. If either is not the one in the ledger, the server refuses it.
+- A new spending limit goes through its own field, never through the note. A question that holds a study stays on Home however old it is.
 - When the factory cannot be read, the page says so, shows the last known state with its time, and offers no answers. Only Stop works.
 - `demo/studies.py` holds the invented studies, and `demo/seed.py` writes them into a new ledger.
 

@@ -1,7 +1,7 @@
 // The only way the control plane changes anything: allow-listed `factory` commands, run without a shell,
 // with FACTORY_CHANNEL=web, one at a time, each logged before and after in STATE/control/requests.jsonl.
 import { execFile, spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, chmodSync, openSync, closeSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, fstatSync, mkdirSync, chmodSync, openSync, closeSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "./config.ts";
 
@@ -59,7 +59,9 @@ export function argvFor(action: string, a: Record<string, unknown>, request: str
       if (!choice || choice.startsWith("-")) throw new Error("bad choice");
       const sha = String(a.body_sha || "");
       if (sha && !/^[0-9a-f]{64}$/.test(sha)) throw new Error("bad body sha");
-      return ["answer", ...tail, `--note=${text(a.note)}`, ...(sha ? [`--expect-body-sha=${sha}`] : []), "--", String(a.record), choice];
+      const ceiling = String(a.ceiling ?? "");   // an amount comes from its own field, never from the note
+      if (ceiling && !/^\d{1,6}(\.\d{1,2})?$/.test(ceiling)) throw new Error("the ceiling must be an amount in dollars, for example 45");
+      return ["answer", ...tail, `--note=${text(a.note)}`, ...(ceiling ? [`--ceiling=${ceiling}`] : []), ...(sha ? [`--expect-body-sha=${sha}`] : []), "--", String(a.record), choice];
     }
     case "requeue": case "cancel":
       if (!INT.test(String(a.task))) throw new Error("bad task id");
@@ -143,11 +145,11 @@ async function runNow(cfg: Config, action: string, argv: string[], request: stri
 }
 
 function startPilot(cfg: Config, argv: string[], request: string): Promise<Result> {
-  // the pilot runs long: start it detached and report what happened in its first 3 seconds
+  // the pilot runs long: start it detached, and report when it says that it has started, or how it ended
   return new Promise((resolve) => {
     // output goes to a file, never a pipe: the pilot must survive a restart of the control plane
     mkdirSync(cfg.control, { recursive: true, mode: 0o700 });
-    const log = openSync(join(cfg.control, "pilot.log"), "a", 0o600);
+    const log = openSync(join(cfg.control, "pilot.log"), "a", 0o600), from = fstatSync(log).size;
     const child = spawn(cfg.factoryBin, argv, { env: childEnv(cfg), detached: true, stdio: ["ignore", log, log] });
     closeSync(log);   // the child has its own copy of the file descriptor
     let done = false;
@@ -164,12 +166,15 @@ function startPilot(cfg: Config, argv: string[], request: string): Promise<Resul
       journal(cfg, { request, action: "pilot", phase: "result", code: c, status: EXIT[c] || "error" });
       resolve({ status: EXIT[c] || "error", code: c, out: { why: c === 4 ? "a pilot is already running" : "the pilot ended at once" }, request });
     });
-    setTimeout(() => {
-      if (done) return;
-      done = true;
+    // it prints its result once it holds the lock (cli.py). On a busy computer that takes a while, so no fixed time says "it runs". After a minute a process that still lives counts as started.
+    const file = join(cfg.control, "pilot.log"), latest = Date.now() + 60000, said = () => { try { return /^\{"status": "applied"/m.test(readFileSync(file).subarray(from).toString("utf8")); } catch { return false; } };
+    const timer = setInterval(() => {
+      if (done) return clearInterval(timer);
+      if (!said() && Date.now() < latest) return;
+      done = true; clearInterval(timer);
       child.unref();
       journal(cfg, { request, action: "pilot", phase: "result", code: 0, status: "applied", pid: child.pid });
       resolve({ status: "applied", code: 0, out: { pid: child.pid }, request });
-    }, 3000);
+    }, 100);
   });
 }
