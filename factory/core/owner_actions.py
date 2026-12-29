@@ -236,6 +236,8 @@ def project_status(con, project, action, reason, writer, source, request=None):
             con.execute("UPDATE tasks SET status='cancelled', note='project stopped by the owner' WHERE project=? AND status IN ('queued','hold','quarantine')", (project,))
         else:
             frm, to = ("active", "paused") if action == "pause" else ("paused", "active")
+        if action == "pause" and p["status"] == "paused_limit":   # else the end of the usage limit would start it again
+            frm = "paused_limit"
         if p["status"] != frm:
             return {"status": REFUSED, "why": f"project is {p['status']}, not {frm}"}
         con.execute("UPDATE projects SET status=? WHERE id=?", (to, project))

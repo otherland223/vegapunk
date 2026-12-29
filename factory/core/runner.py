@@ -420,9 +420,15 @@ CANDIDATES = (
         "ORDER BY t.id")
 
 
+def most(proj, kind):
+    """The most one task of this kind may cost: its run budget, else its estimate."""
+    tt = pack_for(proj, None).TASK_TYPES.get(kind, {})
+    return tt.get("max_budget_usd") or tt.get("est_cost_usd") or 0
+
+
 def spent_in_lab(con, key):
-    """USD of all runs of a lab and its jobs. A task that runs now counts with its estimate from the moment of its lease, so workers side
-    by side share one limit. A run that ended without a cost (killed) counts with its budget or its estimate, as in the daily cap. One
+    """USD of all runs of a lab and its jobs. A task that runs now counts with the most it may cost from the moment of its lease, so workers
+    side by side share one limit. A run that ended without a cost (killed) counts with its budget or its estimate, as in the daily cap. One
     that never started costs nothing."""
     tot = 0.0
     for r in con.execute("SELECT u.cost_usd, u.est_cost_usd, u.tooling, u.outcome, t.status FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE p.lab=?", (key,)):
@@ -430,43 +436,48 @@ def spent_in_lab(con, key):
             tot += r["cost_usd"]
         elif r["tooling"] and r["outcome"] != "skipped" and not (r["status"] == "running" and r["outcome"] is None):
             tot += json.loads(r["tooling"]).get("max_budget_usd") or r["est_cost_usd"] or 0
-    for t in con.execute("SELECT t.type, p.pack FROM tasks t JOIN projects p ON p.id=t.project WHERE p.lab=? AND t.status='running' "
-                         "AND NOT EXISTS (SELECT 1 FROM runs u WHERE u.task=t.id AND u.outcome IS NULL AND u.cost_usd IS NOT NULL)", (key,)):
-        tt = pack_for(t, None).TASK_TYPES.get(t["type"], {})
-        tot += tt.get("est_cost_usd") or tt.get("max_budget_usd") or 0
-    return tot
+    return tot + sum(most(t, t["type"]) for t in con.execute(
+        "SELECT t.type, p.pack FROM tasks t JOIN projects p ON p.id=t.project WHERE p.lab=? AND t.status='running' "
+        "AND NOT EXISTS (SELECT 1 FROM runs u WHERE u.task=t.id AND u.outcome IS NULL AND u.cost_usd IS NOT NULL)", (key,)))
 
 
 def lab_limit(con, key):
-    """(lab id, {"usd", "by"}) of the newest money limit for a whole lab, or None."""
-    r = con.execute("SELECT r.project, r.body FROM records r JOIN projects l ON l.id=r.project WHERE l.lab=? AND l.kind='lab' AND r.kind='lab_limit' ORDER BY r.id DESC LIMIT 1", (key,)).fetchone()
-    return (r["project"], json.loads(r["body"])) if r else None
+    """(lab id, {"usd", "by", "by_hand", "at"}) of the newest money limit for a whole lab, or None."""
+    r = con.execute("SELECT r.project, r.body, r.created FROM records r JOIN projects l ON l.id=r.project WHERE l.lab=? AND l.kind='lab' AND r.kind='lab_limit' ORDER BY r.id DESC LIMIT 1", (key,)).fetchone()
+    return (r["project"], {**json.loads(r["body"]), "at": r["created"]}) if r else None
 
 
-def over_limit(con, project):
-    """(lab id, limit, USD spent) when the lab of this project has used its money. No new task starts then. A soft limit: running tasks finish.
+def waiting(con, project=None):
+    """The tasks that are next in their project, with their dependencies done, each as (task, short). `short` is None, or (lab id, limit, USD
+    spent, the most the task may cost) when its lab has not enough money left for it: then it does not start.
     @relation(SF-PRJ-005, scope=function)"""
-    key = con.execute("SELECT lab FROM projects WHERE id=?", (project,)).fetchone()["lab"]
-    lim = lab_limit(con, key) if key else None
-    usd = spent_in_lab(con, key) if lim else 0
-    return (*lim, usd) if lim and usd >= lim[1]["usd"] else None
-
-
-def limit_line(lab, limit, usd):
-    return f"The lab {lab} has spent {usd:.2f} USD, and its soft limit is {limit['usd']:g} USD. No new task starts. To go on: factory lab-limit {lab} --usd <a higher limit>"
-
-
-def runnable(con, project=None):
-    """The tasks a worker could lease now (read only): waiting, in order, with their dependencies done, in a lab that still has money."""
     out = []
     for t in con.execute(CANDIDATES, (project, project)).fetchall():
-        if over_limit(con, t["project"]):
-            continue
         deps = json.loads(t["depends_on"] or "[]")
-        if not deps or con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
-                                   deps).fetchone()[0] == len(deps):
-            out.append(t)
+        if deps and con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'", deps).fetchone()[0] < len(deps):
+            continue
+        p, short = con.execute("SELECT pack, lab FROM projects WHERE id=?", (t["project"],)).fetchone(), None
+        if lim := lab_limit(con, p["lab"]) if p["lab"] else None:
+            usd, need = spent_in_lab(con, p["lab"]), most(p, t["type"])
+            if usd >= lim[1]["usd"] or usd + need > lim[1]["usd"] + 1e-6:
+                short = (*lim, usd, need)
+        out.append((t, short))
     return out
+
+
+def limit_line(lab, limit, usd, need):
+    return (f"The lab {lab} has spent {usd:.2f} USD, and its limit is {limit['usd']:g} USD. The next task may cost up to {need:.2f} USD, so it does not start. "
+            f"To go on: factory lab-limit {lab} --usd <{usd + need:.2f} or more>")
+
+
+def runnable(con, project=None, timer=False):
+    """The tasks a worker could lease now (read only). `timer`: without the labs that start only by hand, which are those of a project without --auto-work."""
+    return [t for t, short in waiting(con, project) if not short and not (timer and by_hand(con, t["project"]))]
+
+
+def by_hand(con, project):
+    key = con.execute("SELECT lab FROM projects WHERE id=?", (project,)).fetchone()["lab"]
+    return bool(key and (lim := lab_limit(con, key)) and lim[1].get("by_hand"))
 
 
 def lease_next(con, project=None, pack=None):
@@ -475,19 +486,14 @@ def lease_next(con, project=None, pack=None):
     a task waits while any earlier task of its project is unfinished (running,
     queued, ready, hold or quarantine), and while any task in depends_on is not done.
     A held re-verify task blocks no other task, and no held task blocks a re-verify.
-    A task of a lab that has used its money limit waits. The leased task counts at once, so workers side by side share one limit.
+    A task that may cost more than its lab has left waits. The leased task counts at once, so workers side by side share one limit.
     A task that writes large files (heavy) waits while the state disk is below DISK_FLOOR, with one owner point.
     @relation(SF-CORE-002, scope=function)
     """
     low = disk_low()
     con.execute("BEGIN IMMEDIATE")
-    cands = con.execute(CANDIDATES, (project, project)).fetchall()
-    for t in cands:
-        deps = json.loads(t["depends_on"] or "[]")
-        if deps and con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
-                                deps).fetchone()[0] < len(deps):
-            continue
-        if over_limit(con, t["project"]):
+    for t, short in waiting(con, project):
+        if short:
             continue
         if low and heavy(con, t, pack):
             disk_point(con, t)
@@ -693,6 +699,8 @@ def run_task(con, pack, task):
     if mcp:
         (run_dir / "mcp.json").write_text(json.dumps({"mcpServers": mcp["servers"]}))
     schema = tt["schema"]
+    lim = lab_limit(con, proj["lab"]) if proj["lab"] else None   # a run in a lab with a limit always has a hard stop, also when the limit was lowered after the lease
+    budget = None if runner_task else max(0.01, most(proj, task["type"]) + min(0, lim[1]["usd"] - spent_in_lab(con, proj["lab"]))) if lim else tt["max_budget_usd"] if RUN_BUDGETS else None
     canary = run_dir / "canary.log"
     env = agent_env()
     env.update(otel_env())
@@ -707,7 +715,7 @@ def run_task(con, pack, task):
     cmd = [claude_bin(), "-p", "--restricted", "--tools", ",".join(tt["tools"]),
            "--settings", str(settings_file(run_dir, tools)), *(["--mcp-config", str(run_dir / "mcp.json")] if mcp else []), "--strict-mcp-config", "--permission-mode", "dontAsk",
            "--permission-prompts", "none", "--max-turns", str(tt["max_turns"]),
-           *(["--max-budget-usd", str(tt["max_budget_usd"])] if RUN_BUDGETS else []), "--output-format", "stream-json", "--verbose",
+           *(["--max-budget-usd", f"{budget:g}"] if budget is not None else []), "--output-format", "stream-json", "--verbose",
            "--json-schema", json.dumps(schema), "--model", tt.get("model", "opus"),
            "--no-session-persistence"]
     if runner_task:   # the runner's own code in a subprocess: no agent, no claude
@@ -723,7 +731,7 @@ def run_task(con, pack, task):
                "dirty_override": bool(os.environ.get("FACTORY_ALLOW_DIRTY_TEST")),
                "code": loaded, "code_loaded": loaded, "code_disk": disk, "frozen": sorted(frozen),
                "model_requested": tt.get("model", "opus"), "tools_allowed": tools, "max_turns": tt["max_turns"],
-               "max_budget_usd": tt["max_budget_usd"] if RUN_BUDGETS else None, "flags": [a for a in cmd if a.startswith("--")],
+               "max_budget_usd": budget, "flags": [a for a in cmd if a.startswith("--")],
                "settings_sha": _h.sha256((run_dir / "settings.json").read_bytes()).hexdigest()[:16],
                "guard_sha": _h.sha256(GUARD.read_bytes()).hexdigest()[:16],
                "spawn_depth": 1, "write_scope": tt["scope"], "read_scoped": bool(tt.get("read_scoped")),
@@ -1180,12 +1188,12 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
     return done
 
 
-def work_parallel(pack, max_tasks=50, project=None):
+def work_parallel(pack, max_tasks=50, project=None, timer=False):
     """One worker process per active project with waiting tasks, or only for the one project."""
     con = db.connect()
     tick(con, pack)
     projects = [r[0] for r in con.execute("SELECT DISTINCT t.project FROM tasks t JOIN projects p ON p.id=t.project "
-                                          "WHERE t.status IN ('queued','ready') AND p.status='active' AND (? IS NULL OR t.project=?)", (project, project))]
+                                          "WHERE t.status IN ('queued','ready') AND p.status='active' AND (? IS NULL OR t.project=?)", (project, project)) if not (timer and by_hand(con, r[0]))]
     procs = []
     t0 = time.time()
     for p in projects:

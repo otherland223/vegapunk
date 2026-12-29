@@ -5,6 +5,7 @@ events and owner verdicts. Some tables here serve only the research team:
 datasets, dataset_names, data_access, numbers and holdout_locks. A team cannot
 add tables of its own. What it has to say goes into `records`, as JSON.
 """
+import fcntl
 import json
 import os
 import shutil
@@ -179,6 +180,12 @@ def connect(path=None, readonly=False):
         con.row_factory = sqlite3.Row
         return con
     p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p.parent / "schema.lock", "w") as lock:   # several first starts at once: one makes the tables
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _open(p)
+
+
+def _open(p):
     con = sqlite3.connect(p, timeout=30, isolation_level=None)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
