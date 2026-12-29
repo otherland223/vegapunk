@@ -33,12 +33,12 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 |---|---|
 | **Overview** `/` | What waits for you, with a line from each question to its project in the drawing. Each room is a project, with its stage and cost. Click it for its question and your choices. |
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line and what changed since yesterday. |
-| **A project with several teams** `/project/<name>` | Its goal, its teams and their state, the locked results, all costs against the limit, and the questions of the project and of its jobs. |
+| **A project with several teams** `/project/<name>` | Its goal, its teams as rooms, the locked results, the costs against the limit, and all its questions. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
-| **One project** `/project/<id>` | What it asks, where it stands, how it got there, and its report. |
+| **One project** `/project/<id>` | Its stages as a row of rooms, its question to you or its answer, and its report. Click a room for its rounds. |
 | **One lab** `/lab/<key>` | Which team works there and its plan: for each stage who works, what is checked, when you are asked, and where work can go back to. Click a stage for its rules. |
 | **Money** `/money` | Where the money went and what it bought, for 7 days, 30 days or all. Labs and projects show the same for themselves ([Costs](../docs/COSTS.md#where-the-money-went)). |
-| **Teams** `/teams` | The core as one block, the teams that are plugged into it with their stages and labs, and an empty place for your own team. |
+| **Teams** `/teams` | The core, the teams plugged into it with their stages and labs, and an empty place for your own team. |
 | **All views** `/views` | The catalog of drawings. Choose which one the overview starts with and which ones are tabs. |
 
 Smaller pages: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
