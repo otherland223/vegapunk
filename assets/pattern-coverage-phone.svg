@@ -1,81 +1,217 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 1743" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 942" width="360" height="942" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
 <title id="title">Which factory patterns Vegapunk covers</title>
-<desc id="desc">All 45 patterns in nine groups. 18 are covered, 13 partly, 3 left out on purpose and 11 missing. Most covered ones are in the groups Check, Run agents, Plan and split, and Isolate. Most missing ones are in the group Learn and scale.</desc>
+<desc id="desc">51 patterns in nine groups: 20 covered, 17 partly, 2 left out on purpose and 12 missing. The group Check has the most covered ones, 6 of 10. The fewest are in Learn and scale, 0 of 6, and in Merge and release, 1 of 6.</desc>
 <style>
-text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:#1c2866}
-.bg{fill:#f7ebd6}
-.c{fill:#14d07a;stroke:#1c2866;stroke-width:2}.p{fill:#ffb02e;stroke:#1c2866;stroke-width:2}
-.o{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.m{fill:#fffaf0;stroke:#b81548;stroke-width:2.5;stroke-dasharray:7 5}
-.g{fill:none;stroke:#1c2866;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.gf{fill:#1c2866}.gm{fill:none;stroke:#b81548;stroke-width:2.2;stroke-linecap:round}
-.h{font-size:18px;font-weight:700}.n{font-size:13.5px;font-weight:600}.d{fill:#1c2866}.big{font-size:26px;font-weight:700}.l{font-size:15px;font-weight:600}
-@media (prefers-color-scheme:dark){
-text{fill:#eceef0}.bg{fill:#101215}.c,.p{stroke:#101215}.o{fill:#1d2126;stroke:#a1a9b1}.m{fill:#16191d;stroke:#ff8566}
-.d{fill:#16191d}.go{stroke:#eceef0}.gm{stroke:#ff8566}.g.k,.gf{stroke:#16191d}.gf{fill:#16191d;stroke:none}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;fill:#1d1f21}
+.x{font-size:24px}.h{font-size:17px}.s{font-size:13px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<defs>
-<g id="sc"><path class="g k" d="M-6,0 L-2,5 L6,-5"/></g>
-<g id="sp"><circle class="g k" r="6"/><path class="gf" d="M0,-6 A6,6 0 0 0 0,6 Z"/></g>
-<g id="so"><circle class="g go" r="6"/><path class="g go" d="M-4,4 L4,-4"/></g>
-<g id="sm"><path class="gm" d="M-5,-5 L5,5 M5,-5 L-5,5"/></g>
-</defs>
-<rect class="bg" width="360" height="1743"/>
-<g transform="translate(14,16)"><rect class="c" width="34" height="34"/><use href="#sc" x="17" y="17"/><text class="big" x="42" y="26">18</text><text class="l" x="80" y="24" style="font-size:14px">covered</text></g>
-<g transform="translate(184,16)"><rect class="p" width="34" height="34"/><use href="#sp" x="17" y="17"/><text class="big" x="42" y="26">13</text><text class="l" x="80" y="24" style="font-size:14px">partly</text></g>
-<g transform="translate(14,62)"><rect class="o" width="34" height="34"/><use href="#so" x="17" y="17"/><text class="big" x="42" y="26">3</text><text class="l" x="64" y="24" style="font-size:14px">on purpose</text></g>
-<g transform="translate(184,62)"><rect class="m" width="34" height="34"/><use href="#sm" x="17" y="17"/><text class="big" x="42" y="26">11</text><text class="l" x="80" y="24" style="font-size:14px">missing</text></g>
-<text class="h" x="14" y="138">Take in work</text>
-<g transform="translate(14,148)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Written</text><text class="n d" x="31" y="35.5">goal</text></g>
-<g transform="translate(184,148)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Trackers</text><text class="n" x="31" y="35.5">and chat</text></g>
-<g transform="translate(14,199)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Schedule</text><text class="n d" x="31" y="35.5">or event</text></g>
-<g transform="translate(184,199)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Agents</text><text class="n d" x="31" y="35.5">propose work</text></g>
-<text class="h" x="14" y="278">Plan and split</text>
-<g transform="translate(14,288)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Planner and</text><text class="n d" x="31" y="35.5">workers</text></g>
-<g transform="translate(184,288)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Path fixed</text><text class="n d" x="31" y="35.5">in code</text></g>
-<g transform="translate(14,339)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Several tries,</text><text class="n" x="31" y="35.5">keep the best</text></g>
-<text class="h" x="14" y="418">Run agents</text>
-<g transform="translate(14,428)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Queue that</text><text class="n d" x="31" y="35.5">survives a crash</text></g>
-<g transform="translate(184,428)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">New agent</text><text class="n d" x="31" y="35.5">for each task</text></g>
-<g transform="translate(14,479)"><rect class="o" width="162" height="44"/><use href="#so" x="17" y="22"/><text class="n" x="31" y="18.5">Many agents in</text><text class="n" x="31" y="35.5">one project</text></g>
-<g transform="translate(184,479)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Choice of</text><text class="n" x="31" y="35.5">models</text></g>
-<g transform="translate(14,530)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Teams that</text><text class="n d" x="31" y="35.5">plug in</text></g>
-<g transform="translate(184,530)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Library of</text><text class="n" x="31" y="35.5">teams</text></g>
-<text class="h" x="14" y="609">Isolate</text>
-<g transform="translate(14,619)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Own copy</text><text class="n d" x="31" y="35.5">of the files</text></g>
-<g transform="translate(184,619)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Agent in a</text><text class="n d" x="31" y="35.5">closed box</text></g>
-<g transform="translate(14,670)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Few rights,</text><text class="n d" x="31" y="35.5">always checked</text></g>
-<g transform="translate(184,670)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Secrets and</text><text class="n d" x="31" y="35.5">network closed</text></g>
-<text class="h" x="14" y="749">Check</text>
-<g transform="translate(14,759)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Programs</text><text class="n d" x="31" y="35.5">decide first</text></g>
-<g transform="translate(184,759)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Checks before</text><text class="n d" x="31" y="35.5">the work</text></g>
-<g transform="translate(14,810)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Tests hidden</text><text class="n d" x="31" y="35.5">from builder</text></g>
-<g transform="translate(184,810)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Separate</text><text class="n d" x="31" y="35.5">reviewer</text></g>
-<g transform="translate(14,861)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Reviewers</text><text class="n d" x="31" y="35.5">are tested</text></g>
-<g transform="translate(184,861)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Repairs with</text><text class="n d" x="31" y="35.5">a limit</text></g>
-<g transform="translate(14,912)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Product used</text><text class="n d" x="31" y="35.5">like a user</text></g>
-<g transform="translate(184,912)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Copies of</text><text class="n" x="31" y="35.5">services</text></g>
-<g transform="translate(14,963)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Claims linked</text><text class="n d" x="31" y="35.5">to proof</text></g>
-<text class="h" x="14" y="1042">Ask a human</text>
-<g transform="translate(14,1052)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Approval at</text><text class="n d" x="31" y="35.5">set points</text></g>
-<g transform="translate(184,1052)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Help when</text><text class="n d" x="31" y="35.5">stuck</text></g>
-<g transform="translate(14,1103)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Risk decides</text><text class="n d" x="31" y="35.5">who looks</text></g>
-<g transform="translate(184,1103)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Talk to a</text><text class="n" x="31" y="35.5">running agent</text></g>
-<g transform="translate(14,1154)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Reach you</text><text class="n d" x="31" y="35.5">where you are</text></g>
-<text class="h" x="14" y="1233">Merge and release</text>
-<g transform="translate(14,1243)"><rect class="o" width="162" height="44"/><use href="#so" x="17" y="22"/><text class="n" x="31" y="18.5">Pull request</text><text class="n" x="31" y="35.5">and your CI</text></g>
-<g transform="translate(184,1243)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">One place</text><text class="n d" x="31" y="35.5">that merges</text></g>
-<g transform="translate(14,1294)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Merge without</text><text class="n d" x="31" y="35.5">a human</text></g>
-<g transform="translate(184,1294)"><rect class="o" width="162" height="44"/><use href="#so" x="17" y="22"/><text class="n" x="31" y="18.5">Release in</text><text class="n" x="31" y="35.5">small steps</text></g>
-<g transform="translate(14,1345)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Signals from</text><text class="n" x="31" y="35.5">production</text></g>
-<text class="h" x="14" y="1424">Watch and pay</text>
-<g transform="translate(14,1434)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Record and</text><text class="n d" x="31" y="35.5">live view</text></g>
-<g transform="translate(184,1434)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Cost of each</text><text class="n d" x="31" y="35.5">result</text></g>
-<g transform="translate(14,1485)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Limit on</text><text class="n d" x="31" y="35.5">money</text></g>
-<text class="h" x="14" y="1564">Learn and scale</text>
-<g transform="translate(14,1574)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Memory across</text><text class="n d" x="31" y="35.5">projects</text></g>
-<g transform="translate(184,1574)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Factory</text><text class="n d" x="31" y="35.5">improves itself</text></g>
-<g transform="translate(14,1625)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Regular</text><text class="n" x="31" y="35.5">clean-up</text></g>
-<g transform="translate(184,1625)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Compare with</text><text class="n" x="31" y="35.5">a simple setup</text></g>
-<g transform="translate(14,1676)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Many</text><text class="n" x="31" y="35.5">machines</text></g>
-<g transform="translate(184,1676)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Many people,</text><text class="n" x="31" y="35.5">with rights</text></g>
+<rect class="ground" width="360" height="942"/>
+<style>.thin{stroke-width:1.5}.wall.dash.thin{stroke-dasharray:3 2.500}</style>
+<rect class="core" x="12" y="12" width="26" height="26"/>
+<path class="io" transform="translate(12,12) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="80" y="33" class="x e">20</text>
+<text x="92" y="31" class="b">covered</text>
+<text x="348" y="31" class="s q e">built and tested</text>
+<rect class="room thin" x="12" y="46" width="26" height="26"/>
+<rect class="core" x="12" y="59" width="26" height="13"/>
+<text x="80" y="67" class="x e">17</text>
+<text x="92" y="65" class="b">partly</text>
+<text x="348" y="65" class="s q e">a part, or one team</text>
+<rect class="wall thin" x="12" y="80" width="26" height="26"/>
+<path class="i" transform="translate(12,80) scale(1.3)" d="M5,10 H15"/>
+<text x="80" y="101" class="x e">2</text>
+<text x="92" y="99" class="b">left out on purpose</text>
+<rect class="wall dash thin" x="12" y="114" width="26" height="26"/>
+<path class="i" transform="translate(12,114) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="80" y="135" class="x e">12</text>
+<text x="92" y="133" class="b">missing</text>
+<text x="348" y="133" class="s q e">not there</text>
+<path class="rule" d="M12,160 H348"/>
+<text x="12" y="182" class="b">Take in work</text>
+<text x="348" y="182" class="s q e">2 of 4 covered</text>
+<rect class="core" x="12" y="192" width="26" height="26"/>
+<path class="io" transform="translate(12,192) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="25" y="233" class="s q m">1</text>
+<rect class="wall dash thin" x="46" y="192" width="26" height="26"/>
+<path class="i" transform="translate(46,192) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="59" y="233" class="s q m">2</text>
+<rect class="room thin" x="80" y="192" width="26" height="26"/>
+<rect class="core" x="80" y="205" width="26" height="13"/>
+<text x="93" y="233" class="s q m">3</text>
+<rect class="core" x="114" y="192" width="26" height="26"/>
+<path class="io" transform="translate(114,192) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="127" y="233" class="s q m">4</text>
+<path class="rule" d="M12,246 H348"/>
+<text x="12" y="268" class="b">Plan and split</text>
+<text x="348" y="268" class="s q e">2 of 3 covered</text>
+<rect class="core" x="12" y="278" width="26" height="26"/>
+<path class="io" transform="translate(12,278) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="25" y="319" class="s q m">5</text>
+<rect class="core" x="46" y="278" width="26" height="26"/>
+<path class="io" transform="translate(46,278) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="59" y="319" class="s q m">6</text>
+<rect class="wall dash thin" x="80" y="278" width="26" height="26"/>
+<path class="i" transform="translate(80,278) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="93" y="319" class="s q m">7</text>
+<path class="rule" d="M12,332 H348"/>
+<text x="12" y="354" class="b">Run agents</text>
+<text x="348" y="354" class="s q e">4 of 8 covered</text>
+<rect class="core" x="12" y="364" width="26" height="26"/>
+<path class="io" transform="translate(12,364) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="25" y="405" class="s q m">8</text>
+<rect class="core" x="46" y="364" width="26" height="26"/>
+<path class="io" transform="translate(46,364) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="59" y="405" class="s q m">9</text>
+<rect class="wall thin" x="80" y="364" width="26" height="26"/>
+<path class="i" transform="translate(80,364) scale(1.3)" d="M5,10 H15"/>
+<text x="93" y="405" class="s q m">10</text>
+<rect class="room thin" x="114" y="364" width="26" height="26"/>
+<rect class="core" x="114" y="377" width="26" height="13"/>
+<text x="127" y="405" class="s q m">11</text>
+<rect class="core" x="148" y="364" width="26" height="26"/>
+<path class="io" transform="translate(148,364) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="161" y="405" class="s q m">12</text>
+<rect class="wall dash thin" x="182" y="364" width="26" height="26"/>
+<path class="i" transform="translate(182,364) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="195" y="405" class="s q m">13</text>
+<rect class="core" x="216" y="364" width="26" height="26"/>
+<path class="io" transform="translate(216,364) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="229" y="405" class="s q m">14</text>
+<rect class="room thin" x="250" y="364" width="26" height="26"/>
+<rect class="core" x="250" y="377" width="26" height="13"/>
+<text x="263" y="405" class="s q m">15</text>
+<path class="rule" d="M12,418 H348"/>
+<text x="12" y="440" class="b">Isolate</text>
+<text x="348" y="440" class="s q e">2 of 6 covered</text>
+<rect class="core" x="12" y="450" width="26" height="26"/>
+<path class="io" transform="translate(12,450) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="25" y="491" class="s q m">16</text>
+<rect class="room thin" x="46" y="450" width="26" height="26"/>
+<rect class="core" x="46" y="463" width="26" height="13"/>
+<text x="59" y="491" class="s q m">17</text>
+<rect class="core" x="80" y="450" width="26" height="26"/>
+<path class="io" transform="translate(80,450) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="93" y="491" class="s q m">18</text>
+<rect class="room thin" x="114" y="450" width="26" height="26"/>
+<rect class="core" x="114" y="463" width="26" height="13"/>
+<text x="127" y="491" class="s q m">19</text>
+<rect class="room thin" x="148" y="450" width="26" height="26"/>
+<rect class="core" x="148" y="463" width="26" height="13"/>
+<text x="161" y="491" class="s q m">20</text>
+<rect class="wall dash thin" x="182" y="450" width="26" height="26"/>
+<path class="i" transform="translate(182,450) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="195" y="491" class="s q m">21</text>
+<path class="rule" d="M12,504 H348"/>
+<text x="12" y="526" class="b">Check</text>
+<text x="348" y="526" class="s q e">6 of 10 covered</text>
+<rect class="core" x="12" y="536" width="26" height="26"/>
+<path class="io" transform="translate(12,536) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="25" y="577" class="s q m">22</text>
+<rect class="core" x="46" y="536" width="26" height="26"/>
+<path class="io" transform="translate(46,536) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="59" y="577" class="s q m">23</text>
+<rect class="room thin" x="80" y="536" width="26" height="26"/>
+<rect class="core" x="80" y="549" width="26" height="13"/>
+<text x="93" y="577" class="s q m">24</text>
+<rect class="core" x="114" y="536" width="26" height="26"/>
+<path class="io" transform="translate(114,536) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="127" y="577" class="s q m">25</text>
+<rect class="core" x="148" y="536" width="26" height="26"/>
+<path class="io" transform="translate(148,536) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="161" y="577" class="s q m">26</text>
+<rect class="room thin" x="182" y="536" width="26" height="26"/>
+<rect class="core" x="182" y="549" width="26" height="13"/>
+<text x="195" y="577" class="s q m">27</text>
+<rect class="core" x="216" y="536" width="26" height="26"/>
+<path class="io" transform="translate(216,536) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="229" y="577" class="s q m">28</text>
+<rect class="room thin" x="250" y="536" width="26" height="26"/>
+<rect class="core" x="250" y="549" width="26" height="13"/>
+<text x="263" y="577" class="s q m">29</text>
+<rect class="wall dash thin" x="284" y="536" width="26" height="26"/>
+<path class="i" transform="translate(284,536) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="297" y="577" class="s q m">30</text>
+<rect class="core" x="318" y="536" width="26" height="26"/>
+<path class="io" transform="translate(318,536) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="331" y="577" class="s q m">31</text>
+<path class="rule" d="M12,590 H348"/>
+<text x="12" y="612" class="b">Ask a human</text>
+<text x="348" y="612" class="s q e">1 of 5 covered</text>
+<rect class="room thin" x="12" y="622" width="26" height="26"/>
+<rect class="core" x="12" y="635" width="26" height="13"/>
+<text x="25" y="663" class="s q m">32</text>
+<rect class="core" x="46" y="622" width="26" height="26"/>
+<path class="io" transform="translate(46,622) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="59" y="663" class="s q m">33</text>
+<rect class="room thin" x="80" y="622" width="26" height="26"/>
+<rect class="core" x="80" y="635" width="26" height="13"/>
+<text x="93" y="663" class="s q m">34</text>
+<rect class="wall dash thin" x="114" y="622" width="26" height="26"/>
+<path class="i" transform="translate(114,622) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="127" y="663" class="s q m">35</text>
+<rect class="room thin" x="148" y="622" width="26" height="26"/>
+<rect class="core" x="148" y="635" width="26" height="13"/>
+<text x="161" y="663" class="s q m">36</text>
+<path class="rule" d="M12,676 H348"/>
+<text x="12" y="698" class="b">Merge and release</text>
+<text x="348" y="698" class="s q e">1 of 6 covered</text>
+<rect class="wall thin" x="12" y="708" width="26" height="26"/>
+<path class="i" transform="translate(12,708) scale(1.3)" d="M5,10 H15"/>
+<text x="25" y="749" class="s q m">37</text>
+<rect class="core" x="46" y="708" width="26" height="26"/>
+<path class="io" transform="translate(46,708) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="59" y="749" class="s q m">38</text>
+<rect class="room thin" x="80" y="708" width="26" height="26"/>
+<rect class="core" x="80" y="721" width="26" height="13"/>
+<text x="93" y="749" class="s q m">39</text>
+<rect class="room thin" x="114" y="708" width="26" height="26"/>
+<rect class="core" x="114" y="721" width="26" height="13"/>
+<text x="127" y="749" class="s q m">40</text>
+<rect class="wall dash thin" x="148" y="708" width="26" height="26"/>
+<path class="i" transform="translate(148,708) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="161" y="749" class="s q m">41</text>
+<rect class="wall dash thin" x="182" y="708" width="26" height="26"/>
+<path class="i" transform="translate(182,708) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="195" y="749" class="s q m">42</text>
+<path class="rule" d="M12,762 H348"/>
+<text x="12" y="784" class="b">Watch and pay</text>
+<text x="348" y="784" class="s q e">2 of 3 covered</text>
+<rect class="core" x="12" y="794" width="26" height="26"/>
+<path class="io" transform="translate(12,794) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="25" y="835" class="s q m">43</text>
+<rect class="core" x="46" y="794" width="26" height="26"/>
+<path class="io" transform="translate(46,794) scale(1.3)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="59" y="835" class="s q m">44</text>
+<rect class="room thin" x="80" y="794" width="26" height="26"/>
+<rect class="core" x="80" y="807" width="26" height="13"/>
+<text x="93" y="835" class="s q m">45</text>
+<path class="rule" d="M12,848 H348"/>
+<text x="12" y="870" class="b">Learn and scale</text>
+<text x="348" y="870" class="s q e">0 of 6 covered</text>
+<rect class="room thin" x="12" y="880" width="26" height="26"/>
+<rect class="core" x="12" y="893" width="26" height="13"/>
+<text x="25" y="921" class="s q m">46</text>
+<rect class="room thin" x="46" y="880" width="26" height="26"/>
+<rect class="core" x="46" y="893" width="26" height="13"/>
+<text x="59" y="921" class="s q m">47</text>
+<rect class="wall dash thin" x="80" y="880" width="26" height="26"/>
+<path class="i" transform="translate(80,880) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="93" y="921" class="s q m">48</text>
+<rect class="wall dash thin" x="114" y="880" width="26" height="26"/>
+<path class="i" transform="translate(114,880) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="127" y="921" class="s q m">49</text>
+<rect class="wall dash thin" x="148" y="880" width="26" height="26"/>
+<path class="i" transform="translate(148,880) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="161" y="921" class="s q m">50</text>
+<rect class="wall dash thin" x="182" y="880" width="26" height="26"/>
+<path class="i" transform="translate(182,880) scale(1.3)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="195" y="921" class="s q m">51</text>
 </svg>
