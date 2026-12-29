@@ -227,6 +227,20 @@ class Repaired(Kit):
             self.assertIn(says, h.run("new", "x", "--goal-file", "goal.md", "--teams", "scout", "--limit", 5, "--auto-work", *more, **env).stdout)
             self.assertIn(says, h.run("lab-limit", "p07s1", "--usd", 999, *more, team="scout", **env).stdout)
         self.assertIn("write it as a relay", h.run("answer", 1, "x", *OWNER, team="scout", code=4, CLAUDECODE="1").stdout)
+        by = h.rows("scout", "SELECT json_extract(body,'$.by') b FROM records WHERE kind='lab_limit'")[0]["b"]   # a session read the name of the project
+        self.assertIn("only the owner", h.run("lab-limit", "p07s1", "--usd", 999, "--by", by, "--writer", by, team="scout", code=4).stdout)
+
+    def test_a_new_limit_reaches_the_lab_at_once_and_an_existing_tool_means_stop(self):
+        """@relation(SF-PRJ-004, SF-PRJ-006, scope=function)"""
+        h = home(work=False)
+        h.run("run")
+        h.run("budget", "p07", "--usd", 0.6, "--source", "terminal", *OWNER)   # no pass was called
+        self.assertEqual(h.rows("scout", "SELECT json_extract(body,'$.usd') usd FROM records WHERE kind='lab_limit' ORDER BY id DESC LIMIT 1"), [{"usd": 0.6}])
+        h = home(work=False)
+        kit = h.path / "fake/claude"
+        kit.write_text(kit.read_text().replace('"recommendation": "build"', '"recommendation": "use an existing tool"'))
+        h.run("run", "--work")
+        self.assertEqual(h.questions("projects")[0]["recommendation"], "stop")
 
     def test_a_broken_error_handler_does_not_skip_the_next_project(self):
         """@relation(SF-PRJ-007, scope=function)"""
