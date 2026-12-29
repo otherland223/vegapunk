@@ -54,7 +54,7 @@ function stages(m: Model, p: Proj, runs: any[]): Visit[] {
     if (!last) open(str(b.frm) || str(b.to), born || e.created);
     const was = out[out.length - 1]; was.to = e.created; was.open = false;
     const k = (s: string) => Number.parseInt(s), back = k(str(b.to)) < k(str(b.frm)), who = isOwner(b.by) || b.owner === true ? "by your answer" : /^adjudicator/.test(str(b.by)) ? "by the review" : "";
-    was.entries.push(back ? { t: e.created, mark: "back", head: `Went back to ${at(str(b.to))}${who ? `, ${who}` : ""}`, text: b.owner_note ? gist(b.owner_note) : "", full: str(b.owner_note), run: str(b.by).match(/r\d{14}-[0-9a-f]{6}/)?.[0] || str(b.run) } : { t: e.created, mark: "ok", head: str(b.to) === "reported" ? "Finished, the report is out" : `Accepted, on to ${at(str(b.to))}` });
+    was.entries.push(back ? { t: e.created, mark: "back", head: `Went back to ${at(str(b.to))}${who ? `, ${who}` : ""}`, text: b.owner_note ? gist(b.owner_note) : "", full: str(b.owner_note), run: str(b.by).match(/r\d{14}-[0-9a-f]{6}/)?.[0] || str(b.run) } : { t: e.created, mark: "ok", head: str(b.to) === "reported" ? (p.belt === "d" ? "Finished, the brief is ready" : "Finished, the report is out") : `Accepted, on to ${at(str(b.to))}` });
     if (/^\d/.test(str(b.to))) open(str(b.to), e.created);
   }
   if (!out.length) open(p.stage, Math.min(born || Infinity, runs[0]?.started ?? Infinity) === Infinity ? 0 : Math.min(born || Infinity, runs[0]?.started ?? Infinity));
@@ -153,6 +153,11 @@ export function progress(m: Model, p: Proj): string {
   return `<section class="part" id="progress"><h2>How it got here</h2>${path(m, p)}${sum ? `<p class="trouble">${esc(sum)}</p>` : ""}${vs.map((v, i) => (vs.length - i <= PARTS ? one(v, i) : fold(`part-${i}`, `${v.name}, ${longDay(v.from)}. ${plural(v.runs.length, "run")}, ${price(sumCost(v.runs))}. ${v.entries[0]?.head || ""}`, one(v, i)))).reverse().join("") || `<p class="mut">It has not started.</p>`}</section>`;
 }
 
+// what the newest brief of the discovery team says: its recommendation and the sentence that carries it
+export function brief1(m: Model, id: string): { choice: string; claim: string } {
+  const b = parse(m.one("SELECT body FROM records WHERE project=? AND kind='brief' AND writer='runner' ORDER BY id DESC LIMIT 1", id)?.body); return { choice: cap(str(b.recommendation)), claim: str(b.main_claim) };
+}
+
 // ---------- files of the study ----------
 const TEXT = /^[A-Za-z0-9_][A-Za-z0-9_. -]{0,120}\.(?:md|txt|py|json|sdoc)$/, DIR = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}$/, MAX = 1_000_000;   // no tables: they can hold data of people
 export type Doc = { path: string; size: number };
@@ -224,7 +229,7 @@ export function context(m: Model, p: Proj, all: { m: Model; projects: Proj[] }[]
   const r = related(all, p), files = docs(m, p.id), groups = new Map<string, Doc[]>(), rel = (h: string, ids: string[]) => (ids.length ? `<li><b>${h}</b><br>${ids.map(see).join("<br>")}</li>` : "");
   for (const f of files) { const k = f.path.includes("/") ? f.path.split("/")[0] : ""; groups.set(k, [...(groups.get(k) || []), f]); }
   const links = rel("It should help", r.helps) + rel("Its card names", r.names) + rel("Named in the cards of", r.named), href = (f: Doc) => `/project/${esc(p.id)}/file/${f.path.split("/").map(encodeURIComponent).join("/")}`;
-  const file = (f: Doc) => `<li><a href="${href(f)}">${esc(f.path.replace(/^[^/]+\//, ""))}</a> <span class="mut s">${kb(f.size)}</span></li>`, sets = [...groups].filter(([k]) => k);
+  const file = (f: Doc) => `<li><a href="${href(f)}">${esc(f.path.replace(/^[^/]+\//, ""))}</a> <span class="mut s">${kb(f.size)}</span></li>`, sets = [...groups].filter(([k]) => k || p.belt === "d");   // the files of a discovery job lie beside each other, without folders
   const body = `${p.belt === "s" ? packages(m, p) : p.belt === "e" ? testPlan(m, p) : dataTable(m, p) + planText(m, p)}${links ? `<h3>Related projects</h3><ul class="plain">${links}</ul>` : ""}${
     files.length ? `<h3>Notes and files</h3><div class="files">${sets.map(([k, fs]) => `<div><h4>${esc(FOLDER[k] || k)}</h4><ul class="plain">${fs.slice(0, 8).map(file).join("")}</ul>${fs.length > 8 ? fold(`files-${k}`, `${num(fs.length - 8)} more`, `<ul class="plain">${fs.slice(8).map(file).join("")}</ul>`) : ""}</div>`).join("")}</div>` : ""}`;
   return `<section class="part" id="context"><h2>What it stands on</h2>${body || `<p class="mut">Nothing is recorded yet.</p>`}</section>`;

@@ -28,7 +28,7 @@ export function front(vs: Source[], rs: Row[] = rows(vs)): Front {
     const of = (p: Proj): Live => { const r = by.get(p.id)!, ts = times(v.m, p.id); return { id: r.id, key: r.code, href: r.href, code: r.code, short: r.topic, title: r.title, labKey: r.labKey, lab: r.lab, kind: r.kind, at: r.at, stage: r.stage, need: false, type: "", ask: "", since: v.since(p), runs: ts.map((t) => Number(t.started)), last: ts.reduce((a, t) => Math.max(a, Number(t.ended || t.started)), 0) }; };
     for (const g of v.asks) {
       const c = g.main, p = v.projects.find((x) => x.id === c.project), l = v.m.ledgerProjects().find((x) => x.id === c.project), lab = l?.lab ? v.m.labKey(l.lab) : "";
-      const base: Live = p ? of(p) : { id: c.project, key: c.project, href: `/project/${c.project}`, code: l?.kind === "lab" ? "Lab" : "Factory", short: "", title: l?.kind === "lab" ? v.m.labName(lab) : String(l?.title || c.project), labKey: lab, lab: lab ? v.m.labName(lab) : "The factory", kind: "", at: 0, stage: "", need: true, type: "", ask: "", since: g.since, runs: [], last: 0 };
+      const base: Live = p ? of(p) : { id: c.project, key: c.project, href: `/project/${c.project}`, code: l?.kind === "lab" ? "Lab" : l?.plan ? "Project" : "Factory", short: "", title: l?.kind === "lab" ? v.m.labName(lab) : String(l?.title || c.project), labKey: lab, lab: lab ? v.m.labName(lab) : l?.plan ? "Project" : "The factory", kind: "", at: 0, stage: "", need: true, type: "", ask: "", since: g.since, runs: [], last: 0 };
       const start = (c.point?.options || []).some((o: string) => /^pick\b/.test(o));
       open.push({ ...base, need: true, type: start ? "start" : g.kind, ask: v.ask(c), since: g.since, fault: g.kind === "fault", text: String(c.point?.question || "") });
     }

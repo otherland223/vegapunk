@@ -15,8 +15,8 @@ export function teams(s: State): Team[] {
   });
 }
 const waits = (n: number) => `${n} ${n === 1 ? "waits" : "wait"} for you`;
-export function numbers(s: State): string {
-  const ts = teams(s), on = ts.filter((t) => t.on).length, w = s.waiting.length, week = s.record.days.reduce((a, d) => a + d, 0);
+export function numbers(s: State, asked = s.waiting.length): string {   // asked: with the questions of projects, which no lab of the drawing shows
+  const ts = teams(s), on = ts.filter((t) => t.on).length, w = asked, week = s.record.days.reduce((a, d) => a + d, 0);
   return `<p class="nums"><span><b>${on} of ${ts.length}</b> labs active</span><a href="#asks"${w ? ' class="needs"' : ""}><b>${w}</b> ${w === 1 ? "waits" : "wait"} for you</a><span${s.running.length ? ' class="runs"' : ""}><b>${s.running.length}</b> working</span><span><b>${esc(dollars(week))}</b> in 7 days</span></p>`;
 }
 const link = (id: string, href: string, key: string, cls: string, body: string, open = false) => `<a class="${cls}" href="${esc(href)}" data-study="${esc(id)}" data-code="${esc(key)}"${open ? " data-open" : ""}>${body}</a>`;
@@ -34,7 +34,7 @@ export function runs(d: Front, s: State): string {
 // what a finished project says as a state: "Yes" is "Finished: yes"
 export const finished = (a: string) => { const t = a.replace(/[.]$/, ""); return /^released\b/i.test(t) ? "Released" : !t || t === OUTCOME.answered || t === OUTCOME.unknown ? "Finished" : t === OUTCOME.open ? "Finished, still open" : `Finished: ${/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t}`; };
 const says = (x: Study, stage: string, name: (code: string) => string) => (x.state === "wait" ? "Waits for you" : x.state === "run" ? `${stage}, working` : x.state === "done" ? finished(x.answer) : x.state === "ended" ? (x.after ? `Replaced by ${name(x.after)}` : "Ended early") : `Idle at ${stage}`);
-const KIND: Record<string, string> = { r: "Research", e: "Experiment", s: "Software" };   // the last part of a lab's key
+const KIND: Record<string, string> = { r: "Research", e: "Experiment", s: "Software", d: "Discovery" };   // the last part of a lab's key
 export function labTeams(s: State, rs: Row[], purpose: (name: string) => string, href: (name: string) => string = () => "", own: (name: string) => number = () => 0): string {   // own: what the lab itself has cost, beside its projects
   const by = new Map(rs.map((r) => [r.id, r])), rank = (x: Study) => ["wait", "run", "rest", "done", "ended"].indexOf(x.state);
   const all = s.labs.flatMap((l) => l.studies), title = (code: string) => all.find((x) => x.code === code)?.short || code;

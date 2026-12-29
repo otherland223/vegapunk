@@ -12,6 +12,7 @@ export type State = {
   labs: Lab[];            // the order never changes for another reason than a new lab
   outside: Study[];       // made by hand, outside the factory and in no lab: all of them are finished
   waiting: string[];      // the ids of the studies that wait for the owner, the most important first
+  above?: number;         // more questions for the owner, about a project that several labs work on: they have no place in a lab, only the headline counts them
   running: string[];      // the ids of the studies on which an agent works now
   queue: { ready: number; held: number };       // tasks that can start now, and tasks that wait for something else
   record: { runs: number; data: number | null; days: number[]; month: number };   // runs ever, data sets, dollars of the last seven days (the last one is today), dollars of this month
@@ -84,6 +85,6 @@ const WORD = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eigh
 export const count = (k: number) => WORD[k] || k.toLocaleString("en-US");
 // "Four studies wait for you. One runs."
 export function headline(s: State): { waits: string; runs: string } {
-  const w = s.waiting.length, r = s.running.length;
+  const w = s.waiting.length + (s.above || 0), r = s.running.length;
   return { waits: w ? `${count(w)} ${w === 1 ? "waits" : "wait"} for you` : "Nothing waits for you", runs: s.stopped ? "The factory is stopped" : r ? `${count(r)} ${r === 1 ? "runs" : "run"}` : "Nothing runs" };
 }
