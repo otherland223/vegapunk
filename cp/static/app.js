@@ -247,12 +247,12 @@
   function unfold() {
     let el = null;
     try { el = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null; } catch (e) { /* not an id */ }
-    if (!el || !document.querySelector(".rep")) return;
+    if (!el || !document.querySelector(".rep,.moneyp")) return;
     for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
     el.scrollIntoView();
   }
   addEventListener("hashchange", unfold);
-  document.addEventListener("click", (ev) => { const a = ev.target.closest('.rep a[href^="#"]'); if (a && a.hash === location.hash) unfold(); });   // the same link twice
+  document.addEventListener("click", (ev) => { const a = ev.target.closest('.rep a[href^="#"],.moneyp a[href^="#"]'); if (a && a.hash === location.hash) unfold(); });   // the same link twice
   unfold();
 
   // ---------- running clocks ----------

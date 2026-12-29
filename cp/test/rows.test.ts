@@ -25,7 +25,7 @@ test("the question of a study is a question whenever one is written", () => {
 test("a finished study: answer, outcome, evidence and figures hold only while the report is the one they were written for", () => {
   const words = (id: string, answer: string) => ({ answer, why: "Because.", evidence: "moderate", check: "all matched", report: `sha-${id}`, figure: { type: "x" }, caption: "C" }), m = model({ a: "# T", b: "# T", c: "# T", d: "# T" }), of = (id: string, answer: string) => row(m, proj(id, { words: words(id, answer) }), 5);
   const y = of("a", "Yes. It works."); assert.deepEqual([y.outcome, y.verdict, y.rest, y.why, y.evidence, y.checked, y.started, y.finished], ["yes", "Yes.", "It works.", "Because.", "moderate", true, 5, 60]);
-  assert.equal(of("b", "No, not here.").outcome, "no"); assert.equal(of("c", "No difference larger than 1.5 times.").outcome, "answered", "no difference is not a no"); assert.equal(of("d", "Could not be tested. Too noisy.").outcome, "untested");
+  assert.equal(of("b", "No, not here.").outcome, "no"); assert.equal(of("c", "No difference larger than 1.5 times.").outcome, "answered", "no difference is not a no"); assert.equal(of("d", "Could not be tested. Too noisy.").outcome, "untested"); { const d = of("d", "Could not be tested. Too noisy."); assert.deepEqual([d.verdict, d.evidence], ["No answer.", ""], "no answer has no grade"); }
   const old = row(m, proj("a", { words: { ...words("a", "Yes. It works."), report: "older" } })); assert.deepEqual([old.checked, old.why, old.evidence, old.figure, old.checkNote, old.outcome], [false, "", "", null, "", "unknown"]); assert.ok(!old.answer.includes("It works"));
   const none = row(m, proj("zz")); assert.equal(none.outcome, "unknown"); assert.equal(none.evidence, "");
 });
