@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 718" width="360" height="718" role="img" aria-labelledby="title desc">
+<title id="title">One project, one or more teams</title>
+<desc id="desc">One project has a goal, one spending limit and a plan. The Discovery team works first: does it exist already, and what is the smallest useful version? Its result is locked. Then you decide: go on, or stop. If you go on, the Software team builds and releases it. A dashed card says: later, measure it. Below stands the plain case: one team.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:14px;fill:#1c2866}
+.bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.co{fill:#1c2866}
+.v{fill:#cf9bf5;stroke:#1c2866;stroke-width:2}.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}
+.y{fill:#b81548}.op{fill:none;stroke:#1c2866;stroke-width:2;stroke-dasharray:7 5}
+.l{fill:none;stroke:#1c2866;stroke-width:3}.da{stroke-dasharray:7 5}.a{fill:#1c2866}.lh{fill:none;stroke:#b81548;stroke-width:3}.ah{fill:#b81548}
+.i{fill:none;stroke:#1c2866;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+.h{font-size:24px;font-weight:700}.n{font-size:18px;font-weight:700}.b{font-weight:600}.m{text-anchor:middle}
+.w{fill:#fffaf0}.d{fill:#1c2866}.r{fill:#b81548}
+@media (prefers-color-scheme:dark){
+text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0}.v,.s{stroke:#101215}.y{fill:#ff8566}
+.op,.l{stroke:#eceef0}.a{fill:#eceef0}.lh{stroke:#ff8566}.ah{fill:#ff8566}.i{stroke:#16191d}
+.w,.d{fill:#16191d}.r{fill:#ff8566}
+}
+</style>
+<rect class="bg" x="0" y="0" width="360" height="718"/>
+<rect class="co" x="12" y="12" width="336" height="98"/>
+<text x="28" y="46" class="h w">One project</text>
+<rect class="pa" x="24" y="64" width="62" height="32"/>
+<text x="55.0" y="85" class="b m">goal</text>
+<rect class="pa" x="94" y="64" width="164" height="32"/>
+<text x="176.0" y="85" class="b m">one spending limit</text>
+<rect class="pa" x="266" y="64" width="70" height="32"/>
+<text x="301.0" y="85" class="b m">plan</text>
+<path class="l" d="M110,111 L110,128"/><path class="a" transform="translate(110,138)" d="M-8,-13 H8 L0,0 Z"/>
+<rect class="v" x="12" y="140" width="336" height="102"/>
+<g transform="translate(44,172) scale(0.7)"><circle class="i" cx="-5" cy="-5" r="17"/><path class="i" d="M8,8 L24,24"/></g>
+<text x="72" y="178" class="n d">Discovery</text>
+<text x="28" y="207" class="d">Does it exist already?</text>
+<text x="28" y="228" class="d">What is the smallest useful version?</text>
+<path class="l" d="M110,243 L110,260"/><path class="a" transform="translate(110,270)" d="M-8,-13 H8 L0,0 Z"/>
+<path class="pa" d="M80,272 H124 L140,288 V346 H80 Z"/>
+<path class="l" style="stroke-width:2" d="M124,272 V288 H140"/>
+<g transform="translate(110.0,317.0)"><path class="l" d="M-8,-4 V-11 A8,8 0 0 1 8,-11 V-4"/><rect class="a" x="-13" y="-4" width="26" height="20"/></g>
+<text x="154" y="314" class="b">locked result</text>
+<path class="l" d="M110,347 L110,364"/><path class="a" transform="translate(110,374)" d="M-8,-13 H8 L0,0 Z"/>
+<rect class="y" x="12" y="376" width="196" height="56"/>
+<text x="110" y="411" class="n w m">You decide</text>
+<path class="lh" d="M209,404 L254,404"/><path class="ah" transform="translate(264,404)" d="M-13,-8 V8 L0,0 Z"/>
+<text x="276" y="410" class="n r">stop</text>
+<path class="l" d="M110,433 L110,450"/><path class="a" transform="translate(110,460)" d="M-8,-13 H8 L0,0 Z"/>
+<rect class="s" x="12" y="462" width="336" height="76"/>
+<path class="i" transform="translate(46,492) scale(0.6)" d="M-14,-16 L-30,0 L-14,16 M14,-16 L30,0 L14,16 M6,-22 L-6,22"/>
+<text x="78" y="498" class="n d">Software</text>
+<text x="28" y="524" class="d">builds and releases it</text>
+<path class="l da" d="M110,539 V566"/>
+<rect class="op" x="13" y="566" width="334" height="48"/>
+<text x="180" y="595" class="m"><tspan class="b">later:</tspan> measure it</text>
+<path class="l" style="stroke-width:1.5" d="M12,640 H348"/>
+<rect class="pa" x="12" y="660" width="336" height="44"/>
+<text x="180" y="687" class="b m">The plain case: one team</text>
+</svg>
