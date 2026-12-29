@@ -1,40 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 328" width="900" height="328" role="img" aria-labelledby="title desc">
-<title id="title">What belongs to REQ-002</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 312" width="900" height="312" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">What belongs to requirement REQ-002</title>
 <desc id="desc">Three things point to the requirement REQ-002, a tool that is already lent is refused. The design: two components and two work packages, Shelf and HTTP server. The tests: TC-0002 and TC-0005, both passed. The verdict: VR-REQ-002, verified. TC-0005 also points to the work package Shelf.</desc>
 <style>
-text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1c2866}
-.bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.co{fill:#1c2866}
-.l{fill:none;stroke:#1c2866;stroke-width:3}.a{fill:#1c2866}
-.h{font-size:30px;font-weight:700}.n{font-size:20px;font-weight:700}.m{text-anchor:middle}
-.g{fill:#4d568a}.w{fill:#fffaf0}
-@media (prefers-color-scheme:dark){
-text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0}
-.l{stroke:#eceef0}.a{fill:#eceef0}
-.g{fill:#a1a9b1}.w{fill:#16191d}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<rect class="bg" x="0" y="0" width="900" height="328"/>
-<rect class="co" x="24" y="24" width="852" height="80"/>
-<text x="48" y="74" class="h w">REQ-002</text>
-<text x="206" y="72" class="w">a tool that is already lent is refused</text>
-<rect class="pa" x="24" y="172" width="216" height="132"/>
-<text x="44" y="204" class="n">Design</text>
-<text x="44" y="232">2 components</text>
-<text x="44" y="255">2 work packages:</text>
-<text x="44" y="278">Shelf and HTTP server</text>
-<path class="l" d="M132,171 L132,116"/><path class="a" transform="translate(132,106)" d="M-8,13 H8 L0,0 Z"/>
-<rect class="pa" x="342" y="172" width="216" height="132"/>
-<text x="362" y="204" class="n">Tests</text>
-<text x="362" y="232">TC-0002 passed</text>
-<text x="362" y="255">TC-0005 passed</text>
-<path class="l" d="M450,171 L450,116"/><path class="a" transform="translate(450,106)" d="M-8,13 H8 L0,0 Z"/>
-<rect class="pa" x="660" y="172" width="216" height="132"/>
-<text x="680" y="204" class="n">Verdict</text>
-<text x="680" y="232">VR-REQ-002</text>
-<text x="680" y="255">verified</text>
-<path class="l" d="M768,171 L768,116"/><path class="a" transform="translate(768,106)" d="M-8,13 H8 L0,0 Z"/>
-<text x="146" y="144" class="g">belongs to</text>
-<path class="l" d="M341,248 L252,248"/><path class="a" transform="translate(242,248)" d="M13,-8 V8 L0,0 Z"/>
-<text x="291" y="274" class="m g">TC-0005</text>
-<text x="291" y="292" class="m g">to Shelf</text>
+<rect class="ground" width="900" height="312"/>
+<rect x="24" y="24" width="852" height="64" fill="#2457b2"/>
+<rect class="wall" x="24" y="24" width="852" height="64"/>
+<g class="iw" transform="translate(44,44)"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="84" y="66" class="x w">REQ-002</text>
+<text x="232" y="63" class="h w">a tool that is already lent is refused</text>
+<text x="856" y="62" class="s w e">requirement</text>
+<rect class="room" x="24" y="144" width="264" height="144"/>
+<text x="40" y="174" class="h">Design</text>
+<text x="40" y="198" class="s q">2 components, 2 work packages</text>
+<path class="a" d="M156,91 L162,102 L150,102 Z"/>
+<path class="l" d="M156,142 L156,99"/>
+<path class="rule" d="M26,212 H286"/>
+<text x="40" y="237" class="b">HTTP server</text>
+<path class="rule" d="M26,250 H286"/>
+<text x="40" y="275" class="b">Shelf</text>
+<rect class="room" x="356" y="144" width="240" height="144"/>
+<text x="372" y="174" class="h">Tests</text>
+<text x="372" y="198" class="s q">one for each criterion</text>
+<path class="a" d="M476,91 L482,102 L470,102 Z"/>
+<path class="l" d="M476,142 L476,99"/>
+<path class="rule" d="M358,212 H594"/>
+<text x="372" y="237" class="b">TC-0002</text>
+<text x="580" y="237" class="s q e">passed</text>
+<path class="rule" d="M358,250 H594"/>
+<text x="372" y="275" class="b">TC-0005</text>
+<text x="580" y="275" class="s q e">passed</text>
+<rect class="room" x="664" y="144" width="212" height="144"/>
+<text x="680" y="174" class="h">Verdict</text>
+<text x="680" y="198" class="s q">one for the requirement</text>
+<path class="a" d="M770,91 L776,102 L764,102 Z"/>
+<path class="l" d="M770,142 L770,99"/>
+<path class="rule" d="M666,212 H874"/>
+<text x="680" y="237" class="b">VR-REQ-002</text>
+<text x="860" y="237" class="s q e">verified</text>
+<text x="168" y="122" class="s q">belongs to</text>
+<path class="a" d="M291,269 L302,275 L302,263 Z"/>
+<path class="l" d="M354,269 L299,269"/>
 </svg>

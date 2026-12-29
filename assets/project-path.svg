@@ -1,58 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 446" width="900" height="446" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 364" width="900" height="364" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
 <title id="title">One project, one or more teams</title>
-<desc id="desc">One project has a goal, one spending limit and a plan. The Discovery team works first: does it exist already, and what is the smallest useful version? Its result is locked. Then you decide: go on, or stop. If you go on, the Software team builds and releases it. A dashed card says: later, measure it. Below stands the plain case: one team.</desc>
+<desc id="desc">One project has one goal, one spending limit and one plan. The Discovery team works first: does it exist already, and what is the smallest useful version? Its result is locked. Then you decide: go on, or stop. If you go on, the Software team builds and releases it. A dashed room says: later, measure it. The plain case is one project with one team.</desc>
 <style>
-text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1c2866}
-.bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.co{fill:#1c2866}
-.v{fill:#cf9bf5;stroke:#1c2866;stroke-width:2}.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}
-.y{fill:#b81548}.op{fill:none;stroke:#1c2866;stroke-width:2;stroke-dasharray:7 5}
-.l{fill:none;stroke:#1c2866;stroke-width:3}.da{stroke-dasharray:7 5}.a{fill:#1c2866}.lh{fill:none;stroke:#b81548;stroke-width:3}.ah{fill:#b81548}
-.i{fill:none;stroke:#1c2866;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
-.h{font-size:30px;font-weight:700}.n{font-size:20px;font-weight:700}.b{font-weight:600}.m{text-anchor:middle}
-.w{fill:#fffaf0}.d{fill:#1c2866}.r{fill:#b81548}
-@media (prefers-color-scheme:dark){
-text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0}.v,.s{stroke:#101215}.y{fill:#ff8566}
-.op,.l{stroke:#eceef0}.a{fill:#eceef0}.lh{stroke:#ff8566}.ah{fill:#ff8566}.i{stroke:#16191d}
-.w,.d{fill:#16191d}.r{fill:#ff8566}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<rect class="bg" x="0" y="0" width="900" height="446"/>
-<rect class="co" x="24" y="24" width="852" height="64"/>
-<text x="48" y="66" class="h w">One project</text>
-<rect class="pa" x="270" y="38" width="120" height="36"/>
-<text x="330.0" y="62" class="b m">goal</text>
-<rect class="pa" x="406" y="38" width="220" height="36"/>
-<text x="516.0" y="62" class="b m">one spending limit</text>
-<rect class="pa" x="642" y="38" width="120" height="36"/>
-<text x="702.0" y="62" class="b m">plan</text>
-<rect class="v" x="24" y="124" width="218" height="168"/>
-<g transform="translate(56,160) scale(0.8)"><circle class="i" cx="-5" cy="-5" r="17"/><path class="i" d="M8,8 L24,24"/></g>
-<text x="86" y="166" class="n d">Discovery</text>
-<text x="42" y="206" class="d">Does it exist already?</text>
-<text x="42" y="236" class="d">What is the smallest</text>
-<text x="42" y="257" class="d">useful version?</text>
-<path class="l" d="M243,208 L270,208"/><path class="a" transform="translate(280,208)" d="M-13,-8 V8 L0,0 Z"/>
-<path class="pa" d="M284,164 H340 L356,180 V252 H284 Z"/>
-<path class="l" style="stroke-width:2" d="M340,164 V180 H356"/>
-<g transform="translate(320.0,216.0)"><path class="l" d="M-8,-4 V-11 A8,8 0 0 1 8,-11 V-4"/><rect class="a" x="-13" y="-4" width="26" height="20"/></g>
-<text x="320" y="276" class="b m">locked</text>
-<text x="320" y="296" class="b m">result</text>
-<path class="l" d="M357,208 L384,208"/><path class="a" transform="translate(394,208)" d="M-13,-8 V8 L0,0 Z"/>
-<rect class="y" x="396" y="164" width="134" height="88"/>
-<text x="463" y="215" class="n w m">You decide</text>
-<path class="l" d="M531,208 L556,208"/><path class="a" transform="translate(566,208)" d="M-13,-8 V8 L0,0 Z"/>
-<path class="lh" d="M463,252 L463,298"/><path class="ah" transform="translate(463,308)" d="M-8,-13 H8 L0,0 Z"/>
-<text x="463" y="330" class="n r m">stop</text>
-<rect class="s" x="568" y="124" width="164" height="168"/>
-<path class="i" transform="translate(600,160) scale(0.7)" d="M-14,-16 L-30,0 L-14,16 M14,-16 L30,0 L14,16 M6,-22 L-6,22"/>
-<text x="630" y="166" class="n d">Software</text>
-<text x="586" y="206" class="d">builds</text>
-<text x="586" y="228" class="d">and releases it</text>
-<path class="l da" d="M733,208 H766"/>
-<rect class="op" x="768" y="124" width="108" height="168"/>
-<text x="822" y="196" class="n m">later:</text>
-<text x="822" y="224" class="m">measure it</text>
-<path class="l" style="stroke-width:1.5" d="M24,356 H876"/>
-<rect class="pa" x="24" y="378" width="280" height="44"/>
-<text x="164" y="406" class="b m">The plain case: one team</text>
+<rect class="ground" width="900" height="364"/>
+<rect class="panel" x="24" y="24" width="852" height="288"/>
+<text x="44" y="66" class="x">One project</text>
+<text x="276" y="64" class="h">one goal</text>
+<text x="404" y="64" class="h">one spending limit</text>
+<text x="620" y="64" class="h">one plan</text>
+<rect class="room" x="44" y="96" width="216" height="120"/>
+<rect x="44" y="216" width="216" height="40" fill="#6547b1"/>
+<rect class="wall" x="44" y="216" width="216" height="40"/>
+<g class="iw" transform="translate(56,227) scale(0.75)" style="stroke-width:2.67"><circle cx="11" cy="11" r="8"/><path d="M21,21 L16.7,16.7"/></g>
+<text x="84" y="242" class="h w">Discovery</text>
+<text x="60" y="128">Does it exist already?</text>
+<text x="60" y="152">What is the smallest</text>
+<text x="60" y="176">useful version?</text>
+<rect class="room" x="548" y="96" width="152" height="120"/>
+<rect x="548" y="216" width="152" height="40" fill="#2457b2"/>
+<rect class="wall" x="548" y="216" width="152" height="40"/>
+<g class="iw" transform="translate(560,227) scale(0.75)" style="stroke-width:2.67"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="588" y="242" class="h w">Software</text>
+<text x="564" y="128">builds it</text>
+<text x="564" y="152">and releases it</text>
+<path class="a" d="M290,176 L279,170 L279,182 Z"/>
+<path class="l" d="M262,176 L282,176"/>
+<rect class="room" x="292" y="120" width="88" height="112"/>
+<g class="i" transform="translate(322,138) scale(1.2)" style="stroke-width:1.67"><path d="M4,11 H20 V22 H4 Z M8,11 V7 C8,1.500 16,1.500 16,7 V11"/></g>
+<text x="336" y="196" class="m">locked</text>
+<text x="336" y="216" class="m">result</text>
+<path class="a" d="M406,176 L395,170 L395,182 Z"/>
+<path class="l" d="M382,176 L398,176"/>
+<rect class="you" x="408" y="120" width="104" height="112"/>
+<g class="iy" transform="translate(424,136)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="458" y="155" class="h y">You</text>
+<text x="424" y="184" class="y">decide:</text>
+<text x="424" y="205" class="y">go or stop</text>
+<path class="ar" d="M546,176 L535,170 L535,182 Z"/>
+<path class="lr" d="M512,176 L538,176"/>
+<path class="ar" d="M460,276 L454,265 L466,265 Z"/>
+<path class="lr" d="M460,232 L460,268"/>
+<text x="474" y="276" class="b r">stop</text>
+<rect class="wall dash" x="740" y="96" width="116" height="160"/>
+<text x="756" y="128" class="h">Later</text>
+<text x="756" y="154" class="q">measure it</text>
+<path class="a" d="M738,176 L727,170 L727,182 Z"/>
+<path class="l dash" d="M702,176 L730,176"/>
+<text x="24" y="344" class="q">The plain case is one project with one team. A dashed edge means planned.</text>
 </svg>

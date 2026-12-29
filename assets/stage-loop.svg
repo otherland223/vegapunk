@@ -1,71 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 630" width="720" height="630" role="img" aria-labelledby="title desc">
-<title id="title">The loop of a stage</title>
-<desc id="desc">An agent works. The program runs the checks. Other agents review the work. Work that is accepted goes to the next stage. Failed or revised work starts a new round while rounds are left. When none is left, the owner gets a question.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 304" width="900" height="304" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">One stage</title>
+<desc id="desc">An agent works. The program runs the checks. Other agents review the work. Work that is accepted goes to the next stage. Failed or revised work starts a new round while rounds are left. When none is left, the owner gets a question. Each ring stands for one round of work that was sent back.</desc>
 <style>
-text{font-family:"Space Grotesk","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:22px}
-.b{font-size:28px;font-weight:700}
-.x{font-size:48px;font-weight:700}
-.bg{fill:#f7ebd6}
-.box{fill:#fffaf0;stroke:#1c2866;stroke-width:2}
-.live{fill:#fffaf0;stroke:#0f6b63;stroke-width:5}
-.need{fill:#b81548;stroke:#b81548;stroke-width:2}
-.k{fill:#1c2866} .g{fill:#4d568a} .n{fill:#b81548} .o{fill:#0f6b63} .on{fill:#ffffff}
-.l{stroke:#1c2866;stroke-width:4;fill:none}
-.ln{stroke:#b81548;stroke-width:4;fill:none}
-.lo{stroke:#0f6b63;stroke-width:12;fill:none}
-.lw{stroke:#4d568a;stroke-width:5;fill:none;stroke-dasharray:3 15;stroke-linecap:round}
-.lk{stroke:#1c2866;stroke-width:12;fill:none}
-.thin{stroke:#b81548;stroke-width:3;fill:none;stroke-dasharray:9 7}
-@media (prefers-color-scheme: dark) {
-.bg{fill:#101215}
-.box{fill:#16191d;stroke:#eceef0;stroke-width:2}
-.live{fill:#16191d;stroke:#6fcfc0;stroke-width:5}
-.need{fill:#ff8566;stroke:#ff8566;stroke-width:2}
-.k{fill:#eceef0} .g{fill:#a1a9b1} .n{fill:#ff8566} .o{fill:#6fcfc0} .on{fill:#1a1020}
-.l{stroke:#eceef0;stroke-width:4;fill:none}
-.ln{stroke:#ff8566;stroke-width:4;fill:none}
-.lo{stroke:#6fcfc0;stroke-width:12;fill:none}
-.lw{stroke:#a1a9b1;stroke-width:5;fill:none;stroke-dasharray:3 15;stroke-linecap:round}
-.lk{stroke:#eceef0;stroke-width:12;fill:none}
-.thin{stroke:#ff8566;stroke-width:3;fill:none;stroke-dasharray:9 7}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<rect class="bg" width="720" height="630"/>
-<rect class="live" x="40" y="40" width="270" height="110"/>
-<text class="b o" x="64" y="89.0">An agent works</text>
-<text class="g" x="64" y="121.0">one task, one role</text>
-<rect class="box" x="410" y="40" width="270" height="110"/>
-<text class="b k" x="434" y="89.0">The program</text>
-<text class="g" x="434" y="121.0">runs the checks</text>
-<rect class="box" x="410" y="260" width="270" height="110"/>
-<text class="b k" x="434" y="309.0">Other agents</text>
-<text class="g" x="434" y="341.0">review the work</text>
-<rect class="box" x="40" y="260" width="270" height="110"/>
-<text class="b k" x="64" y="309.0">Rounds left?</text>
-<text class="g" x="64" y="341.0">The program counts</text>
-<rect class="box" x="410" y="480" width="270" height="110"/>
-<text class="b k" x="434" y="545.0">Next stage</text>
-<rect class="need" x="40" y="480" width="270" height="110"/>
-<text class="b on" x="64" y="529.0">You</text>
-<text class="on" x="64" y="561.0">get a question</text>
-<path class="l" d="M310,95 H394"/>
-<polygon class="k" points="408,95 390.0,83 390.0,107"/>
-<path class="l" d="M545,150 V244"/>
-<polygon class="k" points="545,258 533,240.0 557,240.0"/>
-<text class="k" x="565" y="212">passed</text>
-<path class="l" d="M410,315 H326"/>
-<polygon class="k" points="312,315 330.0,303 330.0,327"/>
-<text class="k" x="360" y="300" text-anchor="middle">revise</text>
-<path class="l" d="M450,150 V205 H240 V244"/>
-<polygon class="k" points="240,258 228,240.0 252,240.0"/>
-<text class="k" x="345" y="192" text-anchor="middle">failed</text>
-<path class="l" d="M545,370 V464"/>
-<polygon class="k" points="545,478 533,460.0 557,460.0"/>
-<text class="k" x="565" y="432">accepted</text>
-<path class="l" d="M110,260 V166"/>
-<polygon class="k" points="110,152 98,170.0 122,170.0"/>
-<text class="k" x="94" y="212" text-anchor="end">yes</text>
-<path class="ln" d="M175,370 V464"/>
-<polygon class="n" points="175,478 163,460.0 187,460.0"/>
-<text class="n" x="195" y="432">no</text>
+<rect class="ground" width="900" height="304"/>
+<rect class="room" x="24" y="24" width="176" height="80"/>
+<text x="40" y="57" class="h">An agent works</text>
+<text x="40" y="82" class="s q">one task, one role</text>
+<rect class="room" x="228" y="24" width="192" height="80"/>
+<text x="244" y="57" class="h">A program checks</text>
+<text x="244" y="82" class="s q">tests and rules</text>
+<rect class="room" x="480" y="24" width="168" height="80"/>
+<text x="496" y="57" class="h">Agents review</text>
+<text x="496" y="82" class="s q">never the author</text>
+<rect class="room" x="728" y="24" width="148" height="80"/>
+<text x="744" y="57" class="h">Next stage</text>
+<text x="744" y="82" class="s q">the gate opens</text>
+<path class="a" d="M226,64 L215,58 L215,70 Z"/>
+<path class="l" d="M202,64 L218,64"/>
+<path class="a" d="M478,64 L467,58 L467,70 Z"/>
+<path class="l" d="M422,64 L470,64"/>
+<text x="449" y="54" class="s m">passed</text>
+<path class="a" d="M726,64 L715,58 L715,70 Z"/>
+<path class="l" d="M650,64 L718,64"/>
+<text x="687" y="54" class="s m">accepted</text>
+<path class="a" d="M324,166 L318,155 L330,155 Z"/>
+<path class="l" d="M324,106 L324,158"/>
+<text x="336" y="142" class="s">failed</text>
+<path class="a" d="M564,166 L558,155 L570,155 Z"/>
+<path class="l" d="M564,106 L564,158"/>
+<text x="576" y="142" class="s">revise</text>
+<rect class="room" x="228" y="168" width="420" height="112"/>
+<rect class="l" style="stroke-width:1.500" x="278" y="218" width="12" height="12" rx="4.8"/>
+<rect class="l" style="stroke-width:1.500" x="271" y="211" width="26" height="26" rx="10.4"/>
+<rect class="l" style="stroke-width:1.500" x="264" y="204" width="40" height="40" rx="16"/>
+<rect class="l" style="stroke-width:1.500" x="257" y="197" width="54" height="54" rx="21.6"/>
+<rect class="l" style="stroke-width:1.500" x="250" y="190" width="68" height="68" rx="27.2"/>
+<rect class="l" style="stroke-width:1.500" x="243" y="183" width="82" height="82" rx="32.8"/>
+<text x="344" y="210" class="h">Is a round left?</text>
+<text x="344" y="236" class="s q">The program counts. Each ring</text>
+<text x="344" y="256" class="s q">is one round of work sent back.</text>
+<path class="a" d="M112,106 L118,117 L106,117 Z"/>
+<path class="l" d="M226,224 L112,224 L112,114"/>
+<text x="124" y="214" class="s">yes: again</text>
+<path class="ar" d="M726,224 L715,218 L715,230 Z"/>
+<path class="lr" d="M650,224 L718,224"/>
+<text x="687" y="214" class="s r m">no</text>
+<rect class="you" x="728" y="168" width="148" height="112"/>
+<g class="iy" transform="translate(744,184)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="778" y="203" class="h y">You</text>
+<text x="744" y="232" class="y">get a question</text>
 </svg>
