@@ -138,7 +138,7 @@ p a:not(.btn),td a,.door,.more,.crumb a{color:var(--act)}
 /* what waits: one row for each question. The rows never move. The chosen one stands open below them, with its answers */
 .asks{display:grid;gap:.4rem;margin-top:.75rem}.asks>li{background:var(--paper);border-radius:var(--round)}
 .ask1{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.05rem .75rem;padding:.5rem .9rem .55rem;text-decoration:none;border-radius:var(--round);line-height:1.35}.ask1 b{font-weight:var(--w-h)}.ask1 small{font-size:var(--t-xs);color:var(--grey)}.ask1 .t{display:flex;align-items:center;gap:.5rem;white-space:nowrap}.ask1 .q1,.ask1 .of{grid-column:1/-1;font-size:var(--t-s)}.ask1 .of{font-size:var(--t-xs)}.ask1 .word{font-style:normal;font-weight:var(--w-h);color:var(--need)}
-.ask1.sel{box-shadow:inset 0 0 0 2px var(--act)}.asks.many{gap:.2rem}.asks.many .ask1{padding:.3rem .75rem}.waits{color:var(--need)}
+.ask1.sel{box-shadow:inset 0 0 0 2px var(--act)}.asks.many{gap:.2rem}.asks.many .ask1{padding:.3rem .75rem}.asks.many .q1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}/* a long list has one line for each: the question stands in the open card */.waits{color:var(--need)}
 .route{margin:0 0 1.2rem}.route .here{color:var(--grey);line-height:1.3;margin-left:min(calc(var(--x)*1%),60%)}.route .here b{color:var(--ink)}.route.need .here{color:var(--need)}
 .route ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));height:2.9rem;margin-top:.2rem}
 .route li,.side .route li{position:relative;display:block;margin:0;padding:0}.route li::before,.route li::after{content:"";position:absolute;top:.85rem;width:50%;border-top:.3rem solid var(--grey)}.route li::before{left:0}.route li::after{left:50%}.route li:first-child::before,.route li:last-child::after{display:none}
@@ -363,7 +363,7 @@ tr:target{background:var(--s-t)}
 .page{padding:0 1.25rem}
 .mast{margin:0 -1.25rem;padding:.7rem 1.25rem;gap:.35rem 1.25rem;flex-wrap:wrap}
 .mast .name{margin-right:auto}
-.mast nav{gap:.1rem;margin-left:-.75rem}.mast nav a{padding:.3rem .65rem}
+.mast nav{gap:.1rem;margin-left:-.65rem;flex-wrap:wrap}.mast nav a{padding:.3rem .65rem}
 .stop>summary,.bar button.ln{padding:.35rem 0}
 .bar{margin:0 0 0 auto;flex-wrap:wrap;gap:.2rem 1.25rem}
 .pulse:not(.vh){width:100%}
@@ -539,3 +539,4 @@ i.made{background:var(--ink)}i.check{background:var(--check)}i.lost{background:r
 .desk .side.up{position:fixed;inset:auto 0 0;z-index:7;max-height:66vh;overflow:auto;overscroll-behavior:contain;border-top:3px solid var(--act);box-shadow:none;border-radius:0;margin:0;padding:1rem 1.25rem 1.75rem;outline:none}.desk .side.up .shut{display:block;float:right;padding:0 0 .4rem 1rem}
 .desk .asks:not(.many){grid-template-columns:repeat(auto-fill,minmax(min(20rem,100%),1fr))}}
 @media(max-width:700px){.under1{display:block}.under1>*+*{margin-top:1.25rem}}
+@media(max-width:430px){.mast nav a{padding:.3rem .45rem}.mast nav{margin-left:-.45rem}}
