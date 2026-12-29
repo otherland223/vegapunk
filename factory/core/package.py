@@ -47,7 +47,7 @@ def team_command(team, *args):
     """Run one command of a team on its own ledger. Returns the finished process."""
     root = str(Path(__file__).resolve().parents[2])
     env = {k: v for k, v in os.environ.items() if k not in ("FACTORY_CHANNEL", "FACTORY_RUN_ID")}
-    env.update(FACTORY_PACK=team, FACTORY_STATE=str(state_of(team)))
+    env.update(FACTORY_PACK=team, FACTORY_STATE=str(state_of(team)), FACTORY_BY_PROJECT="1")   # says to lab-limit that the project itself calls, not a session that copied its name
     code = f"import sys; sys.path.insert(0, {root!r}); from factory.cli import main; raise SystemExit(main(sys.argv[1:]))"
     return subprocess.run([os.environ.get("FACTORY_PYTHON", "/usr/bin/python3"), "-I", "-c", code, *map(str, args)], env=env, capture_output=True, text=True)
 

@@ -383,11 +383,11 @@ def finish_turn(con, mid, step, seen, spent):
         folder, sha, body = package.build(led, step["team"], seen["study"], db.STATE / "packages" / mid)
     after, advice = said["teams"][step["step"]], str(body["record"].get("recommendation", "")) if isinstance(body["record"], dict) else ""
     left = said["limit"] - spent
-    options = choices(con, mid, step, {BUILD: f"The {after} team gets this package" + (f" and starts, with up to {left:.2f} USD ." if left > 0 else ". The limit is used up, so it starts only after you allow more.")})
+    options = choices(con, mid, step, {BUILD: f"The {after} team gets this package" + (f" and starts, with up to {left:.2f} USD." if left > 0 else ". The limit is used up, so it starts only after you allow more.")})
     con.execute("BEGIN IMMEDIATE")
     rec(con, mid, "package", {"step": step["step"], "round": step["round"], **package.carried(folder, sha, name_of(step))})
     rid = ask(con, mid, step, "handover", f"The {step['team']} team has finished job {seen['study']}. {spent:.2f} USD are spent, the limit is {said['limit']:g} USD. Read its result: {folder / 'files' / body['order'][0]}.",
-              "Go on, change direction or stop?", options, advice if advice in options else "",
+              "Go on, change direction or stop?", options, STOP if advice == "use an existing tool" else advice if advice in options else "",
               f"The {step['team']} team recommends: {advice}. Read its result before you decide." if advice else "The program cannot judge the result: read it.", {"package": {"folder": str(folder), "sha256": sha}})
     con.execute("COMMIT")
     return f"{mid}: the {step['team']} team is done. Question {rid} waits for you"
@@ -504,6 +504,8 @@ def work(con, mid):
             print(f"{mid}: the {step['team']} team started no run. Its pilot says: {(said.splitlines() or ['nothing'])[-1]}", flush=True)
             break
         n += new_runs
+        if asked := look(step).get("asked"):
+            print(f"{mid}: the {step['team']} team asks you something: factory-project questions", flush=True)
         print(f"{mid}: the {step['team']} team did {new_runs} runs", flush=True)
     return n
 

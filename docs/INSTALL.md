@@ -72,9 +72,10 @@ Claude Code updates itself, and the factory refuses an agent run under any versi
 v=$(sed -n 's/^CLAUDE_VERSION = "\([0-9.]*\)".*/\1/p' factory/core/runner.py)
 factory freeze-claude "$v" --writer owner:cli --reason "pin"      # research and experiments
 factory-sw freeze-claude "$v" --writer owner:cli --reason "pin"   # software
+FACTORY_PACK=discovery FACTORY_STATE=~/.local/share/factory-discovery factory freeze-claude "$v" --writer owner:cli --reason "pin"   # discovery
 ```
 
-The command copies the program from `~/.local/share/claude/versions/`, so that version must be installed there first. After that, updates of your own Claude Code do not matter to the factory. Do it again when a new version of the factory names another number. Do not change the number yourself: it moves only after a test that agents are still held (`tests/isolation_live.py`).
+The command copies the program from `~/.local/share/claude/versions/`, so that version must be installed there first. When it is gone, copy it from another team: `--from ~/.local/share/factory/claude/$v/claude`. After that, updates of your own Claude Code do not matter to the factory. Do it again when a new version of the factory names another number. Do not change the number yourself: it moves only after a test that agents are still held (`tests/isolation_live.py`).
 
 ## Services
 

@@ -132,7 +132,7 @@ def _main(argv=None):
     sub.add_parser("digest")
     sub.add_parser("oversee")
     a = sub.add_parser("plan-primary"); a.add_argument("project"); a.add_argument("number"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
-    a = sub.add_parser("freeze-claude"); a.add_argument("version"); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
+    a = sub.add_parser("freeze-claude"); a.add_argument("version"); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True); a.add_argument("--from", dest="source_file", help="the binary to copy, for example the frozen copy of another team")
     a = sub.add_parser("budget"); a.add_argument("project"); a.add_argument("--sandbox-hours", type=float); a.add_argument("--usd", type=float, help="software pack: the money limit of a project, or of each project of a lab"); a.add_argument("--source", required=True); a.add_argument("--writer", default="")
     a.add_argument("--minutes", type=float)
     a = sub.add_parser("analysis-env"); a.add_argument("project"); a.add_argument("name"); a.add_argument("--source", required=True); a.add_argument("--writer", required=True)
@@ -381,7 +381,10 @@ def project_cmd(con, args):
     if args.cmd == "budget":
         if why := owner_refusal(writer_of(args), "only the owner sets a money limit (--writer)") or ("" if args.usd and 0 < args.usd < float("inf") else "--usd must be above 0"):
             out(args, {"status": "refused", "why": why})
-        out(args, missions.budget(con, args.project, args.usd, writer_of(args)))
+        res = missions.budget(con, args.project, args.usd, writer_of(args))
+        if res["status"] == "applied" and not from_web():
+            missions.run(con, wait=True)   # the lab at work gets the new limit now, not at the next pass
+        out(args, res)
     if args.cmd == "run":
         missions.run(con, args.work, args.push, auto=True)
     elif args.cmd == "status":
@@ -431,7 +434,7 @@ def dispatch(con, args):
         lab = con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (args.lab,)).fetchone()
         w = writer_of(args)
         theirs = w.startswith("project ") and con.execute("SELECT 1 FROM records WHERE project=? AND kind IN ('lab_limit','package') AND json_extract(body,'$.by') IN (?,?)", (args.lab, w, w.split(" of ")[0])).fetchone()
-        why = "not from an agent run" if gates.in_agent() else "" if theirs else owner_refusal(w, "only the owner sets a money limit (--writer), or the project that made the lab")
+        why = "not from an agent run" if gates.in_agent() else "" if theirs and os.environ.get("FACTORY_BY_PROJECT") else owner_refusal(w, "only the owner sets a money limit (--writer), or the project that made the lab")
         if not why and not lab:
             why = f"no lab {args.lab}"
         elif not why and con.execute("SELECT 1 FROM projects WHERE lab=? AND kind='lab' AND id!=?", (lab["lab"], lab["id"])).fetchone():
@@ -620,7 +623,7 @@ def dispatch(con, args):
         if gates.in_agent():
             raise SystemExit("freeze-claude refused: not for an agent run")
         try:
-            path, sha = runner.freeze_claude(args.version)
+            path, sha = runner.freeze_claude(args.version, args.source_file)
         except ValueError as e:
             raise SystemExit(str(e))
         con.execute("INSERT INTO decisions(project, verbatim, scope, affects, writer, source, created) VALUES(?,?,?,?,?,?,?)",
