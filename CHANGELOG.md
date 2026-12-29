@@ -2,6 +2,18 @@
 
 What is new in each version, newest first. The numbers follow [Semantic Versioning](https://semver.org). Before 1.0.0 a change of the second number may break something.
 
+## 0.2.0, 2026-12-29
+
+- **Projects with several teams.** One team hands its result to the next as a locked package, and you decide in between. A project has one spending limit for all its teams. So far this has run from start to end only in the tests. [How projects work](docs/PROJECTS.md).
+- **The discovery team** goes from an idea to a brief that says whether to build it. Three searches, a check of every source, and reviews by agents that did not write the brief.
+- **A new look and a new start page.** Each project is a line that ends in the stage where it stands. What waits for you is on the left, with the hardest to undo first. The pages of a project, a lab, the results and the money are new too. The rules of the look are in [IDENTITY.md](docs/IDENTITY.md).
+- **Seven drawings of the factory instead of fourteen.** Each answers a question that no other one does. The others are still in the code, and two lines in a file bring one back.
+- **Risk levels** are explained in one place, with what is proven and what is not. A question keeps the level that its author gave, so you see when the program raised it. [Risk levels](docs/HIPS.md#risk-levels-who-may-decide-what).
+- **Links to Langfuse** from the page of a run and of a project, for a closer look. Off until you set it up. [Costs](docs/COSTS.md).
+- **The comparison** goes through 51 factory patterns: 20 are covered, 17 partly, 2 are left out on purpose and 12 are missing. [Comparison](docs/COMPARISON.md).
+- **Repaired:** when the guard itself fails, the tool call is now blocked. Before, a broken guard could let it pass. This needs Claude Code 2.1.295 or later.
+- **Shorter documentation,** all figures in one look, each with a version for phones.
+
 ## 0.1.0, 2026-12-29
 
 The first version with a number.

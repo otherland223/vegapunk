@@ -67,12 +67,11 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;color:va
 
 <p class="more"><a href="https://github.com/otherland223/vegapunk/blob/main/docs/CORE.md">What the core does</a> <a href="https://github.com/otherland223/vegapunk/blob/main/docs/HOW-IT-WORKS.md">How it works, in one picture</a></p>
 
-<section class="row"><div>
 <h2>See what every team is doing</h2>
-<p>A web page draws the factory as a house. Each floor is a lab, which is one team at work on one field or product. Each room is a stage.</p>
-<p>The desk at the top is yours. A red line means that a project waits for your answer.</p>
-<p class="note">From the demo. All projects are invented.</p>
-</div><figure><picture><source media="(max-width:600px) and (prefers-color-scheme: dark)" srcset="img/page-house-phone-dark.png"><source media="(max-width:600px)" srcset="img/page-house-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-house-dark.png"><img src="img/page-house-light.png" width="1646" height="1322" loading="lazy" alt="The house of the demo: a drawing of the whole factory. Each of five labs has a floor, and each stage of the work is a room. Projects stand in the room of their stage. Lines lead from ten projects to the desk of the owner at the top: five wait for an answer, five are being worked on."></picture></figure></section>
+<p>Each colour is a lab, which is one team at work on one field or product. Each line is a project, and it ends in the stage where the project stands.</p>
+<p>On the left is what waits for you, with the hardest to undo first.</p>
+<figure class="shot"><picture><source media="(max-width:600px) and (prefers-color-scheme: dark)" srcset="img/page-overview-phone-dark.png"><source media="(max-width:600px)" srcset="img/page-overview-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-overview-dark.png"><img src="img/page-overview-light.png" width="2160" height="1350" loading="lazy" alt="The start page of the demo. On the left, six questions wait for the owner, sorted by risk level, and the first is open: two tests of a booking page still fail, with the choices below. On the right, five labs in five colours. Each project is a line that ends in the stage where it stands, with its state and its cost."></picture>
+<figcaption>From the demo. All projects are invented.</figcaption></figure>
 
 <h2>Four teams are included</h2>
 <ul class="teams">
@@ -93,14 +92,14 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;color:va
 
 <h2>Every lab shows how it works</h2>
 <p>Who does what, what a program checks, which other agents review, and when you are asked. Each team has its own stages.</p>
-<figure class="shot"><picture><source media="(max-width:600px) and (prefers-color-scheme: dark)" srcset="img/page-plan-phone-dark.png"><source media="(max-width:600px)" srcset="img/page-plan-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-plan-dark.png"><img src="img/page-plan-light.png" width="2000" height="1239" loading="lazy" alt="The plan of a software lab, stage by stage, starting with requirements and design. Each stage says who does the work, which program check must pass and to which earlier stages the work can go back. Projects stand at their stage: at design, a project for a shop stock list ended early."></picture>
+<figure class="shot"><picture><source media="(max-width:600px) and (prefers-color-scheme: dark)" srcset="img/page-plan-phone-dark.png"><source media="(max-width:600px)" srcset="img/page-plan-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-plan-dark.png"><img src="img/page-plan-light.png" width="1946" height="984" loading="lazy" alt="The plan of a software lab with its six stages, from requirements to release. A booking page stands at build and waits for the owner. Below stand who works at each stage, which program check must pass and to which earlier stages the work can go back. Two projects are released, one ended early at design."></picture>
 <figcaption>The plan of the software team, with four invented projects of the demo.</figcaption></figure>
 
 <section class="row"><div>
 <h2>You answer questions, not chats</h2>
 <p>When a decision is yours, you get one question with choices. It says what happened and, if there is a basis for it, what the factory recommends.</p>
 <p><a href="https://github.com/otherland223/vegapunk/blob/main/docs/HIPS.md">Questions to you (HIPs)</a></p>
-</div><figure><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="img/page-question-phone-dark.png"><source media="(max-width: 600px)" srcset="img/page-question-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-question-dark.png"><img src="img/page-question-light.png" width="1512" height="1248" loading="lazy" alt="A question of the demo, about a booking page for a sports club. Two tests still fail after two repairs: two members can book the same court in the same second, and the second one is not told. The answers are: one more round of repairs, which is recommended, go back to the tests, go back to the design, or stop the project. Each says what it does."></picture></figure></section>
+</div><figure><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="img/page-question-phone-dark.png"><source media="(max-width: 600px)" srcset="img/page-question-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-question-dark.png"><img src="img/page-question-light.png" width="1984" height="1560" loading="lazy" alt="A question of the demo, about a booking page for a sports club. 63 of 65 tests pass. Two still fail: two members can book the same court in the same second, and the second one is not told. The risk level is 3 of 4, costly to undo. One more round of repairs is recommended."></picture></figure></section>
 
 <section class="box" id="try"><h2>Try the demo</h2>
 <p>The demo needs Node 24.8 and Python 3.12 or later. Nothing is installed and nothing costs money.</p>
