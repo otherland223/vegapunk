@@ -64,6 +64,21 @@ class MakeLab(unittest.TestCase):
             self.assertEqual((p.returncode, "was not made with this" in p.stderr), (1, True), p.stderr)
         self.assertEqual(self.held("s"), whole)
 
+    def test_no_folder_that_the_ledger_does_not_know_is_removed(self):
+        """@relation(SF-PRJ-002, scope=function)"""
+        for name, git in (("notes", False), ("commit", True)):
+            repo = self.tmp / name / "projects" / "labT"
+            repo.mkdir(parents=True)
+            (self.tmp / name / "TEST_STATE").write_text("")
+            (repo / "README.md").write_text("my notes")
+            if git:
+                for a in (["init", "-q"], ["add", "-A"], ["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "x"]):
+                    subprocess.run(["git", "-C", str(repo), *a], check=True)
+                (repo / ".git/config").write_text("broken[")
+            p = self.lab(name)
+            self.assertEqual((p.returncode, "the ledger does not know it" in p.stderr), (1, True), p.stderr)
+            self.assertEqual((repo / "README.md").read_text(), "my notes")
+
     def test_a_folder_with_work_stays(self):
         """@relation(SF-PRJ-002, scope=function)"""
         state = self.tmp / "s2"

@@ -5,6 +5,7 @@ import argparse
 import importlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -27,13 +28,13 @@ PACK = missions if _name == missions.NAME else importlib.import_module(f"{__pack
 PACKS = {"research": research, "software": software, PACK.NAME: PACK}
 
 
-def new_repo(path: Path, files=None):
+def new_repo(path: Path, files=None, name=None):
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
     for k, v in [("user.name", os.environ.get("FACTORY_GIT_NAME", "Factory")),
                  ("user.email", os.environ.get("FACTORY_GIT_EMAIL", "factory@localhost"))]:
         subprocess.run(["git", "-C", str(path), "config", k, v], check=True)
-    (path / "README.md").write_text(f"Vegapunk project repo: {path.name}\n")
+    (path / "README.md").write_text(f"Vegapunk project repo: {name or path.name}\n")
     for rel, src in (files or {}).items():
         dst = path / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -119,6 +120,7 @@ def _main(argv=None):
     a = sub.add_parser("status"); a.add_argument("id", nargs="?", help="factory-project: only this project")
     a = sub.add_parser("new", help="factory-project: a project with one or more teams, in this order"); a.add_argument("id"); a.add_argument("--goal-file", required=True); a.add_argument("--teams", required=True, help="comma-separated, for example discovery,software")
     a.add_argument("--limit", type=float, required=True, help="a soft money limit in USD for all teams together"); a.add_argument("--title", default=""); a.add_argument("--writer", default="")
+    a.add_argument("--auto-work", action="store_true", help="the timer may start the paid work of this project. Without it you are told, and you start it")
     a = sub.add_parser("run", help="factory-project: one step forward for every project"); a.add_argument("--work", action="store_true", help="also let the teams work, until every project waits or is done. This starts agents and costs money")
     a.add_argument("--push", action="store_true", help="tell the owner about new questions")
     a = sub.add_parser("questions", help="factory-project: the open questions of all projects and all teams"); a.add_argument("--json", action="store_true")
@@ -321,6 +323,12 @@ def out(args, res):
     raise SystemExit(EXIT.get(res.get("status"), 1))
 
 
+def owner_refusal(writer, only_owner=""):
+    """Why this writer may not do it, or "". `only_owner` is the sentence for a writer that is not the owner. The page sets its writer itself."""
+    from .core import owner_actions
+    return "" if from_web() else owner_actions.owner_writer_refusal(writer) or ("" if owner_actions.is_owner(writer) else only_owner)
+
+
 def writer_of(args):
     from .core import owner_actions
     return getattr(args, "writer", "") or owner_actions.default_writer()
@@ -357,9 +365,11 @@ def cmd_gpu(con, args):
 def project_cmd(con, args):
     """The commands of `factory-project` (core/missions.py). None: it is one of the shared ones."""
     if args.cmd == "new":
+        if why := owner_refusal(writer_of(args), "only the owner starts a project and sets its money limit (--writer)"):
+            out(args, {"status": "refused", "why": why})
         goal = Path(args.goal_file).read_text()
-        res = missions.new(con, args.id, args.title or goal.strip().splitlines()[0].lstrip("# ")[:80] if goal.strip() else "", goal, [t.strip() for t in args.teams.split(",") if t.strip()], args.limit, writer_of(args))
-        out(args, res)
+        title = args.title or next((t for ln in goal.splitlines() if re.search(r"\w", t := ln.strip("# \t"))), "")[:80]
+        out(args, missions.new(con, args.id, title, goal, [t.strip() for t in args.teams.split(",") if t.strip()], args.limit, writer_of(args), args.auto_work))
     if args.cmd == "project":
         if args.action != "stop":
             out(args, {"status": "refused", "why": "a project of several teams can only be stopped. Pause a job with the command of its team"})
@@ -368,12 +378,12 @@ def project_cmd(con, args):
             missions.run(con)
         out(args, res)
     if args.cmd == "run":
-        missions.run(con, args.work, args.push)
+        missions.run(con, args.work, args.push, auto=True)
     elif args.cmd == "status":
         missions.status(con, args.id)
     else:
         rows = missions.questions(con)
-        print(json.dumps(rows) if args.json else "\n".join(f"{r['project']}: {r['short']}\n  choices: {', '.join(r['options']) or 'your own words'}\n  {r['command']}" for r in rows) or "no open question")
+        print(json.dumps(rows) if args.json else "\n".join(f"{r['project']}: {r['short']}\n" + (f"  choices: {', '.join(r['options']) or 'your own words'}\n" if r["record"] else "") + f"  {r['command']}" for r in rows) or "no open question")
 
 
 def dispatch(con, args):
@@ -407,16 +417,23 @@ def dispatch(con, args):
                 out(args, {"status": "refused", "why": str(e)})
             raise SystemExit(str(e))
         if args.json:
-            out(args, {"status": done, "repo": str(repo)})
+            now = runner.lab_limit(con, args.id.split("-")[0])
+            out(args, {"status": done, "repo": str(repo), "limit": now[1]["usd"] if now else None})
         if done == "already":
             print(f"{args.id} was made before with the same charter: nothing changed", file=sys.stderr)
         print(repo)
     elif args.cmd == "lab-limit":
         lab = con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (args.lab,)).fetchone()
-        if gates.in_agent() or not lab or not 0 < args.usd < float("inf"):
-            out(args, {"status": "refused", "why": "not from an agent run" if gates.in_agent() else f"no lab {args.lab}" if not lab else "--usd must be above 0"})
+        w = writer_of(args)
+        why = "not from an agent run" if gates.in_agent() else "" if w.startswith("project ") else owner_refusal(w, "only the owner sets a money limit (--writer)")
+        if not why and not lab:
+            why = f"no lab {args.lab}"
+        elif not why and con.execute("SELECT 1 FROM projects WHERE lab=? AND kind='lab' AND id!=?", (lab["lab"], lab["id"])).fetchone():
+            why = f"another lab shares the first part of the name, '{lab['lab']}', and a money limit would count both"
+        if why or not 0 <= args.usd < float("inf"):
+            out(args, {"status": "refused", "why": why or "--usd must be 0 or more"})
         con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
-                    (args.lab, "lab_limit", None, json.dumps({"usd": args.usd, "by": args.by}), writer_of(args), time.time()))
+                    (args.lab, "lab_limit", None, json.dumps({"usd": args.usd, "by": args.by}), w, time.time()))
         out(args, {"status": "applied", "lab": args.lab, "usd": args.usd})
     elif args.cmd == "handover":
         from .core import package
@@ -428,7 +445,8 @@ def dispatch(con, args):
             res = {"status": "refused", "why": str(e)}
         if res["status"] in ("applied", "already") and not args.json:
             print(f"{'handed over' if res['status'] == 'applied' else 'handed over before, nothing changed'}: {args.study} -> lab {res['lab']} of the team {args.to}\n"
-                  f"package {res['package']}\nstart it with: FACTORY_PACK={args.to} FACTORY_STATE={res['state']} factory pilot")
+                  + (f"its limit stays {res['limit']:g} USD. Another one: FACTORY_PACK={args.to} FACTORY_STATE={res['state']} factory lab-limit {res['lab']} --usd <USD>\n" if res["limit"] != args.limit else "")
+                  + f"package {res['package']}\nstart it with: FACTORY_PACK={args.to} FACTORY_STATE={res['state']} factory pilot")
             return
         out(args, res)
     elif args.cmd == "hip-policy":
@@ -483,6 +501,8 @@ def dispatch(con, args):
         print("decision", con.execute("SELECT last_insert_rowid()").fetchone()[0])
     elif args.cmd == "answer":
         from .core import owner_actions
+        if why := owner_refusal(args.writer):
+            out(args, {"status": "refused", "why": why})
         pr = con.execute("SELECT p.* FROM records r JOIN projects p ON p.id=r.project WHERE r.id=?", (args.record,)).fetchone()
         try:
             res = owner_actions.answer(con, runner.pack_for(pr, PACK) if pr else PACK, args.record, args.choice,
@@ -539,6 +559,8 @@ def dispatch(con, args):
         while True:   # stop when a round starts no run (all waiting work is blocked or held)
             if not runner.work_parallel(PACK, args.max, args.project):
                 break
+        for x in sorted({runner.limit_line(*o) for t in con.execute(runner.CANDIDATES, (args.project,) * 2).fetchall() if (o := runner.over_limit(con, t["project"]))}):
+            print(x)
     elif args.cmd == "start-design":
         from .packs.experiment import pack as experiment
         out(args, experiment.start_design(con, args.project, args.design, args.sha, args.limit, args.confirm, writer_of(args), args.source, args.request))
@@ -658,10 +680,18 @@ def dispatch(con, args):
         print(args.out)
     elif args.cmd == "stop":
         from .core import owner_actions
-        out(args, owner_actions.stop(con, runner.STOP, args.reason, writer_of(args), args.source, args.request))
+        res = owner_actions.stop(con, runner.STOP, args.reason, writer_of(args), args.source, args.request)
+        if PACK is missions:
+            held = missions.hold_all(con)   # the present teams start no new task either
+            if held and not args.json:
+                print("\n".join(held))
+        out(args, res)
     elif args.cmd == "resume":
         from .core import owner_actions
-        out(args, owner_actions.resume(con, runner.STOP, args.reason, writer_of(args), args.source, args.request))
+        res = owner_actions.resume(con, runner.STOP, args.reason, writer_of(args), args.source, args.request)
+        if PACK is missions and not from_web() and not args.json:
+            missions.run(con)   # the teams go on. From the page, the timer does it
+        out(args, res)
     elif args.cmd == "reap":
         runner.reap(con); print("reaped")
     elif args.cmd == "gpu":

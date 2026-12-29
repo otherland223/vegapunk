@@ -421,14 +421,19 @@ CANDIDATES = (
 
 
 def spent_in_lab(con, key):
-    """USD of all runs of a lab and its jobs. A run without a cost (killed, or still running) counts with its budget or its estimate, as in
-    the daily cap. One that never started costs nothing."""
+    """USD of all runs of a lab and its jobs. A task that runs now counts with its estimate from the moment of its lease, so workers side
+    by side share one limit. A run that ended without a cost (killed) counts with its budget or its estimate, as in the daily cap. One
+    that never started costs nothing."""
     tot = 0.0
-    for r in con.execute("SELECT u.cost_usd, u.est_cost_usd, u.tooling, u.outcome FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE p.lab=?", (key,)):
+    for r in con.execute("SELECT u.cost_usd, u.est_cost_usd, u.tooling, u.outcome, t.status FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE p.lab=?", (key,)):
         if r["cost_usd"] is not None:
             tot += r["cost_usd"]
-        elif r["tooling"] and r["outcome"] != "skipped":
+        elif r["tooling"] and r["outcome"] != "skipped" and not (r["status"] == "running" and r["outcome"] is None):
             tot += json.loads(r["tooling"]).get("max_budget_usd") or r["est_cost_usd"] or 0
+    for t in con.execute("SELECT t.type, p.pack FROM tasks t JOIN projects p ON p.id=t.project WHERE p.lab=? AND t.status='running' "
+                         "AND NOT EXISTS (SELECT 1 FROM runs u WHERE u.task=t.id AND u.outcome IS NULL AND u.cost_usd IS NOT NULL)", (key,)):
+        tt = pack_for(t, None).TASK_TYPES.get(t["type"], {})
+        tot += tt.get("est_cost_usd") or tt.get("max_budget_usd") or 0
     return tot
 
 
@@ -445,6 +450,10 @@ def over_limit(con, project):
     lim = lab_limit(con, key) if key else None
     usd = spent_in_lab(con, key) if lim else 0
     return (*lim, usd) if lim and usd >= lim[1]["usd"] else None
+
+
+def limit_line(lab, limit, usd):
+    return f"The lab {lab} has spent {usd:.2f} USD, and its soft limit is {limit['usd']:g} USD. No new task starts. To go on: factory lab-limit {lab} --usd <a higher limit>"
 
 
 def runnable(con, project=None):
@@ -466,7 +475,7 @@ def lease_next(con, project=None, pack=None):
     a task waits while any earlier task of its project is unfinished (running,
     queued, ready, hold or quarantine), and while any task in depends_on is not done.
     A held re-verify task blocks no other task, and no held task blocks a re-verify.
-    A task of a lab that has used its money limit waits, with one owner point.
+    A task of a lab that has used its money limit waits. The leased task counts at once, so workers side by side share one limit.
     A task that writes large files (heavy) waits while the state disk is below DISK_FLOOR, with one owner point.
     @relation(SF-CORE-002, scope=function)
     """
@@ -478,8 +487,7 @@ def lease_next(con, project=None, pack=None):
         if deps and con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
                                 deps).fetchone()[0] < len(deps):
             continue
-        if over := over_limit(con, t["project"]):
-            points.lab_money(con, *over)
+        if over_limit(con, t["project"]):
             continue
         if low and heavy(con, t, pack):
             disk_point(con, t)

@@ -98,13 +98,24 @@ class Handover(unittest.TestCase):
         h.run("handover", "ideas-t1", "--to", "maker", "--limit", 0.4, team="scout")
         h.run("pilot", team="maker")   # the first run costs 0.5: the second does not start
         self.assertEqual(len(h.rows("maker", "SELECT 1 FROM runs")), 1)
-        h.run("pilot", team="maker")
-        q, = h.questions("maker")
-        self.assertEqual((q["action"], q["options"]), ("lab_limit:ideast1tomaker", ["resume", "stop the lab"]))
-        self.assertIn("needs a new limit", h.run("answer", q["id"], "resume", "--writer", "owner:cli", team="maker", code=4).stdout)
-        h.run("answer", q["id"], "resume", "--ceiling", 3, "--writer", "owner:cli", team="maker")
+        self.assertIn("To go on: factory lab-limit ideast1tomaker", h.run("pilot", team="maker").stdout)
+        self.assertEqual((len(h.rows("maker", "SELECT 1 FROM runs")), h.questions("maker")), (1, []))
+        told = h.run("supervise", team="maker", FACTORY_PUSH_CMD=f"tee {h.path}/told").stdout
+        self.assertEqual(len(h.rows("maker", "SELECT 1 FROM events WHERE kind='owner_push' AND body LIKE '%idle:ideast1tomaker%'")), 1, told)
+        self.assertIn("its limit stays 0.4 USD", h.run("handover", "ideas-t1", "--to", "maker", "--limit", 9, team="scout").stdout)
+        h.run("lab-limit", "ideast1tomaker", "--usd", 3, "--writer", "owner:cli", team="maker")
         h.run("pilot", team="maker")
         self.assertEqual(h.rows("maker", "SELECT status FROM projects WHERE kind='project'"), [{"status": "reported"}])
+
+    def test_a_limit_never_counts_other_work(self):
+        """@relation(SF-PRJ-005, scope=function)"""
+        h = self.fresh()
+        lab = lambda name, *more, code=1: h.run("lab", name, "--title", "x", "--charter-file", "goal.md", *more, team="scout", code=code).stderr
+        self.assertIn("shares its first part, 'ideas'", lab("ideas-two", "--limit", 5))
+        lab("big", "--limit", 5, code=0)
+        self.assertIn("shares its first part, 'big'", lab("big-two"))
+        lab("ideas-three", code=0)   # without a limit it is allowed as before
+        self.assertIn("would count both", h.run("lab-limit", "ideas", "--usd", 5, "--writer", "owner:cli", team="scout", code=4).stdout)
 
 
 if __name__ == "__main__":

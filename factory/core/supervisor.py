@@ -67,23 +67,26 @@ def _pushed(con, key, now=None):
     return ok, any(not x.get("ok") and now - x.get("at", x["_at"]) < RETRY_S for x in rows)
 
 
+def tell(con, now, project, key, created, title, text, send=push, **more):
+    """One message to the owner, again at each age in ALARMS_H. Returns [key], or [] when this one was told before."""
+    age_h = max(0.0, (now - created) / 3600)   # a clock step back never crashes the pass
+    level = max(i for i, h in enumerate(ALARMS_H) if age_h >= h)
+    ok, retry_wait = _pushed(con, key, now)
+    if retry_wait or any(x.get("level", -1) >= level for x in ok):
+        return []
+    ok, why = send(title + (f" ({int(age_h)} h)" if age_h >= 1 else ""), text)
+    db.event(con, "owner_push", project, key=key, **more, level=level, age_h=round(age_h, 1), at=now, ok=ok, why=why)
+    return [key]
+
+
 def point_pushes(con, now, send=push, command="factory"):
     out = []
     for p in con.execute(f"SELECT id FROM projects WHERE status='active' AND {PROJECTS}"):
         for r, b in hips.open_points(con, p["id"]):
             if not needs_owner(con, r, b):
                 continue
-            key = f"point:{r['id']}"
-            age_h = max(0.0, (now - r["created"]) / 3600)   # a clock step back never crashes the pass
-            level = max(i for i, h in enumerate(ALARMS_H) if age_h >= h)
-            ok, retry_wait = _pushed(con, key, now)
-            if retry_wait or any(x.get("level", -1) >= level for x in ok):
-                continue
-            title = f"factory: {p['id']} waits for you" + (f" ({int(age_h)} h)" if age_h >= 1 else "")
             text = f"HIP {r['id']}: {(b.get('short') or b.get('question') or '')[:160]}. Answer: {command} answer {r['id']} \"<option>\""
-            ok, why = send(title, text)
-            db.event(con, "owner_push", p["id"], key=key, record=r["id"], level=level, age_h=round(age_h, 1), at=now, ok=ok, why=why)
-            out.append(key)
+            out += tell(con, now, p["id"], f"point:{r['id']}", r["created"], f"factory: {p['id']} waits for you", text, send, record=r["id"])
     return out
 
 
@@ -91,7 +94,11 @@ def idle_pushes(con, now, send=push):
     """Active projects where nothing is waiting or running: the work stopped (held tasks, an unanswered point, a bug)."""
     out = []
     for p in con.execute(f"SELECT * FROM projects WHERE status='active' AND {PROJECTS} AND COALESCE(kind, '')!='mission' AND stage NOT IN ('reported')"):
-        if con.execute("SELECT 1 FROM tasks WHERE project=? AND status IN ('queued','ready','running')", (p["id"],)).fetchone():
+        over = runner.over_limit(con, p["id"])
+        if over and str(over[1].get("by", "")).startswith("project "):   # there the project asks (missions.py)
+            continue
+        busy = {t["status"] for t in con.execute("SELECT DISTINCT status FROM tasks WHERE project=?", (p["id"],))}
+        if "running" in busy or (busy & {"queued", "ready"} and not over):
             continue
         key = f"idle:{p['id']}"
         ok, retry_wait = _pushed(con, key, now)
@@ -100,7 +107,7 @@ def idle_pushes(con, now, send=push):
         held = [dict(t) for t in con.execute("SELECT id, type, status FROM tasks WHERE project=? AND status IN ('hold','quarantine')", (p["id"],))]
         waiting = [r["id"] for r, b in hips.open_points(con, p["id"])]
         text = (f"{p['id']} at {p['stage']}: nothing queued or running. Held tasks: {[t['id'] for t in held][:8]}; "
-                f"open points: {waiting[:8]}")
+                f"open points: {waiting[:8]}") if not over else runner.limit_line(*over)
         ok, why = send(f"factory: {p['id']} is idle", text)
         db.event(con, "owner_push", p["id"], key=key, at=now, ok=ok, why=why, held=held[:8], points=waiting[:8])
         out.append(key)

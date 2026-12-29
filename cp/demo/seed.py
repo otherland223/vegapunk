@@ -339,6 +339,7 @@ def software_labs():
     first, job = P.PROJECTS[0], P.PROGRAM   # the lab that the project made for its second team
     d.project(job["lab"], job["lab"], first["title"], list(software.stages("exploratory"))[0], NOW - first["answer"][2] * HOUR, kind="lab", pack="software")
     d.record(job["lab"], "charter", None, {"text": first["goal"]}, NOW - first["answer"][2] * HOUR)
+    d.record(job["lab"], "lab_limit", None, {"usd": round(first["limit"] - first["cost"], 2), "by": f"project {first['id']}"}, NOW - first["answer"][2] * HOUR)
     finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, {s["id"]: program(d, s) for s in [*S.PROGRAMS, job]})
 
 
@@ -354,6 +355,7 @@ def discovery_labs():
         lab, pid, end, start = f"{p['id']}s1", f"{p['id']}s1-d1", NOW - p["hours"] * HOUR, NOW - p["days"] * DAY
         d.project(lab, lab, p["title"], discovery.LAB_STAGE, start, kind="lab", pack="discovery")
         d.record(lab, "charter", discovery.LAB_STAGE, {"text": p["goal"]}, start)
+        d.record(lab, "lab_limit", discovery.LAB_STAGE, {"usd": p["limit"], "by": f"project {p['id']}"}, start)
         d.project(pid, lab, p["title"], "reported", start, "reported", kind="project", pack="discovery")
         d.record(pid, "charter", stages[0], {"text": p["goal"]}, start)
         todo = [(0, t) for t, _, _ in P.SEARCHES] + [(1, "check_sources"), (2, "brief"), (3, "review_informed"), (3, "review_blind"), (3, "adjudicator")]

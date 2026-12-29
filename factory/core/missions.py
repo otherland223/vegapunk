@@ -74,12 +74,13 @@ def order(con, mid):
 
 def add_step(con, mid, step, rnd, directions=(), last=None, **more):
     """The next turn of a team. `last` is the package of the turn before it in the same step, `takes` the one of the step before."""
-    team = order(con, mid)["teams"][step - 1]
-    rec(con, mid, "mission_step", {"step": step, "round": rnd, "team": team, "lab": f"{mid}s{step}" + (f"r{rnd}" if rnd > 1 else ""), "directions": list(directions), "last": last, **more})
+    names = order(con, mid)["teams"]
+    team = names[step - 1]
+    rec(con, mid, "mission_step", {"step": step, "round": rnd, "team": team, "lab": f"{mid}s{step}" + (f"r{rnd}" if rnd > 1 else ""), "directions": list(directions), "last": last, "final": step == len(names), **more})
     con.execute("UPDATE projects SET stage=? WHERE id=?", (f"{step}-{team}", mid))
 
 
-def new(con, mid, title, goal, names, limit, writer):
+def new(con, mid, title, goal, names, limit, writer, auto_work=False):
     """@relation(SF-PRJ-006, scope=function)"""
     from .owner_actions import _tx
     bad = teams.chain_problems(names)
@@ -93,10 +94,10 @@ def new(con, mid, title, goal, names, limit, writer):
         return {"status": "refused", "why": " ".join(bad)}
 
     def go():
-        body = {"title": title, "goal": goal, "teams": list(names), "limit": limit}
+        body = {"title": title, "goal": goal, "teams": list(names), "limit": limit, "auto_work": auto_work}
         if con.execute("SELECT 1 FROM projects WHERE id=?", (mid,)).fetchone():
             first = {k: v for k, v in bodies(con, mid, "mission")[0].items() if k != "id"}
-            return {"status": "already"} if first == body else {"status": "refused", "why": f"the project {mid} exists with another goal, order or limit"}
+            return {"status": "already"} if first == body else {"status": "refused", "why": f"the project {mid} exists with another goal, order, limit or --auto-work"}
         con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, kind, created) VALUES(?,?,?,?,?,?,?,?,?)",
                     (mid, NAME, None, title, "new", "exploratory", str(db.STATE / "packages" / mid), NAME, time.time()))
         rec(con, mid, "mission", body, writer)
@@ -122,26 +123,39 @@ def snapshot(team):
 
 
 def look(step):
-    """The state of a turn: {"state": "missing" | "working" | "ready" | "failed", "why", "study", "spent", "limit", "queued", "jobs"}."""
+    """The state of a turn: {"state": "missing" | "working" | "ready" | "failed", "why", "study", "done", "spent", "limit", "queued", "jobs", ...}."""
     with snapshot(step["team"]) as con:
         lab = con and con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (step["lab"],)).fetchone()
         if not lab:
             return {"state": "missing", "spent": 0.0, "jobs": []}
+        if not con.execute("SELECT 1 FROM records WHERE project=? AND kind IN ('lab_limit','package') AND json_extract(body,'$.by')=?", (lab["id"], f"project {mid_of(step)}")).fetchone():
+            return {"state": "failed", "foreign": True, "spent": 0.0, "jobs": [], "why": f"The {step['team']} team has a lab {lab['id']} that was not made for this project. It is not touched. 'change direction' takes another name."}
         key = lab["lab"]
         jobs = con.execute("SELECT * FROM projects WHERE lab=? AND kind='project' ORDER BY created", (key,)).fetchall()
         count = lambda states: con.execute(f"SELECT COUNT(*) FROM tasks t JOIN projects p ON p.id=t.project WHERE p.lab=? AND t.status IN ({','.join('?' * len(states))})", (key, *states)).fetchone()[0]
         pack = importlib.import_module(f"factory.packs.{step['team']}.pack")
         cards = {f"{key}-{c[0].lower()}" for c in pack.spawn_candidates(con, lab)} - {j["id"] for j in jobs} if lab["status"] == "active" else set()
         asked = [r["id"] for p in (lab, *jobs) if p["status"] not in ENDED for r, b in hips.open_points(con, p["id"]) if b.get("type") != "information"]
-        out = {"spent": runner.spent_in_lab(con, key), "limit": (runner.lab_limit(con, key) or (0, {}))[1].get("usd"), "queued": count(("queued", "ready")), "cards": len(cards),
+        out = {"spent": runner.spent_in_lab(con, key), "limit": (runner.lab_limit(con, key) or (0, {}))[1].get("usd"), "queued": count(("queued", "ready")), "running": count(("running",)), "cards": len(cards),
+               "runnable": [p["id"] for p in (lab, *jobs) if runner.runnable(con, p["id"])], "held": [p["id"] for p in (lab, *jobs) if p["status"] == "paused" and held_by(con, p["id"]) == f"project {mid_of(step)}"],
                "asked": asked, "jobs": [{"id": j["id"], "status": j["status"], "stage": j["stage"], "repo": j["repo"]} for j in jobs]}
-        done, going = [j for j in jobs if j["status"] == "reported"], [j for j in jobs if j["status"] not in ENDED]
-        if going or cards or (lab["status"] not in ENDED and (count(("queued", "ready", "running", "hold", "quarantine")) or asked)):
+        done, going = [j["id"] for j in jobs if j["status"] == "reported"], [j for j in jobs if j["status"] not in ENDED]
+        if going or cards or lab["status"] not in (*ENDED, "active") or (lab["status"] == "active" and (count(("queued", "ready", "running", "hold", "quarantine")) or asked)):
             return {**out, "state": "working"}
-        if len(done) == 1:
-            return {**out, "state": "ready", "study": done[0]["id"]}
+        if len(done) == 1 or (done and step.get("final")):   # the last team may give several results
+            return {**out, "state": "ready", "study": done[0], "done": done}
         why = f"{len(done)} jobs are finished, and the next team can take only one" if done else "no job came to a result: " + (", ".join(f"{j['id']} is {j['status']}" for j in jobs) or "the lab made none")
         return {**out, "state": "failed", "why": f"The {step['team']} team has nothing left to do, but {why}."}
+
+
+def mid_of(step):
+    return step["lab"][:step["lab"].rindex("s")]   # add_step: <project>s<step>r<round>
+
+
+def held_by(con, pid):
+    """Who paused this lab or job last."""
+    r = con.execute("SELECT json_extract(body,'$.writer') FROM events WHERE project=? AND kind='project_paused' ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+    return r and r[0]
 
 
 def money(con, mid, step):
@@ -226,9 +240,10 @@ def stop(con, mid, reason, writer):
 
 # ---- one step forward ----
 
-def close_questions(con, mid, answer):
+def close_questions(con, mid, answer, keep=()):
+    """Close the open questions whose cause is gone. The caller holds the write lock."""
     for b in bodies(con, mid, "interaction_point"):
-        if b.get("status") != "applied":
+        if b.get("status") != "applied" and b.get("action") not in keep:
             rid = b.pop("id")
             con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps({**b, "status": "applied", "answer": answer, "answered_by": "runner"}), rid))
 
@@ -241,23 +256,48 @@ def end(con, mid, status, **body):
     con.execute("COMMIT")
 
 
-def stop_teams(con, mid):
-    """Stop the labs and jobs of this project. The stop of a job is refused while a task runs: it is paused first, and the next pass stops it."""
+def tell_team(mid, team, pid, action, why):
+    return package.team_command(team, "project", pid, action, "--reason", why, "--writer", f"project {mid}").returncode == 0
+
+
+def stop_labs(mid, steps, why):
+    """Stop the labs and jobs of these turns. The stop of a job is refused while a task runs: it is paused first, and the next pass stops
+    it. Returns those that still run. A lab that is not of this project is not touched."""
     left = []
-    for s in bodies(con, mid, "mission_step"):
+    for s in steps:
+        if (seen := look(s))["state"] == "missing" or seen.get("foreign"):
+            continue
         with snapshot(s["team"]) as led:
-            rows = led.execute("SELECT id, status FROM projects WHERE lab=? ORDER BY kind", (s["lab"],)).fetchall() if led else []
+            rows = led.execute("SELECT id, status FROM projects WHERE lab=? ORDER BY kind", (s["lab"],)).fetchall()
         for p in rows:
-            if p["status"] in ENDED:
-                continue
-            say = ("--reason", f"the project {mid} was stopped", "--writer", f"project {mid}")
-            if package.team_command(s["team"], "project", p["id"], "stop", *say).returncode:
-                package.team_command(s["team"], "project", p["id"], "pause", *say)
+            if p["status"] not in ENDED and not tell_team(mid, s["team"], p["id"], "stop", why):
+                tell_team(mid, s["team"], p["id"], "pause", why)
                 left.append(p["id"])
-    if left:
+    return left
+
+
+def stop_teams(con, mid):
+    if left := stop_labs(mid, bodies(con, mid, "mission_step"), f"the project {mid} was stopped"):
         return f"{mid}: waits for the running task of {', '.join(left)}, then stops"
     end(con, mid, "stopped")
     return f"{mid}: stopped"
+
+
+def hold(con, mid):
+    """While STOP exists: the present team finishes its running task and starts no other. advance() lets it go on after the resume."""
+    step = bodies(con, mid, "mission_step")[-1]
+    with snapshot(step["team"]) as led:
+        rows = led.execute("SELECT id FROM projects WHERE lab=? AND status='active'", (step["lab"],)).fetchall() if led and not look(step).get("foreign") else []
+    held = [p["id"] for p in rows if tell_team(mid, step["team"], p["id"], "pause", "factory-project stop")]
+    return f"{mid}: {', '.join(held)} paused, a running task finishes" if held else ""
+
+
+def active(con, *states):
+    return [r["id"] for r in con.execute(f"SELECT id FROM projects WHERE kind=? AND status IN ({','.join('?' * len(states))}) ORDER BY created", (NAME, *states))]
+
+
+def hold_all(con):
+    return [x for m in active(con, "active") if (x := hold(con, m))]
 
 
 def start_team(con, mid, step, may):
@@ -269,10 +309,10 @@ def start_team(con, mid, step, may):
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(text)
     res = package.new_lab(step["team"], step["lab"], said["title"], file, round(may, 4), f"project {mid}", *((takes["folder"], takes["sha256"]) if takes else ()))
-    if res["status"] == "refused":
-        raise PackageError(res["why"])
-    if res["status"] not in ("applied", "already"):   # busy, or the command broke: the next pass tries again
-        return f"{mid}: the {step['team']} team could not start yet ({res.get('why', '')[-200:]})"
+    if res["status"] == "busy":   # the next pass tries again
+        return f"{mid}: the {step['team']} team could not start yet, its ledger is busy"
+    if res["status"] not in ("applied", "already"):
+        raise PackageError(f"The lab {step['lab']} could not be made: {res['why']}")
     db.event(con, "mission_team_started", mid, step=step["step"], round=step["round"], team=step["team"], lab=step["lab"])
     return f"{mid}: step {step['step']}, the {step['team']} team starts in lab {step['lab']}, up to {may:.2f} USD"
 
@@ -281,18 +321,19 @@ def finish_turn(con, mid, step, seen, spent):
     """The team is done: the project ends, or its package is locked and the owner is asked."""
     said = order(con, mid)
     if step["step"] == len(said["teams"]):
-        job = next(j for j in seen["jobs"] if j["id"] == seen["study"])
-        end(con, mid, "reported", job=job["id"], folder=job["repo"], spent=round(spent, 4))
-        return f"{mid}: finished. {spent:.2f} USD spent. The result: {job['repo']}"
+        made = [{"job": j["id"], "folder": j["repo"]} for j in seen["jobs"] if j["id"] in seen["done"]]
+        end(con, mid, "reported", **made[0], results=made, spent=round(spent, 4))
+        return f"{mid}: finished. {spent:.2f} USD spent. The result: {', '.join(x['folder'] for x in made)}"
     if any((b["step"], b["round"]) == (step["step"], step["round"]) for b in bodies(con, mid, "package")):
         return ""   # the owner has the question
     with snapshot(step["team"]) as led:
         folder, sha, body = package.build(led, step["team"], seen["study"], db.STATE / "packages" / mid)
     after, advice = said["teams"][step["step"]], str(body["record"].get("recommendation", "")) if isinstance(body["record"], dict) else ""
-    options = choices(con, mid, step, {BUILD: f"The {after} team gets this package and starts, with up to {said['limit'] - spent:.2f} USD (a soft limit)."})
+    left = said["limit"] - spent
+    options = choices(con, mid, step, {BUILD: f"The {after} team gets this package" + (f" and starts, with up to {left:.2f} USD (a soft limit)." if left > 0 else ". The limit is used up, so it starts only after you allow more.")})
     con.execute("BEGIN IMMEDIATE")
     rec(con, mid, "package", {"step": step["step"], "round": step["round"], **package.carried(folder, sha, f"project {mid}")})
-    rid = ask(con, mid, step, "handover", f"The {step['team']} team has finished job {seen['study']}. {spent:.2f} of {said['limit']:g} USD are spent. Read its result: {folder / 'files' / body['order'][0]}.",
+    rid = ask(con, mid, step, "handover", f"The {step['team']} team has finished job {seen['study']}. {spent:.2f} USD are spent, the soft limit is {said['limit']:g} USD. Read its result: {folder / 'files' / body['order'][0]}.",
               "Go on, change direction or stop?", options, advice if advice in options else "",
               f"The {step['team']} team recommends: {advice}. Read its result before you decide." if advice else "The program cannot judge the result: read it.", {"package": {"folder": str(folder), "sha256": sha}})
     con.execute("COMMIT")
@@ -304,33 +345,55 @@ def advance(con, mid):
     @relation(SF-PRJ-007, SF-PRJ-008, scope=function)"""
     if con.execute("SELECT status FROM projects WHERE id=?", (mid,)).fetchone()["status"] == "stopping":
         return stop_teams(con, mid)
-    step = bodies(con, mid, "mission_step")[-1]
-    seen, (may, others) = look(step), money(con, mid, step)
-    asks = lambda *a, **k: (con.execute("BEGIN IMMEDIATE"), ask(con, mid, step, *a, **k), con.execute("COMMIT"))[1]
-    if (seen["state"] == "missing" and may <= 0) or (seen["state"] == "working" and seen["spent"] >= may and (seen["queued"] or seen["cards"])):
-        rid = asks("spend_stop", f"Project {mid} has spent {others + seen['spent']:.2f} USD, and its soft limit is {order(con, mid)['limit']:g} USD. No new task starts.", "Do you allow more, or should it stop?",
-                   {RESUME: "The work goes on up to the new limit. Give the new limit for the whole project: --ceiling <USD>.", STOP: "The project ends here. All records and files stay."},
-                   "", "Only you decide how much money a project may cost.")
-        return f"{mid}: the money limit is reached. Question {rid} waits for you" if rid else ""
+    if runner.STOP.exists():
+        return hold(con, mid)
+    steps = bodies(con, mid, "mission_step")
+    step, seen, lines, now = steps[-1], look(steps[-1]), [], None   # now: the kind of question that has a cause at this moment
+    may, others = money(con, mid, step)
+
+    def asks(kind, *a):
+        con.execute("BEGIN IMMEDIATE")
+        rid = ask(con, mid, step, kind, *a)
+        con.execute("COMMIT")
+        return rid
     try:
         if seen["state"] == "missing":
             if con.execute("SELECT 1 FROM events WHERE project=? AND kind='mission_team_started' AND json_extract(body,'$.lab')=?", (mid, step["lab"])).fetchone():
                 raise PackageError(f"The lab {step['lab']} was made before, but it is not in the ledger {package.state_of(step['team'])}.")
-            return start_team(con, mid, step, may)
-        if seen["state"] == "ready":
-            return finish_turn(con, mid, step, seen, others + seen["spent"])
-        if seen["state"] == "failed":
+            if left := stop_labs(mid, [s for s in steps[:-1] if s["step"] == step["step"]], f"{mid} goes on in the lab {step['lab']}"):   # one round at a time
+                return f"{mid}: waits for the running task of {', '.join(left)}, then round {step['round']} starts"
+            if may > 0:
+                lines.append(start_team(con, mid, step, may))
+        elif seen["state"] == "working":
+            back = [p for p in seen["held"] if tell_team(mid, step["team"], p, "resume", "factory-project resume")]
+            lines += [f"{mid}: {', '.join(back)} goes on"] if back else []
+            limit = max(may, 0)   # 0: nothing new starts
+            if abs((seen["limit"] or 0) - limit) > 0.005:   # before any question: a lab never works with more than the project has left
+                p = package.team_command(step["team"], "lab-limit", step["lab"], "--usd", round(limit, 4), "--by", f"project {mid}", "--writer", f"project {mid}")
+                lines.append(f"{mid}: the {step['team']} team may now spend up to {limit:.2f} USD" if p.returncode == 0 else f"{mid}: the new limit was not taken yet: {(p.stdout + p.stderr).strip()[-200:]}")
+        elif seen["state"] == "ready":
+            lines.append(finish_turn(con, mid, step, seen, others + seen["spent"]))
+        else:
             raise PackageError(seen["why"])
+        if (seen["state"] == "missing" and may <= 0) or (seen["state"] == "working" and seen["spent"] >= may and not seen["running"] and (seen["queued"] or seen["cards"])):
+            now = "spend_stop"
+            rid = asks(now, f"Project {mid} has spent {others + seen['spent']:.2f} USD, and its soft limit is {order(con, mid)['limit']:g} USD. No new task starts.", "Do you allow more, or should it stop?",
+                       {RESUME: "The work goes on up to the new limit. Give the new limit for the whole project: --ceiling <USD>.", STOP: "The project ends here. All records and files stay."},
+                       "", "Only you decide how much money a project may cost.")
+            lines.append(f"{mid}: the money limit is reached. Question {rid} waits for you" if rid else "")
     except PackageError as e:
         if con.in_transaction:
             con.execute("ROLLBACK")
-        rid = asks("step_failed", f"Step {step['step']} of project {mid} ({step['team']} team) cannot go on. {e}", "How should it go on?",
+        now = "step_failed"
+        rid = asks(now, f"Step {step['step']} of project {mid} ({step['team']} team) cannot go on. {e}", "How should it go on?",
                    choices(con, mid, step, {CHECK: "The program looks again. Choose this after you repaired the cause."}), "", "The program does not know the cause well enough to recommend one.")
-        return f"{mid}: step {step['step']} cannot go on. Question {rid} waits for you" if rid else ""
-    if abs((seen["limit"] or 0) - may) > 0.005:   # the owner gave a new limit
-        p = package.team_command(step["team"], "lab-limit", step["lab"], "--usd", round(may, 4), "--by", f"project {mid}", "--writer", f"project {mid}")
-        return f"{mid}: the {step['team']} team may now spend up to {may:.2f} USD" if p.returncode == 0 else f"{mid}: the new limit was not taken yet: {(p.stdout + p.stderr).strip()[-200:]}"
-    return ""
+        lines.append(f"{mid}: step {step['step']} cannot go on. Question {rid} waits for you" if rid else "")
+    keep = {f"{k}:{step['step']}:{step['round']}" for k in ("handover", now)}
+    if any(b.get("status") != "applied" and b.get("action") not in keep for b in bodies(con, mid, "interaction_point")):
+        con.execute("BEGIN IMMEDIATE")
+        close_questions(con, mid, "settled: the cause is gone", keep)
+        con.execute("COMMIT")
+    return "\n".join(x for x in lines if x)
 
 
 def one_pass(con):
@@ -341,60 +404,83 @@ def one_pass(con):
         except OSError:
             return None
         out = []
-        for m in con.execute("SELECT id FROM projects WHERE kind=? AND status IN ('active','stopping') ORDER BY created", (NAME,)).fetchall():
+        for mid in active(con, "active", "stopping"):
             try:
-                out.append(advance(con, m["id"]))
-            except (OSError, sqlite3.Error, ValueError) as e:   # one broken project does not stop the others
-                if con.in_transaction:
-                    con.execute("ROLLBACK")
-                db.event(con, "mission_error", m["id"], error=f"{type(e).__name__}: {e}"[:300])
-                out.append(f"{m['id']}: this pass failed, the next one tries again ({type(e).__name__}: {e})")
+                out.append(advance(con, mid))
+            except Exception as e:   # one broken project does not stop the others, also when even the event cannot be written
+                out.append(f"{mid}: this pass failed, the next one tries again ({type(e).__name__}: {e})")
+                with contextlib.suppress(sqlite3.Error):
+                    if con.in_transaction:
+                        con.execute("ROLLBACK")
+                    db.event(con, "mission_error", mid, error=f"{type(e).__name__}: {e}"[:300])
         return [x for x in out if x]
 
 
-def work(con):
-    """Let the present teams work: their pilot, only for the lab and the jobs of the project. Returns the number of new runs."""
-    n = 0
-    for m in con.execute("SELECT id FROM projects WHERE kind=? AND status='active' ORDER BY created", (NAME,)).fetchall():
-        step = bodies(con, m["id"], "mission_step")[-1]
-        count = lambda: sum(r[0] for r in led.execute("SELECT COUNT(*) FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE p.lab=?", (step["lab"],)))
-        while not runner.STOP.exists() and con.execute("SELECT status FROM projects WHERE id=?", (m["id"],)).fetchone()["status"] == "active":
-            if look(step)["cards"]:
-                package.team_command(step["team"], "tick")
-            with snapshot(step["team"]) as led:
-                before = count() if led else 0
-                ready = [p["id"] for p in led.execute("SELECT id FROM projects WHERE lab=?", (step["lab"],)) if runner.runnable(led, p["id"])] if led else []
-            for p in ready:
-                package.team_command(step["team"], "pilot", "--project", p, "--writer", f"project {m['id']}", "--source", "factory-project run")
-            with snapshot(step["team"]) as led:
-                new_runs = (count() if led else 0) - before
-            if new_runs <= 0:
-                break
-            n += new_runs
-            print(f"{m['id']}: the {step['team']} team did {new_runs} runs", flush=True)
+def work(con, mid):
+    """Let the present team of one project work: its pilot, only for the lab and the jobs of the project. Returns the number of new runs."""
+    n, step = 0, bodies(con, mid, "mission_step")[-1]
+
+    def runs():
+        with snapshot(step["team"]) as led:
+            return led.execute("SELECT COUNT(*) FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE p.lab=?", (step["lab"],)).fetchone()[0] if led else 0
+    while not runner.STOP.exists() and mid in active(con, "active"):
+        if look(step).get("cards"):
+            package.team_command(step["team"], "tick")
+        before = runs()
+        for p in look(step).get("runnable", ()):
+            package.team_command(step["team"], "pilot", "--project", p, "--writer", f"project {mid}", "--source", "factory-project run")
+        if (new_runs := runs() - before) <= 0:
+            break
+        n += new_runs
+        print(f"{mid}: the {step['team']} team did {new_runs} runs", flush=True)
     return n
 
 
-def run(con, working=False, push=False):
-    """@relation(SF-PRJ-007, scope=function)"""
-    seen = None
-    while True:
+def run(con, working=False, push=False, auto=False):
+    """A pass, and with `working` the teams work and the next pass follows, until nothing moves. `auto` lets those projects work that were made with --auto-work.
+    @relation(SF-PRJ-007, scope=function)"""
+    def one():
         lines = one_pass(con)
-        for x in lines or []:
+        for x in lines if lines is not None else ["another pass is running"]:
             print(x, flush=True)
-        if lines is None:
-            print("another pass is running")
-        if not working or runner.STOP.exists() or not (work(con) or lines) or lines == seen:   # the same lines again: nothing moves, the timer comes again
-            break
-        seen = lines or None
-    if push:
-        from . import supervisor
-        supervisor.point_pushes(con, time.time(), command="factory-project")
+        if push:   # after each pass: a question does not wait for the work of the other projects
+            pushes(con, ready=not working)
+        return lines
+    if runner.STOP.exists():
+        print('stopped: nothing starts. To go on: factory-project resume --reason "..."')
+    lines, seen = one(), None
+    while workers := [m for m in active(con, "active") if not runner.STOP.exists() and (working or (auto and order(con, m).get("auto_work")))]:
+        moved = False
+        for m in workers:
+            if work(con, m):
+                moved, lines = True, one()
+        if not moved:
+            if not lines or lines == seen:   # the same lines again: nothing moves, the timer comes again
+                break
+            seen, lines = lines, one()
+
+
+def pushes(con, ready=True):
+    """Tell the owner once about each new question, about a team that is ready to start, and about one that waits for the usage limit."""
+    from . import supervisor
+    now = time.time()
+    supervisor.point_pushes(con, now, command="factory-project")
+    for mid in active(con, "active"):
+        step = bodies(con, mid, "mission_step")[-1]
+        seen = look(step)
+        for q in [] if seen.get("foreign") else team_questions(step["team"], step["lab"]):
+            if not q["told"]:   # its own supervisor may have told it
+                supervisor.tell(con, now, mid, f"{step['team']}:{q['key']}", q["created"], f"factory: {q['project']} waits for you", f"{q['short'][:160]}. {q['command']}")
+        if ready and (seen.get("runnable") or seen.get("cards")):
+            if not (seen["running"] or runner.STOP.exists() or order(con, mid).get("auto_work")):
+                supervisor.tell(con, now, mid, f"ready:{step['lab']}", now, f"factory: {mid} is ready", f"The {step['team']} team is ready, start with: factory-project run --work. This costs money, up to {seen['limit'] or 0:.2f} USD")
 
 
 # ---- for people ----
 
 def status(con, only=None):
+    if runner.STOP.exists():
+        print('stopped: nothing starts. To go on: factory-project resume --reason "..."')
     for m in con.execute("SELECT * FROM projects WHERE kind=? AND (? IS NULL OR id=?) ORDER BY created", (NAME, only, only)).fetchall():
         said, steps = order(con, m["id"]), bodies(con, m["id"], "mission_step")
         seen = [look(s) for s in steps]
@@ -406,24 +492,40 @@ def status(con, only=None):
         for b in bodies(con, m["id"], "interaction_point"):
             if b.get("status") != "applied":
                 print(f"  question {b['id']}: {b['question']} {b['options']}")
+        for q in team_questions(steps[-1]["team"], steps[-1]["lab"]) if m["status"] == "active" and not seen[-1].get("foreign") else ():
+            print(f"  {q['project']} waits for you: {q['short']}\n    {q['command']}")
+
+
+def rows_of(con, cmd, lab=None):
+    """What waits for the owner in one ledger, or in one lab of it: open questions, and work that stands still until a command."""
+    from .supervisor import _pushed, needs_owner
+    out, row = [], lambda p, key, created, short, command, **more: out.append({"project": p["id"], "record": None, "short": short, "options": [], "command": command, "key": key, "created": created, "told": False, **more})
+    for p in con.execute("SELECT * FROM projects WHERE ? IS NULL OR lab=? ORDER BY created", (lab, lab)).fetchall():
+        for r, b in hips.open_points(con, p["id"]) if p["status"] not in ENDED else ():
+            held = points._held(con, b)
+            if needs_owner(con, r, b) and not (held and held["status"] not in ("hold", "quarantine")) and not (str(b.get("action") or "").startswith(points.STAGE_BOUND) and r["stage"] != p["stage"]):
+                row(p, f"point:{r['id']}", r["created"], b.get("short") or b.get("question", ""), f"{cmd} answer {r['id']} \"...\" --writer owner:cli", record=r["id"], options=b.get("options") or [], told=bool(_pushed(con, f"point:{r['id']}")))
+        if p["status"] == "paused_limit":
+            e = con.execute("SELECT id, created FROM events WHERE project=? AND kind='paused_usage_limit' ORDER BY id DESC LIMIT 1", (p["id"],)).fetchone()
+            row(p, f"paused:{p['id']}:{e and e['id']}", e["created"] if e else p["created"], "paused, the usage limit of the agents was reached. When it is over, let it go on", f'{cmd} resume --reason "the usage limit is over"')
+        if p["kind"] == "lab" and p["lab"] and (over := runner.over_limit(con, p["id"])) and over[0] == p["id"] and not str(over[1].get("by", "")).startswith("project ") and con.execute(
+                "SELECT 1 FROM tasks t JOIN projects j ON j.id=t.project WHERE j.lab=? AND j.status='active' AND t.status IN ('queued','ready')", (p["lab"],)).fetchone():
+            row(p, f"limit:{p['id']}", p["created"], runner.limit_line(*over).split(" To go on")[0], f"{cmd} lab-limit {p['id']} --usd <a higher limit>")
+    return out
+
+
+def team_questions(team, lab=None):
+    with snapshot(team) as led:
+        s = package.state_of(team)
+        return rows_of(led, {"research": "factory", "software": "factory-sw"}.get(team, f"FACTORY_PACK={team} FACTORY_STATE={s} factory"), lab) if led else []
 
 
 def questions(con):
     """The open questions of the projects and of all teams on this machine, each with its command.
     @relation(SF-PRJ-009, scope=function)"""
-    from .supervisor import needs_owner
-    ledgers = {db.STATE: ("factory-project", con)}
+    rows, seen = rows_of(con, "factory-project"), {db.STATE}
     for t in teams.startable():
-        s = package.state_of(t)
-        if s not in ledgers and (s / "ledger.sqlite").is_file():
-            ledgers[s] = ({"research": "factory", "software": "factory-sw"}.get(t, f"FACTORY_PACK={t} FACTORY_STATE={s} factory"), package.reader(t))
-    out = []
-    for cmd, led in ledgers.values():
-        for p in led.execute("SELECT id, status, stage FROM projects ORDER BY created").fetchall():
-            for r, b in hips.open_points(led, p["id"]) if p["status"] not in ENDED else ():
-                held = points._held(led, b)
-                if needs_owner(led, r, b) and not (held and held["status"] not in ("hold", "quarantine")) and not (str(b.get("action") or "").startswith(points.STAGE_BOUND) and r["stage"] != p["stage"]):
-                    out.append({"project": p["id"], "record": r["id"], "short": b.get("short") or b.get("question", ""), "options": b.get("options") or [], "command": f"{cmd} answer {r['id']} \"...\" --writer owner:cli"})
-        if led is not con:
-            led.close()
-    return out
+        if (s := package.state_of(t)) not in seen:
+            seen.add(s)
+            rows += team_questions(t)
+    return [{k: r[k] for k in ("project", "record", "short", "options", "command")} for r in rows]

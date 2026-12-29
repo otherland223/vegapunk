@@ -9,6 +9,6 @@ Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=DISABLE_AUTOUPDATER=1
 # FACTORY_PUSH_CMD: the owner channel (title and body are appended). notify-send when unset
 WorkingDirectory=%h
-# --work starts agents and costs money, up to the soft limit of each project. Without it the teams' own pilots do the work
-ExecStart=%h/.local/bin/factory-project run --work --push
+# Paid work starts here only for a project that was made with --auto-work. For the others you get a message and start it: factory-project run --work
+ExecStart=%h/.local/bin/factory-project run --push
 TimeoutStartSec=infinity
