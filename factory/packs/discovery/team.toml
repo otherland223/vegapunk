@@ -1,0 +1,162 @@
+# The discovery team in the standard form (docs/TEAMS.md). tests/test_teams.py compares most of it with pack.py.
+name = "discovery"
+purpose = "Find out whether an idea should be built at all, and write it down as a product brief."
+modes = ["exploratory"]
+ends = { exploratory = "reported" }
+starts_with = ["charter", "card"]
+shared_prompt = "prompts/common.md"
+
+[package]
+takes = []                               # only a goal in words
+gives = "product_brief"
+record = "brief"
+files = ["brief.md", "sources.md"]
+
+# ---- limits ----
+
+[limits.review_rounds]
+meaning = "reviews of the brief that may end with REVISE. Then the owner is asked. Each yes of the owner allows one more"
+value = 2
+
+[limits.key_sources]
+meaning = "sources of one search run that may carry a conclusion. A second agent opens each of them again"
+value = 5
+
+[limits.searches]
+meaning = "different web searches that one search run must make at least. A repeated run for an open question needs one"
+value = 3
+
+# ---- the lab: code alone. It numbers the starting points of the charter and makes one card, and the card becomes the one study ----
+
+[lab]
+takes = ["charter"]
+code = ["on_lab_created", "spawn_candidates"]
+
+# ---- the steps ----
+
+[[steps]]
+id = "0-search"
+label = "Search"
+work = ["search_tools", "search_literature", "search_users"]
+takes = ["charter", "card"]
+makes = ["found_tools", "found_literature", "found_users"]
+hands_over = ["found_tools", "found_literature", "found_users"]
+
+[[steps]]
+id = "1-check"
+label = "Check"
+work = ["check_sources", "list_sources"]
+takes = ["found_tools", "found_literature", "found_users"]
+makes = ["source_list"]
+files = ["sources.md"]
+hands_over = ["source_checks", "source_list"]
+code = ["gate_checks", "stage_plan_for"]          # every source that carries a conclusion was opened again. None left: only the program works
+
+[[steps]]
+id = "2-brief"
+label = "Brief"
+work = ["brief"]
+takes = ["charter", "card", "found_tools", "found_literature", "found_users", "source_checks", "source_list"]
+makes = ["brief"]
+files = ["brief.md"]
+hands_over = ["brief"]
+code = ["gate_checks"]                            # the brief is newer than the source list and the last REVISE
+
+[[steps]]
+id = "3-review"
+label = "Review"
+work = ["review_informed", "review_blind", "adjudicator"]
+takes = ["charter", "card", "found_tools", "found_literature", "found_users", "source_checks", "source_list", "brief"]
+judged = ["review"]
+verdict = "ACCEPT"
+code = ["gate_checks"]                            # both reviews are newer than the brief
+
+# ---- ways back ----
+
+[[back]]
+from = ["3-review"]
+to = "2-brief"
+by = ["adjudicator", "owner"]
+when = "the adjudicator says REVISE and the sources are enough to repair it, or the owner allows one more round"
+work = ["brief"]
+limit = "review_rounds"
+code = "send_back"
+
+[[back]]
+from = ["3-review"]
+to = "0-search"
+by = ["adjudicator", "owner"]
+when = "the adjudicator says REVISE and names a question that needs another search: only the searches it names run again"
+work = ["search_tools", "search_literature", "search_users"]
+limit = "review_rounds"
+code = "send_back"
+
+# ---- the one question of this team. Whether to build is not asked here: the brief recommends, and the owner decides after it ----
+
+[[questions]]
+id = "review_rounds"
+from = ["3-review"]
+when = "the reviews have refused the brief twice"
+code = "ask_owner"
+
+# ---- who works ----
+
+[roles.search_tools]
+as = "searcher"
+prompt = "prompts/search_tools.md"
+tools = ["WebSearch", "WebFetch"]
+records = ["found_tools"]
+
+[roles.search_literature]
+as = "searcher"
+prompt = "prompts/search_literature.md"
+tools = ["WebSearch", "WebFetch"]
+records = ["found_literature"]
+
+[roles.search_users]
+as = "searcher"
+prompt = "prompts/search_users.md"
+tools = ["WebSearch", "WebFetch"]
+records = ["found_users"]
+
+[roles.check_sources]
+as = "verifier"
+prompt = "prompts/check_sources.md"
+tools = ["WebFetch"]
+records = ["source_checks"]
+
+[roles.list_sources]
+as = "runner"
+program = "list_sources_task"
+writes = ["sources.md"]
+records = ["source_list"]
+
+[roles.brief]
+as = "brief_author"
+prompt = "prompts/brief.md"
+tools = ["Read", "Write", "Edit"]
+writes = ["brief.md"]
+records = ["brief"]
+
+[roles.review_informed]
+as = "reviewer"
+reviews = true
+prompt = "prompts/review_informed.md"
+tools = ["Read", "Glob", "Grep"]
+records = ["review"]
+
+[roles.review_blind]
+as = "reviewer"
+reviews = true
+prompt = "prompts/review_blind.md"
+tools = ["Read"]
+records = ["review"]
+read_limited = true
+
+[roles.adjudicator]
+as = "adjudicator"
+reviews = true
+prompt = "prompts/adjudicator.md"
+tools = ["Read"]
+records = ["verdict"]
+read_limited = true

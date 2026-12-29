@@ -1,0 +1,60 @@
+// Projects that several teams work on (lib/several.ts): the page of a project, the list, the overview, an answer that reaches the ledger of
+// the projects, a locked result that was changed, and a team ledger that the page does not read. Real functions of the factory made the data (demo/seed.py).
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { after, test } from "node:test";
+
+const ROOT = join(import.meta.dirname, "..", ".."), TMP = mkdtempSync(join(tmpdir(), "several-")), at = (n: string) => join(TMP, n), TEAMS = ["research", "software", "discovery", "projects"];
+for (const k of Object.keys(process.env)) if (k.startsWith("FACTORY_")) delete process.env[k];
+Object.assign(process.env, { FACTORY_TEST_PROCESS: "1", FACTORY_STATE: at("research"), FACTORY_CP_CONFIG: at("config"), FACTORY_BIN: join(ROOT, "bin", "factory"), FACTORY_DISK_FLOOR: "0", HOME: TMP,
+  FACTORY_TEAM_STATES: JSON.stringify({ research: at("research"), experiment: at("research"), software: at("software"), discovery: at("discovery") }) });
+for (const n of TEAMS) { mkdirSync(join(at(n), "control"), { recursive: true }); for (const f of ["DEMO", "TEST_STATE"]) writeFileSync(join(at(n), f), ""); }
+for (const [what, n] of [["create", "research"], ["software", "software"], ["discovery", "discovery"], ["projects", "projects"]]) execFileSync("python3", [join(ROOT, "cp", "demo", "seed.py"), what], { env: { ...process.env, FACTORY_STATE: at(n) } });
+after(() => rmSync(TMP, { recursive: true, force: true }));
+
+const { loadConfig, other } = await import("../lib/config.ts"), { Model } = await import("../lib/model.ts"), { Pages } = await import("../lib/pages.ts"), { run: action, viewJson } = await import("../lib/factory.ts"), S = await import("../lib/several.ts");
+const EXTRA = [{ name: "software", state: at("software"), bin: join(ROOT, "bin", "factory-sw") }, { name: "discovery", state: at("discovery"), team: "discovery" }, { name: "projects", state: at("projects"), bin: join(ROOT, "bin", "factory-project") }];
+const site = async (names = TEAMS) => { const cfg = loadConfig(), ms = [cfg, ...EXTRA.map((e) => other(cfg, e))].map((c) => new Model(c, new DatabaseSync(c.ledger, { readOnly: true }))).filter((m, i) => names.includes(TEAMS[i])); for (const m of ms) m.views = { overview: await viewJson(m.cfg, ["overview"]), points: await viewJson(m.cfg, ["points"]) }; return new Pages(ms); };
+const text = (h: string) => h.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), part = (h: string, id: string) => h.split(`id="${id}"`)[1].split("</section>")[0];
+let all = await site();
+
+test("the page of a project has its goal, its teams with their state, the locked text, the costs, your decision and links to its jobs", () => {
+  const h = all.project("meals")!, way = text(part(h, "now"));
+  assert.match(text(part(h, "goal")), /We are a family of four/);
+  assert.match(way, /Team 1 of 2 Discovery Done .*You Go on .*Only for our home network\. No prices\..*Team 2 of 2 Software Works now/);
+  assert.match(text(part(h, "results")), /From the Discovery team Locked\. The next team gets exactly these 2 files.*brief\.md.*Smallest useful version.*sources\.md/);
+  assert.match(text(part(h, "costs")), /\$47\.60 of \$150 spent, \$102 left .*Discovery \$13\.60 Software \$34\.00/);
+  for (const j of ["mealss1-d1", "mealss2-s01"]) { assert.ok(h.includes(`href="/project/${j}"`), j); assert.ok(all.project(j)!.includes('<a href="/project/meals">A weekly shopping list</a>'), `${j} leads back`); }
+  assert.ok(!h.includes('id="needs"')); assert.ok(!/mission/i.test(text(h)), "the word of the code stays in the code");
+});
+test("a project that waits between two teams shows its question with all choices, and the way says it is your turn", () => {
+  const h = all.project("plants")!; assert.match(text(part(h, "now")), /Discovery Done .*You Your turn .*Software Later/);
+  for (const c of ["build", "change direction", "stop"]) assert.ok(part(h, "needs").includes(`data-choice="${c}"`), c);
+  assert.match(text(part(h, "needs")), /“Change direction” needs a note/); assert.ok(!text(part(h, "needs")).includes("/packages/"), "the result stands below, so its path is left out");
+});
+test("in the list and on the overview a project stands above its jobs, and it is no lab and no job of the drawing", () => {
+  const list = all.studyList("state"), top = list.split("Projects with their teams")[1].split("</section>")[0], rest = list.split("</section>").slice(1).join("");
+  for (const [p, j] of [["plants", "plantss1-d1"], ["meals", "mealss1-d1"], ["meals", "mealss2-s01"]]) { assert.ok(top.indexOf(`href="/project/${p}"`) >= 0 && top.indexOf(`href="/project/${p}"`) < top.indexOf(`href="/project/${j}"`), `${j} below ${p}`); assert.ok(!rest.includes(`/project/${j}"`), `${j} stands once`); }
+  const home = all.fragment("projects")!; assert.match(text(home), /A weekly shopping list Discovery done Software works now \$47\.60 of \$150/); assert.match(text(home), /A plant water reminder Discovery done You decide Software later/);
+  const labs = all.studyList("lab"); assert.ok(!labs.split("</section>").slice(1).join("").includes("mealss2-s01"));
+});
+test("when the page does not read the ledgers of the teams, the plan and the costs stay and the links to the jobs are gone", async () => {
+  const h = (await site(["research", "projects"])).project("meals")!;
+  assert.match(text(part(h, "now")), /Discovery Done Its job is mealss1-d1 , \$13\.60/); assert.ok(!h.includes('href="/project/mealss1-d1"'));
+  const q = S.byHand({ project: "x", record: 7, short: "<b>Which?</b>", options: ["yes"], command: 'factory answer 7 "..." --writer owner:cli' });
+  assert.ok(q.includes("&lt;b&gt;Which?") && q.includes("factory answer 7 &quot;...&quot; --writer owner:cli"), q);
+});
+test("an answer on the page reaches the ledger of the projects, and a change of direction needs a note", async () => {
+  const m = all.models.find((x) => S.isSeveral(x))!, card = m.cards().find((c) => c.point.project === "plants")!, args = { record: String(card.point.record), body_sha: card.point.body_sha };
+  const no = await action(m.cfg, "answer", { ...args, choice: "change direction" }, crypto.randomUUID()); assert.equal(no.status, "refused"); assert.match(String(no.out?.why), /needs a note/);
+  const yes = await action(m.cfg, "answer", { ...args, choice: "change direction", note: "A paper list on the wall." }, crypto.randomUUID()); assert.equal(yes.status, "applied", JSON.stringify(yes));
+  all = await site(); const h = all.project("plants")!; assert.ok(!h.includes('id="needs"')); assert.match(text(part(h, "now")), /Discovery Starts next .*Round 2\. .*You Change direction .*A paper list on the wall\./);
+});
+test("a locked result that was changed on the disk is not shown", () => {
+  const d = join(at("projects"), "packages", "meals"), f = join(d, readdirSync(d).find((x) => x.startsWith("mealss1-d1-"))!, "files", "brief.md"); appendFileSync(f, "\nOne more line.\n");
+  const r = text(part(all.project("meals")!, "results")); assert.match(r, /brief\.md was changed after it was locked\. The next team does not start from it\./); assert.ok(!r.includes("Smallest useful version"));
+});

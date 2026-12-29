@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 444" width="360" height="444" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">One stage</title>
+<desc id="desc">An agent works. The program runs the checks. Other agents review the work. Work that is accepted goes to the next stage. Failed or revised work starts a new round while rounds are left. When none is left, the owner gets a question. Each ring stands for one round of work that was sent back.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;fill:#1d1f21}
+.x{font-size:24px}.h{font-size:17px}.s{font-size:13px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
+</style>
+<rect class="ground" width="360" height="444"/>
+<rect class="room" x="12" y="12" width="188" height="68"/>
+<text x="26" y="41" class="h">An agent works</text>
+<text x="26" y="63" class="s q">one task, one role</text>
+<rect class="room" x="12" y="116" width="188" height="68"/>
+<text x="26" y="145" class="h">A program checks</text>
+<text x="26" y="167" class="s q">tests and rules</text>
+<rect class="room" x="12" y="220" width="188" height="68"/>
+<text x="26" y="249" class="h">Agents review</text>
+<text x="26" y="271" class="s q">never the author</text>
+<path class="a" d="M60,114 L54,103 L66,103 Z"/>
+<path class="l" d="M60,82 L60,106"/>
+<path class="a" d="M60,218 L54,207 L66,207 Z"/>
+<path class="l" d="M60,186 L60,210"/>
+<text x="72" y="206" class="s">passed</text>
+<path class="a" d="M60,346 L54,335 L66,335 Z"/>
+<path class="l" d="M60,290 L60,338"/>
+<text x="72" y="322" class="s">accepted</text>
+<rect class="room" x="12" y="348" width="156" height="84"/>
+<text x="26" y="382" class="h">Next stage</text>
+<text x="26" y="406" class="s q">the gate opens</text>
+<rect class="room" x="254" y="116" width="94" height="176"/>
+<rect class="l" x="291" y="150" width="20" height="20" rx="8"/>
+<rect class="l" x="281" y="140" width="40" height="40" rx="16"/>
+<text x="264" y="214" class="b">Rounds</text>
+<text x="264" y="233" class="b">left?</text>
+<text x="264" y="260" class="s q">two rings:</text>
+<text x="264" y="277" class="s q">back twice</text>
+<path class="a" d="M252,150 L241,144 L241,156 Z"/>
+<path class="l" d="M202,150 L244,150"/>
+<text x="228" y="141" class="s m">failed</text>
+<path class="a" d="M252,254 L241,248 L241,260 Z"/>
+<path class="l" d="M202,254 L244,254"/>
+<text x="228" y="245" class="s m">revise</text>
+<path class="a" d="M202,46 L213,52 L213,40 Z"/>
+<path class="l" d="M303,114 L303,46 L210,46"/>
+<text x="293" y="68" class="s e">yes, again</text>
+<path class="ar" d="M303,346 L297,335 L309,335 Z"/>
+<path class="lr" d="M303,294 L303,338"/>
+<text x="293" y="322" class="s r e">no</text>
+<rect class="you" x="192" y="348" width="156" height="84"/>
+<g class="iy" transform="translate(208,364)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="242" y="383" class="h y">You</text>
+<text x="208" y="412" class="y">get a question</text>
+</svg>

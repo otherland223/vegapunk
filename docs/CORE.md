@@ -2,7 +2,7 @@
 
 The core is the program in [`factory/core/`](../factory/core). It starts AI agents, limits what they can touch, checks what they return, and records it. It does not know what a study or a program is: a [**team**](TEAMS.md) tells it which tasks exist and what counts as good.
 
-See also [the whole system in one picture](ARCHITECTURE.md) and [Questions to you (HIPs)](HIPS.md).
+See also [the whole system in one picture](HOW-IT-WORKS.md) and [Questions to you (HIPs)](HIPS.md).
 
 The output on this page is from real runs with a stand-in for Claude Code, [`tests/fake_claude`](../tests/fake_claude/claude), so the prices are not real ones. Long values are cut with `...`.
 
@@ -19,7 +19,10 @@ The output on this page is from real runs with a stand-in for Claude Code, [`tes
 ## The life of one task
 
 <p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/task-life-phone.svg">
 <img src="../assets/task-life.svg" width="720" alt="A task waits in a queue. An agent works on it in its own copy. The program checks the result. An accepted change goes into the project. A failed task is tried again, and when no try is left, or a rule was broken, the owner gets a question. The ledger keeps every try, passed or failed, with its time and cost.">
+</picture>
 </p>
 
 The example is a `synthesize` task of the research team: write a card with an idea for a study.
@@ -114,7 +117,7 @@ On hold and in quarantine, you get a question. A team may instead send the error
 | **`factory stop`** | It writes a file named `STOP`. No new task starts, the guard blocks every tool call, and nothing is merged. |
 | **The factory's own code changed** | The worker puts the task back and ends. A new worker starts with the new code. |
 
-Long analysis scripts can go on where they stopped ([checkpoints](CHECKPOINTS.md)). An agent run starts again from the beginning.
+Long analysis scripts can go on where they stopped ([checkpoints](HARDENING.md#checkpoints)). An agent run starts again from the beginning.
 
 ## The parts
 
@@ -128,8 +131,8 @@ Long analysis scripts can go on where they stopped ([checkpoints](CHECKPOINTS.md
 | <a id="reviews"></a>**Reviews** | Treat a review as a task with another role, a new agent and no right to write files. A verdict counts only if it is newer than the work, comes from the role `critic` or `adjudicator`, and is the same in output, run row and record | Say who reviews what and how often: that is the team's. Show that a review is right: these are AI reviews | `verdict_ok` in [`gates.py`](../factory/core/gates.py) |
 | **Questions to you** | Keep questions as records, accept one answer for each and carry it out | Answer for you when time passes | [`points.py`](../factory/core/points.py), [`owner_actions.py`](../factory/core/owner_actions.py) |
 | **Risk levels** | Give each question a level from 1 to 4 and decide by your line who answers | Rate changes that raise no question | [`hips.py`](../factory/core/hips.py) |
-| **Digest and supervisor** | `factory digest` reports what waits, all states, costs, and a random sample of decisions that others made. `factory supervise` cleans up after dead workers, starts the pilot and sends you messages about open questions | Answer or close a question. The timer for the supervisor comes with the software factory only. The research factory has a [daily timer](OVERSIGHT.md) for backup, audit and digest | [`digest.py`](../factory/core/digest.py), [`supervisor.py`](../factory/core/supervisor.py), [`oversight.py`](../factory/core/oversight.py) |
-| **Costs and limits** | Store the cost that Claude Code reports, at list price. With `FACTORY_DAILY_USD`, workers start no new task after that sum. A run with unknown cost counts with its budget or estimate | Limit anything until you [set it](OPERATIONS.md#cost-limits). Stop a run that has started: the sum can go over the limit | `spent_today` in [`runner.py`](../factory/core/runner.py) |
+| **Digest and supervisor** | `factory digest` reports what waits, all states, costs, and a random sample of decisions that others made. `factory supervise` cleans up after dead workers, starts the pilot and sends you messages about open questions | Answer or close a question. The timer for the supervisor comes with the software factory only. The research factory has a [daily timer](OPERATIONS.md#daily-oversight) for backup, audit and digest | [`digest.py`](../factory/core/digest.py), [`supervisor.py`](../factory/core/supervisor.py), [`oversight.py`](../factory/core/oversight.py) |
+| **Costs and limits** | Store the cost that Claude Code reports, at list price. With `FACTORY_DAILY_USD`, workers start no new task after that sum. A run with unknown cost counts with its budget or estimate | Limit anything until you [set it](COSTS.md#cost-limits). Stop a run that has started: the sum can go over the limit | `spent_today` in [`runner.py`](../factory/core/runner.py) |
 | **Web page** | Shows projects, runs, costs, reports and questions. It cannot write the ledger. A button starts a `factory` command from a fixed list, and an answer is refused if the question changed since the page was loaded | Sign, overrule the judges, or change who answers: that stays in your terminal | [`cp/`](../cp/README.md), [`views.py`](../factory/core/views.py) |
 
 ### Risk levels

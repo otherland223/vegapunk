@@ -1,52 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 580" role="img" aria-labelledby="title desc">
-<title id="title">Inside one team folder</title>
-<desc id="desc">The software team is one folder with five parts, and the core uses each part. Stages: the core opens the next one only when the results its gate needs are recorded. Roles: it starts one short run per task, limited to the tools and files it is given. Prompts: it gives them to the agent. Checks: it runs them as programs and records the result. Limits: it stops a run that takes too long. The code of the team counts the rounds and asks. The team also has its own tools.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 492" width="900" height="492" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">What is inside a team folder</title>
+<desc id="desc">The software team is one folder with five parts, and the core uses each part. Stages: the core opens the next one only when the results its gate needs are recorded. Roles: it starts one short run for each task, limited to the tools and files it is given. Prompts: it gives them to the agent. Checks: it runs them as programs and records the result. Limits: it stops a run that takes too long. The code of the team counts the rounds. The team also has its own tools.</desc>
 <style>
-text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:#1c2866}
-.bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}
-.co{fill:#1c2866;stroke:#1c2866;stroke-width:2}.so{fill:#f7ebd6}.sh{fill:#b81548}
-.r{fill:#14d07a;stroke:#1c2866;stroke-width:2}.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}.e{fill:#ffb02e;stroke:#1c2866;stroke-width:2}
-.y{fill:#fffaf0;stroke:#b81548;stroke-width:3;stroke-dasharray:9 6}
-.ar{fill:none;stroke:#b81548;stroke-width:4}.ah{fill:#b81548}
-.i{fill:none;stroke:#1c2866;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
-.ci{fill:none;stroke:#fffaf0;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
-.ln{fill:none;stroke:#1c2866;stroke-width:2}
-.wi{fill:#fffaf0;stroke:#1c2866;stroke-width:2}
-.k{fill:#1c2866}
-.h{font-size:34px;font-weight:700}.n{font-size:22px;font-weight:700}.b{font-size:17px;font-weight:600}.t{font-size:16px}.l{font-weight:400}.f{font:600 14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.w{fill:#fffaf0}.c{fill:#b81548}.g{fill:#4d568a}.d{fill:#1c2866}.m{text-anchor:middle}
-@media (prefers-color-scheme:dark){
-text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0;stroke:#eceef0}.so{fill:#101215}.sh{fill:#ff8566}
-.r,.s,.e,.wi{stroke:#101215}.i{stroke:#16191d}
-.y{fill:#16191d;stroke:#ff8566}.ar{stroke:#ff8566}.ah{fill:#ff8566}
-.ci{stroke:#16191d}.ln{stroke:#eceef0}.w{fill:#16191d}.c{fill:#ff8566}.g{fill:#a1a9b1}.d{fill:#16191d}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<defs><g id="flask"><path class="i" d="M-10,-26 H10 M-7,-26 V-8 L-22,18 Q-25,25 -17,25 H17 Q25,25 22,18 L7,-8 V-26 M-15,8 H15"/></g>
-<g id="code"><path class="i" d="M-14,-16 L-30,0 L-14,16 M14,-16 L30,0 L14,16 M6,-22 L-6,22"/></g>
-<g id="trial"><path class="i" d="M-28,-22 H-4 V22 H-28 Z M4,-22 H28 V22 H4 Z M-22,2 L-17,8 L-10,-6 M11,-5 L21,6 M21,-5 L11,6"/></g>
-<g id="i-run"><path class="ci" d="M-9,-13 L13,0 L-9,13 Z"/></g>
-<g id="i-guard"><path class="ci" d="M0,-15 L13,-10 V0 Q13,10 0,16 Q-13,10 -13,0 V-10 Z"/></g>
-<g id="i-gate"><path class="ci" d="M-14,-14 H14 V14 H-14 Z M-7,0 L-2,6 L7,-6"/></g>
-<g id="i-ask"><path class="ci" d="M-15,-13 H15 V8 H0 L-8,16 V8 H-15 Z M-6,-3 H6"/></g>
-<g id="i-rec"><path class="ci" d="M-12,-10 A12,5 0 0 1 12,-10 V10 A12,5 0 0 1 -12,10 Z M-12,-10 A12,5 0 0 0 12,-10 M-12,0 A12,5 0 0 0 12,0"/></g>
-<g id="i-cost"><path class="ci" d="M-13,14 V2 M-4,14 V-6 M5,14 V-2 M14,14 V-14"/></g></defs>
-<rect class="bg" width="900" height="580"/>
-<path class="sh" d="M490,550 H872 V38 H880 V558 H490 Z"/><path class="co" d="M482,30 H872 V550 H482 Z"/>
-<path class="so" d="M480,125 H494 V132 H510 V158 H494 V165 H480 Z"/><path class="so" d="M480,203 H494 V210 H510 V236 H494 V243 H480 Z"/><path class="so" d="M480,281 H494 V288 H510 V314 H494 V321 H480 Z"/><path class="so" d="M480,359 H494 V366 H510 V392 H494 V399 H480 Z"/><path class="so" d="M480,437 H494 V444 H510 V470 H494 V477 H480 Z"/>
-<path class="s" d="M24,30 H474 V131 H488 V138 H504 V152 H488 V159 H474 V209 H488 V216 H504 V230 H488 V237 H474 V287 H488 V294 H504 V308 H488 V315 H474 V365 H488 V372 H504 V386 H488 V393 H474 V443 H488 V450 H504 V464 H488 V471 H474 V550 H24 Z"/>
-<use href="#code" transform="translate(68,68) scale(.85)"/><text class="n d" x="108" y="64">Software team</text><text class="f d" x="108" y="87">factory/packs/software/</text>
-<text class="n w" x="530" y="64">The core</text><text class="t w" x="530" y="87">what it does with each part</text>
-<rect class="wi" x="42" y="112" width="414" height="66"/><text class="n d" x="58" y="140">Stages</text><text class="t d" x="58" y="164">requirements to release</text><text class="f d" x="442" y="139" text-anchor="end">pack.py: STAGES</text>
-<text class="t w" x="530" y="140">Opens the next stage only when</text><text class="t w" x="530" y="162">the results its gate needs are recorded</text>
-<rect class="wi" x="42" y="190" width="414" height="66"/><text class="n d" x="58" y="218">Roles</text><text class="t d" x="58" y="242">authors and reviewers</text><text class="f d" x="442" y="217" text-anchor="end">pack.py: TASK_TYPES</text>
-<text class="t w" x="530" y="218">Starts one short run per task,</text><text class="t w" x="530" y="240">limited to the tools and files it is given</text>
-<rect class="wi" x="42" y="268" width="414" height="66"/><text class="n d" x="58" y="296">Prompts</text><text class="t d" x="58" y="320">instructions for each role</text><text class="f d" x="442" y="295" text-anchor="end">prompts/*.md</text>
-<text class="t w" x="530" y="296">Gives the agent its instructions</text><text class="t w" x="530" y="318">at the start of the run</text>
-<rect class="wi" x="42" y="346" width="414" height="66"/><text class="n d" x="58" y="374">Checks</text><text class="t d" x="58" y="398">tests, build, start of the product</text><text class="f d" x="442" y="373" text-anchor="end">pack.py: RUNNER_TASKS</text>
-<text class="t w" x="530" y="374">Runs them as programs, not agents,</text><text class="t w" x="530" y="396">and records the result</text>
-<rect class="wi" x="42" y="424" width="414" height="66"/><text class="n d" x="58" y="452">Limits</text><text class="t d" x="58" y="476">rounds and time</text><text class="f d" x="442" y="451" text-anchor="end">pack.py: REVIEW_ROUNDS, timeout_s</text>
-<text class="t w" x="530" y="452">Stops a run that takes too long. The</text><text class="t w" x="530" y="474">code of the team counts the rounds</text>
-<text class="t d" x="42" y="528">and its own tools, such as the build and the trace</text>
-<text class="t w" x="530" y="528">The same code for every team.</text>
+<rect class="ground" width="900" height="492"/>
+<rect x="24" y="24" width="428" height="56" fill="#2457b2"/>
+<rect class="wall" x="24" y="24" width="428" height="56"/>
+<g class="iw" transform="translate(40,40)"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="80" y="59" class="h w">Software team</text>
+<text x="436" y="58" class="mono w e">factory/packs/software/</text>
+<rect class="core" x="462" y="24" width="414" height="416"/>
+<text x="508" y="60" class="x o">The core</text>
+<text x="644" y="60" class="oq">the same for every team</text>
+<path class="ground" d="M450,137 L465,137 L465,130 L477,130 L477,102 L465,102 L465,95 L450,95 Z"/>
+<rect class="room" x="24" y="80" width="428" height="72"/>
+<path fill="#2457b2" d="M450,132 L460,132 L460,125 L472,125 L472,107 L460,107 L460,100 L450,100 Z"/>
+<path class="wall" d="M450,132 L460,132 L460,125 L472,125 L472,107 L460,107 L460,100 L450,100"/>
+<text x="40" y="112" class="h">Stages</text>
+<text x="40" y="135" class="q">requirements to release</text>
+<rect x="440" y="80" width="12" height="72" fill="#2457b2"/>
+<rect class="wall" x="24" y="80" width="428" height="72"/>
+<path fill="#2457b2" d="M450,103 L456,103 L456,129 L450,129 Z"/>
+<text x="428" y="111" class="mono q e">pack.py: STAGES</text>
+<text x="508" y="112" class="o">Opens the next stage only when</text>
+<text x="508" y="134" class="o">the results its gate needs are recorded</text>
+<path class="orule" d="M508,80 H860"/>
+<path class="ground" d="M450,209 L465,209 L465,202 L477,202 L477,174 L465,174 L465,167 L450,167 Z"/>
+<rect class="room" x="24" y="152" width="428" height="72"/>
+<path fill="#2457b2" d="M450,204 L460,204 L460,197 L472,197 L472,179 L460,179 L460,172 L450,172 Z"/>
+<path class="wall" d="M450,204 L460,204 L460,197 L472,197 L472,179 L460,179 L460,172 L450,172"/>
+<text x="40" y="184" class="h">Roles</text>
+<text x="40" y="207" class="q">authors and reviewers</text>
+<rect x="440" y="152" width="12" height="72" fill="#2457b2"/>
+<rect class="wall" x="24" y="152" width="428" height="72"/>
+<path fill="#2457b2" d="M450,175 L456,175 L456,201 L450,201 Z"/>
+<text x="428" y="183" class="mono q e">pack.py: TASK_TYPES</text>
+<text x="508" y="184" class="o">Starts one short run for each task,</text>
+<text x="508" y="206" class="o">limited to the tools and files it is given</text>
+<path class="orule" d="M508,152 H860"/>
+<path class="ground" d="M450,281 L465,281 L465,274 L477,274 L477,246 L465,246 L465,239 L450,239 Z"/>
+<rect class="room" x="24" y="224" width="428" height="72"/>
+<path fill="#2457b2" d="M450,276 L460,276 L460,269 L472,269 L472,251 L460,251 L460,244 L450,244 Z"/>
+<path class="wall" d="M450,276 L460,276 L460,269 L472,269 L472,251 L460,251 L460,244 L450,244"/>
+<text x="40" y="256" class="h">Prompts</text>
+<text x="40" y="279" class="q">instructions for each role</text>
+<rect x="440" y="224" width="12" height="72" fill="#2457b2"/>
+<rect class="wall" x="24" y="224" width="428" height="72"/>
+<path fill="#2457b2" d="M450,247 L456,247 L456,273 L450,273 Z"/>
+<text x="428" y="255" class="mono q e">prompts/*.md</text>
+<text x="508" y="256" class="o">Gives the agent its instructions</text>
+<text x="508" y="278" class="o">at the start of the run</text>
+<path class="orule" d="M508,224 H860"/>
+<path class="ground" d="M450,353 L465,353 L465,346 L477,346 L477,318 L465,318 L465,311 L450,311 Z"/>
+<rect class="room" x="24" y="296" width="428" height="72"/>
+<path fill="#2457b2" d="M450,348 L460,348 L460,341 L472,341 L472,323 L460,323 L460,316 L450,316 Z"/>
+<path class="wall" d="M450,348 L460,348 L460,341 L472,341 L472,323 L460,323 L460,316 L450,316"/>
+<text x="40" y="328" class="h">Checks</text>
+<text x="40" y="351" class="q">tests, build, start</text>
+<rect x="440" y="296" width="12" height="72" fill="#2457b2"/>
+<rect class="wall" x="24" y="296" width="428" height="72"/>
+<path fill="#2457b2" d="M450,319 L456,319 L456,345 L450,345 Z"/>
+<text x="428" y="327" class="mono q e">pack.py: RUNNER_TASKS</text>
+<text x="508" y="328" class="o">Runs them as programs, not agents,</text>
+<text x="508" y="350" class="o">and records the result</text>
+<path class="orule" d="M508,296 H860"/>
+<path class="ground" d="M450,425 L465,425 L465,418 L477,418 L477,390 L465,390 L465,383 L450,383 Z"/>
+<rect class="room" x="24" y="368" width="428" height="72"/>
+<path fill="#2457b2" d="M450,420 L460,420 L460,413 L472,413 L472,395 L460,395 L460,388 L450,388 Z"/>
+<path class="wall" d="M450,420 L460,420 L460,413 L472,413 L472,395 L460,395 L460,388 L450,388"/>
+<text x="40" y="400" class="h">Limits</text>
+<text x="40" y="423" class="q">rounds and time</text>
+<rect x="440" y="368" width="12" height="72" fill="#2457b2"/>
+<rect class="wall" x="24" y="368" width="428" height="72"/>
+<path fill="#2457b2" d="M450,391 L456,391 L456,417 L450,417 Z"/>
+<text x="428" y="399" class="mono q e">REVIEW_ROUNDS, timeout_s</text>
+<text x="508" y="400" class="o">Stops a run that takes too long.</text>
+<text x="508" y="422" class="o">The team itself counts the rounds</text>
+<path class="orule" d="M508,368 H860"/>
+<text x="24" y="470" class="s q">It also has its own tools, such as the build.</text>
 </svg>

@@ -185,6 +185,10 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   // a question that carries its own explanation (core/points.py in the factory) speaks for itself; an older one is explained from the rules above
   const own = b.effects && typeof b.effects === "object" ? b.effects : {}, happened = text(b.happened);
   if (happened && (action.startsWith("idle:") || out.title.endsWith("rounds of work. Allow more?"))) { if (text(b.blocks)) out.lead.push(`Waiting for your answer: ${text(b.blocks)}`); } else if (happened) { const rest = q.startsWith(happened) ? q.slice(happened.length).trim() : ""; out.title = rest || out.title; out.lead = [happened, text(b.blocks) && `Waiting for your answer: ${text(b.blocks)}`]; out.full = false; out.folds = out.folds.filter((x) => x.key !== "q"); }
+  if (opts.includes("change direction")) out.hint = "“Change direction” needs a note that says the new direction.";   // refuse_answer() in factory/core/missions.py
+  if (action.startsWith("handover:")) {   // finish_turn() in the same file. The page shows the result itself, so its place on the disk is of no use here
+    out.lead = [happened.replace(/ Read its result: .*$/, ""), out.best ? "" : out.reason]; if (!out.best) out.reason = "";
+  }
   for (const o of opts) out.effect[o] = (action.startsWith("spend_stop:") && /^resume/.test(o) ? "" : text(own[o])) || out.effect[o] || "";   // an older spending question still says "write it in the note": the field took its place
   out.lead = out.lead.filter(Boolean);
   return out;

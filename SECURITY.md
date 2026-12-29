@@ -11,7 +11,7 @@ One owner on one Linux machine. Worker agents have no shell, and a guard checks 
 ## What it does not protect against
 
 - Other programs under your user account. They can read and change everything, also the ledger.
-- Data going out. Prompts and files go to the model provider. Research agents search and open web pages.
+- Data going out. Prompts and files go to the model provider. Research and discovery agents search and open web pages.
 - Wrong or manipulated output of an agent, for example because of a web page that it read.
 - A control plane on a network address. It has no encryption.
 - Flaws in Claude Code, bubblewrap or the kernel.

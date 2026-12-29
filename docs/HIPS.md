@@ -1,10 +1,10 @@
 # Questions to you (HIPs)
 
-Sometimes the agents cannot go on, or a decision is not theirs. Then the factory asks you. Such a question is a **HIP (human interaction point)**: a record in the [ledger](CORE.md#the-parts) that says what happened and gives choices.
+When the agents cannot go on, or a decision is not theirs, the factory asks you. Such a question is a **HIP (human interaction point)**: a record in the [ledger](CORE.md#the-parts) that says what happened and gives choices.
 
 - **No time limit.** Nothing is decided because time passed.
-- **One answer.** The first answer counts. A second one is refused.
-- **The program acts on it.** Your choice changes tasks and projects directly.
+- **One answer.** A second one is refused.
+- **The program acts on it,** without an agent in between.
 
 ## Risk levels: who may decide what
 
@@ -16,7 +16,7 @@ Sometimes the agents cannot go on, or a decision is not theirs. Then the factory
 </picture>
 </p>
 
-**What may the agents decide alone?** Their own work inside a task. AI judges answer a question only if its level is at or below the line that you set, and only in the software team. In research and experiments every question comes to you.
+**What may the agents decide alone?** Their own work inside a task. AI judges answer a question only if its level is at or below the line that you set, and only in the software team. In all other teams every question comes to you.
 
 | Level | Meaning | At least this for the classes | Who answers with the line at 2 |
 |:-:|---|---|---|
@@ -32,7 +32,9 @@ Sometimes the agents cannot go on, or a decision is not theirs. Then the factory
   - a task whose change reached `main` without a full record
   - a full disk
   - a question without choices
-  - a software project that hangs or reached your money limit
+  - a software project that hangs
+  - a money limit that is reached
+  - how a project with several teams goes on after each team
   - a limit reached again after more rounds were allowed, or on a stage that does not get better
   - a fourth contradiction between design, requirements and tests in one stage
   - a review that is incomplete again after one more try
@@ -50,7 +52,7 @@ factory-sw lab <lab> --judge-level 2 ...
 factory-sw hip-policy <project> --judge-level 3 --writer owner:cli --reason "..."
 ```
 
-**What if an agent rates its own risk too low?** The program raises the level to the lowest one for the class of the question. It never lowers a level. A security question rated 1 becomes 3. The record keeps both numbers, and the web page says why it was raised.
+**What if an agent rates its own risk too low?** The program raises the level to the lowest one for the class of the question. It never lowers a level. A security question rated 1 becomes 3. The record keeps both.
 
 **How do the judges decide?** One knows the charter and your earlier decisions. One sees only the question and its evidence. A third reads both and must pick one of the choices. From line 1, the program confirms questions that only inform, without a judge. You can overrule judges and program later:
 
@@ -58,7 +60,7 @@ factory-sw hip-policy <project> --judge-level 3 --writer owner:cli --reason "...
 factory-sw overrule <record> "<choice>" --writer owner:cli
 ```
 
-The first answer stays in the record. Your own answer cannot be overruled: give the project a new direction instead. The two advising judges each leave a record with choice, reasons and confidence.
+Both answers stay in the record. Your own answer cannot be overruled: give the project a new direction instead. The two advising judges each leave a record with choice, reasons and confidence.
 
 **What is the proof?**
 
@@ -87,6 +89,10 @@ The first answer stays in the record. Your own answer cannot be overruled: give 
 | Every team | A task failed too often, or broke a rule | Run it again, cancel it, or stop. In a research lab also: let the lab head plan another way |
 | | The disk is nearly full | Free space, or cancel the waiting task |
 | | A stage has nothing left to do and its gate is closed | Plan more work, or stop |
+| | The money limit of the lab is reached | A new limit, or stop the lab |
+| Several teams | A team has finished its part | Go on, change direction, or stop |
+| | A team cannot go on, or the money limit is reached | Look again or give a new limit, change direction, or stop |
+| Discovery | Two reviews refused the brief | One more round, or stop |
 | Research | Reviewers asked for revision 6 times at one stage (2 in a signed study) | More rounds, or stop. After the paper review also: back to the analysis |
 | | The lab head planned 15 rounds (5 in a signed study) | More rounds, or stop |
 | | The lab head has a question of its own | One of its 2 to 4 choices, each tied to a plan |
@@ -105,7 +111,7 @@ The first answer stays in the record. Your own answer cannot be overruled: give 
 | Experiments | The spending limit of a design is reached | A new limit, or stop |
 | | Trials fail for technical reasons | Go on, or stop |
 
-Some records only inform you. They have the one choice "noted".
+Some records only inform you: their one choice is "noted".
 
 ## How you answer
 
@@ -113,7 +119,7 @@ A question says what happened, the choices, what waits, and what happens if you 
 
 **On the web page.** Open the project marked "Needs you" and press a choice. You can add a note. In a software project you can also give a new direction in your own words, and choose the stage from which the work starts again.
 
-**In the terminal.** `factory answer <record> "<choice>" --writer owner:cli`, for a software lab `factory-sw`. Add `--note "..."`, `--minutes 5` (your time, for the digest) or, for an experiment, `--ceiling 50` (the new limit).
+**In the terminal.** `factory answer <record> "<choice>" --writer owner:cli`, for a software lab `factory-sw`, for a project with several teams `factory-project`. Add `--note "..."`, `--minutes 5` (your time, for the digest) or, for a money limit outside the software team, `--ceiling 50` (the new limit).
 
 Signatures, overruling, the line, and running a task again whose change is already on `main` work only in the terminal.
 
@@ -122,7 +128,10 @@ You may answer `"other: ..."` in your own words. If a research project cannot re
 ## What waits, and what your answer does
 
 <p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/question-life-phone.svg">
 <img src="../assets/question-life.svg" width="680" alt="A question starts in the work and waits for the owner. The work that it holds stands still and goes on when the answer becomes new tasks. Other projects go on all the time.">
+</picture>
 </p>
 
 | Question | What waits | What goes on |
@@ -136,15 +145,15 @@ You may answer `"other: ..."` in your own words. If a research project cannot re
 | Experiment: spending limit | The trials of this project | Other projects |
 | Disk nearly full | Tasks that write large files | All other tasks |
 
-The program first checks whether the choice is possible now. If not, the question stays open. Then it writes your decision, closes the question and carries out the choice. "Stop" keeps all records. An answer that differs from what the author assumed starts a new round, with your answer as a finding that must be repaired.
+The program first checks whether the choice is possible now. If not, the question stays open. Then it writes your decision and carries it out. "Stop" keeps all records. An answer that differs from what the author assumed starts a new round, with your answer as a finding that must be repaired.
 
 The decision has the exact words, the time and the writer: `owner:cli` or `owner:web` for you, `judge:panel` for the judges, `policy:auto` for the program.
 
-**Reminders.** In the software factory, you get a message when a question first waits, and after 24, 72 and 168 hours, through `FACTORY_PUSH_CMD` or on the desktop. The research factory has no timer for it: look at the web page or the daily digest, which marks questions older than 7 days.
+**Reminders.** In the software factory, you get a message when a question first waits, and after 24, 72 and 168 hours, through `FACTORY_PUSH_CMD` or on the desktop. The research factory has no timer for it: the daily digest marks questions older than 7 days.
 
 ## Example: a default port
 
-From a real run of this code with a stand-in for Claude Code, shortened. The line of the lab is 2. The author of the requirements finds no port in the brief and asks, record 12:
+From a run with a stand-in for Claude Code, shortened. The line is 2. The brief names no port, so the author asks, record 12:
 
 ```json
 {"class": "design", "importance": 2, "raised_by": "req_author", "question": "Which default port?",
@@ -152,20 +161,20 @@ From a real run of this code with a stand-in for Claude Code, shortened. The lin
  "options": ["7690", "8080", "leave unset"], "recommendation": "7690", "assumed": "7690", "blocking": false}
 ```
 
-The author goes on with 7690. Level 2 is not above the line, so the judges get the question. All three choose 7690:
+The author goes on with 7690. The judges get the question, and all three choose 7690:
 
 ```json
 {"status": "applied", "answer": "7690", "answered_by": "judge:panel", "panel_confidence": "high", "panel_dissent": ""}
 ```
 
-You see it differently:
+You decide otherwise:
 
 ```
 $ factory-sw overrule 12 8080 --writer owner:cli --source terminal
 applied {'decision': 3, 'effect': 'requeued'}
 ```
 
-The record keeps both answers, and the author gets a new round with yours:
+The author gets a new round with your answer:
 
 ```json
 {"answer": "8080", "answered_by": "owner:cli", "overruled": {"answer": "7690", "by": "judge:panel", "decision": 2}}
@@ -175,5 +184,4 @@ The record keeps both answers, and the author gets a new round with yours:
 ## Known gaps
 
 - **An answer can come too late.** In a software project some choices are checked only after your answer is written, for example when the project moved to another stage. The effect then begins with `REFUSED`, nothing changes, and the question is closed all the same. The web page says that the answer had no effect.
-- **Research has no timer for reminders** and no judges.
-- **Planned, not built:** the HIP interviewer ([requirements](requirements/hip-interviewer.sdoc)). It lets you discuss a question in the browser, and pass named questions to an expert.
+- **Planned, not built:** the HIP interviewer ([requirements](requirements/hip-interviewer.sdoc)). It would let you discuss a question in the browser, and pass named questions to an expert.

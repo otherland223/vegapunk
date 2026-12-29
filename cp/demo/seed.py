@@ -1,7 +1,8 @@
 """Fills the ledger of the demo with the invented projects of studies.py.
 
-usage: FACTORY_STATE=<new temporary folder> seed.py create | software | step
-`software` fills a second state folder with the software labs: that team keeps a ledger of its own.
+usage: FACTORY_STATE=<new temporary folder> seed.py create | software | discovery | projects | step
+Each team keeps a ledger of its own, so `software` and `discovery` fill two more state folders. `projects` fills the ledger of the projects
+that several teams work on (plans.py), with the functions of the factory itself. It reads the other two, so it comes last.
 It refuses a state folder without the marker file that demo.ts writes, so it can never touch a real ledger.
 """
 import hashlib
@@ -12,6 +13,7 @@ import shutil
 import sys
 import time
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
@@ -20,8 +22,11 @@ if not (STATE / "DEMO").is_file():
     raise SystemExit("seed.py works only on a demo state (no DEMO marker file in FACTORY_STATE)")
 
 from factory.core import db, hips  # noqa: E402
+from factory.core import missions, owner_actions, package  # noqa: E402
+from factory.packs.discovery import pack as discovery  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
 from factory.packs.software import pack as software  # noqa: E402
+import plans as P  # noqa: E402
 import studies as S  # noqa: E402
 
 STAGES = list(research.stages("exploratory"))
@@ -31,6 +36,17 @@ DONE_NOTE = ["The question is written down with its measure.", "Nothing publishe
              "Each claim names the number it rests on.", "All key numbers were calculated a second time.", "The report is written, with its limits on the first page.", "The report was read as a whole and accepted."]
 NOW, HOUR, DAY = time.time(), 3600, 86400
 rnd = random.Random(7)   # the same pictures at each start
+use = random.Random(11)  # what each run used, apart from the pictures
+CHECKERS = ("critic", "reviewer", "adjudicator")
+
+
+def used(cost, small):
+    """Token counts that would fit the cost. The prices are invented, as is everything here."""
+    new, again, out = (use.uniform(a, b) for a, b in ((0.25, 0.4), (0.25, 0.4), (0.3, 0.45)))
+    scale = cost / (new + again + out) * 1e6 / (1 if small else 3)
+    stored, words = scale * new / 1.25, scale * out / 5
+    return {"input_tokens": int(stored * 0.04), "cache_creation_input_tokens": int(stored), "cache_read_input_tokens": int(scale * again / 0.1), "output_tokens": int(words),
+            "output_tokens_details": {"thinking_tokens": int(words * use.uniform(0.3, 0.6))}}
 
 
 class Ledger:
@@ -45,15 +61,26 @@ class Ledger:
         return self.c.execute("INSERT INTO tasks(project, type, stage, input, status, created, created_by, lease_deadline) VALUES(?,?,?,?,?,?,?,?)",
                               (pid, typ, stage, json.dumps(given or {}), status, t, "demo", NOW + 3650 * DAY if status == "running" else None)).lastrowid
 
-    def run(self, pid, typ, stage, t, minutes, cost, out=None, given=None, failure="", reason="", role=""):
-        """One finished run with its task. minutes=None: it still runs."""
+    def run(self, pid, typ, stage, t, minutes, cost, out=None, given=None, failure="", reason="", role="", task=None):
+        """One finished run with its task. minutes=None: it still runs. cost=None: the ledger never learned it. task: one more try of this task."""
         live = minutes is None
-        n = self.task(pid, typ, stage, t, "running" if live else "failed" if failure else "done", given)
+        n = task or self.task(pid, typ, stage, t, "running" if live else "failed" if failure else "done", given)
+        role = role or research.TASK_TYPES.get(typ, {}).get("role") or ("runner" if typ == "trial" else "critic")
+        program, small = typ == "export", typ == "trial" or role.startswith(CHECKERS)
+        model, tokens = "" if program or cost is None else "demo-small" if small else "demo-large", {} if live or program or cost is None else used(cost, small)
+        files = [] if live or failure or small or program else [f"work/{stage}.md"]
         rid = time.strftime("r%Y%m%d%H%M%S", time.gmtime(t)) + f"-{rnd.randrange(16 ** 6):06x}"
-        self.c.execute("INSERT INTO runs(id, task, role, started, ended, outcome, failure_class, model, cost_usd, turns, reason, structured) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                       (rid, n, role or research.TASK_TYPES.get(typ, {}).get("role") or ("runner" if typ == "trial" else "critic"), t, None if live else t + minutes * 60,
-                        None if live else "failed" if failure else "passed", failure or None, "demo", None if live else round(cost, 3), None if live else rnd.randrange(6, 40), reason, json.dumps(out or {})))
+        self.c.execute("INSERT INTO runs(id, task, role, started, ended, outcome, failure_class, model, cost_usd, turns, reason, structured, tokens, files_changed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (rid, n, role, t, None if live else t + minutes * 60,
+                        None if live else "failed" if failure else "passed", failure or None, model, None if live or cost is None else round(cost, 3), None if live else rnd.randrange(6, 40), reason, json.dumps(out or {}), json.dumps(tokens), json.dumps(files)))
         return rid
+
+    def tries(self, pid, typ, stage, t, cost, role="", unknown=False):
+        """A failed try before a run that then worked. Returns the task and what is left of the cost."""
+        kind, reason, part = use.choice(S.BREAKS) if not unknown else ("infra", "worker gone: the lease expired", 0)
+        n, lost = self.task(pid, typ, stage, t), cost * part
+        self.run(pid, typ, stage, t - 50 * 60, use.uniform(4, 25), None if unknown else lost, failure=kind, reason=reason, role=role, task=n)
+        return n, cost - lost
 
     def record(self, pid, kind, stage, body, t, run=None):
         return self.c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)", (pid, kind, stage, json.dumps(body), run, "runner", t)).lastrowid
@@ -112,7 +139,10 @@ def study(db_, s):
         minutes = rnd.uniform(6, 50)
         done, last = t + minutes * 60, n + 1 == len(todo) or todo[n + 1][0] != i
         if kind == "work":
-            run = db_.run(pid, WORK[i], stage, t, minutes, cost, {"handoff": text or "The remarks of the last review are worked in."})
+            again = None
+            if (pid, n) in S.UNKNOWN or n and use.random() < 0.16:
+                again, cost = db_.tries(pid, WORK[i], stage, t, cost, unknown=(pid, n) in S.UNKNOWN)
+            run = db_.run(pid, WORK[i], stage, t, minutes, cost, {"handoff": text or "The remarks of the last review are worked in."}, task=again)
             db_.record(pid, "handoff", stage, {"role": research.TASK_TYPES[WORK[i]]["role"], "text": text or "The remarks of the last review are worked in."}, done, run)
             if i == 2 and s.get("dataset"):
                 d = s["dataset"]
@@ -234,12 +264,13 @@ def program(db_, s):
     end = NOW - s["ago"] * DAY - (S.SOFT_ASK[1] + 1 if s["act"] == "ask" else 4) * HOUR
     times = [end - k * 7 * HOUR for k in range(len(todo))][::-1]
     start = (times or [end])[0]
-    db_.project(pid, s["lab"], s["title"], "reported" if over else stages[s["stage"]], start, "reported" if over else "stopped" if s["act"] == "stop" else "active", pack="software")
+    db_.project(pid, s["lab"], s["title"], "reported" if over else stages[s["stage"]], start, "reported" if over else "stopped" if s["act"] == "stop" else "active", kind=s.get("kind"), pack="software")
     db_.record(pid, "card", stages[0], {"question": s["title"], **s["card"]}, start)
     write(pid, "cards/card.md", f"# {s['title']}\n\n" + "\n\n".join(s["card"].values()) + "\n")
     packs, nth = s.get("packs", []), {}
+    share = [use.uniform(0.6, 1.4) * ({"back": 0.4, "ok": 0.4}.get(kind, 1) + (i == 3) * 0.5) for i, kind in todo]   # building costs most, a review least
     for n, ((i, kind), t) in enumerate(zip(todo, times)):
-        stage, cost, done = stages[i], s["cost"] / len(todo), t + 40 * 60
+        stage, cost, done = stages[i], s["cost"] * share[n] / sum(share), t + 40 * 60
         if kind == "part":
             nth["part"] = nth.get("part", 0) + 1
             wp = f"WP-0{nth['part']}"
@@ -249,7 +280,10 @@ def program(db_, s):
             run = db_.run(pid, "implement", stage, t, 40, cost, {"handoff": "The two failing tests were looked at and the booking step was changed."}, role=roles["implement"])
             failed(db_, pid, stage, "focus_check", {"all_pass": False, "cases": packs[1][1], "failed": len(S.FAILURES)}, done + 60, run)
         elif kind == "work":
-            run = db_.run(pid, authors[i], stage, t, 40, cost, {"handoff": "Done as asked."}, role=roles[authors[i]])
+            again = None
+            if (pid, n) in S.UNKNOWN or n and use.random() < 0.16:
+                again, cost = db_.tries(pid, authors[i], stage, t, cost, roles[authors[i]], (pid, n) in S.UNKNOWN)
+            run = db_.run(pid, authors[i], stage, t, 40, cost, {"handoff": "Done as asked."}, role=roles[authors[i]], task=again)
             if i == 1:
                 db_.record(pid, "design", stage, {"work_packages": [{"id": f"WP-0{k}", "title": what, "depends": [f"WP-0{k - 1}"] if k > 1 else []} for k, (what, *_) in enumerate(packs, 1)]}, done, run)
             elif i in (0, 2):
@@ -282,19 +316,19 @@ def program(db_, s):
         _, hours, q = S.SOFT_ASK
         db_.record(pid, "interaction_point", stages[1], hips.rate(dict(S.SOFT_LOW)), NOW - (hours + 20) * HOUR)
         db_.record(pid, "interaction_point", stages[s["stage"]], hips.rate({"type": "decision", "blocking": True, "raised_by": "runner", **q}), NOW - hours * HOUR)
-    words = {"code": pid[0].upper() + pid[-2:], "short": s["short"], "about": [{"h": "What it is", "t": s["card"]["summary"]}, {"h": "Who uses it", "t": s["card"]["users"]}, {"h": "When it is done", "t": s["card"]["done_when"]}]}
+    words = {"code": s.get("code") or pid[0].upper() + pid[-2:], "short": s["short"], "about": [{"h": "What it is", "t": s["card"]["summary"]}, {"h": "Who uses it", "t": s["card"]["users"]}, {"h": "When it is done", "t": s["card"]["done_when"]}]}
     if over:
         text = f"# {s['title']}\n\n*Demo report. The program and every number are invented.*\n\n{s['answer']} {s['why']}\n" + "".join(f"\n## {h}\n\n{t}\n" for h, t in s["points"])
         words.update(answer=s["answer"], why=s["why"], points=[{"h": h, "t": t} for h, t in s["points"]], report=write(pid, "report/report.md", text))
     return words
 
 
-def finish(d, labs, projects):
+def finish(d, labs, projects, cards=None):
     for pid, w in projects.items():   # the stamp of lib/model.ts: the words hold for this state of the study only
         p = d.c.execute("SELECT status, stage, (SELECT COALESCE(MAX(id), 0) FROM records WHERE project=p.id) FROM projects p WHERE id=?", (pid,)).fetchone()
         w["stamp"] = "|".join(map(str, tuple(p)))
     d.c.commit()
-    (STATE / "control" / "words.json").write_text(json.dumps({"labs": labs, "projects": projects, "cards": {}}))
+    (STATE / "control" / "words.json").write_text(json.dumps({"labs": labs, "projects": projects, "cards": cards or {}}))
 
 
 def software_labs():
@@ -302,7 +336,87 @@ def software_labs():
     for k, (lab, name, sub) in enumerate(S.SOFT):
         d.project(f"{lab}-lab", lab, f"{name}: {sub}", list(software.stages("exploratory"))[0], NOW - 40 * DAY + k, kind="lab", pack="software")
         d.record(f"{lab}-lab", "hip_policy", None, {"judge_level": 2}, NOW - 40 * DAY + k)   # AI judges answer up to level 2
-    finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, {s["id"]: program(d, s) for s in S.PROGRAMS})
+    first, job = P.PROJECTS[0], P.PROGRAM   # the lab that the project made for its second team
+    d.project(job["lab"], job["lab"], first["title"], list(software.stages("exploratory"))[0], NOW - first["answer"][2] * HOUR, kind="lab", pack="software")
+    d.record(job["lab"], "charter", None, {"text": first["goal"]}, NOW - first["answer"][2] * HOUR)
+    finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, {s["id"]: program(d, s) for s in [*S.PROGRAMS, job]})
+
+
+def sources_text(p):   # as list_sources of the discovery team writes it
+    return "# Sources\n\nWritten by a program from the records of the searches. In this demo the pages are invented.\n" + "".join(
+        f"\n## {i} {title}\n\n- Address: <https://{url}>\n- Opened: {'yes' if seen else 'no, only a search summary was seen'}\n- Says: \"{quote}\"\n- Second look: {'confirmed' if seen else 'not checked again'}\n" for i, title, url, quote, seen in p["sources"])
+
+
+def discovery_labs():
+    """One lab and one finished job for each project: three searches, a second look at the sources, the brief, and two reviews with a last word."""
+    d, words, stages = Ledger(), {}, list(discovery.STAGES)
+    for p in P.PROJECTS:
+        lab, pid, end, start = f"{p['id']}s1", f"{p['id']}s1-d1", NOW - p["hours"] * HOUR, NOW - p["days"] * DAY
+        d.project(lab, lab, p["title"], discovery.LAB_STAGE, start, kind="lab", pack="discovery")
+        d.record(lab, "charter", discovery.LAB_STAGE, {"text": p["goal"]}, start)
+        d.project(pid, lab, p["title"], "reported", start, "reported", kind="project", pack="discovery")
+        d.record(pid, "charter", stages[0], {"text": p["goal"]}, start)
+        todo = [(0, t) for t, _, _ in P.SEARCHES] + [(1, "check_sources"), (2, "brief"), (3, "review_informed"), (3, "review_blind"), (3, "adjudicator")]
+        for k, (i, typ) in enumerate(todo):
+            t = start + (end - start) * (k + 0.5) / len(todo)
+            out = {"handoff": {0: "The searches are done, each source has its address and a quote.", 1: "Each source that carries the recommendation was opened again.", 2: "The brief is written and names its sources.", 3: "The brief says what its sources say."}[i]}
+            if typ == "adjudicator":
+                out.update(verdict="ACCEPT", role="adjudicator", findings=[])
+            run = d.run(pid, typ, stages[i], t, 14, p["cost"] / len(todo), out, role=discovery.TASK_TYPES[typ]["role"])
+            done = t + 15 * 60
+            for name, kind, letter in P.SEARCHES:
+                if typ == name:
+                    d.record(pid, kind, stages[0], {"sources": [{"id": x[0], "title": x[1], "url": f"https://{x[2]}", "quote": x[3], "opened": x[4]} for x in p["sources"] if x[0][0] == letter]}, done, run)
+            if typ == "brief":
+                d.record(pid, "brief", stages[2], {"title": p["title"], "recommendation": p["recommends"], "main_claim": p["claim"]}, done, run)
+            if typ == "adjudicator":
+                d.record(pid, "verdict", stages[3], out, done, run)
+            if k + 1 == len(todo) or todo[k + 1][0] != i:
+                d.event(pid, "advanced", done + 60, frm=stages[i], to=(stages + ["reported"])[i + 1], by="demo")
+        write(pid, "brief.md", p["brief"])
+        write(pid, "sources.md", sources_text(p))
+        words[pid] = {"short": p["short"], "about": [{"h": "What it is", "t": "Finds out whether this should be built, before anybody builds it."}]}
+    finish(d, {}, words)
+
+
+def lock(p, led):
+    """The package of a finished job in the form of core/package.py. That one reads a git repository, and the demo works without git."""
+    study = f"{p['id']}s1-d1"
+    r = led.execute("SELECT id, run, body FROM records WHERE project=? AND kind='brief'", (study,)).fetchone()
+    files = {"brief.md": p["brief"].encode(), "sources.md": sources_text(p).encode()}
+    body = {"format": 1, "gives": "product_brief", "order": list(files), "from": {"team": "discovery", "study": study, "title": p["title"], "ledger": None, "record": r["id"], "run": r["run"], "commit": "demo"},
+            "record": json.loads(r["body"]), "files": {f: {"sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b)} for f, b in files.items()}}
+    raw = (json.dumps(body, indent=1, sort_keys=True) + "\n").encode()
+    sha = hashlib.sha256(raw).hexdigest()
+    folder = STATE / "packages" / p["id"] / f"{study}-{sha[:12]}"
+    (folder / "files").mkdir(parents=True)
+    (folder / "package.json").write_bytes(raw)
+    for f, b in files.items():
+        (folder / "files" / f).write_bytes(b)
+    return folder, sha, body
+
+
+def projects():
+    """Both projects as the factory itself makes them: the order, the locked package, the question, the answer. Only the clock is another one."""
+    con = Ledger().c
+    missions.mark(con)
+
+    def at(t, do):   # what `do` writes gets the time t
+        with mock.patch.object(time, "time", return_value=t):
+            return do()
+    for p in P.PROJECTS:
+        start, end = NOW - p["days"] * DAY - HOUR, NOW - p["hours"] * HOUR
+        assert at(start, lambda: missions.new(con, p["id"], p["title"], p["goal"], ["discovery", "software"], p["limit"], "owner:cli"))["status"] == "applied"
+        step = missions.bodies(con, p["id"], "mission_step")[-1]
+        seen = missions.look(step)
+        assert seen["state"] == "ready", seen
+        package.build = lambda led, *_: lock(p, led)
+        at(end, lambda: missions.finish_turn(con, p["id"], step, seen, seen["spent"]))
+        if p["answer"]:
+            choice, note, hours = p["answer"]
+            rid = con.execute("SELECT id FROM records WHERE project=? AND kind='interaction_point'", (p["id"],)).fetchone()[0]
+            assert at(NOW - hours * HOUR, lambda: owner_actions.answer(con, missions, rid, choice, "owner:web", "demo", note))["status"] == "applied"
+    con.commit()
 
 
 def create():
@@ -318,7 +432,8 @@ def create():
         projects[s["id"]] = test(d, s)
     labs = {lab: {"name": name, "sub": sub} for lab, name, sub in S.LABS}
     labs[S.TRIALS[0]] = {"name": S.TRIALS[0], "sub": S.TRIALS[1], "tests": S.TRIALS[1]}
-    finish(d, labs, projects)
+    sha = hashlib.sha256(f"{S.START[0]}{S.START[1]}".encode()).hexdigest()
+    finish(d, labs, projects, {f"design:{S.START[1]}:{sha}": S.START[2]})
 
 
 def step():
@@ -343,4 +458,4 @@ def step():
 
 
 if __name__ == "__main__":
-    {"create": create, "software": software_labs, "step": step}[sys.argv[1]]()
+    {"create": create, "software": software_labs, "discovery": discovery_labs, "projects": projects, "step": step}[sys.argv[1]]()

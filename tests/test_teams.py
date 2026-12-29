@@ -25,11 +25,12 @@ import team_testkit as kit  # noqa: E402
 os.environ.pop("FACTORY_PACK", None)   # the reader of docs/TEAMS.md may have set it to a team of their own
 from factory import cli, packs  # noqa: E402
 from factory.core import db, hips, runner, teams  # noqa: E402
+from factory.packs.discovery import pack as discovery  # noqa: E402
 from factory.packs.experiment import pack as experiment  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
 from factory.packs.software import baseline, pack as software  # noqa: E402
 
-INCLUDED = {"research": research, "software": software, "experiment": experiment}
+INCLUDED = {"discovery": discovery, "research": research, "software": software, "experiment": experiment}
 PACKS = {n: importlib.import_module(f"factory.packs.{n}.pack") for n in teams.folders()}   # your own team too, when there is one
 # the functions that read what a step takes, when it is not build_prompt alone
 READS = {"research": ["build_prompt", "signable"], "experiment": ["build_prompt", "design_state"], "software": ["build_prompt", "runner_context"]}
@@ -108,6 +109,8 @@ class SameAsCode(unittest.TestCase):
             "review_rounds": p.REVIEW_ROUNDS, "fix_rounds": p.DEFAULT_FIX_ROUNDS, "fix_rounds_in_all": p.PROJECT_FIX_CAP, "reopens": p.MAX_REOPENS, "stuck_after": p.STUCK_ROUNDS,
             "failed_checks_of_one_test": p.RETURN_CHECKS, "checks_without_a_version": baseline.HANG_CHECKS, "conflict_questions": p.MAX_CONFLICTS, "projects_at_once": p.MAX_ACTIVE_PER_LAB})
         self.assertEqual({s["id"]: s["limits"]["fix_rounds"] for s in t["steps"] if "limits" in s}, p.FIX_ROUNDS)
+        self.assertEqual({n: x["value"] for n, x in self.team["discovery"]["limits"].items()},
+                         {"review_rounds": discovery.REVIEW_ROUNDS, "key_sources": discovery.KEY_SOURCES, "searches": discovery.SEARCHES})
         proj, n = self.project("retries", "1-design"), 0
         while (r := p.on_check_failure(self.con, proj, {"id": 1, "type": "design", "stage": "1-design", "input": "{}"}, "bad form", "r")) != "hold":
             n += 1
@@ -192,14 +195,15 @@ class Contract(unittest.TestCase):
         self.assertEqual(set(teams.HOOKS) - asked, set(), "HOOKS explains something nobody asks for")
 
     def test_questions_of_the_core(self):
-        self.assertEqual(set(kit.questions(sorted((ROOT / "factory" / "core").glob("*.py")))), set(teams.CORE_QUESTIONS))
+        self.assertEqual(set(kit.questions(sorted(p for p in (ROOT / "factory" / "core").glob("*.py") if p.name != "missions.py"))),   # these belong to a project of several teams
+                         set(teams.CORE_QUESTIONS))
 
     def test_every_field_is_explained(self):
         page = (ROOT / "docs" / "TEAMS.md").read_text()
-        for spec in (teams.TEAM, teams.STEP, teams.BACK, teams.ROLE, teams.QUESTION, teams.LIMIT):
-            for f in set(spec) - {"limits", "roles", "lab", "steps", "back", "questions", "mode", *teams.MODES}:
+        for spec in (teams.TEAM, teams.STEP, teams.BACK, teams.ROLE, teams.QUESTION, teams.LIMIT, teams.PACKAGE):
+            for f in set(spec) - {"limits", "roles", "lab", "steps", "back", "questions", "package", "mode", *teams.MODES}:
                 self.assertIn(f"`{f}`", page)
-        for f in ("[[steps]]", "[lab]", "[[back]]", "[[questions]]", "[roles.<name>]", "[limits.<name>]", "[steps.mode.<mode>]", *teams.CORE_QUESTIONS):
+        for f in ("[[steps]]", "[lab]", "[[back]]", "[[questions]]", "[package]", "[roles.<name>]", "[limits.<name>]", "[steps.mode.<mode>]", *teams.CORE_QUESTIONS):
             self.assertIn(f"`{f}`", page)
 
     def test_every_field_is_used_by_a_team(self):
@@ -220,7 +224,9 @@ class Example(unittest.TestCase):
     def test_checker_code_and_page(self):
         folder = example()
         team = teams.load(folder)
-        self.assertIn("```toml\n" + (folder / "team.toml").read_text() + "```\n", (ROOT / "docs" / "TEAMS.md").read_text())
+        shown = re.findall(r"^```toml\n(.*?)^```", (ROOT / "docs" / "TEAMS.md").read_text(), re.M | re.S)
+        self.assertEqual([b for b in shown if b not in (folder / "team.toml").read_text()], [], "the page shows a part that is not in the file")
+        self.assertTrue(shown)
         with mock.patch.object(packs, "__path__", [str(folder.parent)]), mock.patch.dict(sys.modules):
             for m in [m for m in sys.modules if m.startswith("factory.packs.translation")]:
                 del sys.modules[m]   # not a team of the same name in factory/packs
@@ -338,7 +344,7 @@ class Command(unittest.TestCase):
         self.assertEqual((rc, "README.md is missing" in text), (1, True))
         d = json.loads(self.run_it("list", as_json=True)[1])
         self.assertEqual([t["name"] for t in d["teams"]], sorted(PACKS))
-        self.assertEqual({t["name"]: t["startable"] for t in d["teams"] if t["name"] in INCLUDED}, {"experiment": False, "research": True, "software": True})
+        self.assertEqual({t["name"]: t["startable"] for t in d["teams"] if t["name"] in INCLUDED}, {"discovery": True, "experiment": False, "research": True, "software": True})
         self.assertEqual({t["name"]: t["team"] for t in d["teams"]}, {n: teams.load(teams.PACKS / n) for n in PACKS})
 
     def test_a_broken_team_stops_no_other(self):
@@ -348,7 +354,7 @@ class Command(unittest.TestCase):
             (root / n / "team.toml").write_text(text)
         self.assertEqual(set(teams.folders(root)), {"good", "helper", "broken", "odd"})
         self.assertEqual(teams.startable(root), ["good"])
-        self.assertEqual([n for n in teams.startable() if n in INCLUDED], ["research", "software"])
+        self.assertEqual([n for n in teams.startable() if n in INCLUDED], ["discovery", "research", "software"])
 
 
 class Mistakes(unittest.TestCase):
@@ -418,6 +424,36 @@ class Mistakes(unittest.TestCase):
         self.wrong('limit = "rounds"', 'limit = "rounds"\nwork = ["review"]', "gives work to 'review', who does not work in step '0-translate'")
         self.wrong('limit = "rounds"', 'limit = "rounds"\nmodes = ["confirmatory"]', "names the mode 'confirmatory'")
 
+    def test_package(self):
+        """@relation(SF-PRJ-001, scope=function)"""
+        good = '[package]\ntakes = ["order"]\ngives = "text"\nrecord = "translation"\nfiles = ["translation.md"]\n\n[limits.rounds]'
+        folder = example()
+        text = (folder / "team.toml").read_text()
+        (folder / "team.toml").write_text(text.replace("[limits.rounds]", good))
+        self.assertEqual(teams.problems(folder), [])
+        for old, new, says in (('"translation"', '"translations"', "nobody in a step makes it. Did you mean 'translation'?"),
+                               ('["translation.md"]', '["other.md"]', "no step must leave it"), ('["translation.md"]', '["*.md"]', "must be the path of one file"),
+                               ('["translation.md"]', '["../translation.md"]', "must be the path of one file"), ('gives = "text"\n', "", "has 'record', but no 'gives'"),
+                               ('record = "translation"\n', "", "needs 'record'"), ('gives = "text"', 'gives = "A text"', "is no name of a package"),
+                               ("takes", "take", "[package]: unknown field 'take'. Did you mean 'takes'?")):
+            self.assertIn(old, good)
+            self.wrong("[limits.rounds]", good.replace(old, new), says)
+        self.wrong("[limits.rounds]", "[package]\n\n[limits.rounds]", "neither what the team takes nor what it gives")
+
+    def test_chain(self):
+        """@relation(SF-PRJ-001, scope=function)"""
+        root = Path(tempfile.mkdtemp(dir=TMP))
+        for n, table in (("first", 'gives = "text"\nrecord = "translation"\nfiles = ["translation.md"]'), ("second", 'takes = ["text"]'), ("third", 'takes = ["data"]')):
+            shutil.copytree(example(), root / n)
+            for f, old, new in (("team.toml", 'name = "translation"', f'name = "{n}"'), ("team.toml", "[limits.rounds]", f"[package]\n{table}\n\n[limits.rounds]")):
+                (root / n / f).write_text((root / n / f).read_text().replace(old, new))
+        self.assertEqual(teams.chain_problems(["first", "second"], root), [])
+        self.assertEqual(teams.chain_problems(["third"], root), [])
+        self.assertIn("does not take 'text', which the team 'first' gives. It takes data", teams.chain_problems(["first", "third"], root)[0])
+        self.assertIn("gives no package", teams.chain_problems(["second", "third"], root)[0])
+        self.assertIn("there is no team 'secnd'. Did you mean 'second'?", teams.chain_problems(["first", "secnd"], root)[0])
+        self.assertIn("has no lab that starts from a charter", teams.chain_problems(["experiment"])[0])
+
     def test_limits_and_code_of_a_step(self):
         self.wrong('label = "Review"', 'label = "Review"\nlimits = { tries = 2 }', "sets the limit 'tries', which is not under [limits]")
         self.wrong('label = "Review"', 'label = "Review"\nlimits = { rounds = "2" }', "is not a whole number")
@@ -470,7 +506,7 @@ class Mistakes(unittest.TestCase):
         self.wrong('as = "runner"', 'as = "runner"\nreviews = true', "Only an agent gives a verdict")
 
     def test_readme_headings(self):
-        self.wrong("## Its steps", "## Steps", "exactly these headings", "README.md")
+        self.wrong("## Its stages", "## Stages", "exactly these headings", "README.md")
 
     def test_hooks(self):
         self.wrong("def ingest(", "def ingests(", "pack.py does not define ingest: write the records", "pack.py")

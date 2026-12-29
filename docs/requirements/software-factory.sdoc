@@ -10,7 +10,7 @@ IMPORT_FROM_FILE: grammar.sgra
 
 [TEXT]
 STATEMENT: >>>
-System requirements of the software factory: the factory core with the software pack. Each requirement is traced to its implementation and its tests by @relation markers in the source (strictdoc.toml at the repository root). Owner brief 2026-10-31: software factory aligned with the factory core, a lab workflow after the program coordination patterns with one design phase, every step reviewed by several reviewers with adjudication, HIPs with importance and a judge level per run, StrictDoc as the traceability backbone. Scope: the factory core (the SF-CORE requirements cover the core safeguards the software factory relies on) and the software pack. The research pack is out of this document.
+System requirements of the software factory: the factory core with the software pack. Each requirement is traced to its implementation and its tests by @relation markers in the source (strictdoc.toml at the repository root). Owner brief 2026-10-31: software factory aligned with the factory core, a lab workflow after the program coordination patterns with one design phase, every step reviewed by several reviewers with adjudication, HIPs with importance and a judge level per run, StrictDoc as the traceability backbone. Scope: the factory core (the SF-CORE requirements cover the core safeguards the software factory relies on), the software pack and the discovery team (SF-DIS), which works before it. The research pack is out of this document.
 <<<
 
 [[SECTION]]
@@ -970,6 +970,389 @@ ACCEPTANCE: >>>
 - A known machine is deleted also when the provider's list fails, and the owner gets a note about a machine that could not be deleted.
 <<<
 SOURCE: owner request 2026-12-29, one script on a rented GPU
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Money
+
+[REQUIREMENT]
+UID: SF-MON-001
+TITLE: Every run counts once
+STATEMENT: >>>
+The money page shall put each run with a known cost into exactly one group of what became of the money, and the groups, the labs and the whole shall add up to the same sum in cents.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The parts equal the sum over the ledger, also for amounts that rounding would change, and also over two ledgers.
+- The page states how each group is defined and in which order a run is placed.
+- Small labs that share one row still count.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-002
+TITLE: An unknown cost is named
+STATEMENT: >>>
+A run without a known cost shall be counted and named on the money page and shall never count as zero.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A finished run without a cost is in no sum and is listed with a link.
+- A run still at work is told apart from it.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-003
+TITLE: What the money bought
+STATEMENT: >>>
+The money page shall give the cost of each finished project, the average, and the average with stopped projects and work outside projects included.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Failed runs and checks of a project are part of its cost.
+- The money of open projects is in neither average and is named.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-004
+TITLE: Why it was expensive
+STATEMENT: >>>
+The money page, the page of a lab and the page of a project shall show the cost by role, the share of checking and the share of repeated rounds, and shall state only what the ledger records.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Token kinds are shown as shares of tokens and not as money.
+- How often a check led to a change is said only when the ledger records changed files.
+- Failed runs stand with their reasons, and the dearest runs link to their page.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-005
+TITLE: Fast and readable for everybody
+STATEMENT: >>>
+The money page shall work without scripts, on a narrow screen and with a screen reader, and the server shall build it from 3,000 runs in under 100 ms.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Every picture has a table with the same numbers.
+- Text of the ledger is inert on the page.
+- The time is measured with an invented ledger.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-006
+TITLE: Link to Langfuse only by configuration
+STATEMENT: >>>
+A run page shall link to its trace and a project page to its session in Langfuse only when both the web address and the project id are set in the configuration of the web page, and never from another source.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Without one of the two values no link appears.
+- An address that is not http or https, or that holds a name or password, is ignored.
+- The trace id equals the one that the runner sends.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Discovery team
+
+[REQUIREMENT]
+UID: SF-DIS-001
+TITLE: One study from an idea in words
+STATEMENT: >>>
+The discovery team shall make one card and one study from the charter of a new lab by itself, and end the study as "reported" with the record brief and the files brief.md and sources.md on main.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A new lab ends with one reported study, without a round of cards and without a question whether to build.
+- The record brief names one recommendation: build, use an existing tool, change direction, or not clear.
+- An empty charter is refused.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-002
+TITLE: Every starting point is answered
+STATEMENT: >>>
+A program shall number the starting points of the charter, and every search and the brief shall answer each number.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A search result or a brief that leaves out a starting point is refused with its number.
+- A charter without a list of questions or starting points counts as one point.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-003
+TITLE: Opened means opened
+STATEMENT: >>>
+A source shall count as opened only when the guard's log of the same run holds its address, and a source that carries a conclusion shall be opened.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A source that is called opened and is not in the log is refused.
+- A key source with only a search summary is refused.
+- A second source with the same address is refused.
+- The searches in sources.md come from the log.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-004
+TITLE: Second look at the sources
+STATEMENT: >>>
+Another agent shall open every source that carries a conclusion again, and a program shall ask every address and write sources.md from the ledger.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The gate stays closed while a key source has no second look.
+- A second look at a page that was not opened in that run counts only as not found.
+- A request never goes to a local or private address.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-005
+TITLE: The recommendation rests on confirmed sources
+STATEMENT: >>>
+The brief shall name a main claim whose sources were opened, confirmed by the second agent and not answered with "not there", and brief.md shall say the same as its record.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A main claim with a source that was not opened or not confirmed is refused.
+- Without a confirmed source only "not clear" is possible.
+- "use an existing tool" needs a confirmed source for the tool.
+- A source that was found wrong is not named in the brief.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-006
+TITLE: Review that tries to refute
+STATEMENT: >>>
+A reviewer with all material and one with only the two files shall review the brief, and an adjudicator shall accept it or send it back to the author or to a named search, at most twice before the owner is asked.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The second refusal ends in one question to the owner, and a yes allows exactly one more round.
+- A question that needs another search starts only the searches that the adjudicator named.
+- The verdict follows from the upheld findings, and each finding of both reviewers is decided.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-007
+TITLE: Text from the web stays data
+STATEMENT: >>>
+Text from web pages shall reach later runs and files only as cleaned data after the rules that call it data, and only the searchers and the checker shall have web tools.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Every prompt of the team begins with the rule.
+- A quote with line breaks and orders stands in sources.md as one quoted line.
+- No worker of the team has a shell, and the program of the team starts no command.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Projects with several teams
+
+[REQUIREMENT]
+UID: SF-PRJ-001
+TITLE: What a team takes and gives
+STATEMENT: >>>
+A team shall say in its team.toml, in the table [package], which kinds of package it can start from and which kind it makes, and the core shall refuse an order of teams in which a team does not take what the one before it gives.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- `factory teams check` names a record that no step makes, a file that no step leaves, and a table without content.
+- An order of teams that does not fit is refused with one sentence for each problem.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-002
+TITLE: A lab is made whole or not at all
+STATEMENT: >>>
+The creation of a lab, with its charter, judge level and first tasks, shall be one transaction, and the same command given again shall change nothing.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The command is killed before each write in turn. Afterwards the ledger holds no part of the lab, and the command given again makes it.
+- The same name with another charter is refused. A folder that the ledger does not know and that holds work is refused and stays as it is.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-003
+TITLE: Locked package
+STATEMENT: >>>
+The result of a finished job shall go to another team only as a package: the team's record and files as they are on main, checked by the core and locked by their hash.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A job that is not finished gives no package.
+- A package with a changed or added file is refused before it is used.
+- The next team's charter marks the text of the package as material, not as orders.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-004
+TITLE: Handover is safe to repeat
+STATEMENT: >>>
+A handover shall make one package and one lab, also when it was killed at any point and is started again.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The command is killed before each effect in turn and started again: one package record, one lab, the same content.
+- A second handover with another note to the same lab is refused.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-005
+TITLE: Soft money limit of a lab
+STATEMENT: >>>
+When the runs of a lab and its jobs have cost as much as the limit of the lab, no new task of it shall start, and the owner shall be asked once.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The limit counts all runs of the lab and its jobs. A run without a cost counts with its budget or its estimate.
+- Running tasks finish, so the limit is soft.
+- The work goes on after the owner gives a higher limit.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-006
+TITLE: A project has a ledger of its own
+STATEMENT: >>>
+A project with its goal, its order of teams and its money limit shall live in a ledger of its own. The ledgers of the teams shall be opened read only by it and change only through the commands of their teams.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A project ledger that is the ledger of a team is refused, and the other way round, and nothing is changed.
+- The ledger of an earlier version keeps its rows.
+- A project may have one team. Then nobody is asked between teams.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-007
+TITLE: One team after the other, the owner in between
+STATEMENT: >>>
+The teams of a project shall work one after the other, and between two teams the owner shall decide: go on, change direction, or stop. A pass that is killed at any point and run again shall not do anything twice.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Each command is killed before each effect in turn: the ledgers and packages afterwards are the same as without the kill.
+- A change of direction needs a note and runs the same team again, twice at most in one step.
+- A team without a result leads to a question. A stop waits for a running task.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-008
+TITLE: One soft money limit for all teams
+STATEMENT: >>>
+Each team shall get what the other teams of the project have left of its limit, and when it is used up no new task shall start and the owner shall be asked once.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The spending of two ledgers counts against one limit.
+- A higher limit lets the work go on.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-009
+TITLE: All open questions in one list
+STATEMENT: >>>
+One command shall show the open questions of all projects and all teams on the machine, each with the command that answers it.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The list holds a question of a project and one of a team, and the printed command works.
+- A new question of a project is told to the owner once.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
 
 [[/SECTION]]

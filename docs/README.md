@@ -1,25 +1,28 @@
 # Documentation
 
-**Start here**
+New here? Read [how it works](HOW-IT-WORKS.md), then [install it](INSTALL.md).
 
-| You want to know | Read |
+| What is it? | |
 |---|---|
-| How it works, in short | [How it works](HOW-IT-WORKS.md) |
-| All parts in one picture | [Architecture](ARCHITECTURE.md) |
-| What the core does with a task, step by step | [The core](CORE.md) |
-| What a team is, and how to make your own | [Teams](TEAMS.md) |
-| When you are asked, and what your answer changes | [Questions to you (HIPs)](HIPS.md) |
-| How to install it | [Install](INSTALL.md) |
-| How it compares with other agent factories | [Comparison](COMPARISON.md) |
+| [How it works](HOW-IT-WORKS.md) | All parts in one picture |
+| [Comparison](COMPARISON.md) | What other agent factories do and this one does not |
 
-**Teams**
-
-| Team | Read |
+| How do I use it? | |
 |---|---|
-| Research | [Running the research factory](OPERATIONS.md), [Confirmatory studies](CONFIRMATORY.md) |
-| Software | [Software factory](SOFTWARE.md), [the software lab step by step](software-lab/README.md) |
-| Experiments | [The team](../factory/packs/experiment/README.md) |
+| [Install](INSTALL.md) | Needs, services, a first lab, a server |
+| [Questions to you (HIPs)](HIPS.md) | Risk levels, when you are asked, what an answer changes |
+| [Costs](COSTS.md) | Set a limit, and see where the money went |
+| [The web page](../cp/README.md) | Pages, settings and [drawings](../cp/views/README.md) |
+| [Projects](PROJECTS.md) | Several teams, one after the other, on one goal |
+| [Your own team](TEAMS.md) | Copy a folder, then each field of it |
+| [Daily operation](OPERATIONS.md) | Backup, trouble, data, what leaves the machine |
+| [Rented GPU](RENTED-GPU.md) | One script on a rented machine, off by default |
 
-**Running it**
-
-[The web page](../cp/README.md), [its drawings](../cp/views/README.md), [safety of long runs](HARDENING.md), [checkpoints](CHECKPOINTS.md), [daily oversight](OVERSIGHT.md), [rented GPU and hosting](RENTED-GPU.md), [development](DEVELOPMENT.md), [requirements](https://otherland223.github.io/vegapunk/requirements/)
+| How does it work inside? | |
+|---|---|
+| [The core](CORE.md) | One task from the queue to the ledger |
+| Teams | [Research](../factory/packs/research/README.md), [software](SOFTWARE.md), [discovery](../factory/packs/discovery/README.md), [experiments](../factory/packs/experiment/README.md) |
+| [The software lab](software-lab/README.md) | One product through all stages, with every file |
+| [Confirmatory studies](CONFIRMATORY.md) | Signed plans and held-back data |
+| [Safety of long runs](HARDENING.md) | Crashes, checkpoints and limits |
+| [Development](DEVELOPMENT.md) | Tests, code and [requirements](https://otherland223.github.io/vegapunk/requirements/) |

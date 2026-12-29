@@ -4,6 +4,7 @@
 under one write lock, so parallel workers never spawn or advance twice. The lab definition
 (pack) says which cards are ready to spawn, the default tasks per stage and the active cap.
 """
+import hashlib
 import json
 import shutil
 import time
@@ -67,6 +68,55 @@ def spawn_ready(con, pack, lab):
 
 def project_id(lab, card):
     return f"{lab['lab']}-{card.lower()}"
+
+
+def leftover(repo):
+    """A folder that a killed creation left behind: only the first commit of new_repo, or less. Anything else is somebody's work."""
+    import subprocess
+    if {p.name for p in repo.iterdir()} - {".git", "README.md"}:
+        return False
+    n = subprocess.run(["git", "-C", str(repo), "rev-list", "--all", "--count"], capture_output=True, text=True).stdout.strip()
+    return n in ("", "0", "1")
+
+
+def make_lab(con, pack, lab_id, title, charter, level, writer, package=None, limit=None):
+    """A lab with its charter, judge level and first tasks, and with the package and the money limit of a handover: all of it in one
+    transaction, or nothing. Returns (folder, "applied" or "already"). The same call again changes nothing, so a caller that was
+    killed simply calls again. A lab of this name with another title, charter or package is refused with a ValueError.
+    @relation(SF-PRJ-002, scope=function)"""
+    from . import hips
+    from ..cli import new_repo
+    repo, stage = db.STATE / "projects" / lab_id, getattr(pack, "LAB_STAGE", "0-question")
+    order = hashlib.sha256(json.dumps([title, charter, package], sort_keys=True).encode()).hexdigest()
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if con.execute("SELECT 1 FROM projects WHERE id=?", (lab_id,)).fetchone():
+            made = con.execute("SELECT body FROM events WHERE project=? AND kind='project_created' ORDER BY id LIMIT 1", (lab_id,)).fetchone()
+            if not made or json.loads(made["body"]).get("order") != order:
+                raise ValueError(f"project {lab_id} exists, and it was not made with this title, charter and package")
+            con.execute("COMMIT")
+            return repo, "already"
+        if repo.exists():   # no row, so its transaction never ended
+            if not leftover(repo):
+                raise ValueError(f"the folder {repo} exists, but the ledger does not know it. Look at it and move it away")
+            shutil.rmtree(repo)
+        new_repo(repo)
+        now = time.time()
+        con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, kind, created) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (lab_id, pack.NAME, lab_id.split("-")[0], title, stage, "exploratory", str(repo), "lab", now))
+        for kind, body in [("charter", {"text": charter}), *([("package", package)] if package else []), *([("lab_limit", limit)] if limit else [])]:
+            con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                        (lab_id, kind, stage, json.dumps(body), "cli", now))
+        db.event(con, "project_created", lab_id, stage=stage, order=order)
+        hips.set_policy(con, lab_id, level, writer, "factory lab")
+        if hasattr(pack, "on_lab_created"):
+            pack.on_lab_created(con, lab_id)
+        con.execute("COMMIT")
+    except BaseException:   # also a SystemExit of set_policy
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        raise
+    return repo, "applied"
 
 
 def spawn(con, pack, lab, card, mode, reason, writer="runner", source=None):

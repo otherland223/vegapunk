@@ -16,6 +16,7 @@ say "shell scripts" scripts
 say "TypeScript and JavaScript" modules
 say "version and list of changes" version
 say "links in the documentation" python3 tests/check_docs.py links
+say "length of the pages" python3 tests/check_docs.py length
 say "figures" python3 tests/check_docs.py figures
 say "no private words" python3 tests/check_docs.py private
 say "requirements have code and tests" python3 -m unittest tests.test_software_trace.SystemTrace.test_every_requirement_is_traced

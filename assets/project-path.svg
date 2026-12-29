@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 348" width="900" height="348" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">One project, one or more teams</title>
+<desc id="desc">One project has one goal, one spending limit and one plan. The Discovery team works first: does it exist already, and what is the smallest useful version? Its result is locked. Then you decide: go on, or stop. If you go on, the Software team builds and releases it. A dashed room says: later, measure it. The plain case is one project with one team.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
+</style>
+<rect class="ground" width="900" height="348"/>
+<rect class="panel" x="24" y="24" width="852" height="272"/>
+<text x="44" y="66" class="x">One project</text>
+<text x="228" y="64" class="q">one goal, one spending limit, one plan</text>
+<rect class="room" x="44" y="96" width="216" height="120"/>
+<rect x="44" y="216" width="216" height="40" fill="#6547b1"/>
+<rect class="wall" x="44" y="216" width="216" height="40"/>
+<g class="iw" transform="translate(56,227) scale(0.75)" style="stroke-width:2.67"><circle cx="11" cy="11" r="8"/><path d="M21,21 L16.7,16.7"/></g>
+<text x="84" y="242" class="h w">Discovery</text>
+<text x="60" y="128">Does it exist already?</text>
+<text x="60" y="152">What is the smallest</text>
+<text x="60" y="176">useful version?</text>
+<rect class="room" x="556" y="96" width="152" height="120"/>
+<rect x="556" y="216" width="152" height="40" fill="#2457b2"/>
+<rect class="wall" x="556" y="216" width="152" height="40"/>
+<g class="iw" transform="translate(568,227) scale(0.75)" style="stroke-width:2.67"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="596" y="242" class="h w">Software</text>
+<text x="572" y="128">builds it</text>
+<text x="572" y="152">and releases it</text>
+<path class="a" d="M292,176 L281,170 L281,182 Z"/>
+<path class="l" d="M262,176 L284,176"/>
+<rect class="room" x="294" y="120" width="88" height="112"/>
+<g class="i" transform="translate(324,138) scale(1.2)" style="stroke-width:1.67"><path d="M4,11 H20 V22 H4 Z M8,11 V7 C8,1.500 16,1.500 16,7 V11"/></g>
+<text x="338" y="196" class="m">locked</text>
+<text x="338" y="216" class="m">result</text>
+<path class="a" d="M412,176 L401,170 L401,182 Z"/>
+<path class="l" d="M384,176 L404,176"/>
+<rect class="you" x="414" y="120" width="108" height="112"/>
+<g class="iy" transform="translate(430,136)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="464" y="155" class="h y">You</text>
+<text x="430" y="184" class="y">decide:</text>
+<text x="430" y="205" class="y">go or stop</text>
+<path class="ar" d="M554,176 L543,170 L543,182 Z"/>
+<path class="lr" d="M522,176 L546,176"/>
+<text x="536" y="166" class="b r m">go</text>
+<path class="ar" d="M468,264 L462,253 L474,253 Z"/>
+<path class="lr" d="M468,232 L468,256"/>
+<path class="lr" style="stroke-width:3" d="M454,267 H482"/>
+<text x="494" y="266" class="b r">stop</text>
+<rect class="wall dash" x="742" y="120" width="114" height="112"/>
+<text x="756" y="152" class="h">Later</text>
+<text x="756" y="178" class="q">measure it</text>
+<path class="a" d="M740,176 L729,170 L729,182 Z"/>
+<path class="l dash" d="M710,176 L732,176"/>
+<text x="24" y="328" class="q">A project can also have only one team. A dashed edge means planned.</text>
+</svg>
