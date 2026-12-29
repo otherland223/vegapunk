@@ -20,7 +20,7 @@ Every team of AI agents needs the same things: a queue, safe places to work, che
 <p align="center">
 <picture>
 <source media="(max-width: 600px)" srcset="assets/core-and-teams-phone.svg">
-<img src="assets/core-and-teams.svg" width="900" alt="One solid core with four sockets. Three team modules of the same shape are plugged in and included today: research, software and experiments. A fourth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.">
+<img src="assets/core-and-teams.svg" width="900" alt="One solid core with five sockets. Four team modules of the same shape are plugged in and included today: discovery, research, software and experiments. A fifth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.">
 </picture>
 </p>
 
@@ -66,7 +66,7 @@ The page of a lab shows how its team works: who does what, what is checked, and 
 <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-plan-phone-dark.png">
 <source media="(max-width: 600px)" srcset="assets/page-plan-phone-light.png">
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-plan-dark.png">
-<img src="assets/page-plan-light.png" width="900" alt="The plan of a software lab. Its six stages stand side by side, from requirements to release. Each column says who works, which program check must pass, which other agents review, how many rounds there are and when the owner is asked. Four projects stand at their stage: one waits for the owner, two are released and one ended early. Arrows show to which earlier stages work can go back.">
+<img src="assets/page-plan-light.png" width="900" alt="The plan of a software lab, stage by stage, starting with requirements and design. Each stage says who does the work, which program check must pass and to which earlier stages the work can go back. Projects stand at their stage: at design, a project for a shop stock list ended early.">
 </picture>
 </p>
 
@@ -94,7 +94,7 @@ For the included teams, tests compare the description with the code. [Make your 
 <p align="center">
 <picture>
 <source media="(max-width: 600px)" srcset="assets/architecture-phone.svg">
-<img src="assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter goes in through the terminal, and questions come to the web page and the terminal, where you can answer in both. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Research, software and experiment teams plug into the core from the left with the same connector, and a fourth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for research agents, and an optional trace export.">
+<img src="assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter goes in through the terminal, and questions come to the web page and the terminal, where you can answer in both. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Discovery, research, software and experiment teams plug into the core from the left with the same connector, and a fifth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for discovery and research agents, and an optional trace export.">
 </picture>
 </p>
 
@@ -117,7 +117,7 @@ We call such a question a HIP, a human interaction point. It says what happened,
 <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-question-phone-dark.png">
 <source media="(max-width: 600px)" srcset="assets/page-question-phone-light.png">
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-question-dark.png">
-<img src="assets/page-question-light.png" width="760" alt="A question of the demo, about a booking page for a sports club. Two tests still fail after two repairs: two members can book the same court in the same second, and the second one is not told. The answers are: one more round of repairs, which is recommended, go back to the tests, go back to the design, or stop the project. Each says what it does.">
+<img src="assets/page-question-light.png" width="760" alt="A question of the demo. Two tests still fail after two repairs: two members can book the same court in the same second, and the second one is not told. The answers stand below with what each does. The first is one more round of repairs, which is recommended. The next is to go back to the tests.">
 </picture>
 </p>
 
