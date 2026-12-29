@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 712" width="900" height="712" role="img" aria-labelledby="title desc">
 <title id="title">Vegapunk: the whole system</title>
-<desc id="desc">You are at the top. You give a charter and answers through the terminal or the web page and get questions back. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The research, software and experiment teams plug into the core from the left with the same connector, and a fourth connector is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, web sources for the research team and an optional trace export.</desc>
+<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The research, software and experiment teams plug into the core from the left with the same connector, and a fourth connector is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, web sources for the research team and an optional trace export.</desc>
 <style>
   text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 15px; fill: #1c2866; }
   .bg { fill: #f7ebd6; }
@@ -50,18 +50,17 @@
 <!-- the human -->
 <rect class="you" x="216" y="24" width="256" height="48"/>
 <text x="344" y="55" class="t on ond" text-anchor="middle">You</text>
-<path class="lh" d="M280 72L280 127"/>
-<path class="hh" d="M280 136L275 127L285 127Z"/>
-<text x="268" y="98" class="q" text-anchor="end">charter, answers</text>
-<path class="lh" d="M408 136L408 81"/>
-<path class="hh" d="M408 72L413 81L403 81Z"/>
-<text x="420" y="98" class="q">questions</text>
+<path class="lh" d="M320 72L320 127"/>
+<path class="hh" d="M320 136L315 127L325 127Z"/>
+<text x="308" y="96" class="q" text-anchor="end">charter, answers</text>
+<path class="lh" d="M368 136L368 81"/>
+<path class="hh" d="M368 72L373 81L363 81Z"/>
+<text x="380" y="96" class="q">questions</text>
 
 <!-- web page and terminal -->
 <rect class="in" x="216" y="136" width="256" height="48"/>
-<path class="l" d="M344 136V184"/>
-<text x="280" y="165" text-anchor="middle">Terminal</text>
-<text x="408" y="165" text-anchor="middle">Web page</text>
+<text x="344" y="157" text-anchor="middle">Web page or terminal</text>
+<text x="344" y="174" class="s" text-anchor="middle">charter: terminal only</text>
 <path class="l" d="M344 193L344 207"/>
 <path class="h" d="M344 216L339 207L349 207Z"/>
 <path class="h" d="M344 184L349 193L339 193Z"/>

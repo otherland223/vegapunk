@@ -5,7 +5,7 @@ One core runs the work. Teams plug into it. You stand at the top, and the ledger
 <p align="center">
 <picture>
 <source media="(max-width: 600px)" srcset="../assets/architecture-phone.svg">
-<img src="../assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter and answers go in through the terminal or the web page, questions come out. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Research, software and experiment teams plug into the core from the left with the same connector, and a fourth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for research agents, and an optional trace export.">
+<img src="../assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter goes in through the terminal, and questions come to the web page and the terminal, where you can answer in both. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Research, software and experiment teams plug into the core from the left with the same connector, and a fourth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for research agents, and an optional trace export.">
 </picture>
 </p>
 
