@@ -4,10 +4,10 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "
 import { join, sep } from "node:path";
 import { broke } from "./broke.ts";
 import { CHECKED, check, figureText, samePart, type Round } from "./decide.ts";
-import { type Cost, dur, esc, longDay, num, plural, stamp } from "./html.ts";
+import { type Cost, dur, esc, longDay, num, plural, rounds, stamp } from "./html.ts";
 import { markdown } from "./markdown.ts";
 import { short, STAGES, type Model, type Proj } from "./model.ts";
-import { spent } from "./now.ts";
+import { roleWord, spent } from "./now.ts";
 import { PAUSED, sumCost } from "./stats.ts";
 import { points } from "./study.ts";
 
@@ -41,7 +41,7 @@ export function about(m: Model, p: Proj, see: (id: string) => string, said = "",
     ["Goals", card.goals], ["Not a goal", card.non_goals], ["Rules", card.constraints]] as [string, unknown][]).map(([h, v]) => ({ h, ...(Array.isArray(v) ? { l: v.filter((x) => typeof x === "string") } : { t: str(v) }) })).filter((x: any) => x.t || x.l?.length);
   const words = list1(rows), purpose = charter ? fold("charter", "The purpose of its lab, in full", `<div class="md s">${markdown(charter.slice(0, 20000))}</div>`) : "";
   const lab = words ? (has || old1 ? fold("card", "The same in the lab’s own words", words + purpose) : `<p class="mut">In the lab’s own words.</p>${words}${purpose}`) : purpose;
-  return `<section class="${row ? "band" : "abt"}" id="about"><h2${row ? "" : ' class="vh"'}>What it is about</h2><div>${own || old}${lab || (own || old ? "" : `<p class="mut">The ledger holds no description of it.</p>`)}</div></section>`;
+  return `<section class="${row ? "band" : "abt"}" id="about"><h2${row ? "" : ' class="vh"'}>What it is about</h2><div>${own || old}${lab || (own || old ? "" : `<p class="mut">Nothing was written down about it.</p>`)}</div></section>`;
 }
 
 // ---------- progress ----------
@@ -86,8 +86,10 @@ function entry(m: Model, r: Rec, p: Proj): Entry | null {   // what a record say
     return b.verdict === "ACCEPT" ? e("ok", "The AI reviewer accepted it", fs.length ? `${plural(fs.length, "smaller remark")}. The first: ${gist(fs[0]?.issue, 200)}` : "", fs.map((x) => str(x?.issue)).join("\n\n")) : b.verdict ? e("fault", "The AI reviewer rejected it", gist(b.body_md), str(b.body_md)) : null;
   }
   if (r.kind === "check_return") {
-    const all = list(b.problems).map(String).join("\n\n"), fails = [...new Set([...all.matchAll(/^FAILED \S+?::(?:test_)?(\w+)/gm)].map((x) => x[1].replace(/_/g, " ")))];   // pytest names each failed test on its own line
-    return e("back", "An automatic check sent it back", fails.length ? `${plural(fails.length, "test")} failed, for example: ${short(fails[0], 140)}.` : gist(list(b.problems)[0]), all);
+    // a focus check runs only a part of the tests, so its total is not the one of the project
+    const said = list(b.problems).map((x) => (b.check === "focus_check" ? String(x).replace(/^(\d+) of \d+ test cases fail$/, (_, n) => (n === "1" ? "One test still fails" : `${n} tests still fail`)) : String(x)));
+    const all = said.join("\n\n"), fails = [...new Set([...all.matchAll(/^FAILED \S+?::(?:test_)?(\w+)/gm)].map((x) => x[1].replace(/_/g, " ")))];   // pytest names each failed test on its own line
+    return e("back", "An automatic check sent it back", fails.length ? `${plural(fails.length, "test")} failed, for example: ${short(fails[0], 140)}.` : gist(said[0]), all);
   }
   if (r.kind === "green_check" || r.kind === "red_check") return typeof b.cases !== "number" && !Array.isArray(b.cases) ? null : r.kind === "red_check" ? null : e(b.all_pass ? "ok" : "fault", `Tests: ${num(Number(b.cases) - Number(b.failed || 0))} of ${num(Number(b.cases))} passed`);
   if (r.kind === "export") return e("note", `Results exported as a data set${Number(b.n_trials) ? `, ${plural(Number(b.n_trials), "test run")}` : ""}`);
@@ -148,8 +150,8 @@ export function visits(m: Model, p: Proj): Visit[] {
   return vs;
 }
 
-const ROLE: Record<string, string> = { primed: "the reviewer who knows the project", unprimed: "the reviewer who sees only the report", convergence: "the second calculation", critic: "the reviewer", adjudicator: "the agent who decides over the reviews", lab_head: "the lead of the lab" };
-export const who = (r: unknown) => ROLE[str(r)] || `the ${str(r).replace(/_/g, " ") || "agent"}`, cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const ROLE: Record<string, string> = { primed: "the reviewer who knows the project", unprimed: "the reviewer who sees only the report", reviewer_primed: "the reviewer who knows the project", reviewer_unprimed: "the reviewer who sees only the report", convergence: "the second calculation", critic: "the reviewer", adjudicator: "the agent who decides over the reviews", lab_head: "the lead of the lab" };
+export const who = (r: unknown) => ROLE[str(r)] || `the ${roleWord(r).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase()) || "agent"}`, cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // what the newest brief of the discovery team says: its recommendation and the sentence that carries it
 export function brief1(m: Model, id: string): { choice: string; claim: string } {
@@ -207,7 +209,7 @@ function packages(m: Model, p: Proj): string {   // software: its work packages,
   const back = m.all("SELECT stage, COUNT(*) AS n FROM records WHERE project=? AND kind='check_return' GROUP BY stage ORDER BY stage", p.id), stage = (s: string) => STAGES.s[Number.parseInt(s)]?.name || s;
   if (!wps.length) return "";
   return `<h3>Work packages</h3>${g ? `<p class="mut">Tests as of the last full check on ${longDay(g.created)}: ${num(Number(t.cases) - Number(t.failed || 0))} of ${num(Number(t.cases))} passed.</p>` : ""}<div class="wide" tabindex="0" role="group" aria-label="Table"><table><thead><tr><th>Package</th><th>What</th><th>State</th><th>Tests</th><th>Needs</th></tr></thead><tbody>${wps.map((w) => { const b = done.get(str(w?.id)), x = t.wp_matrix?.[w?.id];
-    return `<tr><td>${esc(w?.id)}</td><td>${esc(w?.title)}</td><td>${!b ? "Not built" : x && !x.ok ? `<b>Built, a test fails</b>` : x ? "Built, its tests pass" : b.done ? "Built" : "Built in part"}</td><td>${x ? `${num(Number(x.passed))} of ${num(Number(x.tests))}` : "none"}</td><td>${esc(list(w?.depends).join(", "))}</td></tr>`; }).join("")}</tbody></table></div>${back.length ? `<p>Sent back by automatic checks: ${esc(back.map((r) => `${stage(r.stage)} ${num(r.n)}×`).join(", "))}.</p>` : ""}`;
+    return `<tr><td>${esc(w?.id)}</td><td>${esc(w?.title)}</td><td>${!b ? "Not built" : x && !x.ok ? `<b>Built, a test fails</b>` : x ? "Built, its tests pass" : b.done ? "Built" : "Built in part"}</td><td>${x ? `${num(Number(x.passed))} of ${num(Number(x.tests))}` : "none"}</td><td>${esc(list(w?.depends).join(", "))}</td></tr>`; }).join("")}</tbody></table></div>${back.length ? `<p>Sent back by automatic checks: ${back.map((r) => `${esc(stage(r.stage))} ${rounds(Number(r.n))}`).join(", ")}</p>` : ""}`;
 }
 function testPlan(m: Model, p: Proj): string {
   const d = p.design && DIR.test(p.design.id) ? doc(m, p.id, `designs/${p.design.id}/design.json`) : null, b = parse(d); if (!d) return "";

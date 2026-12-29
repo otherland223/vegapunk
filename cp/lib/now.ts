@@ -12,7 +12,8 @@ const TASK: Record<string, string> = { trial: "a test run", design_review: "a re
   run_script: "the analysis script", analysis_plan: "the analysis plan", data_plan: "the data plan", fetch: "loading the data", fetch_docs: "loading documents", write_report: "writing the report", build_report: "building the report", novelty: "the novelty check",
   interpret: "reading the results", converge: "weighing the claims", verify: "checking the claims", implement: "building the software" };
 export const taskWord = (t: string) => !t ? "a task" : (/^hip_/.test(t) ? "a judgement on an open question" : TASK[t]) || `${String(t).replace(/_/g, " ")}`;
-export const roleWord = (r: unknown) => { const s = (/^hip_/.test(String(r)) ? "judge" : String(r ?? "")).replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
+const ROLE: Record<string, string> = { convergence: "claims checker", "req author": "requirements author", "reviewer primed": "reviewer with context", "reviewer unprimed": "reviewer without context" };   // names of the packs that say nothing to a reader
+export const roleWord = (r: unknown) => { const t = (/^hip_/.test(String(r)) ? "judge" : String(r ?? "")).replace(/_/g, " "), s = ROLE[t.toLowerCase()] || t; return s.charAt(0).toUpperCase() + s.slice(1); };
 const VERDICT: Record<string, string> = { ACCEPT: "accepted", REVISE: "asked for changes", REJECT: "rejected" };
 export function verdictOf(r: { structured?: unknown }): string { try { return VERDICT[JSON.parse(String(r.structured ?? "null"))?.verdict] || ""; } catch { return ""; } }
 // a review that asked for changes did its own work well, but nobody should read it as "passed"
