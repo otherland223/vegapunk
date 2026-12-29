@@ -1,10 +1,11 @@
 // Every visualization in cp/views holds the interface, in all fixed cases and sizes; a bad one is found out.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { folders } from "../lib/catalog.ts";
-import { air, boxes, check, read } from "../lib/viewcheck.ts";
+import { folders, START, VIEWS } from "../lib/catalog.ts";
+import { air, boxes, check, read, toml } from "../lib/viewcheck.ts";
 import { CASES_OF } from "../views/cases.ts";
 import { studies, text, wide } from "../views/kit.ts";
 
@@ -17,6 +18,15 @@ test("the fixed cases are what they say", () => {
   for (const s of Object.values(CASES_OF)) assert.equal(new Set(studies(s).map((x) => x.id)).size, studies(s).length);
 });
 for (const f of folders()) test(`the visualization ${f.id} holds the interface`, async () => { const bad = await check(f.dir, CASES_OF); assert.equal(bad.length, 0, some(bad)); });
+
+test("a view that is taken out says why, and is not in the catalog while its folder stays", () => {
+  const all = folders().map((f) => ({ id: f.id, t: toml(readFileSync(join(f.dir, "view.toml"), "utf8")) })), out = all.filter((v) => v.t.shown === "no");
+  assert.ok(out.length > 0 && out.length < all.length);
+  for (const v of all) assert.ok(v.t.shown === undefined || v.t.shown === "no", `${v.id}: shown can only be "no"`);
+  for (const v of out) assert.ok((v.t.reason || "").length > 20, `${v.id} gives no reason`);
+  assert.deepEqual(Object.keys(VIEWS).sort(), all.filter((v) => v.t.shown !== "no").map((v) => v.id).sort());
+  for (const id of [START.first, ...START.tabs]) assert.ok(VIEWS[id]?.draw, `${id} is a tab, but not in the catalog`);
+});
 
 test("the smallest visualization passes", async () => { const bad = await check(join(HERE, "plain-view"), CASES_OF); assert.equal(bad.length, 0, some(bad)); });
 test("names need air: between two on one line, and to the edge of a box that can be seen", () => {
