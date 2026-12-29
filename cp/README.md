@@ -11,7 +11,7 @@ node cp/demo/demo.ts
 
 Open http://demo.localhost:7499/. You need Node 24.8 or later and Python 3.12 or later, and there is nothing to install or build. The demo has 22 projects in five
 labs: two research labs (City Research Lab, Transport Research Lab), one lab for experiments (AI Agents Lab) and two software labs
-(Web Apps Lab, Developer Tools Lab). All of them are invented, and every page says so. You can press every button, but nothing changes and no agent starts. Ctrl+C stops the demo and
+(Web Apps Lab, Developer Tools Lab). Two more projects go through two teams, Discovery and then Software: one is at its second team, one waits for you between the two. All of them are invented, and every page says so. You can press every button, but nothing changes and no agent starts. Ctrl+C stops the demo and
 removes its data. `--port=8000` takes another port, and `--live` moves one study every eight seconds.
 
 Good places to start: the question of [C01](http://demo.localhost:7499/?study=C01), the finished study
@@ -37,7 +37,22 @@ The software team keeps its ledger in a folder of its own. One page can show bot
 {"extra": [{"name": "software", "state": "/path/to/.local/share/factory-sw", "bin": "/path/to/.local/bin/factory-sw"}]}
 ```
 
+Restart the page after a change of this file. A ledger that does not exist yet at the start is left out, so restart it also after the first project.
 Or give the software team its own page with `systemd/factory-sw-cp.service` (http://factory-sw.localhost:7470).
+
+### Projects with several teams
+
+A [project with several teams](../docs/PROJECTS.md) has a ledger of its own, and so has the Discovery team. Add both beside the software team:
+
+```json
+{"extra": [
+  {"name": "software", "state": "/path/to/.local/share/factory-sw", "bin": "/path/to/.local/bin/factory-sw"},
+  {"name": "discovery", "state": "/path/to/.local/share/factory-discovery", "team": "discovery"},
+  {"name": "projects", "state": "/path/to/.local/share/factory-projects", "bin": "/path/to/.local/bin/factory-project"}
+]}
+```
+
+`team` is for a team without a command of its own: the page then calls `factory` for this team. A project shows its plan and its costs also when the ledger of a team is missing here. Then the links to its jobs are missing, and each open question comes with the command that answers it. An answer on the page is written at once. The next `factory-project run` acts on it.
 
 ## The pages
 
@@ -45,6 +60,7 @@ Or give the software team its own page with `systemd/factory-sw-cp.service` (htt
 |---|---|
 | **Overview** `/` | The whole factory as one drawing: every lab, every project at its stage, what runs (green) and what waits for you (red). Beside it the questions, the way of the chosen project, the lab teams and the newest results. Click a project, and its question and your choices stand beside it. |
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line, what changed since yesterday, and the cost of seven days. |
+| **A project with several teams** `/project/<name>` | Its goal, its teams and their state, the locked results, all costs against the limit, and the questions of the project and of its jobs. In the list and on the overview it stands above its jobs. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
 | **One project** `/project/<id>` | What it asks, where it stands, how it got there, what it stands on, and its report. |
 | **One lab** `/lab/<key>` | Which team works there, what goes on now, and the way of its work as one plan: for each stage who works, what a program checks, who reviews, how many rounds, when you are asked, and where work can go back to. Each project stands at its stage. A value that stages share stands once, with a line over them. Click a stage for its rules. Below: projects, results, costs. A lab name on the overview or above a project leads here. |
