@@ -449,6 +449,14 @@ class P0(unittest.TestCase):
         self.assertEqual(before, after)
         self.assertTrue((restored / "projects" / "p-bak" / ".git").exists())
 
+    def test_guard_that_fails_blocks_the_call(self):
+        """Claude Code lets a call through when a hook hangs or does not start, unless the hook says onFailure: block (2.1.295 or later)."""
+        with tempfile.TemporaryDirectory() as d:
+            s = json.loads(runner.settings_file(Path(d), ["Read"]).read_text())
+        hooks = [h for m in s["hooks"]["PreToolUse"] for h in m["hooks"]]
+        self.assertTrue(hooks and all(h["onFailure"] == "block" for h in hooks))
+        self.assertGreaterEqual(tuple(map(int, runner.CLAUDE_VERSION.split("."))), (2, 1, 295))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
