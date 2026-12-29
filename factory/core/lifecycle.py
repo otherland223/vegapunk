@@ -4,6 +4,7 @@
 under one write lock, so parallel workers never spawn or advance twice. The lab definition
 (pack) says which cards are ready to spawn, the default tasks per stage and the active cap.
 """
+import contextlib
 import hashlib
 import json
 import shutil
@@ -70,40 +71,45 @@ def project_id(lab, card):
     return f"{lab['lab']}-{card.lower()}"
 
 
-def leftover(repo):
-    """A folder that a killed creation left behind: only the first commit of new_repo, or less. Anything else is somebody's work."""
-    import subprocess
-    if {p.name for p in repo.iterdir()} - {".git", "README.md"}:
-        return False
-    n = subprocess.run(["git", "-C", str(repo), "rev-list", "--all", "--count"], capture_output=True, text=True).stdout.strip()
-    return n in ("", "0", "1")
+def in_place(part, repo):
+    """The last step of a new lab. A command that was killed before it is finished by the next one."""
+    if part.exists() and not repo.exists():
+        with contextlib.suppress(FileNotFoundError):   # another command did it at the same moment
+            part.rename(repo)
 
 
 def make_lab(con, pack, lab_id, title, charter, level, writer, package=None, limit=None):
     """A lab with its charter, judge level and first tasks, and with the package and the money limit of a handover: all of it in one
     transaction, or nothing. Returns (folder, "applied" or "already"). The same call again changes nothing, so a caller that was
     killed simply calls again. A lab of this name with another title, charter or package is refused with a ValueError.
+    The folder is made under a name that only this function uses and gets its own name last, so no other folder is ever removed.
     @relation(SF-PRJ-002, scope=function)"""
-    from . import hips
+    from . import hips, runner
     from ..cli import new_repo
     repo, stage = db.STATE / "projects" / lab_id, getattr(pack, "LAB_STAGE", "0-question")
+    part, key = repo.with_name(f".{lab_id}.partial"), lab_id.split("-")[0]
     order = hashlib.sha256(json.dumps([title, charter, package], sort_keys=True).encode()).hexdigest()
     con.execute("BEGIN IMMEDIATE")
     try:
         if con.execute("SELECT 1 FROM projects WHERE id=?", (lab_id,)).fetchone():
             made = con.execute("SELECT body FROM events WHERE project=? AND kind='project_created' ORDER BY id LIMIT 1", (lab_id,)).fetchone()
-            if not made or json.loads(made["body"]).get("order") != order:
-                raise ValueError(f"project {lab_id} exists, and it was not made with this title, charter and package")
+            first = json.loads(made["body"]).get("order") if made else None
+            if first != order:
+                raise ValueError(f"project {lab_id} exists, and it was not made with this title, charter and package" if first else
+                                 f"project {lab_id} exists. An older version made it, so its charter cannot be compared. Nothing was changed")
             con.execute("COMMIT")
+            in_place(part, repo)
             return repo, "already"
-        if repo.exists():   # no row, so its transaction never ended
-            if not leftover(repo):
-                raise ValueError(f"the folder {repo} exists, but the ledger does not know it. Look at it and move it away")
-            shutil.rmtree(repo)
-        new_repo(repo)
+        if repo.exists():
+            raise ValueError(f"the folder {repo} exists, but the ledger does not know it. Look at it and move it away")
+        if (limit or runner.lab_limit(con, key)) and con.execute("SELECT 1 FROM projects WHERE lab=?", (key,)).fetchone():
+            raise ValueError(f"the name {lab_id} shares its first part, '{key}', with other work, and a money limit counts all of it. Choose another name")
+        if part.exists():
+            shutil.rmtree(part)
+        new_repo(part, name=lab_id)
         now = time.time()
         con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, kind, created) VALUES(?,?,?,?,?,?,?,?,?)",
-                    (lab_id, pack.NAME, lab_id.split("-")[0], title, stage, "exploratory", str(repo), "lab", now))
+                    (lab_id, pack.NAME, key, title, stage, "exploratory", str(repo), "lab", now))
         for kind, body in [("charter", {"text": charter}), *([("package", package)] if package else []), *([("lab_limit", limit)] if limit else [])]:
             con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
                         (lab_id, kind, stage, json.dumps(body), "cli", now))
@@ -116,6 +122,7 @@ def make_lab(con, pack, lab_id, title, charter, level, writer, package=None, lim
         if con.in_transaction:
             con.execute("ROLLBACK")
         raise
+    in_place(part, repo)
     return repo, "applied"
 
 

@@ -192,12 +192,12 @@ def handover(con, team, study, to, limit, note="", lab=None):
 
 
 def new_lab(team, lab, title, charter_file, limit, by, folder=None, sha=None):
-    """Call `factory lab` of another team. {"status": "applied" or "already"}, or "refused" or "busy" with a reason."""
-    p = team_command(team, "lab", lab, "--title", title, "--charter-file", charter_file, "--by", by, "--json", *(["--limit", limit] if limit is not None else []),
+    """Call `factory lab` of another team. {"status": "applied" or "already"}, or "refused", "busy" or "failed" with a reason."""
+    p = team_command(team, "lab", lab, f"--title={title}", "--charter-file", charter_file, "--by", by, "--json", *(["--limit", limit] if limit is not None else []),
                      *(["--package", folder, "--package-sha", sha] if folder else []))
     try:
         res = json.loads(p.stdout.strip().splitlines()[-1])
         assert res["status"] in ("applied", "already", "refused", "busy")
         return res
     except (ValueError, IndexError, KeyError, TypeError, AssertionError):
-        return {"status": "failed", "why": (p.stderr.strip() or p.stdout.strip() or f"exit {p.returncode}")[-400:]}
+        return {"status": "failed", "why": (p.stderr.strip() or p.stdout.strip() or f"exit {p.returncode}").splitlines()[-1][-400:]}
