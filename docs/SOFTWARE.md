@@ -6,7 +6,7 @@ It runs on its own state folder, so the two ledgers never mix.
 
 This page is the reference. For a guided tour with example files, see [the software lab, step by step](software-lab/README.md).
 
-The command is `factory-sw` ([install](../README.md#install)). It is `factory` with `FACTORY_PACK=software` and
+The command is `factory-sw` ([install](INSTALL.md)). It is `factory` with `FACTORY_PACK=software` and
 `FACTORY_STATE=~/.local/share/factory-sw`.
 
 ## Lab and projects

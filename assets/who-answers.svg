@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 604" width="720" height="604" role="img" aria-labelledby="title desc">
+<title id="title">Who answers a question</title>
+<desc id="desc">The owner sets a level in a software lab. Questions above the level come to the owner. AI judges answer the ones at or below it: two advise, a third decides. Some questions come to the owner at any level, and the owner can overrule the judges.</desc>
+<style>
+text{font-family:"Space Grotesk","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:22px}
+.b{font-size:28px;font-weight:700}
+.x{font-size:48px;font-weight:700}
+.bg{fill:#f7ebd6}
+.box{fill:#fffaf0;stroke:#1c2866;stroke-width:2}
+.live{fill:#fffaf0;stroke:#0f6b63;stroke-width:5}
+.need{fill:#b81548;stroke:#b81548;stroke-width:2}
+.k{fill:#1c2866} .g{fill:#4d568a} .n{fill:#b81548} .o{fill:#0f6b63} .on{fill:#ffffff}
+.l{stroke:#1c2866;stroke-width:4;fill:none}
+.ln{stroke:#b81548;stroke-width:4;fill:none}
+.lo{stroke:#0f6b63;stroke-width:12;fill:none}
+.lw{stroke:#4d568a;stroke-width:5;fill:none;stroke-dasharray:3 15;stroke-linecap:round}
+.lk{stroke:#1c2866;stroke-width:12;fill:none}
+.thin{stroke:#b81548;stroke-width:3;fill:none;stroke-dasharray:9 7}
+@media (prefers-color-scheme: dark) {
+.bg{fill:#101215}
+.box{fill:#16191d;stroke:#eceef0;stroke-width:2}
+.live{fill:#16191d;stroke:#6fcfc0;stroke-width:5}
+.need{fill:#ff8566;stroke:#ff8566;stroke-width:2}
+.k{fill:#eceef0} .g{fill:#a1a9b1} .n{fill:#ff8566} .o{fill:#6fcfc0} .on{fill:#1a1020}
+.l{stroke:#eceef0;stroke-width:4;fill:none}
+.ln{stroke:#ff8566;stroke-width:4;fill:none}
+.lo{stroke:#6fcfc0;stroke-width:12;fill:none}
+.lw{stroke:#a1a9b1;stroke-width:5;fill:none;stroke-dasharray:3 15;stroke-linecap:round}
+.lk{stroke:#eceef0;stroke-width:12;fill:none}
+.thin{stroke:#ff8566;stroke-width:3;fill:none;stroke-dasharray:9 7}
+}
+</style>
+<rect class="bg" width="720" height="604"/>
+<text class="b k" x="40" y="56">How important is it?</text>
+<text class="b k" x="430" y="56">Who answers?</text>
+<rect class="box" x="40" y="84" width="350" height="80"/>
+<text class="x k" x="64" y="141">4</text>
+<text class="k" x="120" y="132">cannot be undone</text>
+<rect class="box" x="40" y="176" width="350" height="80"/>
+<text class="x k" x="64" y="233">3</text>
+<text class="k" x="120" y="224">scope or release</text>
+<rect class="box" x="40" y="324" width="350" height="80"/>
+<text class="x k" x="64" y="381">2</text>
+<text class="k" x="120" y="372">one part, can be undone</text>
+<rect class="box" x="40" y="416" width="350" height="80"/>
+<text class="x k" x="64" y="473">1</text>
+<text class="k" x="120" y="464">small and local</text>
+<rect class="need" x="430" y="84" width="250" height="172"/>
+<text class="x on" x="454" y="164">You</text>
+<text class="on" x="454" y="202">decide</text>
+<rect class="box" x="430" y="324" width="250" height="172"/>
+<text class="b k" x="454" y="382">AI judges</text>
+<text class="g" x="454" y="416">two advise,</text>
+<text class="g" x="454" y="444">a third decides</text>
+<path class="thin" d="M40,290 H680"/>
+<rect class="bg" x="200" y="268" width="320" height="44"/>
+<text class="n" x="360" y="298" text-anchor="middle">the line you set: level 2</text>
+<text class="k" x="40" y="540">Some questions come to you at any level.</text>
+<text class="g" x="40" y="572">You can overrule the judges.</text>
+</svg>

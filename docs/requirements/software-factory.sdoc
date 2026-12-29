@@ -877,6 +877,70 @@ STATUS: ACCEPTED
 [[/SECTION]]
 
 [[SECTION]]
+TITLE: Rented machine
+
+[REQUIREMENT]
+UID: SF-REM-001
+TITLE: A rental needs the owner
+STATEMENT: >>>
+A machine shall be rented only after the owner approved a question that names the machine, the highest price, the time limit and what is uploaded, and one approval shall rent at most one machine.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Without a settings file no question can be asked and no machine rented.
+- A task without an approval, with a refused one or with a used one rents nothing.
+- An answer by anybody but the owner is refused, also one that a Claude session relays.
+- A machine that costs more than approved, or whose price or place stays unknown, is deleted before anything is sent.
+- The cost stands in the row of the run, also when the run died. An unknown price counts with the approved one and is marked as an estimate.
+- A result that a stop kept out of the ledger is written later without a second machine, and a restore keeps used approvals used.
+- The key of the provider stands in no error text.
+<<<
+SOURCE: owner request 2026-12-29, one script on a rented GPU
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-REM-002
+TITLE: Only open data goes out
+STATEMENT: >>>
+Only the approved script and the exploration part of data sets from a public host under an open licence shall be sent, and every file shall be compared by checksum on both ways.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Held back data, a restricted licence, a local source and raw recordings of persons are refused.
+- A script or data file that changed after the approval is refused.
+- A file that changes after the comparison is not sent: only the compared copy is.
+- A result file with another checksum or size than the machine named is not stored.
+- Text that the machine sent reaches no record and no reason.
+<<<
+SOURCE: owner request 2026-12-29, one script on a rented GPU
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-REM-003
+TITLE: No machine is left
+STATEMENT: >>>
+Every rented machine shall be deleted after success, failure and timeout, by the cleaner after a crash of the runner, and by itself at the time limit without any contact.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- After success, a script error, a timeout and a stop no machine is left.
+- After a kill of the runner the next reap deletes the machine and records its cost.
+- A machine whose create answer was lost is found by its name and deleted.
+- The program on the machine ends at the time limit without a request.
+- A known machine is deleted also when the provider's list fails, and the owner gets a note about a machine that could not be deleted.
+<<<
+SOURCE: owner request 2026-12-29, one script on a rented GPU
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
 TITLE: Safeguards
 
 [REQUIREMENT]

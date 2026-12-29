@@ -62,7 +62,7 @@
 <text class="s" x="304" y="65">turns it into product cards</text>
 <rect class="box" x="560" y="20" width="200" height="66" rx="12"/>
 <text class="b " x="574" y="46">Product card</text>
-<text class="s" x="574" y="65">one project at a time</text>
+<text class="s" x="574" y="65">starts one project at a time</text>
 <line class="a-human" x1="220" y1="53" x2="288" y2="53" marker-end="url(#ah-human)"/>
 <line class="a" x1="490" y1="53" x2="558" y2="53" marker-end="url(#ah)"/>
 <rect class="grp" x="20" y="116" width="940" height="236" rx="16"/>

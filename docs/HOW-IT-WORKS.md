@@ -1,71 +1,64 @@
 # How it works
 
-The short version and the first figures are in the [README](../README.md#how-it-works). This page has the parts, the rules and the safeguards.
+Vegapunk is one core and the teams that plug into it. This page is the short overview. Each part has a page of its own:
 
-## What happens without you, and what comes to you
+| You want to know | Read |
+|---|---|
+| All parts in one picture | [Architecture](ARCHITECTURE.md) |
+| What the program does with a task, step by step | [What the core does](CORE.md) |
+| When you are asked, and what your answer changes | [Questions to you](HIPS.md) |
+| What a team is, and how to define your own | [Teams](TEAMS.md) |
 
-You write a short charter for a lab. The lab proposes project cards, reviews them and starts the good ones. Each project then goes through its team's stages until it is done. Open questions, such as a scope cut or a design dispute, become **HIPs** (human interaction points): short decision memos with options. In a software lab you set how important a question must be to reach you, and a panel of AI judges answers most of the others. In the research team, a lab head agent plans the next step, and the HIPs go to you. Each decision is recorded and listed in the digest, and you can overrule any of them.
+## From a charter to a result
 
-## Why it works
+1. You write a **charter**: a short text that says what a lab is for. A lab is one team at work on one field or product.
+2. The lab writes **cards**. Each card is an idea for a study or a program. Other agents review them.
+3. An accepted card becomes a **project** with its own git repository. A project is one study or one program.
+4. The project goes through the **stages** of its team. For software these are requirements, design, tests, build, verify and release.
+5. At the end you get a report or a program. The factory publishes nothing.
 
-We do not want one agent to carry a whole project and to judge its own work. So the work is cut up:
-
-- **Short runs, one task each.** An agent gets one task, a fixed set of files it may write and a closed output schema. Then it stops.
-- **State in a ledger, not in a chat.** Every task, run, record, review and decision is a row in one SQLite ledger. The runner owns the state. Agents only propose.
-- **Gates in code.** Tests, checks and builds run in a sandbox, and the runner reads the results. An agent can never say "the tests pass": the JUnit file says it.
-- **Reviews by other agents.** In the software team, a primed reviewer knows the whole project, and an unprimed one gets only the files needed to judge the work. From the build on, a third one looks at the screens. An adjudicator rules on each finding. In the research team, one critic reviews most stages, a second script recalculates the results without seeing the first script or its results (in exploratory studies it may use some of its [intermediate files](OPERATIONS.md#known-limits)), and the final report gets two reviewers and an adjudicator. The access and writing stages have no reviewer. These are AI reviews, not peer review.
-- **The human decides what matters, and nothing else.** Each HIP has an importance from 1 to 4. In software labs, the judge panel answers the small ones. The owner gets the rest.
+You can do other things in the meantime. When the agents cannot go on, or a decision is yours, you get a [question with choices](HIPS.md).
 
 ## The loop of a stage
 
-Most stages run this loop. In the verify stage of the software team, the check comes first:
-
 <p align="center">
-<img src="../assets/stage-loop.svg" width="900" alt="The stage loop: an author agent writes inside its write scope. A deterministic runner check in the sandbox sends failures back as a fix round. On a pass, one critic reviews, or two reviewers and an adjudicator. REVISE starts a new round, ACCEPT opens the gate. When the rounds run out, the runner raises a HIP.">
+<img src="../assets/stage-loop.svg" width="720" alt="An agent works. The program runs the checks. Other agents review the work. Work that is accepted goes to the next stage. Failed or revised work starts a new round while rounds are left. When none is left, the owner gets a question.">
 </p>
 
-A loop has a fixed number of rounds. When they run out, the runner raises a HIP instead of trying forever.
+Most stages follow this loop. The team sets the checks, the reviewers and the number of rounds. Some stages differ: in the software team's verify stage the check comes first, and the research team has no reviewer for data access and writing.
 
-## Safeguards
+## An example from a real study
 
-| What could go wrong | What stops it |
-|---|---|
-| An agent runs a command it should not | Worker agents have no shell. A guard checks every tool call against the run's read and write scope. (Trial subjects in the experiment pack get a shell, inside the sandbox only.) |
-| Two agents write the same file | Write scopes are disjoint, checked at design time and again after each run. |
-| Tests are bent to fit the code | Tests are written and frozen before any code. The runner fails any change to a frozen file. In a software build the implementer can run them, but only the runner's own run counts. |
-| "It works" without proof | Results come from tools: JUnit, the build, a smoke start of the real service, screenshots of named screens. |
-| Code escapes its box | Builds, tests and analyses run in bubblewrap. `/usr` is read-only, there is no home, and the network is off except for installs. |
-| A loop never ends | Rounds are limited. In a software build, the same failure in three checks raises a "stuck" HIP, and after eight checks without a saved version you are asked how to go on. |
-| A reviewer waves things through | An ACCEPT with an open blocker, or with no named check, fails the review's own output check. |
-| The factory acts in the world | The factory never pushes or publishes, and installs nothing on your system. What happens with a result is your decision. Agents do use Claude Code and research agents use the web: see [what leaves the machine](OPERATIONS.md#what-leaves-the-machine). |
-| A report states a number that no analysis gave | The writer puts in markers, and the runner fills in the numbers. A typed digit fails the report. Number words are not checked. |
-| Confirmatory results are tuned after the fact | A pre-registration signed with the owner's key, a holdout the agents never see, and a 1e-9 re-run of every number. A new factory holds these studies until you run `factory lift-hold` ([what is still open](CONFIRMATORY.md#the-hold)). |
+In [a study on predicting how happy people say they are](https://github.com/otherland223/emerald-works/blob/main/studies/b22-new-id-mood-prediction/SUMMARY.md), a second agent wrote its own analysis from the same plan. It got 0.6180 for the main number, and the first script had 0.6228. They had read one rule of the plan differently: which play counts as the first of a person. Two AI agents settled the rule from the plan, and the main number became 0.6180 before the report. The change is small and the conclusion stayed the same. 63 of 512 key numbers still differ, and the study says so.
 
 ## What the core gives and what a team brings
 
 | The core gives every team | A team brings |
 |---|---|
-| One ledger, with task leasing, retries and the reaper | Its stages, in order, with the gate of each |
-| Short agent runs with a guard on every tool call | Its roles: authors and reviewers |
-| Worktrees, write scopes, frozen files, merges | One prompt per role and an output schema per task |
-| The bubblewrap sandbox | The deterministic checks behind each gate (tests, builds, numbers) |
-| Gates: only checks and verdicts recorded by the runner count | Its review rounds and limits, and which earlier stage owns a problem |
-| [HIPs](HIPS.md) (questions to a judge panel or the owner), judge levels, owner answers | Its own tools: data readers, build manifest, trial harness |
-| Digest, costs, supervisor, control plane | |
+| The queue, the ledger, and new tries after a failure | Its stages, and what each one needs |
+| Agents in short runs, each in its own copy of the project | Its roles, with a prompt for each |
+| A guard on every tool call, and a sandbox for code | The files and tools that each role may use |
+| Gates that count only recorded results | The checks behind each gate |
+| [Questions to you](HIPS.md), and your answers carried out | The situations in which it asks |
+| Costs, digest, backup and the web page | Its limits for rounds, and its own tools |
 
-## One set of rules for every team
+[The exact contract](CORE.md#what-the-core-asks-from-a-team), and [where the line is not clean yet](CORE.md#where-the-line-is-not-clean-yet).
 
-A coding agent can also work alone. Here, the software team works under the same rules as every other team:
+Three teams are included: research, software and experiments. The research and software factories each have their own folder and ledger. One web page can show both.
 
-- **Same ledger.** Each task, run, review and decision of a software project is recorded in the same form as in a study.
-- **Same gates.** Code decides when a stage opens, from recorded results. For software: files, a passing check and an accepted review.
-- **Same decisions for you.** Questions arrive in one form, with options and a recommendation. One setting per lab decides which ones the AI judges may answer.
-- **One control plane.** All labs and projects appear on one page. Software and research keep separate state folders, and one page can show both (`extra` in the [settings](../cp/README.md#more-than-one-factory)).
+## Safeguards
 
-## Add a team
+| What could go wrong | What stops it |
+|---|---|
+| An agent runs a command that it should not | Worker agents have no shell. The guard checks every tool call. Agents that are the subject of an experiment get a shell, inside the sandbox only. |
+| Two agents write the same file | Inside a project, one task runs at a time. In a software project, the work packages also have separate files. |
+| Tests are bent to fit the code | In a software project the tests are written first and then frozen. The runner fails any change to a frozen file. |
+| "It works" without proof | Results come from tools: test reports, the build, a start of the real service, screenshots. |
+| Code escapes its box | Builds, tests and analyses run in a sandbox without your home folder. The network is off except for installs. |
+| A loop never ends | Rounds are counted. When they are used up, a question is raised. |
+| A reviewer waves things through | In the software team, an ACCEPT with an open blocker, or one that names no check, is refused. |
+| The factory acts in the world | It never pushes or publishes, and installs nothing on your system. Agents do use Claude Code, and research agents use the web: [what leaves the machine](OPERATIONS.md#what-leaves-the-machine). |
+| A report states a number that no analysis gave | The writer puts in markers, and the program fills in the numbers. A typed digit fails the report. Number words are not checked. |
+| A signed study is changed after the fact | You sign the plan with your key, and the held-back data opens after that. A new factory refuses these studies until you run `factory lift-hold` ([what is still open](CONFIRMATORY.md#the-hold)). |
 
-A team is a new folder `factory/packs/<name>/` with `pack.py` and `prompts/`, plus an import and an entry in `PACKS` in `factory/cli.py`. The core stays as it is.
-
-## Where the line is not clean yet
-
-The data store, the analysis runner and the report builder live in `factory/core/`, but only the research team uses them. The judge panel is part of the core, but only the software team uses it so far. Each team still has its own version of the review rounds.
+These safeguards hold agents. They do not hold a program with your user rights ([known limits](OPERATIONS.md#known-limits)).

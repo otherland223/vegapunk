@@ -4,7 +4,7 @@
 
 # Vegapunk
 
-**AI agents do the work. Code and other agents check it. You decide when they are stuck.**
+**One core for teams of AI agents. Plug in a team, or build your own.**
 
 [![Tests](../../actions/workflows/tests.yml/badge.svg)](../../actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/otherland223/vegapunk)](../../releases)
@@ -13,21 +13,26 @@
 
 </div>
 
-Give an AI agent a long job and it will tell you that it is done. Whether that is true, you have to find out yourself.
-
-Vegapunk is a small factory for such jobs on your own Linux machine. It cuts the work into short tasks and gives each one to a fresh agent. No agent may declare its own work finished: a program runs the checks, and at most stages another agent reviews. When they cannot agree, you get a short question with choices.
+Every team of AI agents needs the same things: a queue, safe places to work, checks, a record, a way to ask you. Vegapunk puts them in one **core**. A **team** is a folder that plugs into it and says who works, in which steps, and what has to be checked. Research, software and experiments are included.
 
 <p align="center">
 <picture>
-<source media="(prefers-color-scheme: dark)" srcset="assets/page-overview-dark.png">
-<img src="assets/page-overview-light.png" width="900" alt="The overview page of the demo. A house in cross-section has one floor for each lab and one room for each stage. Lines lead from ten projects to the desk of the owner. Beside it are the five questions that wait, and the chosen one: give the project Moss in the dark four more rounds, or stop it.">
+<source media="(max-width: 600px)" srcset="assets/core-and-teams-phone.svg">
+<img src="assets/core-and-teams.svg" width="900" alt="One solid core with four sockets. Three team modules of the same shape are plugged in and included today: research, software and experiments. A fourth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.">
 </picture>
 </p>
-<p align="center"><sub>The web page of the factory with the data of the demo. All projects in it are invented.</sub></p>
 
-**What it has caught.** In [one published study](https://github.com/otherland223/emerald-works/blob/main/studies/b22-new-id-mood-prediction/SUMMARY.md), about predicting how happy people say they are, a second agent wrote its own analysis from the same plan and got 0.6180 for the main number. The first script had 0.6228. They had read one rule of the plan differently: which play counts as the first of a person. Two AI agents settled the rule from the plan, and the main number became 0.6180 before the report. The change is small and the conclusion stayed the same. 63 of 512 key numbers still differ, and the study says so.
+It runs on your own Linux machine with [Claude Code](https://code.claude.com/docs/en/overview). You give a team a short charter. A web page draws the factory as a house and shows what waits for you: each floor is a lab, each room is a stage, and the desk at the top is yours.
 
-**What it has made so far.** Six of the exploratory studies in [Emerald Works](https://github.com/otherland223/emerald-works), each with its open limits. (The seventh study there ran outside the factory.) The software team has not released a real project yet.
+<p align="center">
+<picture>
+<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-house-phone-dark.png">
+<source media="(max-width: 600px)" srcset="assets/page-house-phone-light.png">
+<source media="(prefers-color-scheme: dark)" srcset="assets/page-house-dark.png">
+<img src="assets/page-house-light.png" width="820" alt="The house of the demo: a drawing of the whole factory. Each of five labs has a floor, and each stage of the work is a room. Projects stand in the room of their stage. Lines lead from ten projects to the desk of the owner at the top: five wait for an answer, five are being worked on.">
+</picture>
+</p>
+<p align="center"><sub>From the demo. All projects are invented.</sub></p>
 
 ## Try the demo
 
@@ -38,121 +43,114 @@ git clone https://github.com/otherland223/vegapunk.git && cd vegapunk
 node cp/demo/demo.ts        # then open http://demo.localhost:7499
 ```
 
-You see the page above with 22 invented projects in five labs. Click a project, read a question, open a finished one. Your answers are not saved. Ctrl+C stops the demo and removes its data. If the port is in use, add `--port=8000` and open that one.
+You see 22 invented projects in five labs. A *lab* is one team at work on one field or product. Click a project, read a question, open a finished one. Your answers are not saved. Ctrl+C stops the demo and removes its data. If the port is in use, add `--port=8000` and open that one.
 
-## The idea
+## Included teams
 
-- **Short tasks.** A new agent for each task, with a list of files that it may write.
-- **Checks in code.** An agent cannot say "the tests pass". The program runs them and reads the result.
-- **Review by other agents.** They can send work back. These are AI reviews, not peer review.
-- **Limits.** Rounds are counted. When they are used up, you are asked.
-- **A record of everything.** Tasks, runs, reviews, decisions and costs stand in one database, the *ledger*. A crash loses at most the tasks that were running.
-- **No publishing.** The factory pushes and publishes nothing. But its agents use Claude Code, so what they read goes to Anthropic, and research agents search the web.
+| Team | From | To | State today |
+|---|---|---|---|
+| [**Research**](factory/packs/research/README.md) | a question | a checked report on open data | Six studies are published in [Emerald Works](https://github.com/otherland223/emerald-works), all exploratory. No study with a plan signed in advance is finished |
+| [**Software**](factory/packs/software/README.md) | a product brief | a tested release | Passes its whole life cycle in the tests, with a fake `claude`. No real product is released yet |
+| [**Experiments**](factory/packs/experiment/README.md) | a design for a trial with AI agents | a graded data set | Pilots have run. No data set is exported yet. It works inside the research factory, and commands start its steps |
 
-None of this depends on the kind of work. So there is one **core**, and **teams** plug into it:
+One real result, from [a study of the research team](https://github.com/otherland223/emerald-works/blob/main/studies/c39-agent-message-counts/SUMMARY.md): do AI agents of different vendors write different numbers of messages? On 24 benchmark problems, claude-sonnet-4 and o3 stayed within a factor of 1.5 of each other, averaged over two prompts. For a third model the two prompts did not agree. The study calls its own evidence weak.
+
+The page of a lab shows how its team works: who does what, what is checked, and when you are asked.
 
 <p align="center">
-<img src="assets/core-and-labs.svg" width="900" alt="The core holds the ledger, the program that starts agents, the guard and sandbox, the checks, and the questions to the owner. The research, software and experiment teams plug into it, and a new team can plug in the same way.">
+<picture>
+<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-plan-phone-dark.png">
+<source media="(max-width: 600px)" srcset="assets/page-plan-phone-light.png">
+<source media="(prefers-color-scheme: dark)" srcset="assets/page-plan-dark.png">
+<img src="assets/page-plan-light.png" width="900" alt="The plan of a software lab. Its six stages stand side by side, from requirements to release. Each column says who works, which program check must pass, which other agents review, how many rounds there are and when the owner is asked. Four projects stand at their stage: one waits for the owner, two are released and one ended early. Arrows show to which earlier stages work can go back.">
+</picture>
 </p>
 
-| Team | Makes | State |
-|---|---|---|
-| **Research** | Studies on open data, from the question to a checked report | Exploratory studies are finished and published. No confirmatory study (plan signed before the held-back data opens) is finished |
-| **Software** | A program from a product brief: requirements, design, tests, build, check, release | Passes its whole life cycle in the tests with a fake `claude`. [One requirement followed to the release](docs/software-lab/trace.md) |
-| **Experiments** | Controlled trials with AI agents, graded by hidden tests | Pilots have run. No data set has been exported |
+`bin/factory teams` lists the teams and their steps in the terminal. [Follow one requirement through the software team](docs/software-lab/trace.md), from the brief to the release.
 
-A *lab* is one team at work on one field or product. You write its short charter, and it proposes projects. [What the core gives, what a team brings, and where the line is not clean yet](docs/HOW-IT-WORKS.md#what-the-core-gives-and-what-a-team-brings).
+## Your own team
 
-## What you do
+A team is one folder. Copy the example, and the command line finds it. No file of the core changes, and a test proves that.
 
-You write the charter, and you answer questions. In the research and experiment teams each one says what happened, what every choice does, and what happens if you do nothing:
+```sh
+cp -r docs/examples/translation factory/packs/translation
+bin/factory teams check
+```
+
+| In the folder | Says |
+|---|---|
+| `pack.py` | the steps, roles, checks and limits that the core runs, in Python |
+| `prompts/` | what each agent is told |
+| `team.toml` | the same team, described for people and for the web page |
+
+For the included teams, tests compare the description with the code. [Make your own team, step by step](docs/TEAMS.md).
+
+## What the core does
+
+<p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="assets/architecture-phone.svg">
+<img src="assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter and answers go in through the terminal or the web page, questions come out. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Research, software and experiment teams plug into the core from the left with the same connector, and a fourth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for research agents, and an optional trace export.">
+</picture>
+</p>
+
+- **Runs agents.** A new agent for each task, with its own copy of the project and a list of files that it may write.
+- **Guards them.** Every tool call is checked before it happens. Code runs in a sandbox.
+- **Requires checks.** A step ends when its checks have passed. The program runs them and reads the result, so an agent cannot just say that the tests pass.
+- **Asks you.** When a decision is yours or the rounds are used up, you get a question with choices.
+- **Records everything.** Tasks, runs, reviews, decisions and costs stand in one database, the *ledger*. After a crash the work goes on from there.
+
+It pushes and publishes nothing. But its agents use Claude Code, so what they read goes to Anthropic, and research agents search the web.
+
+[The core in detail](docs/CORE.md) follows one task from the queue to the ledger. [Architecture](docs/ARCHITECTURE.md) explains the picture. A few research parts still live in the core folder, and [this list](docs/CORE.md#where-the-line-is-not-clean-yet) names them.
+
+## When you are asked
+
+We call such a question a HIP, a human interaction point. It says what happened, what you can choose, and, if the program has a basis for it, what it recommends. In a software lab you also set how important a question must be to reach you. A panel of AI judges answers the others, and you can overrule them.
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-question-dark.png">
-<img src="assets/page-question-light.png" width="460" alt="A question of the demo. Four reviews in a row asked for changes at the analysis. The choices are: allow four more rounds, which is recommended and costs about 4 dollars a round, or stop the project, which keeps all records. If you do nothing, the study waits.">
+<img src="assets/page-question-light.png" width="440" alt="A question of the demo. Reviewers asked for changes to an analysis six times in a row. The choices are: allow six more rounds, which is recommended, or stop the project, which keeps all records. If you do nothing, the study waits.">
 </picture>
 </p>
 
-We call such a question a HIP, a human interaction point. In a software lab you set how important a question must be to reach you, and a panel of AI judges answers the others. You can overrule every answer. [How questions reach you](docs/HIPS.md).
-
-[The page itself](cp/README.md) has no dependencies and shows every project, run, cost and report. Its drawing can be changed too: 14 come with it, and [a new one is a folder with one file](cp/views/README.md).
-
-## How it works
-
-<p align="center">
-<img src="assets/how-it-works.svg" width="900" alt="A lab writes cards. A review accepts some. Each accepted card becomes a project with its own git repo. Its stages write to the ledger. An open question becomes a HIP. In software labs a judge panel answers the less important ones, and the owner answers the rest. The answer goes back to the stages.">
-</p>
-
-[The rules, and what stops which fault](docs/HOW-IT-WORKS.md). For software, [eleven AI roles](docs/software-lab/README.md#the-team) build one product, and none of them checks its own work.
+[Human interaction points in detail](docs/HIPS.md): every cause, who answers, what an answer changes, and two complete examples.
 
 ## Compared with other agent factories
 
-Most of this is the usual pattern: small tasks, isolated agents, checks in code, a separate reviewer, a person at the gate. The research team combines four more parts:
+| | Vegapunk | Gas City | EvoScientist | Claude Code alone |
+|---|---|---|---|---|
+| Comes ready for | research, software, partly experiments | software | research | software, web research |
+| Your own team | yes, a folder with Python and prompts | yes, a folder without code | partly, skill files | yes, agent files and scripts |
+| Agents at once in one project | one | 20 to 30 (Gas Town) | several, number not stated | 16 by default |
+| A program checks each tool call | yes | not stated | partly, shell commands | optional |
+| Tests locked before the code | yes, software | not stated | not stated | not stated |
+| Another agent reviews | yes, most stages | yes | optional | optional |
+| AI answers smaller questions | yes, software, you set the level | yes (Gas Town) | not stated | tool calls only |
+| Several machines or cloud | no | yes | no | yes, cloud |
+| Models from several vendors | no | yes | yes | no |
+| Opens pull requests | no | yes | not stated | yes |
 
-- **A second calculation.** Another agent writes its own analysis without seeing the first results. In exploratory studies its script may use some intermediate files of the first one.
-- **Numbers that can be traced.** A result typed in digits fails the build.
-- **Signed plans.** In a confirmatory study, held-back data opens only after you sign the plan.
-- **A test for the reviewers.** Texts with planted faults can measure hits and false alarms. No score is published yet.
+A core with plug-in teams is not new (Gas City has it), and neither are agents for research (EvoScientist). In the eight systems we compared, we did not find one core with a full team for research and one for software, or tests that are locked before the code is written. Vegapunk is small in scale, and we have not measured that it works better than one agent with good tests.
 
-None of these ideas is new. Clinical trials calculate twice, and other research agents trace numbers or fix plans first. What is offered here is the combination, in code that you can read. We have not measured that it gives better results than one agent with good tests.
-
-[The full comparison](docs/COMPARISON.md): nine sources (fourteen pages), building block by building block, related work, and what is not proven.
+[All 51 features, eight other systems, with sources](docs/COMPARISON.md) (December 2026).
 
 ## Install
 
 > [!IMPORTANT]
-> This is an early version for one owner on one Linux machine, not a product. Expect sharp edges, and changes in commands and files. Real runs use your Claude account. **There is no spending limit until you [set one](docs/OPERATIONS.md#cost-limits).**
+> This is an early version for one owner on one Linux machine, not a product. Expect changes in commands and files. Real runs use your Claude account. **There is no spending limit until you [set one](docs/OPERATIONS.md#cost-limits).**
 
-You need Linux with systemd user units. On Ubuntu 24.04, first the system packages and Node:
-
-```sh
-sudo apt update && sudo apt install -y git curl python3 openssh-client poppler-utils
-curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt install -y nodejs
-```
-
-Then the repository (skip the first line if you are in its folder), a newer bubblewrap for the sandbox, uv, and Claude Code in the version that the factory was tested with:
-
-```sh
-git clone https://github.com/otherland223/vegapunk.git && cd vegapunk
-docs/ubuntu/bubblewrap.sh
-curl -LsSf https://astral.sh/uv/install.sh | sh
-curl -fsSL https://claude.ai/install.sh | bash -s "$(sed -n 's/^CLAUDE_VERSION = "\([0-9.]*\)".*/\1/p' factory/core/runner.py)"
-mkdir -p ~/.local/bin && ln -s "$PWD/bin/factory" "$PWD/bin/factory-sw" "$PWD/cp/factory-cp" ~/.local/bin/
-```
-
-Open a new terminal, so that `~/.local/bin` is on your `PATH`. Start `claude` once to log in. Then:
-
-```sh
-factory --version
-factory env                # research team: builds the analysis environment (about 350 MB on disk)
-factory selfcheck --quick  # says what is missing
-```
-
-Claude Code updates itself, and the factory refuses a version that it was not tested with. [Keep the tested version](docs/INSTALL.md) before you start real work. The same page has other systems, the services and what the software team needs in addition.
-
-## First steps with a software lab
-
-The software team also needs StrictDoc and a headless Chromium ([two commands](docs/INSTALL.md#for-the-software-team)). The third line below starts real agents:
-
-```sh
-factory-sw lab labT --title "Lab T" --charter-file labs/example-charter.md --judge-level 2
-factory-sw view points      # the questions that wait for you
-factory-sw pilot            # works until everything is done or waits for you
-factory-sw answer RECORD "OPTION" --writer owner:cli --source terminal   # both stand in the list of questions
-cat "$(factory-sw digest)"  # what happened, what it cost, what was decided for you
-```
-
-The [example charter](labs/example-charter.md) asks for Tool Shelf, the small service of the [walk through](docs/software-lab/README.md).
+It needs Linux with systemd, Python, Node, bubblewrap and Claude Code. [Install it step by step](docs/INSTALL.md), then [start your first software lab](docs/INSTALL.md#first-steps-with-a-software-lab).
 
 ## Docs
 
-**Start here:** [How it works](docs/HOW-IT-WORKS.md) · [Questions to you](docs/HIPS.md) · [Install](docs/INSTALL.md) · [The software lab, step by step](docs/software-lab/README.md) · [The web page](cp/README.md) · [Comparison](docs/COMPARISON.md)
+**Start here:** [How it works](docs/HOW-IT-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [The core](docs/CORE.md) · [Teams](docs/TEAMS.md) · [Human interaction points](docs/HIPS.md) · [Install](docs/INSTALL.md) · [The web page](cp/README.md) · [Comparison](docs/COMPARISON.md)
 
-**Reference:** [Running the research factory](docs/OPERATIONS.md) · [Software factory](docs/SOFTWARE.md) · [Confirmatory studies](docs/CONFIRMATORY.md) · [Safety of long runs](docs/HARDENING.md) · [Checkpoints](docs/CHECKPOINTS.md) · [Daily oversight](docs/OVERSIGHT.md) · [Views](cp/views/README.md) · [Development](docs/DEVELOPMENT.md) · [Requirements](https://otherland223.github.io/vegapunk/requirements/) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
+**Reference:** [Rented GPU and hosting](docs/RENTED-GPU.md) · [Running the research factory](docs/OPERATIONS.md) · [Software factory](docs/SOFTWARE.md) · [Confirmatory studies](docs/CONFIRMATORY.md) · [Safety of long runs](docs/HARDENING.md) · [Checkpoints](docs/CHECKPOINTS.md) · [Daily oversight](docs/OVERSIGHT.md) · [Views](cp/views/README.md) · [Development](docs/DEVELOPMENT.md) · [Requirements](https://otherland223.github.io/vegapunk/requirements/) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## How it was made
 
-One person, the PI, set the goals, made the decisions and tested. AI agents (Claude Code) wrote the code, the requirements and this page. Before publication, AI reviewers read it in seven rounds. They found, among other things, that this page said "nothing leaves the machine", which was false, and that a very slow name server could get a web request past the guard. Both are repaired.
+One person set the goals, made the decisions and tested. AI agents (Claude Code) wrote the code, the requirements and this page.
 
 Licence: [MIT](LICENSE). The control plane brings a copy of Mermaid with [its own MIT licence](cp/static/vendor/MERMAID-LICENSE.txt) and the font Space Grotesk under the [Open Font License](cp/static/fonts/space-grotesk-OFL.txt).

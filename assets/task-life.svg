@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 810" width="720" height="810" role="img" aria-labelledby="title desc">
+<title id="title">The life of one task</title>
+<desc id="desc">A task waits in a queue. An agent works on it in its own copy. The program checks the result. An accepted change goes into the project. A failed task is tried again, and when no try is left, or a rule was broken, the owner gets a question. The ledger keeps every try, passed or failed, with its time and cost.</desc>
+<style>
+text{font-family:"Space Grotesk","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:22px}
+.b{font-size:28px;font-weight:700}
+.x{font-size:48px;font-weight:700}
+.bg{fill:#f7ebd6}
+.box{fill:#fffaf0;stroke:#1c2866;stroke-width:2}
+.live{fill:#fffaf0;stroke:#0f6b63;stroke-width:5}
+.need{fill:#b81548;stroke:#b81548;stroke-width:2}
+.k{fill:#1c2866} .g{fill:#4d568a} .n{fill:#b81548} .o{fill:#0f6b63} .on{fill:#ffffff}
+.l{stroke:#1c2866;stroke-width:4;fill:none}
+.ln{stroke:#b81548;stroke-width:4;fill:none}
+.lo{stroke:#0f6b63;stroke-width:12;fill:none}
+.lw{stroke:#4d568a;stroke-width:5;fill:none;stroke-dasharray:3 15;stroke-linecap:round}
+.lk{stroke:#1c2866;stroke-width:12;fill:none}
+.thin{stroke:#b81548;stroke-width:3;fill:none;stroke-dasharray:9 7}
+@media (prefers-color-scheme: dark) {
+.bg{fill:#101215}
+.box{fill:#16191d;stroke:#eceef0;stroke-width:2}
+.live{fill:#16191d;stroke:#6fcfc0;stroke-width:5}
+.need{fill:#ff8566;stroke:#ff8566;stroke-width:2}
+.k{fill:#eceef0} .g{fill:#a1a9b1} .n{fill:#ff8566} .o{fill:#6fcfc0} .on{fill:#1a1020}
+.l{stroke:#eceef0;stroke-width:4;fill:none}
+.ln{stroke:#ff8566;stroke-width:4;fill:none}
+.lo{stroke:#6fcfc0;stroke-width:12;fill:none}
+.lw{stroke:#a1a9b1;stroke-width:5;fill:none;stroke-dasharray:3 15;stroke-linecap:round}
+.lk{stroke:#eceef0;stroke-width:12;fill:none}
+.thin{stroke:#ff8566;stroke-width:3;fill:none;stroke-dasharray:9 7}
+}
+</style>
+<rect class="bg" width="720" height="810"/>
+<path class="l" d="M215,140 V174"/>
+<polygon class="k" points="215,188 203,170.0 227,170.0"/>
+<path class="l" d="M215,290 V324"/>
+<polygon class="k" points="215,338 203,320.0 227,320.0"/>
+<path class="l" d="M215,470 V504"/>
+<polygon class="k" points="215,518 203,500.0 227,500.0"/>
+<path class="l" d="M215,620 V654"/>
+<polygon class="k" points="215,668 203,650.0 227,650.0"/>
+<rect class="box" x="40" y="40" width="350" height="100"/>
+<text class="b k" x="64" y="84.0">Queue</text>
+<text class="g" x="64" y="116.0">The oldest task goes first</text>
+<rect class="live" x="40" y="190" width="350" height="100"/>
+<text class="b o" x="64" y="234.0">An agent works</text>
+<text class="g" x="64" y="266.0">In its own copy</text>
+<rect class="box" x="40" y="340" width="350" height="130"/>
+<text class="b k" x="64" y="399.0">The program checks</text>
+<text class="g" x="64" y="431.0">Not the agent</text>
+<rect class="box" x="40" y="520" width="350" height="100"/>
+<text class="b k" x="64" y="564.0">Accepted</text>
+<text class="g" x="64" y="596.0">The change goes in</text>
+<rect class="box" x="40" y="670" width="640" height="100"/>
+<text class="b k" x="64" y="714.0">Ledger</text>
+<text class="g" x="64" y="746.0">Every try, passed or failed, with its time and cost</text>
+<path class="l" d="M390,368 H440 V90 H408"/>
+<polygon class="k" points="392,90 410.0,78 410.0,102"/>
+<text class="b k" x="464" y="196">Failed:</text>
+<text class="k" x="464" y="230">try again.</text>
+<text class="k" x="464" y="260">Tries are counted.</text>
+<path class="ln" d="M390,440 H462"/>
+<polygon class="n" points="478,440 460.0,428 460.0,452"/>
+<rect class="need" x="480" y="385" width="200" height="110"/>
+<text class="b on" x="504" y="434.0">You</text>
+<text class="on" x="504" y="466.0">get a question</text>
+<text class="n" x="480" y="530">No tries left,</text>
+<text class="n" x="480" y="560">or a rule broken</text>
+</svg>

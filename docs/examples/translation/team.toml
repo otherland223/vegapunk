@@ -1,0 +1,69 @@
+name = "translation"
+purpose = "Translate one text without losing or adding anything."
+modes = ["exploratory"]
+ends = { exploratory = "reported" }
+starts_with = ["charter", "card"]
+
+[limits.rounds]
+meaning = "translations of one text. Then the owner is asked"
+value = 3
+
+[lab]                                 # code alone: it turns the charter into one card, and the card becomes the project
+takes = ["charter"]
+code = ["on_lab_created", "spawn_candidates"]
+
+[[steps]]
+id = "0-translate"
+label = "Translate"
+work = ["translate", "compare"]
+takes = ["card"]
+makes = ["translation"]
+files = ["translation.md"]
+checks = ["comparison"]
+hands_over = ["translation"]
+
+[[steps]]
+id = "1-review"
+label = "Review"
+work = ["review"]
+takes = ["card", "translation"]
+verdict = "ACCEPT"
+
+[[back]]
+from = ["0-translate"]
+by = ["compare"]
+when = "a paragraph is missing"
+limit = "rounds"
+code = "again"
+
+[[back]]
+from = ["1-review"]
+to = "0-translate"
+by = ["review"]
+when = "the critic says REVISE"
+limit = "rounds"
+code = "again"
+
+[[questions]]
+id = "rounds_used"
+when = "three translations were not good enough"
+code = "again"
+
+[roles.translate]
+as = "translator"
+prompt = "prompts/translate.md"
+tools = ["Read", "Write"]
+writes = ["translation.md"]
+records = ["translation"]
+
+[roles.compare]
+as = "runner"
+program = "compare_task"
+records = ["comparison"]
+
+[roles.review]
+as = "critic"
+reviews = true
+prompt = "prompts/review.md"
+tools = ["Read"]
+records = ["verdict"]
