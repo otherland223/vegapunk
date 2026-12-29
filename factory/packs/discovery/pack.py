@@ -135,7 +135,7 @@ def reviews(con, project):
 
 # ---- the lab: one charter, one card, one study --------------------------------------------------------------------------
 
-POINTS = re.compile(r"\b(questions?|starting points?|fragen|ausgangspunkte|startpunkte)\b", re.I)
+POINTS = re.compile(r"\b(questions?|starting points?|fragen|ausgangspunkte|startpunkte|(?:to|must|should) (?:find out|answer)|herausfinden)\b", re.I)
 LIMITS = re.compile(r"\b(limits?|constraints?|non-goals?|grenzen|vorgaben)\b", re.I)
 ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s+(.*)")
 
@@ -262,7 +262,7 @@ def owner_note(con, project):
 
 # ---- what a result must be ----------------------------------------------------------------------------------------------
 
-URL = re.compile(r"https?://[^\s<>\"'`|\\{}^@]{3,280}")
+URL = re.compile(r"(?=.{11,290}$)https?://[^\s<>\"'`|\\{}^@/?#]+(?:[/?#][^\s<>\"'`|\\{}^]*)?")   # an @ belongs into a path (a package version), never before the host
 
 
 def address(url):
