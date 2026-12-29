@@ -19,14 +19,14 @@ import { Model, STAGES, stageWord, type Card, type Kind, type Proj } from "./mod
 import { ago, alive, atWork, failures, lastRuns, runTable, sinceAccepted, spent, verdictOf, type Seen } from "./now.ts";
 import { pace, type Pace } from "./pace.ts";
 import { level, levelSide, LEVELS, list, resultSide, results, shelf } from "./results.ts";
-import { questionOf, REVIEWED, rows, said, lastTests, type Row } from "./rows.ts";
+import { questionOf, REVIEWED, rows, said, lastTests, unanswered, type Row } from "./rows.ts";
 import { dayStart, ENDED, firstLine, PAUSED, sumCost } from "./stats.ts";
 import { about, brief1, context, doc, docBody } from "./story.ts";
 import { atIdeas, studies, studyRows } from "./studies.ts";
 import { chart, facts, points, report, type Fact } from "./study.ts";
 import * as W from "./way.ts";
 import { langfuse } from "./config.ts";
-import { book, PERIODS, since, type Paid } from "./money.ts";
+import { average, book, bought, PERIODS, since, type Paid } from "./money.ts";
 import { homeMoney, labMoney, moneyPage, projectMoney } from "./moneypage.ts";
 import { choice, keep, MOST, pick, place, preview, VIEWS } from "./catalog.ts";
 import { questions } from "./questions.ts";
@@ -92,7 +92,7 @@ export class Pages {
 
   fragment(name: string, chosen = "", favourites = ""): string | null {
     const f: Record<string, () => string> = { status: () => this.bar(), alarm: () => this.alarm(this.views()), notes: () => this.notesBody(), start: () => this.start(this.views()), since: () => this.sinceBody(this.views()),
-      bystate: () => this.studyList("state"), bylab: () => this.studyList("lab"), shelf: () => shelf(this.rows()), list: () => list(this.rows()), questions: () => questions(this.front()), ...this.parts(), views: () => this.shelfOfViews(chosen, favourites) };
+      bystate: () => this.studyList("state"), bylab: () => this.studyList("lab"), shelf: () => this.grades(), list: () => list(this.rows()), questions: () => questions(this.front()), ...this.parts(), views: () => this.shelfOfViews(chosen, favourites) };
     return Object.hasOwn(f, name) ? f[name]() : null;
   }
   // the parts of Home beside the drawing
@@ -214,7 +214,7 @@ export class Pages {
     const note = pt.record ? (opts.length ? `<details data-key="${esc(key)}-add"${e.hint && !w ? " open" : ""}><summary>Add a note</summary>${e.hint && !w ? `<p>${esc(e.hint)}</p>` : ""}<div class="opts"><input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(title)}" placeholder="Sent with your answer"></div></details>`
       : `<div class="opts"><input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(title)}" placeholder="Your note"><button data-action="answer" data-free data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${f}>Close with this note</button></div>`) : "";
     const seen = e.facts.length ? `<ul class="seen${page ? " rows2" : ""}">${e.facts.map((x) => `<li><b>${esc(x.what)}</b>${x.got ? `<span>${esc(x.got)}</span>` : ""}</li>`).join("")}</ul>` : "";
-    return wrap(title, `${text}${none}`, own + task, `${silent && opts.length ? `<p class="mut">The ledger does not say what ${opts.length === 1 ? "this choice does or costs" : "these choices do or cost"}.</p>` : ""}${!e.best && e.reason ? `<p><b>No recommendation.</b> ${esc(e.reason)}</p>` : ""}${e.nothing ? `<p><b>If you do nothing:</b> ${esc(e.nothing)}</p>` : ""}${pt.sign_command ? `<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code>` : ""}${
+    return wrap(title, `${text}${none}`, own + task, `${silent && opts.length ? `<p class="mut">The factory did not record what ${opts.length === 1 ? "this choice does or costs" : "these choices do or cost"}.</p>` : ""}${!e.best && e.reason ? `<p><b>No recommendation.</b> ${esc(e.reason)}</p>` : ""}${e.nothing ? `<p><b>If you do nothing:</b> ${esc(e.nothing)}</p>` : ""}${pt.sign_command ? `<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code>` : ""}${
       c.repeats.length ? `<p class="mut">An answer also closes ${c.repeats.length === 1 ? "one older copy" : `${c.repeats.length} older copies`} of this question.</p>` : ""}${opts.length ? "" : note}`, `${opts.length ? note : ""}${this.direction(v.m, pt, key, w?.example)}${e.folds.map(fold).join("")}`, seen);
   }
 
@@ -266,8 +266,8 @@ export class Pages {
   }
   foot(vs: View[]): string {
     const lab = vs.filter((v) => ["research", undefined].includes(v.m.views.overview?.pack)), done = lab.reduce((a, v) => a + v.projects.filter((p) => p.belt === "r" && p.state === "done").length, 0), live = this.openNotes().filter((x) => x.pt.live).length, gone = this.models.reduce((a, m) => a + m.retired().size, 0);
-    const paid = lab.reduce((a, v) => a + v.m.one("SELECT COALESCE(SUM(u.cost_usd), 0) AS s FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE COALESCE(p.kind, '')!='experiment'").s, 0);
-    return `${done ? `A finished report has cost about ${dollars(paid / done)} on average, with lab work and stopped projects included. ` : ""}${this.main.words.foot ? `${esc(this.main.words.foot)} ` : ""}${live ? `<a href="/notes">${plural(live, "older note")}</a> ${live === 1 ? "is" : "are"} still open.` : `<a href="/notes">Older notes</a>`}${gone ? ` ${plural(gone, "entry", "entries")} of a test accident ${gone === 1 ? "is" : "are"} not shown. Their cost is in the totals.` : ""} <span class="nb">Picture of the factory: <button type="button" class="ln" data-save="png">PNG</button>, <button type="button" class="ln" data-save="svg">SVG</button></span>`;
+    const t = done ? bought(book(lab)).find((x) => x.team === "research") : undefined;   // the same average as on the page Money
+    return `${t?.items.length ? `A finished study has cost <a href="/money#bought">${dollars(average(t).all)} on average</a>, with stopped projects and work outside projects. ` : ""}${this.main.words.foot ? `${esc(this.main.words.foot)} ` : ""}${live ? `<a href="/notes">${plural(live, "older note")}</a> ${live === 1 ? "is" : "are"} still open.` : `<a href="/notes">Older notes</a>`}${gone ? ` ${plural(gone, "entry", "entries")} of a test accident ${gone === 1 ? "is" : "are"} not shown. Their cost is in the totals.` : ""} <span class="nb">Picture of the factory: <button type="button" class="ln" data-save="png">PNG</button>, <button type="button" class="ln" data-save="svg">SVG</button></span>`;
   }
 
   // a page in the frame: the views on the left, the chosen study on the right. The address names both.
@@ -316,9 +316,14 @@ export class Pages {
   notes(): string { return this.page("Older notes", `<div class="top"><div><h1>Older notes</h1><p>Old questions and messages. No project that is under way waits for them.</p></div></div><div class="notes" data-frag="/frag/notes">${this.notesBody()}</div>`); }
 
   // ---------- results ----------
+  jobLab(key: string): boolean { return !!key && this.models.some((m) => m.partOf?.(key)); }   // made for one job of a project with several teams: no standing lab, so it has no colour here
+  grades(vs = this.views(), rs = this.rows(vs)): string {
+    const labs = blocksOf(vs), seen = new Map<string, string>();
+    return shelf(rs, (r) => { let t = seen.get(r.lab); if (t === undefined) seen.set(r.lab, (t = labs.some((l) => l.name === r.lab) && !this.jobLab(r.labKey) ? tone(labs, r.lab) : "")); return t; });
+  }
   results(view = "", study = ""): string {
     const vs = this.views(), rs = this.rows(vs), got = results(rs), d = this.front(vs, rs), id = this.find(study, got, { live: [], rooms: [] }), first = LEVELS.flatMap((l) => got.filter((r) => level(r) === l.key))[0]?.id || "level:open";
-    return this.framed("Results", "/results", { label: "View of the results", view, study: d.live.some((s) => s.id === id) ? "" : id, first, views: [{ id: "shelf", name: "Shelf", frag: "/frag/shelf", html: shelf(rs) }, { id: "list", name: "List", frag: "/frag/list", html: list(rs), list: true }] }, vs);
+    return this.framed("Results", "/results", { label: "View of the results", view, study: d.live.some((s) => s.id === id) ? "" : id, first, views: [{ id: "shelf", name: "By grade", frag: "/frag/shelf", html: this.grades(vs, rs) }, { id: "list", name: "List", frag: "/frag/list", html: list(rs), list: true }] }, vs);
   }
 
   // a study that ran outside the factory, on the same kind of page
@@ -381,7 +386,7 @@ export class Pages {
     const box = (label: string, head: string, why: string, more: string, fs: Fact[], plain = false, fig = pic) => this.answer(label, head, why, more, fig, fs, plain, ["done", "stop"].includes(p.state) ? ' id="now"' : "");
     if (p.state === "done" && p.belt !== "e") {
       const res = said(m, p), ok = res.ok, soft = p.belt === "s", last = soft ? lastTests(m, id) : null, k = check(m, id), stale = !ok && w.answer ? `<p class="mut">${REVIEWED}</p>` : "";
-      const fs: Fact[] = [...(soft ? [["Tests", last ? `${num(last.passed)} of ${num(last.n)} passed` : "Not recorded", last ? `In the last full check, ${longDay(last.t)}` : ""] as Fact] : p.belt === "d" ? [["It recommends", esc(brief1(m, id).choice || "Not recorded"), "You decide, not the team"] as Fact] : [["Evidence", strength(ok ? w.evidence : ""), ok ? "Exploratory, not yet confirmed" : ""], ["Main number", k ? (k.value === null ? "No value" : figureText(k.value)) : "Not recorded", k ? `${esc(k.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()))}. ${CHECKED[k.state]}. ${ok && w.check ? `All: ${esc(w.check)}` : k.n ? `${num(k.ok)} of ${num(k.n)} numbers matched` : ""}` : esc((ok && w.check) || "")]] as Fact[]), work];
+      const fs: Fact[] = [...(soft ? [["Tests", last ? `${num(last.passed)} of ${num(last.n)} passed` : "Not recorded", last ? `In the last full check, ${longDay(last.t)}` : ""] as Fact] : p.belt === "d" ? [["It recommends", esc(brief1(m, id).choice || "Not recorded"), "You decide, not the team"] as Fact] : [unanswered(res.outcome) ? ["Evidence", "No answer", "The question is still open"] : ["Evidence", strength(ok ? w.evidence : ""), ok ? "Exploratory, not yet confirmed" : ""], ["Main number", k ? (k.value === null ? "No value" : figureText(k.value)) : "Not recorded", k ? `${esc(k.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()))}. ${CHECKED[k.state]}. ${ok && w.check ? `All: ${esc(w.check)}` : k.n ? `${num(k.ok)} of ${num(k.n)} numbers matched` : ""}` : esc((ok && w.check) || "")]] as Fact[]), work];
       return ok ? box(soft ? "What it does" : "Answer", w.answer!, w.why || "", read, fs) : res.plain ? box(`${res.open ? "The question stayed open" : soft ? "What it does" : "Answer"}, from the report`, res.plain, "", stale + read, fs, true) : box(soft ? "Released" : "Finished", res.text, "", read, fs);
     }
     if (p.state === "stop") {
@@ -493,7 +498,7 @@ export class Pages {
   }
   labResults(x: OneLab): string {
     const ids = new Set(x.parts.flatMap((p) => p.ps.map((q) => q.id))), rs = this.rows([x.v]).filter((r) => ids.has(r.id) && r.answer).sort((a, b) => (b.finished || b.last) - (a.finished || a.last));
-    return `<h2>Results</h2>${rs.length ? `<ol class="newest">${rs.map((r) => `<li><a href="${esc(r.href)}"><span>${esc(r.answer)}</span><small>${esc(r.code)}, ${esc(r.topic || r.title)}${r.evidence ? `, ${esc(r.evidence)} evidence` : ""}</small></a></li>`).join("")}</ol>` : `<p class="none">No project of this lab has a result yet.</p>`}`;
+    return `<h2>Results</h2>${rs.length ? `<ol class="newest">${rs.map((r) => `<li><a href="${esc(r.href)}"><span>${esc(r.answer)}</span><small>${esc(r.code)}, ${esc(r.topic || r.title)}${unanswered(r.outcome) ? ", no answer" : r.evidence ? `, ${esc(r.evidence)} evidence` : ""}</small></a></li>`).join("")}</ol>` : `<p class="none">No project of this lab has a result yet.</p>`}`;
   }
   labCosts(x: OneLab, vs = this.views(), now = Date.now() / 1000): string {
     const m = x.v.m, ids = [...x.parts.flatMap((p) => p.ps.map((q) => q.id)), ...(x.id ? [x.id] : [])], d = new Date(now * 1000), t = this.labTone(vs, x.name);
@@ -511,7 +516,7 @@ export class Pages {
   // ---------- the money ----------
   money(days = ""): string {
     const vs = this.views(), now = Date.now() / 1000, key = PERIODS.some((p) => p.key === days) ? days : "all", labs = blocksOf(vs), at = new Map<string, { key: string; name: string; href: string; tone: string }>();
-    const mid = (p: Paid) => { const k = `${p.factory}/${p.labKey || p.lab}`; let x = at.get(k); if (!x) at.set(k, (x = { key: k, name: p.lab, href: p.labKey && this.oneLab(vs, p.labKey, p.factory) ? this.labHref(this.models.find((m) => m.cfg.name === p.factory)!, p.labKey) : "", tone: labs.some((l) => l.name === p.lab) ? tone(labs, p.lab) : "" })); return x; };
+    const mid = (p: Paid) => { const k = `${p.factory}/${p.labKey || p.lab}`; let x = at.get(k); if (!x) at.set(k, (x = { key: k, name: p.lab, href: p.labKey && this.oneLab(vs, p.labKey, p.factory) ? this.labHref(this.models.find((m) => m.cfg.name === p.factory)!, p.labKey) : "", tone: labs.some((l) => l.name === p.lab) && !this.jobLab(p.labKey) ? tone(labs, p.lab) : "" })); return x; };
     return layout("Money", moneyPage(book(vs), key, since(key, now), now, mid), "/money", this.bar(vs), false, Math.max(...this.models.map((m) => m.lastRead)));
   }
 
