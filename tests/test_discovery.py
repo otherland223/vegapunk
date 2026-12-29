@@ -163,6 +163,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(got(CHARTER), ["Look at tool A.", "Who needs this?"])
         self.assertEqual(got("## Questions\n### Users\n1. One\n   more\n2. Two\n\nHard limits:\n- No cloud\n## Fragen\nEine\nFrage\n\nZwei\n## Goal\n- x"), ["One more", "Two", "Eine Frage", "Zwei"])
         self.assertEqual(len(got("Only an idea.")), 1)
+        self.assertEqual(got("# T\n\nAn idea.\n\n## What to find out\n\n1. Does it exist?\n2. What does it cost?\n\n## Limits\n\n- none"), ["Does it exist?", "What does it cost?"])   # the first real charter
+        for u, ok in (("https://app.unpkg.com/x@21.9.0/files/A.md", True), ("https://me@example.org/a", False), ("https://me:x@example.org", False), ("https://example.org", True), ("http://a", False)):
+            self.assertEqual(bool(pack.URL.fullmatch(u)), ok, u)
         self.assertEqual([p["id"] for p in pack.points_of(CHARTER)], ["P1", "P2"])
 
     def test_search_results(self):
