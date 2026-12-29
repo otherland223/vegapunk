@@ -82,6 +82,14 @@ test("the frame opens the view and the study of the address, and an unknown view
   const z = frame({ label: "V", views: views.map((v) => ({ ...v, lazy: true })), view: "b", side: "", study: "", url: "" }); assert.ok(z.includes('data-lazy="/frag/a"></div>') && z.includes('data-frag="/frag/b">2</div>'), "only the shown view is drawn");
 });
 
+test("one form of a time everywhere, one bar for the costs, and plain words for what waits", async () => {
+  const { dur, span } = await import("../lib/html.ts"), kit = await import("../views/kit.ts"), { costBar } = await import("../lib/bar.ts");
+  assert.deepEqual([59, 5369, 5400, 42 * 3600, 3 * 86400].map((s) => span(s)), ["59 seconds", "89 minutes", "2 hours", "42 hours", "3 days"]); assert.equal(dur(42 * 3600), span(42 * 3600)); assert.equal(dur(null), "unknown"); assert.equal(kit.span, span);
+  assert.ok(readFileSync(new URL("../static/app.js", import.meta.url), "utf8").includes("s < 5370") , "the running clock changes the unit at the same point");
+  const b = costBar([{ name: "<i>A", v: 30, say: "$30", fill: "made" }, { name: "B", v: 10, say: "$10", fill: "check" }], "<b>$40</b> of $80", 80); assert.match(b, /--v:37\.50.*--v:12\.50/); assert.ok(b.includes("&lt;i&gt;A") && b.includes("<b>$10</b>"));
+  assert.deepEqual([kit.ASKS.fault, kit.ASKS.signature], ["Failed, needs you", "Needs your signature"]);
+});
+
 // ---------- the choices of a question ----------
 const card = (body: any, point: any = {}, words?: any) => {
   const m: any = { cfg: { name: "main" }, db: new DatabaseSync(":memory:"), one: () => undefined, all: () => [], points: () => [], labName: () => "Lab", words: { foot: "" }, solved: () => ({ ok: 0, n: 0 }) }, pg = Object.create(Pages.prototype), p = proj("you", 2, 5, { belt: "r", stage: "2-data" });

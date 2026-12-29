@@ -258,7 +258,7 @@
   // ---------- running clocks ----------
   function span(s) {   // the same words as html.ts span()
     s = Math.max(0, s); const one = (n, w) => n + " " + w + (n === 1 ? "" : "s");
-    return s < 60 ? one(Math.floor(s), "second") : s < 3570 ? one(Math.round(s / 60), "minute") : s < 84600 ? one(Math.round(s / 3600), "hour") : one(Math.round(s / 86400), "day");
+    return s < 60 ? one(Math.floor(s), "second") : s < 5370 ? one(Math.round(s / 60), "minute") : s < 171000 ? one(Math.round(s / 3600), "hour") : one(Math.round(s / 86400), "day");
   }
   function tick() { for (const t of document.querySelectorAll("[data-since]")) t.textContent = span(Date.now() / 1000 - Number(t.dataset.since)); }
   tick(); setInterval(tick, 1000);

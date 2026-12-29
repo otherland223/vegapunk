@@ -83,7 +83,7 @@ export const longest = (xs: string[], size = 13, weight: Weight = 500) => Math.m
 export const studies = (s: State): Study[] => [...s.labs.flatMap((l) => l.studies), ...s.outside];
 export const back = (x: Study) => x.rounds.reduce((a, b) => a + b, 0);
 export const plural = (k: number, one: string, many = `${one}s`) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
-export function span(seconds: number): string { const m = Math.max(0, seconds) / 60; return m < 90 ? plural(Math.max(1, Math.round(m)), "minute") : m < 2880 ? plural(Math.round(m / 60), "hour") : plural(Math.floor(m / 1440), "day"); }
+export { span } from "../lib/html.ts";   // how long something waits, in the words of the pages
 export const money = (v: number | null) => (v === null ? "cost not known" : v > 0 && v < 1 ? "under $1" : `$${Math.round(v).toLocaleString("en-US")}`);
 const WORD = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
 export const count = (k: number) => WORD[k] || k.toLocaleString("en-US");

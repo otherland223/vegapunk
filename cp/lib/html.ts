@@ -40,18 +40,14 @@ export function stamp(t: number | null | undefined): string {   // local time, U
 }
 
 export function dur(s: number | null | undefined): string {
-  if (s === null || s === undefined || !Number.isFinite(s)) return "unknown";
-  s = Math.max(0, s);
-  if (s < 60) return `${Math.round(s)}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
-  return s < 10 * 86400 ? `${(s / 86400).toFixed(1)} d` : `${Math.round(s / 86400)} d`;
+  return s === null || s === undefined || !Number.isFinite(s) ? "unknown" : span(s);
 }
 
-// a time that has passed, in one rounded unit: "28 minutes", "5 hours", "3 days". static/app.js counts on in the same words
+// How long something took or waits, the one form for every page and drawing: one rounded unit, minutes up to an hour and a half, hours up to
+// two days, then days. views/kit.ts passes it on, and static/app.js counts on in the same words
 export function span(s: number): string {
   s = Math.max(0, s); const one = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  return s < 60 ? one(Math.floor(s), "second") : s < 3570 ? one(Math.round(s / 60), "minute") : s < 84600 ? one(Math.round(s / 3600), "hour") : one(Math.round(s / 86400), "day");
+  return s < 60 ? one(Math.floor(s), "second") : s < 5370 ? one(Math.round(s / 60), "minute") : s < 171000 ? one(Math.round(s / 3600), "hour") : one(Math.round(s / 86400), "day");
 }
 
 export function money(v: number | null | undefined): string {
