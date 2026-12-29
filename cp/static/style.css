@@ -115,6 +115,7 @@ details>summary:hover{color:var(--ink)}
 .draw svg,.rack.slim{display:none}.draw svg.wide,.shot .draw svg{display:block}
 .draw svg.wide,.draw svg.mid{max-height:max(34rem,calc(100vh - 17rem))}
 .sw .more{margin-left:auto}
+.other{margin-top:.75rem;font-size:.9rem;color:var(--grey)}.other>summary{width:fit-content;margin-left:auto}.other[open]>summary{margin-bottom:.5rem}.left>.view:first-child:has(.draw){padding-top:0}
 /* the catalog of views */
 .cat{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3rem 2.25rem;margin-bottom:4rem}
 .shot{display:grid;align-items:center;border:1px solid var(--hair);padding:.75rem;aspect-ratio:928/704;overflow:hidden}.shot:hover{border-color:var(--ink)}.shot svg{width:100%;height:auto;pointer-events:none}
