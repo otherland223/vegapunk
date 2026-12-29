@@ -60,7 +60,7 @@ test("the page of a lab of an unknown team: each project at its stage, the rules
   assert.match(pg.lab("words", "", "0.1")!, /class="sheet on" id="s0-1"/); assert.match(pg.lab("words", "", "0.1")!, /data-sheets="0">/);
   for (const w of ["", "0.99"]) assert.ok(!pg.lab("words", "", w)!.includes("sheet on") && pg.lab("words", "", w)!.includes('data-sheets="0" hidden'), "closed until a stage is asked for");
   assert.ok(h.indexOf('class="mut src1"') > h.lastIndexOf('class="sheet"'), "the source stands at the bottom");
-  assert.ok(pg.projectFragment("w1", "head")!.includes('href="/lab/words"'), "the crumb of a project leads to its lab");
+  assert.ok(pg.projectFragment("w1", "top")!.includes('href="/lab/words"'), "the crumb of a project leads to its lab");
 });
 test("without a form the page shows the names of the stages it knows and says what is missing", () => {
   for (const fs of [[], wire(TEAM({ steps: [] }))]) { const x = setup(); x.project("w1", "1-review"); const h = new Pages([x.model(fs)]).lab("words")!; assert.match(text(h), /Only the names of the stages are known/); assert.ok(h.includes("/project/w1") && !/undefined|NaN/.test(h)); }
@@ -101,11 +101,11 @@ test("a software question names each failure and what came instead, and every ch
   const x = setup("software", SOFT); x.project("s1", "3-build", { status: "waiting" });
   x.ask("s1", "3-build", { action: "stuck", failures: ["A: it saves", "B"], short: "s1: 2 failure(s) survived 2 fix rounds at 3-build", question: "Which stage owns them?", evidence: [{ locator: "records", note: `A: it saves: expected 1, found 2\nB: ${EVIL}` }, 7], options: ["one more fix round with this evidence", "reopen the tests stage", "stop the project"], recommendation: "one more fix round with this evidence" });
   const m = x.model([]), e = explain(m, m.projects()[0], m.cards()[0]); assert.deepEqual(e.facts, [{ what: "A: it saves", got: "expected 1, found 2" }, { what: "B", got: EVIL }]);
-  assert.match(e.title, /the same 2 failures are still there/); assert.match(e.lead.join(" "), /after 2 repairs/); assert.ok(Object.keys(e.effect).length === 3 && !/ledger does not say/.test(new Pages([m]).projectFragment("s1", "needs")!));
-  assert.ok(!new Pages([m]).projectFragment("s1", "needs")!.includes("<img"));
+  assert.match(e.title, /the same 2 failures are still there/); assert.match(e.lead.join(" "), /after 2 repairs/); assert.ok(Object.keys(e.effect).length === 3 && !/ledger does not say/.test(new Pages([m]).projectFragment("s1", "top")!));
+  assert.ok(!new Pages([m]).projectFragment("s1", "top")!.includes("<img"));
 });
 test("released software is called released, with the tests of its last full check, and has no evidence grade", () => {
   const x = setup("software", SOFT); x.project("s1", "reported", { status: "reported" }); x.rec("s1", "green_check", "3-build", { cases: 9, failed: 2 }); x.rec("s1", "release_check", "5-release", { cases: 10, failed: 0 }); x.rec("s1", "focus_check", "3-build", { cases: 3, failed: 3 });
-  const pg = new Pages([x.model([])]), t = text(pg.projectFragment("s1", "sum")!); assert.match(t, /Released/); assert.match(t, /10 of 10 passed/); assert.ok(!/Evidence|Main number|Answer/.test(t));
+  const pg = new Pages([x.model([])]), t = text(pg.projectFragment("s1", "top")!); assert.match(t, /Released/); assert.match(t, /10 of 10 passed/); assert.ok(!/Evidence|Main number|Answer/.test(t));
   const r = text(pg.results("list")); assert.match(r, /Released/); assert.ok(!/Answered|Not graded/.test(r));
 });

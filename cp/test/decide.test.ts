@@ -13,7 +13,7 @@ import { pace } from "../lib/pace.ts";
 import { riskOf, sign, why } from "../lib/risk.ts";
 import { teamPage } from "../lib/teampage.ts";
 import { Pages } from "../lib/pages.ts";
-import { about, context, doc, docs, gist, progress, related, visits } from "../lib/story.ts";
+import { about, context, doc, docs, gist, related, visits } from "../lib/story.ts";
 import { opened, plainWords } from "../lib/study.ts";
 
 const NOW = Date.now() / 1000, STAGES = ["0-question", "1-novelty", "2-data", "3-design", "4-access", "5-analysis", "6-claims"], EVIL = `<img src=x onerror=alert(1)>`;
@@ -186,18 +186,32 @@ test("the story of a study: parts with dates and cost, each send-back, each answ
   x.db.prepare("INSERT INTO decisions(id, project, verbatim, writer, created) VALUES(2,'labA-a1','task 7 queued -> cancelled: replaced','owner',?)").run(t + 86400);
   move(x, "3-design", t + 86401, { frm: "5-analysis", by: "owner answer record 3", owner_note: "Change the plan once." }); x.run(3, "labA-a1", { at: t + 4 * 86400, stage: "3-design", outcome: "failed", reason: "script main.py failed (exit 1)", cost: 1 });
   x.rec("labA-a1", "handoff", { role: "analyst", text: `The new plan is ready for the review. ${EVIL}` }, { stage: "3-design", run: RUN(3), at: t + 4 * 86400 });
-  const m = x.model(), p = m.projects()[0], vs = visits(m, p), h = progress(m, p);
+  const m = x.model(), p = m.projects()[0], vs = visits(m, p), h = new Pages([m]).project("labA-a1")!;
   assert.deepEqual(vs.map((v) => [v.name, v.runs.length]), [["Design", 0], ["Analysis", 2], ["Design", 1]]);
-  for (const say of [/The AI reviewer asked for changes\.<\/b> The second calculation did not match the first one\./, /You answered: yes\.<\/b> May the plan change\? It had waited 23h/, /1 task was cancelled/, /Went back to Design, by your answer/, /Nothing ran for 4\.0 d/, /1 run failed or paused, \$1/, /Latest note of the analyst:<\/span> The new plan is ready for the review\./, /Sent back once\./]) assert.match(h, say);
+  for (const say of [/<b>Asked for changes\.<\/b> The second calculation did not match the first one\./, /<b>You answered: yes\.<\/b> May the plan change\? It had waited 23h/, /1 task was cancelled/, /Went back to Design, by your answer/, /Nothing ran for 4\.0 d/, /1 run failed or paused, \$1/, /Last note of the analyst:<\/span> The new plan is ready for the review\.|Latest note of the analyst:<\/span> The new plan is ready for the review\./, /<h2>Analysis<\/h2><p><b>Sent back once<\/b>/]) assert.match(h, say);
   assert.ok(h.includes(`href="/run/${back}"`) && !h.includes(EVIL));
   assert.ok(["about", "now", "progress", "context"].every((a) => new Pages([m]).project("labA-a1")!.includes(`id="${a}"`)));
+});
+
+test("the way: a room for each stage in one of its states, links that work without a script, and the rounds of one stage", () => {
+  const x = setup(), t = NOW - 3 * 86400; x.project("labA-a1"); x.run(9, "labA-a1", { at: t - 100, stage: "3-design", cost: 2 }); move(x, "5-analysis", t, { frm: "3-design" });
+  for (const n of [1, 2]) revise(x, n, `The unit is missing. ${EVIL}`); x.ask("labA-a1", { action: "revise_limit:5-analysis", importance: 2, options: ["go on", "stop"] }); x.ask("labA-a1", { action: "hip", importance: 3, question: "Who sees the names?", options: ["a", "b"] });
+  const pg = new Pages([x.model()]), h = pg.project("labA-a1")!, room = (g: string, n: string) => g.split('class="rms')[1].split("</ol>")[0].split('<li class="rm ').find((r) => r.includes(`<b>${n}</b>`))!;
+  assert.match(room(h, "Design"), /^done">/); assert.match(room(h, "Design"), /href="\/project\/labA-a1\?stage=4#stage-3" data-room="3" aria-expanded="false"/);
+  assert.match(room(h, "Analysis"), /^wait" aria-current="step">[^]*Waits for you[^]*2× back/); assert.match(room(h, "Claims"), /^later">[^]*not begun/); assert.ok(!room(h, "Claims").includes("<a "), "nothing to open there");
+  assert.match(h, /id="stage-5">/); assert.match(h, /id="stage-3" hidden>/);
+  for (const [n, open, shut] of [["4", 3, 5], ["6", 5, 3], ["9", 5, 3], [EVIL, 5, 3]] as [string, number, number][]) { const g = pg.project("labA-a1", n)!; assert.ok(g.includes(`id="stage-${open}">`) && g.includes(`id="stage-${shut}" hidden>`) && !g.includes("<img"), n); }
+  assert.equal(h.split('class="point qc').length - 1, 2, "a second open question is a card of its own"); assert.match(h, /Level 2 of 4/); assert.match(h, /Level 3 of 4/);
+  assert.ok(!/ style="/.test(h.split('id="money"')[0].split('id="progress"')[1]) && !h.includes("<img"));
+  assert.equal(pg.projectFragment("labA-a1", "nothing"), null); for (const k of ["top", "foot", "more"]) assert.ok(pg.projectFragment("labA-a1", k), k);
 });
 
 test("what a study is about: the plain words when there are some, else the card in the lab's own words", () => {
   const x = setup(); x.project("labA-a1"); x.project("labA-a2"); x.rec("labA-a1", "card", { question: `Does it work? ${EVIL}`, data: "8 people", unblocks: "Helps A2." });
   let m = x.model(), a = about(m, m.projects()[0], (i) => i); assert.ok(a.includes("In the lab’s own words.") && a.includes("8 people") && !a.includes(EVIL));
   assert.deepEqual(related([{ m, projects: m.projects() }], m.projects()[0]).helps, ["labA-a2"]); assert.deepEqual(related([{ m, projects: m.projects() }], m.projects()[1]).named, ["labA-a1"]);
-  x.words = { projects: { "labA-a1": { about: [{ h: "Why it matters", t: `Because ${EVIL}` }] } } }; m = x.model(); a = about(m, m.projects()[0], (i) => i);
+  x.words = { projects: { "labA-a1": { about: [{ h: "Why it matters", t: `Because ${EVIL}` }, { h: "The data", t: "8 people in *one* town." }] } } }; m = x.model(); a = about(m, m.projects()[0], (i) => i);
+  const less = about(m, m.projects()[0], (i) => i, "# Report\n\n8 people in one town.", true); assert.ok(!less.includes("8 people in *one* town") && less.includes("Why it matters"), "what the report says already is left out beside it");
   assert.ok(a.indexOf("Why it matters") < a.indexOf("The same in the lab’s own words") && !a.includes(EVIL));
 });
 

@@ -2,10 +2,9 @@
 // Report text is written by agents. It goes through markdown(), which escapes it; here only fixed tags are added to the result.
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dollars, esc, num } from "./html.ts";
+import { esc } from "./html.ts";
 import { markdown } from "./markdown.ts";
-import { STAGES, type Model, type Proj } from "./model.ts";
-import { PAUSED } from "./stats.ts";
+import type { Model } from "./model.ts";
 import type { ProjectWords } from "./words.ts";
 
 const RUN_ID = /^r[0-9]{14}-[0-9a-f]{6}$/, CHART = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.png$/;
@@ -88,26 +87,15 @@ export function report(m: Model | null, project: string, src: string, w: Project
       if (/^claims\b/i.test(s.title)) h = h.replace(/<tr><td>(C\d{1,3})<\/td>/g, '<tr id="claim-$1"><td>$1</td>');
       return /^claims\b/i.test(s.title) ? `<h3>${esc(s.title)}</h3>${h}` : `<details class="fold"><summary>${esc(s.title)}</summary>${h}</details>`;
     }).join("")}</details>`; }).join("");
-  return `<section class="rep" id="report"><nav class="toc" aria-label="Contents of the report"><p class="lb">Report</p>${toc}</nav><article class="md"><details class="ptoc"><summary>Contents of the report</summary>${toc}</details>
+  return `<section class="rep" id="report"><nav class="toc" aria-label="Contents of the report"><h2>Report</h2>${toc}</nav><article class="md"><details class="ptoc"><summary>Contents of the report</summary>${toc}</details>
     <p class="mut fullt">${full ? `“${esc(full)}”. ` : ""}Written by the agents, in their terms.</p>${key ? `<p class="key">${key}</p>` : ""}${lead ? html(lead) : ""}${body}${main.some((p) => /^results$/i.test(p.title)) ? "" : pics}${appendix}</article></section>`;
 }
 
-// ---------- the line of stages ----------
-export function path(m: Model, p: Proj): string {
-  const all = STAGES[p.belt], done = p.state === "done", keys: string[] = p.belt === "e" ? [] : m.views.overview?.stages?.[p.mode] || [];
-  const rows = m.all(`SELECT ${p.belt === "e" ? "t.type" : "t.stage"} AS k, COUNT(*) AS n, SUM(u.outcome='failed' AND NOT ${PAUSED}) AS bad, SUM(u.cost_usd) AS usd, SUM(u.cost_usd IS NULL) AS blind FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? GROUP BY 1`, p.id);
-  const name = (k: string) => (p.belt === "e" ? (k === "trial" ? "Test runs" : cap(String(k).replace(/_/g, " "))) : all[keys.indexOf(k)]?.name || cap(String(k).replace(/^\d-/, "").replace(/-/g, " ")));
-  if (p.belt !== "e") rows.sort((a, b) => (keys.indexOf(a.k) + 99) % 99 - (keys.indexOf(b.k) + 99) % 99);
-  const past = done ? p.passed ?? all.length : p.at, say = done && past < all.length ? "All runs done, no export yet" : done ? `All ${all.length} stages done` : p.state === "stop" ? `Ended in ${all[p.at].name}, stage ${p.at + 1} of ${all.length}` : `${all[p.at].name}, stage ${p.at + 1} of ${all.length}`;
-  return `<details class="path" data-key="path"><summary data-s="${esc(say)}. Runs and cost by ${p.belt === "e" ? "kind" : "stage"}" aria-label="${esc(all.map((s) => s.name).join(" "))}. ${esc(say)}. Open for runs and cost." style="--n:${all.length}">${all.map((s, i) => `<span${i < past ? "" : i === p.at && !done ? ' class="now"' : ' class="no"'}>${esc(s.name)}</span>`).join(" ")}</summary>${
-    rows.length ? `<div class="wide" tabindex="0" role="group" aria-label="Table"><table><thead><tr><th>${p.belt === "e" ? "Kind" : "Stage"}</th><th class="n">Runs</th><th class="n">Failed</th><th class="n">Cost</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(name(r.k))}</td><td class="n">${num(r.n)}</td><td class="n">${num(r.bad || 0)}</td><td class="n">${r.usd === null ? "not known" : esc(dollars(r.usd)) + (r.blind ? " or more" : "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="mut">No runs yet.</p>`}</details>`;
-}
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
+// ---------- the facts beside an answer ----------
 export type Fact = [string, string, string?];   // name, value, small print; values are HTML, already escaped
-export const facts = (xs: Fact[]) => `<dl class="sfacts">${xs.map(([k, v, s]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd>${s ? `<dd>${s}</dd>` : ""}</div>`).join("")}</dl>`;
+export const facts = (xs: Fact[]) => `<dl class="fct">${xs.map(([k, v, s]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd>${s ? `<dd>${s}</dd>` : ""}</div>`).join("")}</dl>`;
 
 // short texts under the summary: what was done, what it means, what it does not say
-export function points(w: { points?: ProjectWords["points"] }, link: (id: string) => string): string {
-  return w.points?.length ? `<section class="pts">${w.points.map((x) => `<div><h2>${esc(x.h)}</h2>${x.t ? `<p>${esc(x.t)}</p>` : ""}${x.l ? `<ul>${x.l.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}${(x.see || []).map((id) => `<p>${link(id)}</p>`).join("")}</div>`).join("")}</section>` : "";
+export function points(w: { points?: ProjectWords["points"] }, link: (id: string) => string, h: "h2" | "h3" = "h2"): string {
+  return w.points?.length ? `<section class="pts">${w.points.map((x) => `<div><${h}>${esc(x.h)}</${h}>${x.t ? `<p>${esc(x.t)}</p>` : ""}${x.l ? `<ul>${x.l.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}${(x.see || []).map((id) => `<p>${link(id)}</p>`).join("")}</div>`).join("")}</section>` : "";
 }
