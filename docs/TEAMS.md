@@ -1,6 +1,6 @@
 # Teams
 
-A team is a folder that says who works, in which stages, who checks, and when a human is asked. The [core](CORE.md) runs it. Three teams are included: [research](../factory/packs/research/README.md), [software](../factory/packs/software/README.md) and [experiments](../factory/packs/experiment/README.md). `factory teams` lists them, and you can add your own.
+A team is a folder that says who works, in which stages, who checks, and when a human is asked. The [core](CORE.md) runs it. Four teams are included: [research](../factory/packs/research/README.md), [software](../factory/packs/software/README.md), [discovery](../factory/packs/discovery/README.md) and [experiments](../factory/packs/experiment/README.md). `factory teams` lists them, and you can add your own.
 
 The files and commands call a stage a *step*, and the code counts from 0, so `0-translate` is stage 1 on the web page.
 
@@ -136,7 +136,16 @@ The file is [TOML](https://toml.io). `factory teams --json` gives all teams as J
 | `judges` | `true`: a panel of AI judges may answer, up to the importance the owner has set for the lab. In some cases, for example the second time, the code still asks the owner. Without the field: always the owner |
 | `modes`, `code` | only in these modes, and the function that asks |
 
-The core asks some questions for every team, so no `team.toml` lists them: a task that failed and is held (`task_hold`), a project with nothing to do and a closed gate (`idle`), a disk that is too full (`disk_floor`), and the rental of a GPU machine that you asked for (`gpu_rent`, research team only).
+The core asks some questions for every team, so no `team.toml` lists them: a task that failed and is held (`task_hold`), a project with nothing to do and a closed gate (`idle`), a disk that is too full (`disk_floor`), a lab that has used its money limit (`lab_limit`), and the rental of a GPU machine that you asked for (`gpu_rent`, research team only).
+
+**A package** (`[package]`), only for a team that works in a project with other teams. The core compares only the kind. What such a text must hold is a matter of the team that writes it.
+
+| Field | Meaning |
+|---|---|
+| `takes` | the kinds of package it can start from. Without it: only a goal in words |
+| `gives` | the kind of package it makes. Without it: no team can follow this one |
+| `record` | with `gives`: the record whose newest accepted content goes along |
+| `files` | with `gives`: the files that go along, from the project's `main`. The first is the main text |
 
 **A worker** (`[roles.<name>]`)
 

@@ -7,7 +7,7 @@ Runs AI agents on the same tasks under different settings and turns the runs int
 - A dataset with one row per trial, a description and a list of file hashes.
 - It does not judge what the numbers mean. The research team takes the dataset and does that.
 
-## Its steps
+## Its stages
 
 | Stage | Who works | What comes out |
 |---|---|---|

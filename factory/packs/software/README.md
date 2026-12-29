@@ -8,7 +8,7 @@ Builds a small software product from a description, with tests that exist before
 - A list that shows for each requirement how it was verified, and what is still open.
 - A lab that turns the owner's description into product cards. Each accepted card becomes a project.
 
-## Its steps
+## Its stages
 
 | Stage | Who works | Program check | What comes out |
 |---|---|---|---|
