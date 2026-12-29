@@ -3,8 +3,9 @@
 // and nowhere else. The jobs themselves stand in the ledgers of their teams. Every value is escaped here.
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { esc, longDay, plural } from "./html.ts";
+import { basename, join } from "node:path";
+import { costBar } from "./bar.ts";
+import { dur, esc, longDay, plural, rounds, span } from "./html.ts";
 import { SEVERAL, type Kind, type Model, type Part, type State } from "./model.ts";
 import { docBody } from "./story.ts";
 import { signOf } from "./way.ts";
@@ -13,7 +14,8 @@ export type Turn = { step: number; round: number; team: string; lab: string; sta
 export type Package = { step: number; round: number; folder: string; sha256: string; from: { team: string; study: string } };
 export type Asked = { project: string; record: number; short: string; options: string[]; command: string };
 export type Project = { id: string; title: string; status: string; goal: string; teams: string[]; limit: number; spent: number; turns: Turn[]; packages: Package[]; questions: Asked[]; m: Model };
-export type Look = { asks: (id: string) => boolean; runs: (id: string) => boolean; href: (id: string) => string };   // what the other ledgers say about a job or its lab. href "": no page here
+export type Job = { stages: ("past" | "now" | "next")[]; at: string; runs: number; back: number; time: number };   // at: the stage where it stands, "" when it is done. time: seconds of work of its agents
+export type Look = { asks: (id: string) => boolean; runs: (id: string) => boolean; href: (id: string) => string; job: (id: string) => Job | null; ask: (id: string) => { short: string; since: number } | null };   // what the other ledgers say about a job or its lab. href "": no page here
 
 export const isSeveral = (m: Model) => m.views?.overview?.pack === SEVERAL;
 export function projectsOf(models: Model[]): Project[] {
@@ -28,6 +30,12 @@ export function partOf(models: Model[], m: Model, lab: string): Part | null {   
 export const jobsOf = (p: Project) => p.turns.flatMap((t) => t.jobs.map((j) => j.id));
 export const inside = (p: Project) => [...p.turns.map((t) => t.lab), ...jobsOf(p)];   // its labs and its jobs
 export const unread = (p: Project, look: Look) => p.questions.filter((q) => q.project !== p.id && !look.href(q.project));   // open questions in a ledger that this page does not read
+// A stored text names a job by its id. A reader gets words for it, and only where the text is shown: what an answer sends stays as it is stored
+export function named(p: Project, text: string): string {
+  const say = new Map<string, string>(); for (const t of p.turns) { const w = `the ${t.team.replace(/[_-]+/g, " ")} job${p.turns.some((x) => x.step === t.step && x.round > 1) ? ` of round ${t.round}` : ""}`; for (const id of [...t.jobs.map((j) => j.id), t.lab]) if (id) say.set(id, w); }
+  const ids = [...say.keys()].sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")); if (!ids.length) return text;
+  return text.replace(new RegExp(`(?:\\b(?:job|lab) )?(?<![\\w/-])(${ids.join("|")})(?![\\w/-])`, "g"), (_, id, at) => (at === 0 || /[.?!:]\s$/.test(text.slice(0, at)) ? say.get(id)!.replace("the", "The") : say.get(id)!)).replace(/ USD \./g, " USD.");
+}
 const cents = (v: number) => `$${v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2)}`;
 
 export function stateOf(p: Project, look: Look): State {
@@ -65,18 +73,24 @@ export function way(p: Project, look: Look): string {
   const ss = stops(p, look);
   return `<ol class="ways">${ss.map((s, i) => `<li class="${s.state}"><b>${esc(teamWord(s.team))}</b> ${esc(s.word.toLowerCase())}</li>${waitsAfter(p, s, look) ? `<li class="yours"><b>You</b> decide</li>` : i < ss.length - 1 && !(s.state === "past" && ss[i + 1].turns.length) ? `<li class="later"><b>You</b> decide</li>` : ""}`).join("")}</ol>`;
 }
-export const spentOf = (p: Project) => `${cents(p.spent)} of ${cents(p.limit)}`;
+const held = (p: Project) => p.turns.some((t) => t.estimated > 0);   // a run without a known cost counts with the most it may cost, so the sum is more than /money says
+export const spentOf = (p: Project) => `${cents(p.spent)} of ${cents(p.limit)}${held(p) ? " used or held" : ""}`;
 
 // the large way of the page of one project: a room for each team with its plate, and yours between two of them
 const TEAMS: Record<string, Kind> = { discovery: "d", research: "r", software: "s", experiment: "e", experiments: "e" };   // a colour is a lab, so a team has a sign and no colour
+const stageLine = (j: Job) => { const at = j.stages.indexOf("now"), n = j.stages.length; return `<p class="sbar"><span aria-hidden="true">${j.stages.map((x) => `<i class="${x}"></i>`).join("")}</span>${at < 0 ? `All ${n} stages` : `Stage ${at + 1} of ${n}, ${esc(j.at)}`}</p>`; };
 export function path(p: Project, look: Look): string {
-  const ss = stops(p, look), said = decisions(p), own = p.status === "active" && look.asks(p.id), plate = (team: string) => { const kind = TEAMS[team]; return `<header class="npl team0">${kind ? signOf(kind) : ""}<h3>${esc(teamWord(team))}</h3></header>`; }, one = (s: Stop) => {
-    const many = s.turns.length > 1, turn = (t: Turn) => `<li>${many ? `<b>Round ${t.round}.</b> ` : ""}${t.jobs.length ? t.jobs.map((j) => (look.href(j.id) ? `<a href="${esc(look.href(j.id))}">Open its job</a>` : `Its job is <code>${esc(j.id)}</code>`)).join(", ") : look.href(t.lab) ? `<a href="${esc(look.href(t.lab))}">Its lab</a> has no job yet` : t.state === "missing" ? "Its lab is made at the next pass" : "No job yet"}${t.spent === null ? "" : `<span class="mut">, ${cents(t.spent)}</span>`}${t.why ? `<p class="mut">${esc(t.why)}</p>` : ""}</li>`;
-    const state = s.state === "past" ? "done" : s.state === "later" ? "later" : s.you ? "wait" : s.state === "bad" ? "ended" : "work";
-    return `<li class="rm tm ${state}"${!own && ["wait", "work"].includes(state) ? ' aria-current="step"' : ""}><p class="nth">Team ${s.step} of ${p.teams.length}</p>${plate(s.team)}<div class="in1"><p class="t"><strong>${esc(s.word)}</strong></p>${s.turns.length ? `<ul>${s.turns.map(turn).join("")}</ul>` : ""}</div></li>`; };
-  const between = (s: Stop) => { const mine = said.filter((d) => d.step === s.step), open = waitsAfter(p, s, look), last = s.step === p.teams.length;
+  const ss = stops(p, look), said = decisions(p), own = p.status === "active" && look.asks(p.id), one = (s: Stop) => {
+    const kind = TEAMS[s.team], many = s.turns.length > 1, state = s.state === "past" ? "done" : s.state === "later" ? "later" : s.you ? "wait" : s.state === "bad" ? "ended" : "work";
+    const turn = (t: Turn) => { const js = t.jobs.map((j) => look.job(j.id)).filter((x): x is Job => !!x), sum = (f: (j: Job) => number) => js.reduce((a, j) => a + f(j), 0);
+      const link = t.jobs.length ? t.jobs.map((j) => (look.href(j.id) ? `<a href="${esc(look.href(j.id))}">Open its job</a>` : "")).join(" ") || "Its job has no page here" : look.href(t.lab) ? `<a href="${esc(look.href(t.lab))}">Its lab</a> has no job yet` : t.state === "missing" ? "Its lab is made at the next pass" : "No job yet";
+      const facts = [t.spent === null || !t.spent && !t.jobs.length ? "" : `<b>${cents(t.spent)}</b>`, sum((j) => j.runs) ? plural(sum((j) => j.runs), "run") : "", rounds(sum((j) => j.back)), sum((j) => j.time) ? dur(sum((j) => j.time)) : ""].filter(Boolean);
+      return { head: `${many ? `<b>Round ${t.round}.</b> ` : ""}<span>${link}</span>`, body: `${js.map(stageLine).join("")}${facts.length ? `<p class="fx">${facts.map((x) => `<span>${x}</span>`).join(" ")}</p>` : ""}${t.why ? `<p class="mut">${esc(named(p, t.why))}</p>` : ""}` }; };
+    const turns = s.turns.map(turn), word = `<strong>${esc(s.word)}</strong>`;
+    return `<li class="rm tm ${state}"${!own && ["wait", "work"].includes(state) ? ' aria-current="step"' : ""}><header class="npl team0">${kind ? signOf(kind) : ""}<p class="nth">Team ${s.step} of ${p.teams.length}</p><h3>${esc(teamWord(s.team))}</h3></header><div class="in1">${turns.length ? turns.map((t, i) => `<div><p class="t">${i === turns.length - 1 ? `${word} ` : ""}${t.head}</p>${t.body}</div>`).join("") : `<p class="t">${word}</p>`}</div></li>`; };
+  const between = (s: Stop) => { const mine = said.filter((d) => d.step === s.step), open = waitsAfter(p, s, look), last = s.step === p.teams.length, q = open ? look.ask(p.id) : null;
     if (!open && !mine.length && (last || p.status !== "active")) return "";
-    return `<li class="rm yo ${open ? "wait" : mine.length ? "done" : "later"}"${open ? ' aria-current="step"' : ""}><div class="in1"><h3>You</h3>${mine.map((d) => `<p><b>${esc(ANSWER[d.answer] || d.answer)}</b> <small>${longDay(d.t)}</small>${d.note ? `<q>${esc(d.note)}</q>` : ""}</p>`).join("")}${open ? `<p class="t"><strong>Your turn</strong></p>` : mine.length ? "" : `<p class="f">Decide later</p>`}</div></li>`; };
+    return `<li class="rm yo ${open ? "wait" : mine.length ? "done" : "later"}"${open ? ' aria-current="step"' : ""}><div class="in1"><h3>You</h3>${mine.map((d) => `<p><b>${esc(ANSWER[d.answer] || d.answer)}</b> <small>${longDay(d.t)}</small></p>${d.note ? `<q>${esc(d.note)}</q>` : ""}`).join("")}${open ? `<p class="t"><strong>Your turn${q?.since ? ` for ${span(Date.now() / 1000 - q.since)}` : ""}</strong></p>${q ? `<p>${esc(q.short)}</p>` : ""}` : mine.length ? "" : `<p class="f">Decide later</p>`}</div></li>`; };
   return `<h2 class="vh">The teams</h2><ol class="rms teams1">${ss.map((s) => one(s) + between(s)).join("")}</ol>`;
 }
 export function stand(p: Project, look: Look): string {   // where it stands, in one sentence
@@ -106,21 +120,18 @@ export function open(p: Package): { files: { name: string; text: string }[]; hid
 }
 export function results(p: Project, look: Look): string {
   const last = p.turns.filter((t) => t.step === p.teams.length && t.state === "ready").flatMap((t) => t.jobs).filter((j) => j.status === "reported")[0];
-  const end = p.status === "reported" && last ? `<h3>The result of the ${esc(teamWord(p.teams[p.teams.length - 1]))} team</h3><p>${look.href(last.id) ? `<a href="${esc(look.href(last.id))}">Open its job</a>` : `It is in job <code>${esc(last.id)}</code>`}. Nothing is handed over after the last team, so this result is not locked.</p>` : "";
+  const end = p.status === "reported" && last ? `<h3>The result of the ${esc(teamWord(p.teams[p.teams.length - 1]))} team</h3><p>${look.href(last.id) ? `<a href="${esc(look.href(last.id))}">Open its job</a>` : "This page cannot open its job"}. Nothing is handed over after the last team, so this result is not locked.</p>` : "";
   const one = (k: Package, newest: boolean) => {
     const o = open(k), many = p.packages.filter((x) => x.step === k.step).length > 1, [main, ...rest] = o.files, key = `pkg-${k.step}-${k.round}`;
     const fold = (name: string, text: string, on = false) => `<details data-key="${esc(`${key}-${name}`)}"${on ? " open" : ""}><summary>${esc(name)}</summary>${docBody(name, text)}</details>`;
-    return `<article class="locked"><h3>From the ${esc(teamWord(k.from.team))} team${many ? `, round ${k.round}` : ""}</h3>${o.problem ? `<p class="bad">${esc(o.problem)} The next team does not start from it.</p>` : `<p class="mut">Locked. The next team gets exactly these ${plural(o.files.length + o.hidden.length, "file")}, and a changed file is refused.</p>${main ? fold(main.name, main.text, newest) : ""}${rest.map((f) => fold(f.name, f.text)).join("")}${o.hidden.length ? `<p class="mut">Not shown, because it is no text: ${esc(o.hidden.join(", "))}.</p>` : ""}`}<p class="mut s">In <code>${esc(k.folder)}</code>, SHA-256 <code>${esc(k.sha256.slice(0, 16))}</code></p></article>`; };
+    return `<article class="locked"><h3>From the ${esc(teamWord(k.from.team))} team${many ? `, round ${k.round}` : ""}</h3>${o.problem ? `<p class="bad">${esc(o.problem)} The next team does not start from it.</p>` : `<p class="mut">Locked. The next team gets exactly these ${plural(o.files.length + o.hidden.length, "file")}, and a changed file is refused.</p>${o.files.some((f) => f.name === "sources.md") && /\[[A-Z]\d+\]/.test(main?.text || "") ? `<p class="mut">A mark such as ${esc(main.text.match(/\[[A-Z]\d+\]/)![0])} names a source. The list of sources is in sources.md.</p>` : ""}${main ? fold(main.name, main.text, newest) : ""}${rest.map((f) => fold(f.name, f.text)).join("")}${o.hidden.length ? `<p class="mut">Not shown, because it is no text: ${esc(o.hidden.join(", "))}.</p>` : ""}`}<details class="fold" data-key="${key}-where"><summary>Folder and checksum</summary><p class="mut s">In the packages of this project: <code>${esc(basename(k.folder))}</code>, SHA-256 <code>${esc(k.sha256.slice(0, 16))}</code></p></details></article>`; };
   return `<section class="band" id="results"><h2>Results</h2><div>${end}${[...p.packages].reverse().map((k, i) => one(k, i === 0 && !end)).join("") || end || `<p class="mut">No team has finished yet.</p>`}</div></section>`;
 }
 
 // ---------- the money ----------
 export function costs(p: Project): string {
-  const top = Math.max(p.limit, p.spent, 0.01), guess = p.turns.reduce((a, t) => a + t.estimated, 0), left = p.limit - p.spent, name = (t: Turn) => `${teamWord(t.team)}${p.turns.some((x) => x.step === t.step && x.round > 1) ? `, round ${t.round}` : ""}`;
-  let at1 = 0;
-  return `<section class="band" id="costs"><h2>Costs</h2><div><p class="say"><b>${cents(p.spent)}</b> of ${cents(p.limit)} spent${left > 0 ? `, ${cents(left)} left` : ""}</p>
-    <svg class="meter${left <= 0 ? " full" : ""}" role="img" aria-label="${esc(spentOf(p))} spent">${p.turns.filter((t) => t.spent).map((t) => { const x = at1; at1 += (t.spent! / top) * 100; return `<rect x="${x.toFixed(2)}%" width="${((t.spent! / top) * 100).toFixed(2)}%" height="100%"/>`; }).join("")}</svg>
-    <table><thead><tr><th>Team</th><th class="n">Cost</th></tr></thead><tbody>${p.turns.map((t) => `<tr><td>${esc(name(t))}</td><td class="n">${t.spent === null ? "not known" : cents(t.spent)}</td></tr>`).join("")}</tbody></table>
+  const guess = p.turns.reduce((a, t) => a + t.estimated, 0), left = p.limit - p.spent, name = (t: Turn) => `${teamWord(t.team)}${p.turns.some((x) => x.step === t.step && x.round > 1) ? `, round ${t.round}` : ""}`;
+  return `<section class="band" id="costs"><h2>Costs</h2><div>${costBar(p.turns.map((t, i) => ({ name: name(t), v: t.spent || 0, say: t.spent === null ? "not known" : cents(t.spent), fill: i % 2 ? "check" : "made" })), `<b>${cents(p.spent)}</b> of ${cents(p.limit)} ${held(p) ? "used or held" : "spent"}, ${left > 0 ? `${cents(left)} left` : "nothing left"}`, p.limit)}
     <p class="mut">The limit covers all teams together. A run starts only when the most it may cost still fits, and it is ended at that amount.${guess ? ` ${plural(guess, "run has", "runs have")} no known cost yet and ${guess === 1 ? "counts" : "count"} with the limit of the run.` : ""}</p></div></section>`;
 }
 
@@ -136,7 +147,9 @@ export function group(ps: Project[], look: Look, jobs: (p: Project) => string): 
 }
 export function card(p: Project, look: Look, needs: string): string {   // the right side of the overview and of the list
   const st = stateOf(p, look), first = p.goal.split(/\n\s*\n/).map((x) => x.replace(/^#+\s.*\n?/, "").trim()).find(Boolean) || "";
-  return `<p class="k ${TONE[st]}"><b>${{ you: "Waits for you", run: "At work", pause: "Between two runs", stop: "Stopped", done: "Finished" }[st]}</b> <span>${esc(spentOf(p))}</span></p><h2 class="ttl">${esc(p.title)}</h2>${first ? `<p>${esc(first.length > 260 ? `${first.slice(0, 260).replace(/\s+\S*$/, "")}…` : first)}</p>` : ""}${way(p, look)}${needs || `<p class="gap">${stand(p, look)}</p>`}<p><a class="door" href="/project/${esc(p.id)}">Open the project</a></p>`;
+  const goal = first ? `<p>${esc(first.length > 260 ? `${first.slice(0, 260).replace(/\s+\S*$/, "")}…` : first)}</p>` : "", open1 = `<p><a class="door" href="/project/${esc(p.id)}">Open the project</a></p>`, cost = esc(spentOf(p));
+  if (needs) return `${way(p, look)}${needs}<details class="gap" data-key="about-${esc(p.id)}"><summary>About this project</summary>${goal}<p>${cost}${held(p) ? "" : " spent"}.</p></details>${open1}`;   // the head above (pane.ts) says its name, so the question comes first
+  return `<p class="k ${TONE[st]}"><b>${{ you: "Waits for you", run: "At work", pause: "Between two runs", stop: "Stopped", done: "Finished" }[st]}</b> <span>${cost}</span></p>${goal}${way(p, look)}<p class="gap">${stand(p, look)}</p>${open1}`;
 }
 // a question that this page cannot send, because it does not read that ledger: the text and the exact command
-export const byHand = (q: Asked) => `<article class="point qc decision"><h2 class="ask">${esc(q.short)}</h2>${q.options.length ? `<p>The choices: ${q.options.map((o) => `“${esc(o)}”`).join(", ")}.</p>` : ""}<p>Answer it in a terminal:</p><code class="cmd" tabindex="0">${esc(q.command)}</code></article>`;
+export const byHand = (q: Asked, p?: Project) => `<article class="point qc decision"><h2 class="ask">${esc(p ? named(p, q.short) : q.short)}</h2>${q.options.length ? `<p>The choices: ${q.options.map((o) => `“${esc(o)}”`).join(", ")}.</p>` : ""}<p>Answer it in a terminal:</p><code class="cmd" tabindex="0">${esc(q.command)}</code></article>`;

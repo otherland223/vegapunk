@@ -27,7 +27,7 @@ test("the page of a project has its goal, its teams with their state, the locked
   assert.match(text(part(h, "goal")), /We are a family of four/);
   assert.match(way, /Team 1 of 2 Discovery Done .*You Go on .*Only for our home network\. No prices\..*Team 2 of 2 Software Works now/);
   assert.match(text(part(h, "results")), /From the Discovery team Locked\. The next team gets exactly these 2 files.*brief\.md.*Smallest useful version.*sources\.md/);
-  assert.match(text(part(h, "costs")), /\$72\.60 of \$150 spent, \$77\.40 left .*Discovery \$13\.60 Software \$59\.00/);
+  assert.match(text(part(h, "costs")), /\$72\.60 of \$150 used or held, \$77\.40 left .*Discovery \$13\.60 Software \$59\.00/);
   for (const j of ["mealss1-d1", "mealss2-s01"]) { assert.ok(h.includes(`href="/project/${j}"`), j); assert.ok(all.project(j)!.includes('<a href="/project/meals">A weekly shopping list</a>'), `${j} leads back`); }
   assert.ok(!h.includes('id="needs"')); assert.ok(!/mission/i.test(text(h)), "the word of the code stays in the code");
 });
@@ -35,6 +35,14 @@ test("a project that waits between two teams shows its question with all choices
   const h = all.project("plants")!; assert.match(text(part(h, "now")), /Discovery Done .*You Your turn .*Software Later/);
   for (const c of ["build", "change direction", "stop"]) assert.ok(part(h, "needs").includes(`data-choice="${c}"`), c);
   assert.match(text(part(h, "needs")), /“Change direction” needs a note/); assert.ok(!text(part(h, "needs")).includes("/packages/"), "the result stands below, so its path is left out");
+});
+test("no raw id, path or checksum stands in a sentence, an answer still carries the choice and the text of the ledger, and each team room says how far its job is", () => {
+  const h = all.project("plants")!, open = h.replace(/<details[^>]*data-key="(?:pkg-[^"]*-where|ids)"[\s\S]*?<\/details>/g, ""), t = text(open.replace(/<script[\s\S]*?<\/script>/g, ""));
+  assert.ok(!/plantss1|SHA-256|\/packages\//.test(t), t.match(/.{60}(?:plantss1|SHA-256|\/packages\/).{60}/)?.[0]); assert.match(t, /The discovery team has finished the discovery job\./);
+  const m = all.models.find((x) => S.isSeveral(x))!, c = m.cards().find((x) => x.point.project === "plants")!; assert.ok(part(h, "needs").includes(`data-sha="${c.point.body_sha}"`) && c.point.body.question.includes("plantss1-d1"), "the stored text is as it was");
+  assert.match(text(part(h, "now")), /Discovery Done Open its job All 4 stages \$9\.40 8 runs \d+ (?:hours|minutes) You Your turn for \d+ hours? Go on, change direction or stop\? Team 2/);
+  assert.match(text(part(all.project("meals")!, "now")), /Software .*Stage \d of 6, /); assert.ok(part(h, "costs").includes('class="bar1"') && !part(h, "costs").includes("<table"));
+  const p = all.several().find((x) => x.id === "plants")!; assert.equal(S.named(p, "job plantss1-d1, xplantss1-d1, /a/plantss1-d1/b"), "The discovery job, xplantss1-d1, /a/plantss1-d1/b", "only a whole id, and never inside a path");
 });
 test("in the list and on the overview a project stands above its jobs, and it is no lab and no job of the drawing", () => {
   const list = all.studyList("state"), top = list.split("Projects with their teams")[1].split("</section>")[0], rest = list.split("</section>").slice(1).join("");
@@ -44,7 +52,7 @@ test("in the list and on the overview a project stands above its jobs, and it is
 });
 test("when the page does not read the ledgers of the teams, the plan and the costs stay and the links to the jobs are gone", async () => {
   const h = (await site(["research", "projects"])).project("meals")!;
-  assert.match(text(part(h, "now")), /Discovery Done Its job is mealss1-d1 , \$13\.60/); assert.ok(!h.includes('href="/project/mealss1-d1"'));
+  assert.match(text(part(h, "now")), /Discovery Done Its job has no page here \$13\.60/); assert.match(text(h), /Discovery: lab mealss1 , job mealss1-d1/); assert.ok(!h.includes('href="/project/mealss1-d1"'));
   const q = S.byHand({ project: "x", record: 7, short: "<b>Which?</b>", options: ["yes"], command: 'factory answer 7 "..." --writer owner:cli' });
   assert.ok(q.includes("&lt;b&gt;Which?") && q.includes("factory answer 7 &quot;...&quot; --writer owner:cli"), q);
 });
@@ -52,7 +60,7 @@ test("an answer on the page reaches the ledger of the projects, and a change of 
   const m = all.models.find((x) => S.isSeveral(x))!, card = m.cards().find((c) => c.point.project === "plants")!, args = { record: String(card.point.record), body_sha: card.point.body_sha };
   const no = await action(m.cfg, "answer", { ...args, choice: "change direction" }, crypto.randomUUID()); assert.equal(no.status, "refused"); assert.match(String(no.out?.why), /needs a note/);
   const yes = await action(m.cfg, "answer", { ...args, choice: "change direction", note: "A paper list on the wall." }, crypto.randomUUID()); assert.equal(yes.status, "applied", JSON.stringify(yes));
-  all = await site(); const h = all.project("plants")!; assert.ok(!h.includes('id="needs"')); assert.match(text(part(h, "now")), /Discovery Starts next .*Round 2\. .*You Change direction .*A paper list on the wall\./);
+  all = await site(); const h = all.project("plants")!; assert.ok(!h.includes('id="needs"')); assert.match(text(part(h, "now")), /Discovery .*Starts next Round 2\. .*You Change direction .*A paper list on the wall\./);
 });
 test("a locked result that was changed on the disk is not shown", () => {
   const d = join(at("projects"), "packages", "meals"), f = join(d, readdirSync(d).find((x) => x.startsWith("mealss1-d1-"))!, "files", "brief.md"); appendFileSync(f, "\nOne more line.\n");

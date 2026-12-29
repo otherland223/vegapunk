@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { brief, line } from "../lib/brief.ts";
-import { asks, labTeams, newest, numbers, teams } from "../lib/teams.ts";
+import { asks, labTeams, newest, numbers, runs, teams } from "../lib/teams.ts";
 import { studyCard } from "../lib/details.ts";
 import { frame } from "../lib/frame.ts";
 import { order, type Front, type Live } from "../lib/front.ts";
@@ -43,10 +43,14 @@ test("the plain list names every study that runs or waits, for none, one and man
   const d = crowd(2, 2, 1); for (const s of d.live) Object.assign(s, { code: EVIL, key: EVIL, short: EVIL, title: EVIL, ask: EVIL, stage: EVIL, href: EVIL }); assert.ok(!questions(d).includes("<script"));
 });
 
+test("the list beside the picture shows seven questions at once, and with more than seven it shows six and folds the others", () => {
+  const s = structuredClone(CASES_OF.today); for (const n of [7, 8, 15]) { const h = asks(crowd(1, n, 0), s), [open, fold = ""] = h.split("<details"); assert.equal(count(h, 'class="need ask1') || count(h, "data-study="), n, `${n} are there`); assert.equal(count(open, "data-study="), n > 7 ? 6 : n); assert.equal(count(fold, "data-study="), n > 7 ? n - 6 : 0); if (n > 7) assert.ok(fold.includes(`${n - 6} more`)); }
+});
+
 const evil = structuredClone(CASES_OF.today); for (const l of evil.labs) { l.name = EVIL; for (const x of l.studies) { x.code = x.short = x.title = EVIL; if (x.question) x.question.text = EVIL; } }
 test("the frame lays one link that can be reached over each study, and it says the question", () => {
   const s = CASES_OF.today, h = place(plain, s, (id) => `/project/${id}`, (id) => id.slice(4).toUpperCase());
-  for (const size of ["wide", "mid", "slim"]) { const part = h.split(`<svg class="${size}"`)[1].split("</svg>")[0]; assert.equal(count(part, "aria-label=") - 1, studies(s).length, size); for (const x of studies(s)) assert.equal([...part.matchAll(new RegExp(`data-study="${x.id}" data-code="${x.code}" aria-label="`, "g"))].length, 1, x.code); }
+  for (const size of ["broad", "wide", "mid", "slim"]) { const part = h.split(`<svg class="${size}"`)[1].split("</svg>")[0]; assert.equal(count(part, "aria-label=") - 1, studies(s).length, size); for (const x of studies(s)) assert.equal([...part.matchAll(new RegExp(`data-study="${x.id}" data-code="${x.code}" aria-label="`, "g"))].length, 1, x.code); }
   assert.match(h, /aria-label="W21 Slow moss, waits for you: Does W21 claim too much\? Keep the claim, or make it smaller\?"/); assert.ok(!place(plain, evil, () => EVIL, () => EVIL).includes("<script") && !preview(plain, evil).includes("<script"));
 });
 test("a view that breaks or holds something forbidden is not shown, and the page goes on", () => {
@@ -56,9 +60,9 @@ test("a view that breaks or holds something forbidden is not shown, and the page
 });
 test("code that breaks a rule is not loaded, the reason stands in the catalog, and Home keeps to a few tabs", () => {
   assert.equal(mine["bad-view"].draw, null); assert.match(mine["bad-view"].why, /files|code/); assert.equal(mine["bad-view"].css, "");
-  const many = Object.fromEntries(["aa", "bb", "cc", "dd", "ee", "ff", "house", "metro-map", "rooms"].map((id) => [id, { ...plain, id }])), all = { ...many, broken: { ...mine["bad-view"], id: "broken" } };
-  assert.deepEqual(choice("", "", all), { first: "rooms", tabs: ["rooms", "house", "metro-map"], lost: [] }); assert.deepEqual(choice("cc", "aa.cc.ff", all).tabs, ["cc", "aa", "ff"]); assert.equal(choice("aa", Object.keys(many).join("."), all).tabs.length, 5);
-  assert.deepEqual(choice("broken", "bb.broken", all), { first: "rooms", tabs: ["rooms", "bb"], lost: ["broken"] }); assert.deepEqual(choice("<x>", "constructor.nope", all), { first: "rooms", tabs: ["rooms"], lost: [] }); assert.deepEqual(choice("", "", {}), { first: "", tabs: [], lost: [] });
+  const many = Object.fromEntries(["aa", "bb", "cc", "dd", "ee", "ff", "stages", "metro-map", "tracks"].map((id) => [id, { ...plain, id }])), all = { ...many, broken: { ...mine["bad-view"], id: "broken" } };
+  assert.deepEqual(choice("", "", all), { first: "tracks", tabs: ["tracks", "stages", "metro-map"], lost: [] }); assert.deepEqual(choice("cc", "aa.cc.ff", all).tabs, ["cc", "aa", "ff"]); assert.equal(choice("aa", Object.keys(many).join("."), all).tabs.length, 5);
+  assert.deepEqual(choice("broken", "bb.broken", all), { first: "tracks", tabs: ["tracks", "bb"], lost: ["broken"] }); assert.deepEqual(choice("<x>", "constructor.nope", all), { first: "tracks", tabs: ["tracks"], lost: [] }); assert.deepEqual(choice("", "", {}), { first: "", tabs: [], lost: [] });
 });
 test("the picture to keep shows codes and names of labs, no title, topic, question, answer or link; light and dark", async () => {
   const css = "/* secret */.x{fill:var(--ink)}</style>";
@@ -72,7 +76,7 @@ test("the picture to keep shows codes and names of labs, no title, topic, questi
 });
 
 test("the scripts that choose never scroll the page and never touch the drawing", () => {
-  const code = readFileSync(new URL("../static/pick.js", import.meta.url), "utf8").replace(/\/\/.*$/gm, ""); assert.ok(!/scrollIntoView|scrollTo\(|scrollBy|viewBox|\.style\b/.test(code));
+  const code = readFileSync(new URL("../static/pick.js", import.meta.url), "utf8").replace(/\/\/.*$/gm, ""); assert.ok(!/scrollIntoView|scrollTo\(|scrollBy|viewBox|\.style\b/.test(code.replaceAll("below.style.bottom", "")));   // below: the small line in the display area
   assert.equal(count(code, ".focus("), count(code, "preventScroll:")); assert.ok(!/\.click\(\)|\/action|"POST"/.test(code), "choosing never answers");
 });
 
@@ -80,6 +84,14 @@ test("the frame opens the view and the study of the address, and an unknown view
   const views = [{ id: "a", name: "A", frag: "/frag/a", html: "1" }, { id: "b", name: "B", frag: "/frag/b", html: "2", list: true }], f = (view: string) => frame({ label: "V", views, view, side: "S", study: "x", url: "/frag/side/x" });
   assert.match(f("b"), /data-view="a"[^>]* hidden>/); assert.ok(!/data-view="b"[^>]* hidden/.test(f("b")) && f("b").includes("data-list")); assert.match(f("nope"), /data-view="b"[^>]* hidden>/);
   const z = frame({ label: "V", views: views.map((v) => ({ ...v, lazy: true })), view: "b", side: "", study: "", url: "" }); assert.ok(z.includes('data-lazy="/frag/a"></div>') && z.includes('data-frag="/frag/b">2</div>'), "only the shown view is drawn");
+});
+
+test("one form of a time everywhere, one bar for the costs, and plain words for what waits", async () => {
+  const { dur, span } = await import("../lib/html.ts"), kit = await import("../views/kit.ts"), { costBar } = await import("../lib/bar.ts");
+  assert.deepEqual([59, 5369, 5400, 42 * 3600, 3 * 86400].map((s) => span(s)), ["59 seconds", "89 minutes", "2 hours", "42 hours", "3 days"]); assert.equal(dur(42 * 3600), span(42 * 3600)); assert.equal(dur(null), "unknown"); assert.equal(kit.span, span);
+  assert.ok(readFileSync(new URL("../static/app.js", import.meta.url), "utf8").includes("s < 5370") , "the running clock changes the unit at the same point");
+  const b = costBar([{ name: "<i>A", v: 30, say: "$30", fill: "made" }, { name: "B", v: 10, say: "$10", fill: "check" }], "<b>$40</b> of $80", 80); assert.match(b, /--v:37\.50.*--v:12\.50/); assert.ok(b.includes("&lt;i&gt;A") && b.includes("<b>$10</b>"));
+  assert.deepEqual([kit.ASKS.fault, kit.ASKS.signature], ["Failed, needs you", "Needs your signature"]);
 });
 
 // ---------- the choices of a question ----------
@@ -108,11 +120,12 @@ test("recommendation, effects and what happens without an answer are shown when 
   assert.ok(!card({ ...own, effects: { "go on": EVIL }, reason: EVIL, if_nothing: EVIL, happened: EVIL, question: EVIL }).includes("<script"));
 });
 
-test("a result stands on one shelf, at its level, and what has none is not a result", () => {
+test("a result stands in one row, at its grade, and what has none is not a result", () => {
   const r = (o: any): any => ({ id: `r${++n}`, href: "#", code: `R${n}`, title: "T", question: "Q?", topic: "", lab: "L", kind: "r", outside: false, state: "done", outcome: "yes", evidence: "", answer: "Yes. It does.", verdict: "Yes.", why: "", replacedBy: "", finished: n, last: n, dateText: "", costText: "$1", check: null, checkNote: "", ...o });
   const xs = [r({ evidence: "strong" }), r({ evidence: "weak" }), r({ outcome: "open" }), r({ kind: "e", state: "pause" }), r({ outside: true, evidence: "weak" }), r({}), r({ state: "run" }), r({ state: "stop", replacedBy: "z", why: "x" }), r({ state: "stop", why: "Too noisy." })];
   assert.deepEqual(xs.map(level), ["strong", "weak", "open", "test", "none", "none", "", "", "open"]);
-  const many = Array.from({ length: 23 }, () => r({ evidence: "weak", topic: EVIL, answer: EVIL, question: EVIL })), s = shelf(many), l = list(many); assert.ok(!/NaN|undefined|<script/.test(s + l)); for (const x of many) assert.equal(count(s, `data-study="${x.id}"`), 2); assert.equal(count(l, "data-study="), 23);
+  const many = Array.from({ length: 23 }, () => r({ evidence: "weak", topic: EVIL, answer: EVIL, question: EVIL })), s = shelf(many), l = list(many); assert.ok(!/NaN|undefined|<script/.test(s + l)); for (const x of many) assert.equal(count(s, `data-study="${x.id}"`), 1); assert.equal(count(l, "data-study="), 23);
+  const g = shelf(xs); assert.match(g, /No result has reached this grade yet: <a[^>]*data-study="level:moderate"[^>]*>moderate<\/a>\./); assert.equal(count(g, 'class="grade"'), 5, "a grade without a result has no row"); assert.match(shelf(xs, () => "labb"), /class="sq labb"/); assert.match(g, /class="sq nolab"/);
   assert.equal(levelSide(xs, "other"), null); assert.match(levelSide(xs, "moderate")!, /No result/);
 });
 
@@ -140,7 +153,7 @@ test("the card says what the study is about, where it stands and how often it we
   assert.deepEqual(raw.steps.slice(0, 4).map((s) => [s.at, s.back]), [["past", 1], ["past", 0], ["now", 2], ["next", 0]]); assert.match(raw.moved, /^Your answer sent it back from Data to Is it new\? on /);
   const w = brief(m, p("run", { title: "Short", ask: "Plain?", about: [{ h: "Why", t: "Because." }, { h: "No", t: "Later." }] }), { rounds: 2, since: NOW - 600 }, "", NOW), html = studyCard(p("run"), "Lab", w, "<p>BUTTONS</p>");
   assert.match(w.doing, /Runs now: the analysis script/);
-  const order = ['class="route run"', "Plain?", "BUTTONS", "Because.", 'class="way"', "Open the full project"].map((x) => html.indexOf(x)); assert.ok(order.every((x, i) => x > (order[i - 1] ?? -1)), String(order)); assert.ok(!html.includes("Later."));
+  const order = ['class="route run"', "BUTTONS", "Plain?", "Because.", 'class="way"', "Open the full project"].map((x) => html.indexOf(x)); assert.ok(order.every((x, i) => x > (order[i - 1] ?? -1)), String(order)); assert.ok(!html.includes("Later."));
   assert.equal(brief(m, p("pause", { title: "T", about: [{ h: "", t: "Why." }] }), undefined, "", NOW).ask, ""); assert.ok(line(raw.steps).includes("sent back 2 times"));
 });
 test("the lab teams: a lab that also runs experiments is one team, a paused project does not make it active, and hostile text stays text", () => {
@@ -148,7 +161,14 @@ test("the lab teams: a lab that also runs experiments is one team, a paused proj
   const lab = (key: string, name: string, studies: any[], busy = false) => ({ key, name, note: "", busy, stages: [{ name: "Plan", sign: "" }, { name: "Done", sign: "rest" }], studies });
   const s: any = { labs: [lab("a/r", "Ant Lab", [st("a1", "wait"), st("a2", "done", { stage: 1, answer: "Yes" })]), lab("a/e", "Ant Lab", [st("a3", "run")]), lab("b/r", "Bee Lab", [st("b1", "rest"), st("b2", "ended", { after: "B1" })])], waiting: ["a1"], running: ["a3"], record: { days: [1, 2], month: 3, runs: 1, data: null } };
   const ts = teams(s); assert.deepEqual(ts.map((t) => [t.name, t.on, t.wait, t.run, t.done, t.of, t.cost]), [["Ant Lab", true, 1, 1, 1, 3, 6], ["Bee Lab", false, 0, 0, 0, 1, 4]]); assert.notEqual(ts[0].tone, ts[1].tone);
-  assert.match(numbers(s), /1 of 2<\/b> labs active.*1<\/b> waits for you.*1<\/b> working.*\$3/); const html = labTeams(s, [], (n) => (n === "Bee Lab" ? "Counts <i>bees" : ""));
-  assert.match(html, /Idle since/); assert.match(html, /Counts &lt;i&gt;bees/); assert.ok(!html.includes("<b>a1")); assert.match(html, /data-lab="a1 a2 a3"/); assert.match(html, /Replaced by &lt;b&gt;b1/); assert.match(html, /<small>Finished: yes</); assert.match(html, /0 of 1 project finished, 1 replaced, \$4/); assert.match(labTeams(s, [], () => "", undefined, (n) => (n === "Bee Lab" ? 2 : 0)), /1 replaced, \$6/, "the lab's own cost is in the sum, as on its page"); assert.match(html, /Research and Experiment team/);
+  assert.match(numbers(s), /1 of 2<\/b> labs active.*1<\/b> waits for you.*1<\/b> working.*\$3/); const html = labTeams(s, (n) => (n === "Bee Lab" ? "Counts <i>bees" : ""));
+  assert.match(html, /idle since/); assert.match(html, /Counts &lt;i&gt;bees/); assert.match(html, /data-lab="a1 a2 a3"/); assert.match(html, /Research and Experiment team/); assert.match(html, /0 of 1 project finished, 1 replaced, \$4/); assert.match(labTeams(s, () => "", undefined, (n) => (n === "Bee Lab" ? 2 : 0)), /1 replaced, \$6/, "the lab's own cost is in the sum, as on its page");
+  assert.ok(!html.includes("/project/") && !html.includes("&lt;b&gt;a1"), "the picture shows the projects, the cards do not repeat them");
+  const jobs = new Set(["Ant Lab"]); assert.match(numbers(s, 1, jobs), /0 of 1<\/b> labs active/); assert.ok(!labTeams(s, () => "", undefined, undefined, jobs).includes("Ant Lab"), "a lab made for one job of a project is no standing lab");
+  const live = { id: "a3", key: "A3", href: "/project/a3", short: "Sums", title: "Sums", need: false, lab: "Ant Lab", stage: "Plan" }, r = runs({ live: [live], rooms: [] } as any, s, () => [{ role: "panel_primed", type: "write_report", started: NOW - 720, beat: 0 }]); s.now = NOW;
+  assert.match(runs({ live: [live], rooms: [] } as any, s, () => [{ role: "reviewer_primed", type: "write_report", started: NOW - 720, beat: NOW - 60 }]), /Reviewer with context, writing the report.*sign of life/); assert.match(runs({ live: [live], rooms: [] } as any, s, () => [{ role: "x", type: "fetch", started: NOW - 720, beat: 0 }]), /for <time[^>]*>12 minutes<\/time>.*no sign of life recorded/); assert.ok(!r.includes(">Plan<"));
   assert.match(asks({ live: [], rooms: [] } as any, s), /Nothing waits for you/); assert.match(newest([]), /No project has a result yet/);
+});
+test("how often work was sent back has one form: the ring sign, the number, and words for a screen reader", async () => {
+  const { rounds } = await import("../lib/html.ts"); assert.equal(rounds(0), ""); assert.match(rounds(1), /<b aria-hidden="true">1<\/b><span class="vh">sent back once</); assert.match(rounds(9), /class="rnd"><svg[^]*<b aria-hidden="true">9<\/b><span class="vh">sent back 9 times</);
 });

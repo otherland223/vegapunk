@@ -218,15 +218,6 @@
     const tabs = all("fav").filter(on); if (tabs.length > 5) tabs.filter((x) => !x.disabled).at(-1).setAttribute("aria-pressed", false);
     keep("cp_view", first); keep("cp_tabs", all("fav").filter(on).map((x) => x.dataset.fav).join("."));
   });
-  const shots = new Map(), near = new Set(); let drawing = false;
-  async function shoot() {   // one after the other, the nearest first
-    if (drawing) return; drawing = true;
-    try { for (let el; (el = [...near].find((x) => x.isConnected && !x.firstChild)); ) { const url = el.dataset.shot; if (!shots.has(url)) { let h = "<p class=none>This preview could not be read.</p>"; try { const r = await fetch(url, { credentials: "same-origin" }); if (r.ok) h = await r.text(); } catch (e) { /* said in h */ } shots.set(url, h); } if (near.has(el)) el.innerHTML = shots.get(url); } } finally { drawing = false; }
-  }
-  const eye = window.IntersectionObserver && new IntersectionObserver((xs) => { for (const x of xs) if (x.isIntersecting) near.add(x.target); else { near.delete(x.target); x.target.replaceChildren(); } shoot(); }, { rootMargin: "300px" });
-  const look = () => { if (!eye) return; for (const x of near) if (!x.isConnected) near.delete(x); for (const x of document.querySelectorAll("[data-shot]")) eye.observe(x); };
-  look(); document.addEventListener("cp:swapped", look); setInterval(() => { if (near.size && !document.hidden) { shots.clear(); for (const x of near) refill(x); } }, 60000);
-  async function refill(el) { try { const r = await fetch(el.dataset.shot, { credentials: "same-origin" }); if (r.ok) { const h = await r.text(); shots.set(el.dataset.shot, h); if (near.has(el)) el.innerHTML = h; } } catch (e) { /* the next minute tries again */ } }
 
   // ---------- the picture to keep: 2400 x 1350, codes and lab names only, drawn by the server in the theme of this page ----------
   document.addEventListener("click", async (ev) => {
@@ -247,18 +238,18 @@
   function unfold() {
     let el = null;
     try { el = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null; } catch (e) { /* not an id */ }
-    if (!el || !document.querySelector(".rep")) return;
+    if (!el || !document.querySelector(".rep,.moneyp")) return;
     for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
     el.scrollIntoView();
   }
   addEventListener("hashchange", unfold);
-  document.addEventListener("click", (ev) => { const a = ev.target.closest('.rep a[href^="#"]'); if (a && a.hash === location.hash) unfold(); });   // the same link twice
+  document.addEventListener("click", (ev) => { const a = ev.target.closest('.rep a[href^="#"],.moneyp a[href^="#"]'); if (a && a.hash === location.hash) unfold(); });   // the same link twice
   unfold();
 
   // ---------- running clocks ----------
   function span(s) {   // the same words as html.ts span()
     s = Math.max(0, s); const one = (n, w) => n + " " + w + (n === 1 ? "" : "s");
-    return s < 60 ? one(Math.floor(s), "second") : s < 3570 ? one(Math.round(s / 60), "minute") : s < 84600 ? one(Math.round(s / 3600), "hour") : one(Math.round(s / 86400), "day");
+    return s < 60 ? one(Math.floor(s), "second") : s < 5370 ? one(Math.round(s / 60), "minute") : s < 171000 ? one(Math.round(s / 3600), "hour") : one(Math.round(s / 86400), "day");
   }
   function tick() { for (const t of document.querySelectorAll("[data-since]")) t.textContent = span(Date.now() / 1000 - Number(t.dataset.since)); }
   tick(); setInterval(tick, 1000);

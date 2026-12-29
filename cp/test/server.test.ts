@@ -128,7 +128,7 @@ test("pages render with a strict CSP and inert agent text", async () => {
 });
 
 test("the drawing and its picture need a session, and the picture has no title and no link", async () => {
-  for (const p of ["/frag/view/plain-view", "/factory.svg", "/views", "/views.css", "/frag/views", "/frag/shot/plain-view", "/frag/side/w-proj", "/studies", "/static/app.js", "/static/pick.js"]) assert.equal((await raw("GET", p, { Host: HOST })).status, 401);
+  for (const p of ["/frag/view/plain-view", "/factory.svg", "/views", "/views.css", "/frag/views", "/frag/side/w-proj", "/studies", "/static/app.js", "/static/pick.js"]) assert.equal((await raw("GET", p, { Host: HOST })).status, 401);
   const r = await raw("GET", "/frag/view/plain-view", H()), x = await raw("GET", "/factory.svg?view=plain-view", H()), c = await raw("GET", "/frag/side/w-proj", H());
   assert.ok(r.status === 200 && r.body.includes('class="view-plain-view"'));
   assert.match(x.headers["content-type"], /image\/svg\+xml/); assert.ok(x.body.includes('width="2400" height="1350"') && !/<a |Web &lt;b/.test(x.body));
@@ -140,8 +140,8 @@ test("the drawing and its picture need a session, and the picture has no title a
   const font = await raw("GET", "/static/fonts/bricolage-grotesque-wght.woff2", { Host: HOST }); assert.equal(font.headers["content-type"], "font/woff2");
   const other = (path: string, c: string) => raw("GET", path, { ...H(), Cookie: `${H().Cookie || ""}; ${c}` }), kept = await other("/", "cp_view=plain-view; cp_tabs=plain-view.bad-view"), odd = await other("/", "cp_view=%3Cscript%3E; cp_tabs=%3Cscript%3E");
   assert.match(kept.body, /data-first="plain-view"/); assert.match(kept.body, /Bad example is left out/); assert.ok(!/data-v="bad-view"/.test(kept.body) && kept.body.includes('data-v="questions"')); assert.ok(odd.status === 200 && !odd.body.includes("cript%3E"), "a choice that is no view falls back");
-  const cat = (await other("/views", "cp_view=plain-view")).body; assert.match(cat, /data-use="plain-view" aria-pressed="true"/); assert.ok(cat.includes('data-shot="/frag/shot/plain-view"') && !cat.includes("<svg viewBox") && /Left out[^]*Bad example/.test(cat), "the page draws no preview itself and names what is left out");
-  assert.match((await raw("GET", "/frag/shot/plain-view", H())).body, /<svg viewBox/); assert.match((await raw("GET", "/frag/shot/bad-view", H())).body, /Left out/); assert.equal((await raw("GET", "/frag/shot/nope", H())).status, 404); assert.match((await raw("GET", "/views.css", H())).body, /^\.view-/m);
+  const cat = (await other("/views", "cp_view=plain-view")).body; assert.match(cat, /data-use="plain-view" aria-pressed="true"/); assert.ok(/class="shot"[^>]*>\s*<div class="draw[^"]*"[^>]*>\s*<svg/.test(cat) && !cat.includes("data-shot") && /Left out[^]*Bad example/.test(cat), "each frame has its drawing at once, and what is left out is named");
+  assert.match((await raw("GET", "/views.css", H())).body, /^\.view-/m);
   const home = (await raw("GET", "/", H())).body;
   assert.ok(home.includes('href="/project/w-proj"') && !/<script(?! src="\/static\/| type="application\/json")/.test(home));
   for (const p of ["/floor", "/datasets"]) assert.equal((await raw("GET", p, H())).headers.location, "/");

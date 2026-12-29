@@ -54,7 +54,8 @@ test("a late answer of an old request never shows another study's question", { s
   const tries = Number(process.env.CP_TRIES || 4); let wrong = 0, live = 0, late = 0;
   for (let i = 0; i < tries; i++) {
     const [a, b] = i % 2 ? ["t-one", "t-two"] : ["t-two", "t-one"];
-    await run(`window.slow = {}; ${pick(a)}`); await until(shows(a), `${a} shown`);
+    await run(`window.slow = {}; if (document.querySelector("[data-side]").dataset.id !== "${a}") { ${pick(a)} }`);   // a second click on the chosen one would take the choice back
+    await until(shows(a), `${a} shown`);
     // the refresh asks for study a and gets a slow answer; meanwhile study b is chosen
     const r = await run(`window.slow = { "/frag/side/${a}": 350, "/frag/side/${b}": ${i % 3 * 200} }; window.came = []; return window.asked.length;`);
     py(`c.execute("INSERT INTO events(project, kind, body, created) VALUES('t-three', 'note', ?, ?)", (json.dumps({"n": ${i}}), time.time()))`);
@@ -117,6 +118,36 @@ test("a stop asks first, a typed name must be right, a note goes with the preset
   reply = { accept: true, promptText: "S-one " }; [last, n] = await press("start"); assert.equal(n, 5); assert.equal(last.args.typed, "S-one"); assert.equal(last.shown.study, "s-one"); assert.equal(dialogs.length, 3);
 });
 
+test("a lab can be chosen on the start page: by click and key, in the address, and a second click, Escape, Close and Back take the choice back", { skip }, async () => {
+  py(`cli.cmd_project(c, "u-one", "u-one", "labU", "0-question", "exploratory", "charter")\nc.execute("UPDATE tasks SET status='cancelled'")`); ask("t-one"); for (const end = Date.now() + 60000; ; await sleep(200)) { await open("/"); if (await run(`return !!document.querySelector(".pick") && !!document.querySelector(".asks a")`)) break; assert.ok(Date.now() < end, "the row of labs"); }   // with one lab alone there is nothing to choose
+  const lab = await run(`return [...document.querySelectorAll(".pick a[data-lab-of], a[data-lab-of]")].map((a) => a.dataset.labOf).find(Boolean)`), id = `lab:${lab}`; assert.ok(lab);
+  const now = () => run(`return [document.querySelector("[data-side]").dataset.id, location.search, document.querySelector("[data-side]").hasAttribute("data-first-shown")]`), first = (await now())[0], chosen = `document.querySelector("[data-side]").dataset.id === ${JSON.stringify(id)} && !${SIDE}.inert`, none = `document.querySelector("[data-side]").dataset.id === ${JSON.stringify(first)} && !${SIDE}.inert && document.querySelector("[data-side]").hasAttribute("data-first-shown")`;
+  const button = `[...document.querySelectorAll("a[data-lab-of]")].find((a) => a.dataset.labOf === ${JSON.stringify(lab)})`, press = `${button}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))`, address = `?lab=${encodeURIComponent(lab)}`;
+  assert.notEqual(first, id); await run(press); await until(chosen, "the lab is shown"); assert.deepEqual(await now(), [id, address, false]); assert.equal(await run(`return ${button}.getAttribute("aria-current")`), "true"); assert.match(await run(`return ${SIDE}.textContent`), /Cost by project|Together|Open the lab/);
+  await run(press); await until(none, "a second click"); assert.equal((await now())[1], "");
+  await run(press); await until(chosen); await run(`document.querySelector("[data-side] [data-shut]").click()`); await until(none, "Close");
+  await run(press); await until(chosen); await run(`${button}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`); await until(none, "Escape");
+  await run(press); await until(chosen); await run("history.back()"); await until(none, "Back"); await run("history.forward()"); await until(chosen, "Forward");
+  await open(`/${address}`); await until(chosen, "the address"); assert.equal((await now())[2], false);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await open("/"); await run(press); await until(`${chosen} && document.querySelector("[data-side]").getAttribute("role") === "dialog"`, "a sheet on a phone");
+  await run(`document.querySelector("[data-side] [data-shut]").click()`); await until(`!document.querySelector("[data-side]").hasAttribute("role")`, "the sheet is closed"); await send("Emulation.clearDeviceMetricsOverride");
+});
+test("the rules of a stage open under the row of projects and on the screen, and Back, Escape and the keys work", { skip }, async () => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }); await open("/lab/labT");
+  const on = () => run(`const b = document.querySelector("[data-sheets]"), r = b.getBoundingClientRect(); return [b.hidden, b.querySelector(".sheet.on")?.dataset.sheet || "", new URLSearchParams(location.search).get("stage") || "", r.top < innerHeight - 100 && r.top >= 0, document.querySelectorAll('a[data-stage][aria-expanded="true"]').length]`), click = (n: string) => run(`document.querySelector('a[data-stage="0.${n}"]').click()`);
+  assert.deepEqual((await on()).slice(0, 3), [true, "", ""]); await click("2"); assert.deepEqual(await on(), [false, "0.2", "0.2", true, 1]); assert.ok(await run(`return !!document.querySelector("[data-sheets]").closest(".belt")`), "inside the plan, under the row");
+  await click("4"); assert.deepEqual(await on(), [false, "0.4", "0.4", true, 1]);
+  await run("history.back()"); await until(`location.search.includes("0.2") && document.querySelector('.sheet.on')?.dataset.sheet === "0.2"`); await run("history.back()"); await until(`!location.search && document.querySelector("[data-sheets]").hidden`); await run("history.forward()"); await until(`document.querySelector('.sheet.on')?.dataset.sheet === "0.2"`);
+  await run(`const a = document.querySelector('a[data-stage="0.2"]'); a.focus(); a.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))`); assert.equal(await run("return document.activeElement.dataset.stage"), "0.3");
+  await run(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`); assert.deepEqual((await on()).slice(0, 3), [true, "", ""]); assert.equal(await run("return document.activeElement.dataset.stage"), "0.2", "the focus goes to the stage that was open");
+});
+test("the page follows the light or dark setting of the system until the reader chooses, before anything is painted", { skip }, async () => {
+  const script = await send("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver((_, o) => { if (document.body) { window.firstTheme = document.documentElement.dataset.theme || "light"; o.disconnect(); } }).observe(document, { childList: true, subtree: true })` });
+  const system = (value: string) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] }), now = () => run(`return [window.firstTheme, document.documentElement.dataset.theme || "light", localStorage.getItem("theme")]`);
+  await run(`localStorage.removeItem("theme")`); await system("light"); await open("/studies"); assert.deepEqual(await now(), ["light", "light", null]); await system("dark"); await open("/teams"); assert.deepEqual(await now(), ["dark", "dark", null]);
+  await system("light"); await until(`!document.documentElement.dataset.theme`, "the page follows a change of the system at once"); await run(`document.querySelector("[data-theme-switch]").click()`); assert.deepEqual((await now()).slice(1), ["dark", "dark"]); await open("/studies"); assert.deepEqual(await now(), ["dark", "dark", "dark"], "the choice of the reader wins");
+  await run(`localStorage.removeItem("theme")`); await send("Page.removeScriptToEvaluateOnNewDocument", script); await send("Emulation.setEmulatedMedia", { features: [] });
+});
 test("a draft belongs to one question of one factory", async () => {
   const { Pages } = await import("../lib/pages.ts"), { DatabaseSync } = await import("node:sqlite");
   const key = (name: string) => { const m: any = { cfg: { name }, db: new DatabaseSync(":memory:"), one: () => undefined, all: () => [], points: () => [], labName: () => "Lab", words: {}, solved: () => ({ ok: 0, n: 0 }) }, pg = Object.create(Pages.prototype);

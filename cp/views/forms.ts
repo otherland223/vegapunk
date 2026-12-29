@@ -6,14 +6,15 @@ export const rect = (x: number, y: number, w: number, h: number, c: string, more
 export const path = (d: string, c: string) => `<path d="${d}" class="${c}"/>`;
 export const hatching = (id: string) => `<defs><pattern id="${id}hatch" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-1 8L8 -1M-1 1L1 -1M6 8L8 6" class="hatch"/></pattern></defs>`;
 export const kind = (x: Study) => ({ wait: "need", run: "run", rest: "", done: "done", ended: "over" })[x.state];
-const ASKS = { decision: "Asks you", fault: "Fault", signature: "Signature", start: "Start?" };
+// what stands on something that waits for you: the one place for these words, also for the pages (cp/lib)
+export const ASKS = { decision: "Asks you", fault: "Failed, needs you", signature: "Needs your signature", start: "Start?" };
 export const stateWord = (x: Study) => (x.state === "wait" ? ASKS[x.question?.kind || "decision"] : x.state === "run" ? "Working" : x.state === "done" ? x.answer || "Done" : x.state === "ended" ? (x.after ? "Replaced" : "Ended early") : "Idle");
 export const costWord = (x: Study) => (x.cost === null ? "$?" : money(x.cost).replace("under $1", "<$1"));
 export const open = (x: Study) => x.state === "wait" || x.state === "run";
 
 // ---------- who the labs are ----------
 export type Team = { name: string; note: string; tone: string; own: boolean; busy: boolean; stages: Lab["stages"]; studies: Study[] };
-export const teams = (s: State): Team[] => s.labs.map((l) => ({ name: l.name, note: l.note, tone: tone(s.labs, l.name), own: true, busy: l.busy, stages: l.stages, studies: l.studies }));
+export const teams = (s: State): Team[] => s.labs.map((l) => ({ name: l.name, note: l.note, tone: l.shared ? "" : tone(s.labs, l.name), own: !l.shared, busy: l.busy, stages: l.stages, studies: l.studies }));
 export type Wing = { stages: Lab["stages"]; teams: Team[] };   // the labs that work through the same stages
 export function wings(s: State): Wing[] {
   const out: Wing[] = [], key = (t: Pick<Lab, "stages">) => JSON.stringify(t.stages.map((g) => g.name)); for (const t of teams(s)) { const w = out.find((q) => key(q) === key(t)); if (w) w.teams.push(t); else out.push({ stages: t.stages, teams: [t] }); } return out;

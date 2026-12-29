@@ -32,8 +32,8 @@ export function forms(v: unknown): Form[] {
   });
 }
 
-const WORDS: Record<string, string> = { req: "requirements", ux: "user interface", primed: "with context", unprimed: "without context", rederive: "recalculation", rederivation: "recalculation", "critic rederive": "write a recalculation" };
-const words = (s: string) => { const t = s.replace(/_/g, " "); return cap(WORDS[t] || t.split(" ").map((w) => WORDS[w] || w).join(" ")); };
+const WORDS: Record<string, string> = { req: "requirements", ux: "user interface", primed: "with context", unprimed: "without context", rederive: "recalculation", rederivation: "recalculation", "critic rederive": "write a recalculation", convergence: "claims assessor", converge: "weigh the claims" };
+export const words = (s: string) => { const t = s.replace(/_/g, " "); return cap(WORDS[t] || t.split(" ").map((w) => WORDS[w] || w).join(" ")); };
 export function who(f: Form, key: string): Who {
   const role = f.roles?.[key] || { as: key }, kind = role.program ? "program" : "agent";
   return { key, role, kind, name: words(kind === "program" ? key : role.as), task: words(key), judge: !!role.reviews && (role.as === "critic" || role.as === "adjudicator") };

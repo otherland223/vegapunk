@@ -265,7 +265,7 @@ export function start(cfg: Config = loadConfig()) {
       for (let i = 0; i < 200 && sources.some((x) => !x.m.lastRead); i++) await new Promise((r) => setTimeout(r, 50));   // the first read runs already: a page before its end would be empty
       const name = (s: string) => { try { return decodeURIComponent(s); } catch { return ""; } };
       const q = (k: string) => (url.searchParams.get(k) || "").slice(0, 80);
-      if (path === "/") return send(res, 200, pages.overview(q("view"), q("study"), cookie(req, "cp_view"), cookie(req, "cp_tabs")));
+      if (path === "/") return send(res, 200, pages.overview(q("view"), q("study"), cookie(req, "cp_view"), cookie(req, "cp_tabs"), q("lab")));
       if (path === "/studies") return send(res, 200, pages.studies(q("view"), q("study")));
       if (path === "/results") return send(res, 200, pages.results(q("view"), q("study")));
       if (path === "/money") return send(res, 200, pages.money(q("days")));
@@ -279,8 +279,8 @@ export function start(cfg: Config = loadConfig()) {
       }
       if (path === "/floor" || path === "/datasets") return send(res, 302, "", "text/plain", { Location: "/" });   // pages that are gone
       if (path === "/spec") return send(res, 200, pages.spec());
-      let m = path.match(/^\/frag\/side\/((?:level:)?[A-Za-z0-9._-]{1,80})$/);
-      if (m) { const h = pages.side(m[1] === "none" ? "" : m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      let m = path.match(/^\/frag\/side\/((?:level:|lab:)?[A-Za-z0-9._%-]{1,120})$/);
+      if (m) { const h = pages.side(m[1] === "none" ? "" : name(m[1])); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/lab\/([^/?#]{1,120})$/);
       if (m) { const h = pages.lab(name(m[1]), q("in"), q("stage")); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such lab.</h1>")); }
       m = path.match(/^\/frag\/lab\/([^/?#]{1,120})\/([a-z]{1,20})$/);
@@ -298,8 +298,6 @@ export function start(cfg: Config = loadConfig()) {
       if (m) { const h = pages.other(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such study.</h1>")); }
       m = path.match(/^\/chart\/([A-Za-z0-9._-]{1,80})\/([A-Za-z0-9._-]{1,90})$/);
       if (m) { const o = pages.where(m[1]), b = o && chartFile(o, m[1], m[2]); return b ? send(res, 200, b, "image/png", { "Cache-Control": "private, max-age=300" }) : send(res, 404, "not found", "text/plain"); }
-      m = path.match(/^\/frag\/shot\/([a-z][a-z0-9-]{0,30})$/);
-      if (m) { const h = pages.shot(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/frag\/view\/([a-z][a-z0-9-]{0,30})$/);
       if (m) { const h = pages.drawn(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/frag\/([a-z]{1,20})$/);
