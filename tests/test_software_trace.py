@@ -9,9 +9,9 @@ DOC = ROOT / "docs" / "requirements" / "software-factory.sdoc"
 REL = re.compile(r"@relation\(([^)]*)\)")
 
 
-def relations(folder):
+def relations(*folders):
     out = {}
-    for f in (ROOT / folder).rglob("*.py"):
+    for f in (f for folder in folders for kind in ("*.py", "*.ts") for f in (ROOT / folder).rglob(kind)):
         for m in REL.finditer(f.read_text(errors="replace")):
             for uid in (x.strip() for x in m.group(1).split(",")):
                 if uid.startswith("SF-"):
@@ -25,7 +25,7 @@ class SystemTrace(unittest.TestCase):
         text = DOC.read_text()
         uids = re.findall(r"^UID: (SF-[A-Z]+-\d{3})$", text, re.M)
         by_test = set(re.findall(r"^UID: (SF-[A-Z]+-\d{3})\n(?:(?!\[REQUIREMENT\]).)*?^VERIFICATION: TEST$", text, re.M | re.S))
-        impl, tests = relations("factory"), relations("tests")
+        impl, tests = relations("factory", "cp/lib"), relations("tests", "cp/test")
         self.assertGreater(len(uids), 20)
         self.assertEqual([u for u in uids if u not in impl and u != "SF-TRC-004"], [], "requirements without an implementation relation")
         self.assertEqual([u for u in by_test if u not in tests], [], "test-verified requirements without a test relation")
