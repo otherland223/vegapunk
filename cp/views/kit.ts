@@ -3,6 +3,7 @@
 // It knows no lab and no stage by name: all names come with the state.
 import { wide } from "../lib/type.ts";
 export { wide };
+export * from "./forms.ts";   // room, name plate, bar, hatching and legend, drawn as docs/IDENTITY.md says
 
 // ---------- what a visualization gets ----------
 // Where a word is "" or a number is null, the ledger does not say. Times are seconds since 1970, money is US dollars.
