@@ -2,7 +2,7 @@
 
 # Stage 3: Tests
 
-**The question of this stage: which tests will show that the product does what we asked, before anybody writes it?**
+**The question of this stage: which tests will show that the product does what was asked, before anybody writes it?**
 
 ## What comes in
 

@@ -3,12 +3,18 @@
 ## Tests
 
 ```sh
-tests/check.sh              # the quick checks: links, figures, syntax, requirements. A few seconds
+tests/check.sh              # the quick checks: links, length of the pages, figures, syntax, requirements. A few seconds
 python3 tests/parts.py -j 4 # all Python tests, four modules at a time
 node --test cp/test/*.test.ts
 ```
 
-The tests run each team's whole life cycle with a fake `claude`, so they cost no tokens. While a test runs, the core opens only a state folder marked for tests, and starts only a fake `claude`. A test with a real model needs `FACTORY_LIVE_TEST=1`. The only thing they may download is the analysis environment of `factory env`, and on GitHub it comes from the cache. GitHub runs all of them for each change. A test that cannot run on a machine is skipped, and the end of the run names it with the reason. `tests/test_software_trace.py` fails when a system requirement in [`docs/requirements/`](requirements) has no code or test that cites it.
+The tests run each team's whole life cycle with a fake `claude`, so they cost no tokens. While a test runs, the core opens only a state folder marked for tests, and starts only a fake `claude`. A test with a real model needs `FACTORY_LIVE_TEST=1`. They may download only the analysis environment of `factory env`. GitHub runs all of them for each change. A test that cannot run on a machine is skipped, and the end of the run names it with the reason. `tests/test_software_trace.py` fails when a system requirement in [`docs/requirements/`](requirements) has no code or test that cites it.
+
+### What the test of the teams compares
+
+`tests/test_teams.py` compares the `team.toml` of every [team](TEAMS.md) with its code: stages, order, gates, workers, tools, files, who gives a verdict, and which questions exist and who may answer them. For the three included teams it also compares the records of each worker and the numbers of the limits, and it runs the ways back, except the two in the software team that follow your answer to a project that hangs.
+
+Not compared, only checked for their form: the texts (`purpose`, `meaning`, `when`, `owner`, `once_per`, `outside`), the choice of `hands_over` and `files`, and the `from` and `modes` of a question. For `takes`, the test sees only that the team's code reads such a record.
 
 ## Versions
 

@@ -83,7 +83,7 @@ A worktree is a second working copy of a Git repository. A sandbox limits what a
 |---|---|---|---|---|---|---|---|---|---|
 | **A program must pass before work goes on** | [yes](../factory/core/gates.py) | [yes][gcform] | [up to you][sywork] | [yes][atspec] | [yes][st2] | [optional][cucap] | [yes][ohfac] | not stated | [optional][ccgoal] |
 | **Tests written first, then locked** | [yes, software](SOFTWARE.md#stages) | not stated | not stated | not stated | not stated | not stated | not stated | not stated | not stated |
-| **Acceptance tests hidden from the builder** | [no, but in experi&shy;ments](OPERATIONS.md#experiment-pack) | not stated | not stated | [yes, often][sdstory] | not stated | not stated | not stated | not stated | not stated |
+| **Acceptance tests hidden from the builder** | [no, but in experi&shy;ments](../factory/packs/experiment/README.md#what-makes-it-special) | not stated | not stated | [yes, often][sdstory] | not stated | not stated | not stated | not stated | not stated |
 | **Another agent reviews** | [yes, most stages](CORE.md#reviews) | [yes][gcfaq] | [partly: own review][sywork] | [yes, AI judges][sdstory] | not stated | [yes][cu3] | [yes][ohfac] | [optional][esgoal] | [optional][ccbest] |
 | **The findings are judged too** | [yes, not at each research stage](CORE.md#reviews) | [partly: merged][gpgstack] | not stated | not stated | not stated | not stated | not stated | not stated | [yes, paid][ccrev] |
 | **A second agent repeats the calculation** | [yes, research](../factory/packs/research/pack.py) | not stated | not stated | not stated | not stated | not stated | not stated | not stated | [partly: sources][ccflow] |
@@ -107,7 +107,7 @@ StrongDM: the cell is about its public specification, which has a gate for a hum
 |---|---|---|---|---|---|---|---|---|---|
 | **Where the state is kept** | [SQLite file](../factory/core/db.py) | [Dolt database][gcread] | [tracker and files][syspec] | [files][atspec] | not stated | not stated | [files][ohdock] | [SQLite file][essess] | [files][ccsess] |
 | **After a crash** | [task starts again](../factory/core/runner.py) | [new agent takes it][gcfaq] | [reads tracker again][syspec] | [from last step][atspec] | not stated | not stated | [after planned restart][ohfac] | [you resume it][esrub] | [you resume it][ccsess] |
-| **Go back to an earlier state** | [yes, software versions](SOFTWARE.md#stages) | not stated | not stated | not stated | not stated | [yes][cuover] | [partly: chat][ohconv] | not stated | [yes][ccckpt] |
+| **Go back to an earlier state** | [yes, software versions](SOFTWARE.md#saved-versions) | not stated | not stated | not stated | not stated | [yes][cuover] | [partly: chat][ohconv] | not stated | [yes][ccckpt] |
 
 ### Seeing what happens
 
@@ -122,9 +122,9 @@ StrongDM: the cell is about its public specification, which has a gate for a hum
 
 | Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
 |---|---|---|---|---|---|---|---|---|---|
-| **Limit on rounds** | [yes](SOFTWARE.md#stages) | [yes][gcform] | [yes][syspec] | [optional][atspec] | [yes, 2 CI runs][st1] | not stated | [yes][ohgoal] | [yes, 3 gradings][esrub] | [optional][cccli] |
+| **Limit on rounds** | [yes](SOFTWARE.md#rounds) | [yes][gcform] | [yes][syspec] | [optional][atspec] | [yes, 2 CI runs][st1] | not stated | [yes][ohgoal] | [yes, 3 gradings][esrub] | [optional][cccli] |
 | **Limit on time** | [yes](../factory/core/runner.py) | [partly: checks][gcform2] | [yes][syspec] | [optional][atspec] | not stated | not stated | [yes][ohauto] | [partly: each command][esset] | not stated |
-| **Limit on money** | [optional, off by default](OPERATIONS.md#cost-limits) | not stated | not stated | not stated | not stated | [yes, monthly][cuprice] | [optional][ohmetric] | not stated | [optional][cccli] |
+| **Limit on money** | [optional, off by default](COSTS.md#cost-limits) | not stated | not stated | not stated | not stated | [yes, monthly][cuprice] | [optional][ohmetric] | not stated | [optional][cccli] |
 | **Learns from mistakes** | [partly: research, proposals only](../factory/core/meta.py) | [yes, in a pack][gpcomp] | [by people][sypost] | not stated | not stated | [yes][cubug] | [optional][ohmem] | [yes][esread] | [yes, notes][ccmem] |
 
 ### Scale, models and connections
@@ -228,7 +228,7 @@ This is about Vegapunk itself, not about the others.
 - **Reviewers may share blind spots.** Authors and reviewers use the same model by default ([`runner.py`](../factory/core/runner.py)). A [study of AI judges](https://arxiv.org/abs/2605.29800) found that, on language inference tasks, nine models gave about as much information as two independent votes.
 - **The reviewer test is easy, and no score is published yet.** It covers two research roles, the critic and the primed panel reviewer. Its faults are stated openly. It does not show that reviewers find hidden ones.
 - **No hidden acceptance tests for software.** The tests are frozen, but the implementer can read and run them.
-- **No spending limit by default.** Costs are recorded. A daily limit exists, but you must switch it on ([Operations](OPERATIONS.md#cost-limits)).
+- **No spending limit by default.** Costs are recorded. A daily limit exists, but you must switch it on ([Costs](COSTS.md#cost-limits)).
 
 [atlic]: https://github.com/strongdm/attractor/blob/fb57a55ed97372a27ac90102f436947e29f48426/LICENSE
 [atloop]: https://github.com/strongdm/attractor/blob/fb57a55ed97372a27ac90102f436947e29f48426/coding-agent-loop-spec.md

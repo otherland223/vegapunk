@@ -1,9 +1,9 @@
-# The software lab, step by step
+# The software lab, stage by stage
 
 A project goes through six stages. Each stage has one author, a fixed list of files that must come out, a check by a program and a review. Open a stage in the table to see what it takes in, what it must deliver and who checks it.
 
 > [!NOTE]
-> The lab has not released a software project yet. All examples here show **Tool Shelf**, a small invented product. We wrote it by hand to show the exact form of each file. [About the example](example/README.md).
+> The lab has not released a software project yet. All examples here show **Tool Shelf**, a small invented product. It was written by hand to show the exact form of each file. [About the example](example/README.md).
 
 ## The team
 
@@ -56,7 +56,7 @@ The owner writes a charter for the lab. The lab lead turns it into product cards
 - **The program checks first.** Reviewers see only work that passed the check. Stage 5 is different: there the check runs before the author.
 - **Then the review.** One reviewer knows the project. One sees only the check result and the files needed to judge the work, for example the requirements. In stages 4 to 6 a third one looks at the screens. An adjudicator rules on every finding ([a review](example/records/review-unprimed.json), [a REVISE](example/records/adjudicator-revise.json), [an ACCEPT](example/records/adjudicator-accept.json), [the rules](../SOFTWARE.md#review)).
 - **A wrong form goes straight back.** If the record breaks its schema or a required file is missing, the same author repeats the task. A write outside the allowed files stops the task and raises a question ([`post_run_checks`](../../factory/core/runner.py)).
-- **No endless loops.** Each stage has a [limited number of rounds](../SOFTWARE.md#stages). After that a [HIP](../SOFTWARE.md#hips) goes to the AI judges or the owner.
+- **No endless loops.** Each stage has a [limited number of rounds](../SOFTWARE.md#rounds). After that a [HIP](../SOFTWARE.md#hips) goes to the AI judges or the owner.
 - **The gate.** The next stage opens when the record exists, the check passed, the adjudicator said ACCEPT and no blocking question is open ([`gate_status`](../../factory/core/gates.py), [`gate_checks`](../../factory/packs/software/pack.py)).
 
 The code counts the stages from zero: `0-requirements` to `5-release`.
