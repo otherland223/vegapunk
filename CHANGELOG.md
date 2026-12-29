@@ -16,6 +16,7 @@ The first version with a number. It has one factory core and three teams.
 - **New: teams have one standard form.** A team is a folder with `team.toml`, prompts and `pack.py`. The command line finds it, `factory teams` lists and checks all of them, and [a guide](docs/TEAMS.md) shows how to make your own.
   - Each team names its heavy tasks, and they wait while less than 25 GB of disk are free. A team without a lab head gets its own choices when it runs out of work.
 - **New, off by default: one job on a rented GPU.** For a script of the research team, after your yes to machine, price and time. It is tested with a fake provider only and has never run on a real rented machine. [What it does and what is not proven](docs/RENTED-GPU.md).
+- **New: the page Money.** It shows where the money went and what it bought, for the factory, one lab and one project. Every run counts once, and a run with no known cost is named. [How to read it and how to set a limit](docs/COSTS.md).
 - **New: the software team.** From a product brief to a release, with frozen tests, reviews and a requirement trace in StrictDoc. It has passed its life cycle only in the tests, with a fake `claude`.
   - Every test has a fixed id that links it to requirements and work packages, and every check records which version it saw.
   - The implementer can run the frozen tests itself. Only the runner's own run opens a gate.
