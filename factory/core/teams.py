@@ -7,6 +7,18 @@ tests/test_teams.py keeps each `team.toml` equal to the code.
 
     factory teams                      the teams with their steps (--json: everything, for another program)
     factory teams check [folder ...]   what is wrong with a team folder (default: all of them)
+
+A team that works in a project with other teams says in the table `[package]` what it takes from the team before it and what it
+gives to the next one (core/package.py makes the package):
+
+    [package]
+    takes = ["product_brief"]            the kinds of package it can start from. Without it: only a goal in words
+    gives = "product_brief"              the kind of package it makes. Without it: nothing can follow this team
+    record = "brief"                     with `gives`: the record whose newest accepted content goes along
+    files = ["brief.md", "sources.md"]   with `gives`: the files that go along, from the study's main branch. The first is the main text
+
+A kind is a name that both teams use. The core compares only the name: what a `product_brief` must hold is a matter of the
+team that writes it and of its checks.
 """
 import ast
 import difflib
@@ -26,6 +38,7 @@ CORE_QUESTIONS = {   # asked by the core for every team, so no team.toml lists t
     "task_hold": "a task failed and is held: run it again, cancel it, or stop the project",
     "idle": "a project has nothing to do and its gate is closed",
     "disk_floor": "the disk is too full to start work",
+    "lab_limit": "a lab has used the money limit that `factory handover` or `factory lab --limit` gave it",
     "gpu_rent": "the owner asked for a job on a rented GPU machine: price, time and data need a yes (research team, off by default)",
 }
 TOOLS = ("Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch")
@@ -62,7 +75,7 @@ HOOKS = {
     "FIRST_STAGE": ("optional", "the first step of a new project (default 0-question)"),
     "LAB_STAGE": ("optional", "the stage name of the lab itself (default 0-question)"),
     "MAX_ACTIVE_PER_LAB": ("optional", "how many exploratory projects of one lab may be open at once (default 1)"),
-    "on_lab_created": ("optional", "queue the first work of a new lab"),
+    "on_lab_created": ("optional", "queue the first work of a new lab. It runs inside the transaction that makes the lab, so it opens none"),
     "spawn_candidates": ("lab", "the lab's cards that should become projects now"),
     "card_record": ("lab", "the newest record of one card"),
     "carried_conditions": ("optional", "open conditions of a card that go into the new project's charter"),
@@ -125,7 +138,8 @@ HOOKS = {
 # ---- the format: field -> (type, required) ------------------------------------------------------------------------------
 TEAM = {"name": (str, True), "purpose": (str, True), "modes": (list, True), "ends": (dict, False), "starts_with": (list, True),
         "shared_prompt": (str, False), "limits": (dict, False), "roles": (dict, True), "lab": (dict, False), "steps": (list, True),
-        "back": (list, False), "questions": (list, False)}
+        "back": (list, False), "questions": (list, False), "package": (dict, False)}
+PACKAGE = {"takes": (list, False), "gives": (str, False), "record": (str, False), "files": (list, False)}
 LIMIT = {"meaning": (str, True), "value": (int, False), **{m: (int, False) for m in MODES}}
 ROLE = {"as": (str, True), "prompt": (str, False), "program": (str, False), "tools": (list, False), "writes": (list, False),
         "records": (list, True), "read_limited": (bool, False), "write_limited": (bool, False), "once_per": (str, False),
@@ -254,7 +268,7 @@ def problems(folder):
     bad = _shape(team)   # the later checks may rely on the types
     if bad:
         return bad
-    return _readme(folder) + _team(team, folder) + _roles(team, folder, names) + _steps(team, names) + _back(team, names) + _questions(team, names) + _hooks(team, names)
+    return _readme(folder) + _team(team, folder) + _roles(team, folder, names) + _steps(team, names) + _back(team, names) + _questions(team, names) + _package(team) + _hooks(team, names)
 
 
 def load(folder):
@@ -275,6 +289,8 @@ def _shape(team):
         out += _fields(f"role '{n}'", x, ROLE)
     if "lab" in team:
         out += _fields("[lab]", team["lab"], WORK)
+    if "package" in team:
+        out += _fields("[package]", team["package"], PACKAGE)
     for i, x in enumerate(team["steps"], 1):
         name = f"step '{x['id']}'" if isinstance(x, dict) and "id" in x else f"step number {i}"
         out += _fields(name, x, STEP)
@@ -436,6 +452,58 @@ def _questions(team, names):
             out.append(f"{at} names the code '{q['code']}', but pack.py has no such function.{_guess(q['code'], names)}")
     if any(q.get("judges") for q in team.get("questions", [])) and "sweep" not in names:
         out.append("A question goes to the AI judges, but pack.py does not define sweep, which starts them (hips.sweep).")
+    return out
+
+
+def _package(team):
+    """@relation(SF-PRJ-001, scope=function)"""
+    p = team.get("package")
+    if p is None:
+        return []
+    out = [] if p.get("takes") or p.get("gives") else ["[package] names neither what the team takes nor what it gives. Leave the table out."]
+    out += [f"[package]: '{k}' is no name of a package. Use small letters, digits and _." for k in [*p.get("takes", []), *([p["gives"]] if "gives" in p else [])] if not NAME.fullmatch(k)]
+    if "gives" not in p:
+        return out + [f"[package] has '{k}', but no 'gives'." for k in ("record", "files") if k in p]
+    out += [f"[package] gives '{p['gives']}', so it needs '{k}'." for k in ("record", "files") if not p.get(k)]
+    steps = [s for m in team["modes"] for s in steps_in(team, m)]
+    made = {k for s in steps for w in s.get("work", []) + s.get("may_add", []) if w in team["roles"] for k in team["roles"][w]["records"]}
+    if p.get("record") and p["record"] not in made:
+        out.append(f"[package] sends the record '{p['record']}', but nobody in a step makes it.{_guess(p['record'], made)}")
+    left = {f for s in steps for f in s.get("files", [])}
+    for f in p.get("files", []):
+        if any(c in f for c in "*?[") or f.startswith("/") or ".." in Path(f).parts:
+            out.append(f"[package]: '{f}' must be the path of one file inside the project.")
+        elif not any(fnmatch(f, g) for g in left):
+            out.append(f"[package] sends the file {f}, but no step must leave it under 'files'.{_guess(f, left)}")
+    return out
+
+
+def package_of(name, root=None):
+    """What a team takes and gives: {"takes": [...], "gives": ..., "record": ..., "files": [...]}. Empty when it says nothing."""
+    f = folders(root).get(name)
+    if not f:
+        raise ValueError(f"there is no team '{name}'.{_guess(name, folders(root))}")
+    return load(f).get("package", {})
+
+
+def chain_problems(names, root=None):
+    """Why these teams cannot work one after the other, as sentences. An empty list means they can.
+    @relation(SF-PRJ-001, scope=function)"""
+    out, before = [], None
+    for n in names:
+        try:
+            p = package_of(n, root)
+        except (ValueError, TeamError) as e:
+            out.append(str(e))
+            before = None
+            continue
+        if n not in startable(root):
+            out.append(f"The team '{n}' has no lab that starts from a charter, so it cannot be a step of a project.")
+        if before and not before[1]:
+            out.append(f"The team '{before[0]}' gives no package, so no team can follow it.")
+        elif before and before[1] not in p.get("takes", []):
+            out.append(f"The team '{n}' does not take '{before[1]}', which the team '{before[0]}' gives. It takes {', '.join(p.get('takes', [])) or 'no package'}.")
+        before = (n, p.get("gives"))
     return out
 
 

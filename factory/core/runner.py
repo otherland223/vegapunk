@@ -420,10 +420,39 @@ CANDIDATES = (
         "ORDER BY t.id")
 
 
+def spent_in_lab(con, key):
+    """USD of all runs of a lab and its jobs. A run without a cost (killed, or still running) counts with its budget or its estimate, as in
+    the daily cap. One that never started costs nothing."""
+    tot = 0.0
+    for r in con.execute("SELECT u.cost_usd, u.est_cost_usd, u.tooling, u.outcome FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE p.lab=?", (key,)):
+        if r["cost_usd"] is not None:
+            tot += r["cost_usd"]
+        elif r["tooling"] and r["outcome"] != "skipped":
+            tot += json.loads(r["tooling"]).get("max_budget_usd") or r["est_cost_usd"] or 0
+    return tot
+
+
+def lab_limit(con, key):
+    """(lab id, {"usd", "by"}) of the newest money limit for a whole lab, or None."""
+    r = con.execute("SELECT r.project, r.body FROM records r JOIN projects l ON l.id=r.project WHERE l.lab=? AND l.kind='lab' AND r.kind='lab_limit' ORDER BY r.id DESC LIMIT 1", (key,)).fetchone()
+    return (r["project"], json.loads(r["body"])) if r else None
+
+
+def over_limit(con, project):
+    """(lab id, limit, USD spent) when the lab of this project has used its money. No new task starts then. A soft limit: running tasks finish.
+    @relation(SF-PRJ-005, scope=function)"""
+    key = con.execute("SELECT lab FROM projects WHERE id=?", (project,)).fetchone()["lab"]
+    lim = lab_limit(con, key) if key else None
+    usd = spent_in_lab(con, key) if lim else 0
+    return (*lim, usd) if lim and usd >= lim[1]["usd"] else None
+
+
 def runnable(con, project=None):
-    """The tasks a worker could lease now (read only): waiting, in order, with their dependencies done."""
+    """The tasks a worker could lease now (read only): waiting, in order, with their dependencies done, in a lab that still has money."""
     out = []
     for t in con.execute(CANDIDATES, (project, project)).fetchall():
+        if over_limit(con, t["project"]):
+            continue
         deps = json.loads(t["depends_on"] or "[]")
         if not deps or con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
                                    deps).fetchone()[0] == len(deps):
@@ -437,6 +466,7 @@ def lease_next(con, project=None, pack=None):
     a task waits while any earlier task of its project is unfinished (running,
     queued, ready, hold or quarantine), and while any task in depends_on is not done.
     A held re-verify task blocks no other task, and no held task blocks a re-verify.
+    A task of a lab that has used its money limit waits, with one owner point.
     A task that writes large files (heavy) waits while the state disk is below DISK_FLOOR, with one owner point.
     @relation(SF-CORE-002, scope=function)
     """
@@ -447,6 +477,9 @@ def lease_next(con, project=None, pack=None):
         deps = json.loads(t["depends_on"] or "[]")
         if deps and con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
                                 deps).fetchone()[0] < len(deps):
+            continue
+        if over := over_limit(con, t["project"]):
+            points.lab_money(con, *over)
             continue
         if low and heavy(con, t, pack):
             disk_point(con, t)

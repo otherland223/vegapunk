@@ -67,7 +67,7 @@ def _pushed(con, key, now=None):
     return ok, any(not x.get("ok") and now - x.get("at", x["_at"]) < RETRY_S for x in rows)
 
 
-def point_pushes(con, now, send=push):
+def point_pushes(con, now, send=push, command="factory"):
     out = []
     for p in con.execute(f"SELECT id FROM projects WHERE status='active' AND {PROJECTS}"):
         for r, b in hips.open_points(con, p["id"]):
@@ -80,7 +80,7 @@ def point_pushes(con, now, send=push):
             if retry_wait or any(x.get("level", -1) >= level for x in ok):
                 continue
             title = f"factory: {p['id']} waits for you" + (f" ({int(age_h)} h)" if age_h >= 1 else "")
-            text = f"HIP {r['id']}: {(b.get('short') or b.get('question') or '')[:160]}. Answer: factory answer {r['id']} \"<option>\""
+            text = f"HIP {r['id']}: {(b.get('short') or b.get('question') or '')[:160]}. Answer: {command} answer {r['id']} \"<option>\""
             ok, why = send(title, text)
             db.event(con, "owner_push", p["id"], key=key, record=r["id"], level=level, age_h=round(age_h, 1), at=now, ok=ok, why=why)
             out.append(key)
@@ -90,7 +90,7 @@ def point_pushes(con, now, send=push):
 def idle_pushes(con, now, send=push):
     """Active projects where nothing is waiting or running: the work stopped (held tasks, an unanswered point, a bug)."""
     out = []
-    for p in con.execute(f"SELECT * FROM projects WHERE status='active' AND {PROJECTS} AND stage NOT IN ('reported')"):
+    for p in con.execute(f"SELECT * FROM projects WHERE status='active' AND {PROJECTS} AND COALESCE(kind, '')!='mission' AND stage NOT IN ('reported')"):
         if con.execute("SELECT 1 FROM tasks WHERE project=? AND status IN ('queued','ready','running')", (p["id"],)).fetchone():
             continue
         key = f"idle:{p['id']}"

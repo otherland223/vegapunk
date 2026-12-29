@@ -64,7 +64,7 @@ def advice_lines(b):
 
 # The questions whose answer decides how a study goes on. The first four are about one stage: once the project has left it, they are settled.
 STAGE_BOUND = ("idle:", "round_limit", "revise_limit:", "lab_head_wait")
-DECIDES = STAGE_BOUND + ("confirm_release:", "confirm_mismatch:", "carried_primary:", "not_estimable_primary:", "spend_stop:", "infra_stop:")
+DECIDES = STAGE_BOUND + ("confirm_release:", "confirm_mismatch:", "carried_primary:", "not_estimable_primary:", "spend_stop:", "infra_stop:", "lab_limit:")
 
 
 def deciding(con, pack, project):
@@ -207,6 +207,19 @@ def disk_asked(con):
     return False
 
 
+def lab_money(con, lab, limit, usd):
+    """The question about a lab that has used its money. Not for a lab that works for a project: there the project asks (missions.py)."""
+    action = f"lab_limit:{lab}"
+    if str(limit.get("by", "")).startswith("project ") or con.execute("SELECT 1 FROM records WHERE project=? AND kind='interaction_point' AND json_extract(body,'$.action')=? "
+                                                                      "AND COALESCE(json_extract(body,'$.status'),'')!='applied'", (lab, action)).fetchone():
+        return None
+    return add(con, lab, None, {
+        "type": "decision", "blocking": True, "raised_by": "runner", "action": f"lab_limit:{lab}", "owner_only": True, "short": f"{lab} has used its money limit",
+        **memo(f"The lab {lab} has spent {usd:.2f} USD, and its soft limit is {limit['usd']:g} USD. No new task starts.", "Do you allow more, or should it stop?", f"All work of the lab {lab}.",
+               {"resume": "The work goes on up to the new limit. Give the new limit for the whole lab: --ceiling <USD>, above what is spent.",
+                "stop the lab": "The lab and its open jobs end here. All records stay."}, "", "Only you decide how much money the work may cost.", "Nothing starts and no money is spent.")})
+
+
 # ---- the answers the core acts on ----
 
 def _held(con, body):
@@ -243,6 +256,23 @@ def apply(con, pack, rec, body, choice):
         n = con.execute("UPDATE tasks SET status='cancelled', note='cancelled by the owner: state disk low' WHERE id=? AND status IN ('queued','ready')",
                         (body.get("task"),)).rowcount
         return f"task {body.get('task')} cancelled" if n else f"task {body.get('task')} no longer waits: nothing changed"
+    if str(body.get("action") or "").startswith("lab_limit:"):
+        from .runner import lab_limit, spent_in_lab
+        lab = con.execute("SELECT * FROM projects WHERE id=?", (rec["project"],)).fetchone()
+        if choice == "resume":
+            usd, spent = body.get("ceiling_usd"), spent_in_lab(con, lab["lab"])
+            if usd is None or usd <= spent:
+                raise ValueError(f"resume needs a new limit (--ceiling <USD>) above the {spent:.2f} USD that are spent")
+            con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                        (lab["id"], "lab_limit", None, json.dumps({**lab_limit(con, lab["lab"])[1], "usd": usd}), body.get("writer"), time.time()))
+            return f"the lab {lab['id']} may spend {usd:g} USD in all"
+        if choice != "stop the lab":
+            return ""
+        con.execute("UPDATE tasks SET status='cancelled', note='lab stopped: money limit' WHERE status IN ('queued','ready','hold','quarantine') "
+                    "AND project IN (SELECT id FROM projects WHERE lab=?)", (lab["lab"],))
+        con.execute(f"UPDATE projects SET status='stopped' WHERE lab=? AND status NOT IN ({','.join('?' * len(ENDED))})", (lab["lab"], *ENDED))
+        db.event(con, "project_stopped", lab["id"], by=f"owner answer record {rec['id']}")
+        return f"the lab {lab['id']} and its open jobs are stopped"
     t = _held(con, body)
     if t and choice == KEEP:
         return f"task {t['id']} stays on hold"
