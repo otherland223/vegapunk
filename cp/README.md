@@ -43,14 +43,14 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 
 Smaller pages: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
 
-A new browser starts with the view Rooms (`START` in `lib/catalog.ts`). Your browser keeps your own choice.
+A new browser starts with the view Rooms (`START` in `lib/catalog.ts`). Your browser keeps your choice.
 
 Keys: N goes to the next question, the arrow keys change the study, Enter goes into the question, Escape goes back. The keys 1 to 9 point
 at an answer but do not give it.
 
 ## Add a view
 
-A view is one drawing of the factory, a folder in `views/`.
+A view is one drawing, a folder in `views/`.
 
 1. Copy `cp/test/plain-view/` to `cp/views/<name>/`.
 2. Change `draw.ts`. It gets the state of the factory and a size, and returns the drawing and the place of each study.
