@@ -10,3 +10,5 @@
 .over .card,.over .lane{stroke:var(--grey)}.over .code,.over .state,.over .topic{fill:var(--grey)}
 .hatch{fill:none;stroke:var(--hatch);stroke-width:1.4}.clear{fill:var(--paper)}.empty{fill:none;stroke:var(--grey);stroke-width:1.5;stroke-dasharray:6 4}.halt{fill:var(--ink)}
 .room.sel .card{stroke:var(--act);stroke-width:2.5}.track.sel .card{stroke:var(--ink);stroke-width:1.5}.track.sel.need .card{stroke:var(--need)}.track.sel .lane1{fill:var(--sel);stroke:var(--act);stroke-width:2}.block.sel .frame{stroke:var(--act);stroke-width:6}
+/* another lab is chosen: walls, lines and names step back, never below the contrast that text needs */
+.block.off .frame,.block.off .card,.block.off .cell,.block.off .lane,.block.off .rule{stroke:var(--check)}.block.off .topic,.block.off .code,.block.off .state,.block.off .thinner{fill:var(--grey)}.block.off .need .card{stroke:var(--need)}.block.off .need .state{fill:var(--need)}

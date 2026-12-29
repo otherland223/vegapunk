@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { explain } from "../lib/decide.ts";
-import { chosen, plan, planOf, returns, soft, you } from "../lib/lab.ts";
+import { chosen, perRow, plan, planOf, returns, whole, you } from "../lib/lab.ts";
 import { turns } from "../lib/belts.ts";
 import { forms, mechanics } from "../lib/mechanics.ts";
 import { Model } from "../lib/model.ts";
@@ -54,7 +54,7 @@ test("the page of a lab of an unknown team: each project at its stage, the rules
   const x = setup(); x.project("words-lab", "0-draft", { kind: "lab", title: `Words: ${EVIL}` }); x.project("w1", "0-draft"); x.project("w2", "1-review", { title: EVIL }); x.project("w3", "reported", { status: "reported" });
   const m = x.model(wire(TEAM())), pg = new Pages([m]), h = pg.lab("words")!, room = (id: string) => h.split(`data-col="0.${id}"`)[1].split(/<li class="room/)[0];
   assert.ok(!h.includes("<img") && !/undefined|NaN|\[object/.test(h));
-  assert.ok(room("0").includes("/project/w1") && !room("0").includes("/project/w2") && room("1").includes("/project/w2") && h.split('class="room end1"')[1].split("</ol>")[0].includes("/project/w3"), "each project in the room of its stage");
+  assert.ok(room("0").includes("/project/w1") && !room("0").includes("/project/w2") && room("1").includes("/project/w2") && h.split('class="room end1"')[1].split('class="sheets"')[0].includes("/project/w3") && !h.split("<ol start")[1].split("</ol>")[0].includes("/project/w3"), "each project in the room of its stage");
   assert.match(h, /<header class="lab-plate"[^]*<h1>[^]*<\/header>[^]*class="plan /, "the name plate stands above the rooms");
   const t = text(h); for (const w of ["Translation team", "Translator", "Must pass", "Up to 4 reviews", "Up to 2 repairs", "You sign the text", "Back to Draft", "AI judges may answer this first", "You have to choose a word.", "The core can ask here too. The disk is full.", "The work itself runs from"]) assert.ok(t.includes(w), w);
   assert.equal(pg.lab("nowhere"), null); assert.equal(pg.labFragment("words", "", "nothing"), null); assert.ok(pg.labFragment("words", "", "plana")!.includes("/project/w1"));
@@ -71,14 +71,21 @@ test("the labs stand one team after the other, and the order holds when projects
   const want = ["r City", "s Web", "e AI", "r AI", "s Tools", "r Transport"]; assert.deepEqual(order(xs), want);
   assert.deepEqual(order([...xs, ["r", "City"]]), ["r City", "r City", ...want.slice(1)], "a second group of a lab stays beside it"); assert.deepEqual(order([...xs, ["r", "New"]]), [...want, "r New"]); assert.deepEqual(order([]), []);
 });
-test("a value that neighbours share stands once across them, with the text of each stage kept for a screen reader", () => {
-  const ids = ["0-a", "1-b", "2-c", "3-d"], steps = ids.map((id, i) => ({ ...TEAM().steps[0], id, label: id, stage: id, owner: i === 3 ? "signs the text" : undefined })), m = setup().model(wire(TEAM({ steps })));
-  const h = plan(planOf(m, "r", { stages: [...ids, "Reported"].map((name) => ({ name })), keys: ids, mode: "exploratory", ps: [] } as any, m.forms), [], 0);
-  assert.match(h, /class="ln [a-z]+ usual span1" style="--r:3"/); assert.match(h, /class="ln [a-z]+ usual same"/); assert.match(h, /if nothing else stands there/); assert.equal(h.match(/You sign/g)?.length, 1, "the exception stands at its stage");
+const longWay = (n: number, o: (i: number) => any = () => ({})) => { const ids = Array.from({ length: n }, (_, i) => `${i}-s${i}`), steps = ids.map((id, i) => ({ ...TEAM().steps[0], id, label: `Name ${i}`, stage: id, ...o(i) })), m = setup().model(wire(TEAM({ steps, back: [] }))); return planOf(m, "r", { stages: [...ids.map((_, i) => `Name ${i}`), "Reported"].map((name) => ({ name })), keys: ids, mode: "exploratory", ps: [] } as any, m.forms); };
+test("a rule that most stages share is one sentence that names the exceptions, and the rules of each stage still say it", () => {
+  const h = plan(longWay(4, (i) => (i === 3 ? { owner: "signs the text" } : {})), [], 0), dl = text(h.split('<dl class="all1">')[1]);
+  assert.match(dl, /You are asked When it is stuck, at every stage except Name 3 \( ?you sign the text ?, also when it is stuck\)\./); assert.match(dl, /Other agents review No review at any stage\./);
+  assert.ok(!h.split("<dl")[0].includes("You are asked"), "a rule in a sentence has no row"); assert.match(h.split("<dl")[0], /Works here/);
 });
-test("a long name may break between syllables, a short one never", () => {
-  assert.deepEqual(["Memorisation checker", "Convergence", "Interpreter", "Adjudicator", "Reviewer with context"].map((w) => soft(w).replaceAll("\u00ad", "-")), ["Memo-ri-sa-tion checker", "Con-ver-gence", "Interpre-ter", "Adju-di-ca-tor", "Reviewer with context"]);
+test("only stages stand in the row, a project stands in its stage, and what finished or ended early stands below", () => {
+  const p = longWay(3), pj = (id: string, state: string, at: number) => ({ id, code: id.toUpperCase(), title: id, words: {}, state, at, stage: p.stops[Math.min(at, 2)].id, last: 1 }) as any, h = plan(p, [pj("a", "run", 1), pj("b", "done", 3), pj("c", "stop", 2)], 0), row = h.split("<ol start")[1].split("</ol>")[0], under = h.split("</ol>")[1];
+  assert.equal(row.split('<li class="room').length - 1, 3); assert.ok(row.split('data-col="0.1"')[1].split("<li")[0].includes("/project/a")); assert.ok(!/project\/[bc]/.test(row) && under.includes("/project/b") && under.includes("/project/c")); assert.match(text(under), /Ended early C c At Name 2/);
+  assert.match(row, /<i class="past"><\/i><i class="now"><\/i><i><\/i>/, "the small bar says how far it is");
 });
+test("a long way stands in two rows with every stage in order, and its ways back are words there", () => {
+  assert.deepEqual([1, 6, 10, 11, 14, 17].map(perRow), [1, 6, 10, 6, 7, 6]); const h = plan(longWay(14), [], 0); assert.equal(h.split('<div class="belt many"').length - 1, 2); assert.deepEqual([...h.matchAll(/data-col="0\.(\d+)"/g)].map((x) => Number(x[1])), Array.from({ length: 14 }, (_, i) => i)); assert.match(h, /Stages 8 to 14/); assert.match(h, /<ol start="8">/);
+});
+test("no word breaks in a room, only one that no column could hold may", () => { assert.equal(whole("Memorisation checker of Interpretations"), "Memorisation checker of Interpretations"); assert.equal(whole("Autocorrelationofmeasurements <b>"), '<span class="long">Autocorrelationofmeasurements</span> &lt;b&gt;'); });
 test("a lab without a project has a page that says so", () => { const x = setup(); x.project("words-lab", "0-draft", { kind: "lab" }); const h = new Pages([x.model(wire(TEAM()))]).lab("words"); assert.ok(h && /No project yet|has no project yet/.test(h)); });
 test("a team without gates is not shown with gates", () => {
   const steps = TEAM().steps.map((s: any) => ({ ...s, stage: "all" })), x = setup(); x.project("w1", "0-draft"); const pg = new Pages([x.model(wire(TEAM({ steps, startable: false })))]), t = text(pg.lab("words")!);
@@ -88,7 +95,7 @@ test("a team without gates is not shown with gates", () => {
 test("arrows start at every stage that sends work back, and no stage is open until one is asked for", () => {
   const x = setup(); x.project("w1", "1-review"); const m = x.model(wire(TEAM())), ps = [{ id: "w1", state: "you", at: 1, stage: "1-review", last: 1 }] as any[];
   const p = planOf(m, "r", { stages: [{ name: "Draft" }, { name: "Review" }, { name: "Reported" }], keys: ["0-draft", "1-review"], mode: "exploratory", ps } as any, m.forms);
-  assert.deepEqual(returns(p.stops), [{ to: 0, name: "Draft", from: [1] }]); const h = plan(p, [], 0); assert.deepEqual(["up", "along", "down", "joint"].map((k) => h.split(`<i class="${k}"`).length - 1), [1, 1, 1, 0], "one line: out of a room, along, into a room"); assert.match(h, /<b>Can go back to<\/b><div>Draft<\/div>/); assert.deepEqual([chosen(p), chosen(p, "0"), chosen(p, "9")], [null, 0, null]);
+  assert.deepEqual(returns(p.stops), [{ to: 0, name: "Draft", from: [1] }]); const h = plan(p, [], 0); assert.deepEqual(["up", "along", "down", "joint"].map((k) => h.split(`<i class="${k}`).length - 1), [1, 2, 1, 0], "one line: out of a room, along both columns, into a room"); assert.match(h, /<b>Can go back to<\/b><div>Draft<\/div>/); assert.deepEqual([chosen(p), chosen(p, "0"), chosen(p, "9")], [null, 0, null]);
 });
 test("the page Teams: every installed team with its labs, a team with a problem, and an empty place", () => {
   const x = setup(); x.project("w1", "0-draft"); const h = new Pages([x.model(wire(TEAM(), { name: "broken", problem: EVIL }))]).teams(), t = text(h);
