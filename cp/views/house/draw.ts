@@ -1,6 +1,6 @@
 // House: each lab is a storey, each stage a room, and the projects stand in their rooms. README.md has the idea.
-import { door, headline, hatching, inOrder, keys, legend, money, n, none, open, path, plate, plateHigh, plural, rect, room, roomHigh, roomWide, text, wrap, wings, type Door, type Draw, type Mark, type Says, type Size, type State, type Study, type Team } from "../kit.ts";
-import { MODES, plan, type Plan } from "./plan.ts";
+import { door, grid, headline, hatching, inOrder, keys, legend, money, n, none, open, path, plate, plateHigh, plural, rect, room, roomHigh, roomWide, text, wrap, wings, type Door, type Draw, type Grid, type Mark, type Says, type Size, type State, type Study, type Team } from "../kit.ts";
+import { MODES } from "./plan.ts";
 
 const M = 2, NONE = "Each lab gets a storey here, with a room for each stage of its work.";
 const label = (s: State) => { const h = headline(s); return `A house with a storey for each lab and a room for each stage: ${plural(s.labs.length, "storey", "storeys")}. ${h.waits}. ${h.runs}.`; };
@@ -20,13 +20,13 @@ function cellar(s: State, y: number, side: number, W: number, h: number, u: numb
 const draw: Draw = (s, size) => {
   if (!s.labs.length && !s.outside.length) return none(size, s, NONE, label(s));
   if (size.phone) return phone(s, size);
-  const W = size.w - 2 * M, few = s.labs.reduce((a, l) => a + l.studies.length, 0), us = size.name === "large" ? [1.6, 1.4, 1.2, 1] : few < 9 ? [1.4, 1.3, 1.2, 1.1, 1] : few < 26 ? [1.2, 1.1, 1] : few < 40 ? [1.1, 1] : [1]; let p: Plan | null = null, low = 0;
-  for (const m of MODES) for (const u of us) for (const cellar of m.f.cost && !s.outside.length ? [44, 0] : [44]) { if (p) continue; const key = legend(s, TITLE, signs(s, size.id, m.f.back), M, 0, W, u).h + 10 * u, q = plan(s, W, size.h - key - cellar * u - 2 * M, m, u); if (q && cellar && 5 * 92 * u + q.side + (s.outside.length ? 170 * u : 0) > W && u > 1) continue; p = q; low = cellar * u; }
+  const W = size.w - 2 * M, few = s.labs.reduce((a, l) => a + l.studies.length, 0), us = size.name === "large" ? [1.6, 1.4, 1.2, 1] : few < 9 ? [1.4, 1.3, 1.2, 1.1, 1] : few < 26 ? [1.2, 1.1, 1] : few < 40 ? [1.1, 1] : [1]; const sheets = wings(s).map((w) => ({ names: w.stages.map((g) => g.name), teams: w.teams })); let p: Grid | null = null, low = 0;
+  for (const m of MODES) for (const u of us) for (const cellar of m.f.cost && !s.outside.length ? [44, 0] : [44]) { if (p) continue; const key = legend(s, TITLE, signs(s, size.id, m.f.back), M, 0, W, u).h + 10 * u, q = grid(s, sheets, { at: (x) => x.stage }, W, size.h - key - cellar * u - 2 * M, m, u); if (q && cellar && 5 * 92 * u + q.side + (s.outside.length ? 170 * u : 0) > W && u > 1) continue; p = q; low = cellar * u; }
   if (!p) return { h: 40, label: label(s), svg: "", marks: [] };
   const { u, f, side } = p, marks: Mark[] = [], doors: Door[] = [], id = size.id; let y = M, back = "", front = "", stubs = "";
-  for (const q of p.floors) {
-    back += rect(M, y, W, q.head, "hall"); q.names.forEach((t, i) => { const x = M + side + q.cols.slice(0, i).reduce((a, b) => a + b, 0); back += t.map((v, j) => text(x + 6 * u, y + q.head - (7 + (t.length - 1 - j) * 14) * u, v, { size: 12 * u, weight: q.wing.teams.some((t) => t.studies.some((z) => z.stage === i && open(z))) ? 700 : 500, cls: q.wing.teams.some((t) => t.studies.some((z) => z.stage === i)) ? "" : "quiet" })).join(""); }); y += q.head;
-    for (const t of q.storeys) {
+  for (const q of p.sheets) {
+    back += rect(M, y, W, q.head, "hall"); q.names.forEach((t, i) => { const x = M + side + q.cols.slice(0, i).reduce((a, b) => a + b, 0); back += t.map((v, j) => text(x + 6 * u, y + q.head - (7 + (t.length - 1 - j) * 14) * u, v, { size: 12 * u, weight: q.sheet.teams.some((t) => t.studies.some((z) => z.stage === i && open(z))) ? 700 : 500, cls: q.sheet.teams.some((t) => t.studies.some((z) => z.stage === i)) ? "" : "quiet" })).join(""); }); y += q.head;
+    for (const t of q.rows) {
       back += rect(M + side, y, W - side, t.h, "dark"); q.cols.forEach((_, i) => { if (i) back += path(`M${n(M + side + q.cols.slice(0, i).reduce((a, b) => a + b, 0))} ${n(y)}v${n(t.h)}`, "thin"); });
       for (const c of t.cells) { const box = { id: c.x.id, x: M + c.dx, y: y + c.dy, w: c.w, h: c.h }; front += room(c.x, box.x, box.y, c.w, c.h, f, { u, id, edge: "wall", low: c.x.state === "run" }); marks.push({ ...box, what: "study" }); if (c.x.state === "wait") marks.push({ ...box, what: "question" }); }
       front += rect(M, y, W, t.h, "frame") + plate(M, y, side, t.h, t.team, u, true);
