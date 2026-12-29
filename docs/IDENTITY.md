@@ -27,8 +27,10 @@ Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Wei
 
 ## Forms
 - **The room** is the basic form: a rectangle with an ink edge of 3 px in the picture and 1 px in the page, corners 4 px or none. One room, one piece of work.
-- **The name plate:** a full bar in the lab colour with sign and name. It says whose rooms these are.
-- **The ring:** one ring for each round that work was sent back. Rings are the one ornament, and each one is a fact. In a low room they are half rings that rise from the wall.
+- **The name plate:** a full bar in the lab colour with sign and name. It says whose rooms these are. Projects of several teams have a neutral plate, because they belong to no lab.
+- **The ring:** a sign of two rings with a number: how often work was sent back. Pages, Tracks and Stage rooms use this sign. On the metro map one ring with a number stands at the station, and a room on the page of a project has one ring for each time.
+- **The track:** a solid ink line for the stages that are done, ending at the room of the stage where the project stands. Only the last piece before the room of a working project is dashed.
+- **The display area:** one closed box with a head in the lab colour. It shows what was chosen: a question, a project or a lab. The picture only marks the choice, it does not move.
 - **The small bar:** one segment for each stage, filled when done, half filled where the work is now.
 - **The line:** right angles only. A signal line joins a question to its room. A line never crosses text and never runs through a room.
 - **The plug:** a team fits into the core with one stepped edge.

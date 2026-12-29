@@ -41,14 +41,15 @@ What the limits do not do:
 
 Open **Money** in the menu of the [web page](../cp/README.md) and choose 7 days, 30 days or all.
 
+The page starts with three sentences: the dearest lab, the share of checking and the share of repeated rounds. The last three parts are closed. Click a heading to open it.
+
 | Part of the page | Shows |
 |---|---|
 | **What became of it** | The money from the whole, to each lab, to what came of it |
 | **What it bought** | The cost of each finished project. The second average also has stopped projects and work outside projects in it |
 | **Who spent it** | The cost by role, model and stage, and for making and checking |
 | **Why it was expensive** | Repeated rounds, failed runs, tokens and the dearest runs |
-| **Over time** | Days, weeks or months |
-| **Runs with no known cost** | Each of them by name |
+| **Over time** | Days, weeks or months, and each run with no known cost by name |
 
 The page of a lab or a project shows the same for its part, always over the whole time. In the terminal, `factory digest` shows the sums.
 

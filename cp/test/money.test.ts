@@ -58,7 +58,7 @@ test("the parts add up to the whole in cents, over two ledgers, with small rows 
     for (const { key } of FATES) assert.ok(Math.abs(f.cents[key] - 100 * total(known.filter((p) => p.fate === key))) < 30, key);
   }
   const t = steps(b.paid, 0, NOW).steps; assert.ok(Math.abs(t.reduce((a, s) => a + s.made + s.check + s.lost, 0) - total(b.paid)) < 1e-9); assert.equal(t.reduce((a, s) => a + s.runs, 0), b.paid.length);
-  const h = new Pages([x.model(), y.model()]).money(); assert.match(h, new RegExp(`<tfoot>.*\\$${(want / 100).toFixed(2).replace(".", "\\.")}</td>`)); for (const f of FATES) assert.ok(h.includes(`<dt>${f.name}</dt><dd>${f.text}</dd>`), f.key);
+  const h = new Pages([x.model(), y.model()]).money(); assert.match(h, new RegExp(`<tfoot[^>]*>.*\\$${(want / 100).toFixed(2).replace(".", "\\.")}</td>`)); for (const f of FATES) assert.ok(h.includes(`<dt>${f.name}</dt><dd>${f.text}</dd>`), f.key);
 });
 test("a cost that is not known is named and never counts as zero, and a run at work is told apart", () => {
   const x = ledger(); x.project("p"); const lost = x.run("p", null, { outcome: "failed", reason: "worker gone" }); x.run("p", null, { live: true }); x.run("p", 2); const m = x.model(), b = books(m), h = new Pages([m]).money();
@@ -74,14 +74,14 @@ test("repeated rounds start after a check asked for changes at the same stage, a
   const x = ledger(), t = NOW - 9000; x.project("p"); x.run("p", 1, { at: t, files: "[]" }); x.run("p", 1, { at: t + 10, role: "critic" }); x.says("p", "REVISE", t + 80); x.run("p", 4, { at: t + 100, files: '["a.md"]' }); x.run("p", 2, { at: t + 200, role: "critic" }); x.says("p", "REVISE", t + 270); x.run("p", 1, { at: t + 300, files: "[]" }); x.says("p", "ACCEPT", t + 400); x.run("p", 9, { at: t + 500, stage: "1-novelty" });
   const b = books(x.model()); assert.deepEqual(b.paid.filter((p) => p.again).map((p) => p.usd), [4, 2, 1]); assert.deepEqual(b.decisions.map((d) => [d.asked, d.changed]), [[true, true], [true, false], [false, null]]);
   const pg = new Pages([x.model()]); for (const h of [pg.money(), pg.lab("labA")!, pg.project("p")!]) { const s = text(h); assert.match(s, /39% of the money went into repeated rounds/); assert.match(s, /After 1 of these 2, the next work at the same stage changed files/); assert.match(s, /By role/); assert.match(s, /17% of the money went into checking/); }
-  x.db.exec("UPDATE runs SET files_changed=NULL"); assert.match(text(new Pages([x.model()]).money()), /does not say whether files changed/);
+  x.db.exec("UPDATE runs SET files_changed=NULL"); assert.match(text(new Pages([x.model()]).money()), /do not say whether files changed/);
   x.db.exec("ALTER TABLE runs DROP COLUMN files_changed; ALTER TABLE runs DROP COLUMN tokens"); assert.match(text(new Pages([x.model()]).money()), /No token counts are recorded/, "an older ledger");
 });
 test("tokens are counted by kind and never priced; a run that was cut off gives the counts it had reached", () => {
   const u = { input_tokens: 10, cache_creation_input_tokens: 90, cache_read_input_tokens: 800, output_tokens: 100 };
   assert.deepEqual(tokensOf(JSON.stringify(u), null), { fresh: 100, stored: 90, cached: 800, out: 100, think: null }); assert.equal(tokensOf(JSON.stringify({ ...u, output_tokens_details: { thinking_tokens: 40 } }), null)!.think, 40);
   assert.equal(tokensOf("{}", JSON.stringify(u))!.cached, 800); for (const bad of [null, "{}", "x", "[]", '{"input_tokens":"9"}']) assert.equal(tokensOf(bad, null), null);
-  const x = ledger(); x.project("p"); x.run("p", 1, { tokens: JSON.stringify(u) }); const h = new Pages([x.model()]).money(), part = text(h.slice(h.indexOf("<h3>Tokens"), h.indexOf("dearest runs"))); assert.match(part, /80%/); assert.ok(!part.includes("$")); assert.match(part, /thinking, not told apart/);
+  const x = ledger(); x.project("p"); x.run("p", 1, { tokens: JSON.stringify(u) }); const h = new Pages([x.model()]).money(), part = text(h.slice(h.indexOf("<h3>Tokens"), h.indexOf("dearest runs</h3>"))); assert.match(part, /80%/); assert.ok(!part.includes("$")); assert.match(part, /thinking, not told apart/);
 });
 test("the periods start at midnight, every step of the time is there, and an unknown period is all", () => {
   const x = ledger(); x.project("p"); x.run("p", 1, { at: NOW - 60 }); x.run("p", 10, { at: NOW - 20 * DAY }); x.run("p", 100, { at: NOW - 80 * DAY }); const pg = new Pages([x.model()]), sum = (d: string) => text(pg.money(d)).match(/\$[\d,]+ in (?:7 days|30 days|all)/)?.[0];
@@ -92,7 +92,18 @@ test("the periods start at midnight, every step of the time is there, and an unk
 test("the page has no script of its own, a table beside the picture, and inert text of the ledger", () => {
   const x = ledger(); x.project("p", "active", { title: EVIL, lab: EVIL }); x.run("p", 3, { role: EVIL, model: EVIL, type: EVIL, stage: EVIL, reason: EVIL, outcome: "failed" }); const pg = new Pages([x.model()]);
   for (const h of [pg.money(), pg.project("p")!, pg.overview()]) { assert.ok(!h.includes("<img src=x")); assert.ok(!/undefined|NaN|\[object|on(?:click|load|error)="/.test(h)); }
-  const h = pg.money(), main = h.slice(h.indexOf("<main"), h.indexOf("</main>")); assert.ok(!main.includes("<script")); assert.match(main, /<svg[^>]*role="group" aria-label="[^"]+table below/); assert.match(main, /<th scope="row">/); assert.match(pg.overview(), /href="\/money">The full breakdown/);
+  const h = pg.money(), main = h.slice(h.indexOf("<main"), h.indexOf("</main>")); assert.ok(!main.includes("<script")); assert.match(main, /<svg[^>]*role="group" aria-label="[^"]+table below/); assert.match(main, /<th scope="row"[^>]*>/); assert.match(pg.overview(), /href="\/money">The full breakdown/);
+});
+test("the page starts with three sentences, says what the ledger cannot tell, and why the table has fewer runs", () => {
+  const x = ledger(); x.project("p", "active", { lab: "labA" }); x.project("q", "active", { lab: "labB" }); x.run("p", 6); x.run("q", 1); x.run("p", 3, { role: "critic" }); const s = () => text(new Pages([x.model()]).money());
+  assert.match(s(), /cost the most, \$9\. +Checking took 30% of the money\. What repeated rounds took is not known/); assert.ok(!s().includes("The table has the"));
+  x.says("p", "REVISE", NOW - 7200); x.run("p", null, { outcome: "failed" }); x.run("p", null, { live: true }); assert.match(s(), /Repeated rounds took 90%/); assert.match(s(), /The table has the 3 runs with a known cost, of 5 in all\. 1 ended without a known cost\. 1 is still at work\./);
+  const y = ledger(); y.project("p"); y.run("p", null); assert.match(text(new Pages([y.model()]).money()), /are not known, because no run has a known cost/);
+  const h = new Pages([x.model()]).money(); assert.equal((h.match(/<details class="tile part1"/g) || []).length, 3); assert.match(h, /href="#unknown"/); assert.match(h, /id="unknown"/);
+});
+test("a finished study has one average, on the money page and below the projects", () => {
+  const x = ledger(); x.project("a", "reported"); x.project("s", "stopped"); x.project("o"); x.run("a", 20); x.run("s", 8); x.run("o", 100); const pg = new Pages([x.model()]);
+  assert.match(text(pg.studies()), /A finished study has cost \$28 on average/); assert.match(text(pg.money()), /\$28 with stopped projects and work outside projects/);
 });
 test("the server part of the page takes under 100 ms for 3,000 runs", () => {
   const x = ledger(), tokens = JSON.stringify({ input_tokens: 5, cache_creation_input_tokens: 9000, cache_read_input_tokens: 80000, output_tokens: 700 }); x.db.exec("BEGIN");
