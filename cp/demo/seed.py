@@ -19,7 +19,7 @@ STATE = Path(os.environ.get("FACTORY_STATE") or "/nonexistent")
 if not (STATE / "DEMO").is_file():
     raise SystemExit("seed.py works only on a demo state (no DEMO marker file in FACTORY_STATE)")
 
-from factory.core import db  # noqa: E402
+from factory.core import db, hips  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
 from factory.packs.software import pack as software  # noqa: E402
 import studies as S  # noqa: E402
@@ -168,7 +168,7 @@ def study(db_, s):
 def asks(db_, pid, stage, run=None):
     if pid in S.ASKS:
         hours, q = S.ASKS[pid]
-        db_.record(pid, "interaction_point", stage, {"type": "decision", "blocking": True, "raised_by": "runner", **q, "action": q["action"].replace("{run}", run or "")}, NOW - hours * HOUR, run)
+        db_.record(pid, "interaction_point", stage, hips.rate({"type": "conflict" if q["action"].startswith("infra_stop") else "decision", "blocking": True, "raised_by": "runner", **q, "action": q["action"].replace("{run}", run or "")}), NOW - hours * HOUR, run)
 
 
 def test(db_, s):
@@ -280,7 +280,8 @@ def program(db_, s):
         db_.event(pid, "project_stopped", end + 3 * HOUR, reason=s["ended"], writer="owner")
     elif s["act"] == "ask":
         _, hours, q = S.SOFT_ASK
-        db_.record(pid, "interaction_point", stages[s["stage"]], {"type": "decision", "blocking": True, "raised_by": "runner", **q}, NOW - hours * HOUR)
+        db_.record(pid, "interaction_point", stages[1], hips.rate(dict(S.SOFT_LOW)), NOW - (hours + 20) * HOUR)
+        db_.record(pid, "interaction_point", stages[s["stage"]], hips.rate({"type": "decision", "blocking": True, "raised_by": "runner", **q}), NOW - hours * HOUR)
     words = {"code": pid[0].upper() + pid[-2:], "short": s["short"], "about": [{"h": "What it is", "t": s["card"]["summary"]}, {"h": "Who uses it", "t": s["card"]["users"]}, {"h": "When it is done", "t": s["card"]["done_when"]}]}
     if over:
         text = f"# {s['title']}\n\n*Demo report. The program and every number are invented.*\n\n{s['answer']} {s['why']}\n" + "".join(f"\n## {h}\n\n{t}\n" for h, t in s["points"])
@@ -300,6 +301,7 @@ def software_labs():
     d = Ledger()
     for k, (lab, name, sub) in enumerate(S.SOFT):
         d.project(f"{lab}-lab", lab, f"{name}: {sub}", list(software.stages("exploratory"))[0], NOW - 40 * DAY + k, kind="lab", pack="software")
+        d.record(f"{lab}-lab", "hip_policy", None, {"judge_level": 2}, NOW - 40 * DAY + k)   # AI judges answer up to level 2
     finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, {s["id"]: program(d, s) for s in S.PROGRAMS})
 
 

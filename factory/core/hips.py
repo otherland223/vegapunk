@@ -51,6 +51,16 @@ def importance(body):
     return max(1, min(MAX_LEVEL, max(given, floor)))
 
 
+def rate(body):
+    """Write the final level into a new question, and keep the one its author gave: `importance_given`, None when the author
+    gave none. Questions from before 2026-12-29 have no `importance_given`: for them only the final level is known.
+    @relation(SF-HIP-009, scope=function)
+    """
+    body.setdefault("importance_given", body.get("importance"))   # a question that is asked again keeps its first value
+    body["importance"] = importance(body)
+    return body
+
+
 def options(body):
     opts = list(body.get("options") or [])
     if not opts and body.get("type") == "conflict":

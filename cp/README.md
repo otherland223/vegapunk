@@ -91,7 +91,7 @@ No dependencies and no build step: `server.ts` makes the pages, and `static/` ho
 
 - `lib/model.ts` reads the ledger, `lib/rows.ts` makes one row for each study, and `lib/state.ts` makes the state that the views get.
 - `lib/frame.ts` is the frame of Overview, Projects and Results, and `lib/details.ts` its right side. `lib/front.ts` sets the order of the
-  questions: first what another study waits for, then faults, then the longest wait.
+  questions: first what another study waits for, then the higher level, then the longest wait.
 - `lib/teams.ts` makes the lists beside the drawing, from the same state as the drawing.
 - `lib/mechanics.ts` turns the `team.toml` of a team ([docs/TEAMS.md](../docs/TEAMS.md)) into plain values for each stage. `lib/lab.ts` draws them
   as the plan and the rules of a lab, `static/lab.js` opens the rules of a stage, and `lib/teampage.ts` makes the page Teams. The data comes
