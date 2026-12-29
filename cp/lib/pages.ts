@@ -79,7 +79,7 @@ export class Pages {
   // the picture to keep shows codes and names of labs and stages, never a topic, a question or an answer
   picture(dark = false, view = ""): string {
     const id = pick(view); if (!id) return "";
-    const font = readFileSync(join(STATIC, "fonts/space-grotesk-wght.woff2")).toString("base64"), css = ["tokens.css", "draw.css"].map((f) => readFileSync(join(STATIC, f), "utf8")).join("").replace("url(/static/fonts/space-grotesk-wght.woff2)", `url(data:font/woff2;base64,${font})`);
+    const font = readFileSync(join(STATIC, "fonts/bricolage-grotesque-wght.woff2")).toString("base64"), css = ["tokens.css", "draw.css"].map((f) => readFileSync(join(STATIC, f), "utf8")).join("").replace("url(/static/fonts/bricolage-grotesque-wght.woff2)", `url(data:font/woff2;base64,${font})`);
     return keep(VIEWS[id], veil(this.state()), css, dark);
   }
   // the right side: one study with its question, or what it found out, or one shelf of the results
@@ -235,16 +235,16 @@ export class Pages {
   }
 
   // a page in the frame: the views on the left, the chosen study on the right. The address names both.
-  framed(title: string, active: string, o: { label: string; views: View1[]; view: string; study: string; first: string; under?: string; over?: string; more?: string; side1?: string; side2?: string; below?: string; head?: string }, vs: View[]): string {
+  framed(title: string, active: string, o: { label: string; views: View1[]; view: string; study: string; first: string; under?: string; over?: string; more?: string; side1?: string; side2?: string; below?: string; head?: string; desk?: boolean; quiet?: boolean }, vs: View[]): string {
     let id = o.study, side = id ? this.side(id, vs) : null; if (side === null) { id = o.first; side = this.side(id, vs) || ""; }
-    return this.page(title, `${o.head || `<h1 class="ph">${esc(title)}</h1>`}<div data-frag="/frag/alarm">${this.alarm(vs)}</div>${o.over || ""}${frame({ ...o, side, study: id, url: `/frag/side/${id || "none"}` })}<script src="/static/pick.js" defer></script>`, active);
+    return this.page(title, `${o.head || `<h1 class="ph">${esc(title)}</h1>`}<div data-frag="/frag/alarm">${this.alarm(vs)}</div>${o.over || ""}${frame({ ...o, side, study: id, url: `/frag/side/${id || "none"}` })}<script src="/static/pick.js" defer></script>${o.desk ? '<script src="/static/join.js" defer></script>' : ""}`, active);
   }
   // Home: the chosen visualization, the other ones when they are asked for, and the plain list of questions
   overview(view = "", study = "", chosen = "", favourites = ""): string {
     const vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs), c = choice(chosen, favourites), first = c.first || "questions", now = view === "questions" || (Object.hasOwn(VIEWS, view) && VIEWS[view].draw) ? view : first;
     const views: View1[] = [...c.tabs, ...(now !== "questions" && !c.tabs.includes(now) ? [now] : [])].map((id) => VIEWS[id]).map((v) => ({ id: v.id, name: v.name, frag: `/frag/view/${v.id}`, lazy: true, html: v.id === now ? this.drawn(v.id, vs, rs, d)! : "" }));
     const part = this.parts(vs, rs, d), box = (id: string, cls: string) => `<section class="tile ${cls}" id="${id}" data-frag="/frag/${id}">${part[id]()}</section>`;
-    return this.framed("Vegapunk", "/", { head: `<div class="hero">${LOGO}<h1>Vegapunk</h1><div data-frag="/frag/nums">${part.nums()}</div></div>`, side1: box("asks", "asks1"), side2: box("runs", "asks1 runs1"), below: box("teams", "teams1") + box("newest", "newest1"), label: "View of the factory", quiet: true, view: now, study: this.find(study, rs, d), first: d.live[0]?.id || "", views: [...views, { id: "questions", name: "Questions", frag: "/frag/questions", html: questions(d) }], over: c.lost.length ? `<p class="left-out">${esc(c.lost.map((id) => VIEWS[id].name).join(", "))} ${c.lost.length === 1 ? "is" : "are"} left out. <a href="/views">See why</a></p>` : "", more: `<a class="more" href="/views">All views (${Object.keys(VIEWS).length})</a>` }, vs);
+    return this.framed("Vegapunk", "/", { head: `<div class="hero">${LOGO}<h1>Vegapunk</h1><div data-frag="/frag/nums">${part.nums()}</div></div>`, desk: true, side1: box("asks", "asks1"), under: `<div class="under1">${box("runs", "runs1")}${box("newest", "newest1")}</div>`, below: box("teams", "teams1"), label: "View of the factory", quiet: true, view: now, study: this.find(study, rs, d), first: d.live[0]?.id || "", views: [...views, { id: "questions", name: "Questions", frag: "/frag/questions", html: questions(d) }], over: c.lost.length ? `<p class="left-out">${esc(c.lost.map((id) => VIEWS[id].name).join(", "))} ${c.lost.length === 1 ? "is" : "are"} left out. <a href="/views">See why</a></p>` : "", more: `<a class="more" href="/views">All views (${Object.keys(VIEWS).length})</a>` }, vs);
   }
   // The catalog. A preview is drawn when it comes near the screen (static/app.js), so the page itself draws none.
   shelfOfViews(chosen = "", favourites = ""): string {
