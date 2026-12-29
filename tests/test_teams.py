@@ -25,11 +25,12 @@ import team_testkit as kit  # noqa: E402
 os.environ.pop("FACTORY_PACK", None)   # the reader of docs/TEAMS.md may have set it to a team of their own
 from factory import cli, packs  # noqa: E402
 from factory.core import db, hips, runner, teams  # noqa: E402
+from factory.packs.discovery import pack as discovery  # noqa: E402
 from factory.packs.experiment import pack as experiment  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
 from factory.packs.software import baseline, pack as software  # noqa: E402
 
-INCLUDED = {"research": research, "software": software, "experiment": experiment}
+INCLUDED = {"discovery": discovery, "research": research, "software": software, "experiment": experiment}
 PACKS = {n: importlib.import_module(f"factory.packs.{n}.pack") for n in teams.folders()}   # your own team too, when there is one
 # the functions that read what a step takes, when it is not build_prompt alone
 READS = {"research": ["build_prompt", "signable"], "experiment": ["build_prompt", "design_state"], "software": ["build_prompt", "runner_context"]}
@@ -108,6 +109,8 @@ class SameAsCode(unittest.TestCase):
             "review_rounds": p.REVIEW_ROUNDS, "fix_rounds": p.DEFAULT_FIX_ROUNDS, "fix_rounds_in_all": p.PROJECT_FIX_CAP, "reopens": p.MAX_REOPENS, "stuck_after": p.STUCK_ROUNDS,
             "failed_checks_of_one_test": p.RETURN_CHECKS, "checks_without_a_version": baseline.HANG_CHECKS, "conflict_questions": p.MAX_CONFLICTS, "projects_at_once": p.MAX_ACTIVE_PER_LAB})
         self.assertEqual({s["id"]: s["limits"]["fix_rounds"] for s in t["steps"] if "limits" in s}, p.FIX_ROUNDS)
+        self.assertEqual({n: x["value"] for n, x in self.team["discovery"]["limits"].items()},
+                         {"review_rounds": discovery.REVIEW_ROUNDS, "key_sources": discovery.KEY_SOURCES, "searches": discovery.SEARCHES})
         proj, n = self.project("retries", "1-design"), 0
         while (r := p.on_check_failure(self.con, proj, {"id": 1, "type": "design", "stage": "1-design", "input": "{}"}, "bad form", "r")) != "hold":
             n += 1
@@ -340,7 +343,7 @@ class Command(unittest.TestCase):
         self.assertEqual((rc, "README.md is missing" in text), (1, True))
         d = json.loads(self.run_it("list", as_json=True)[1])
         self.assertEqual([t["name"] for t in d["teams"]], sorted(PACKS))
-        self.assertEqual({t["name"]: t["startable"] for t in d["teams"] if t["name"] in INCLUDED}, {"experiment": False, "research": True, "software": True})
+        self.assertEqual({t["name"]: t["startable"] for t in d["teams"] if t["name"] in INCLUDED}, {"discovery": True, "experiment": False, "research": True, "software": True})
         self.assertEqual({t["name"]: t["team"] for t in d["teams"]}, {n: teams.load(teams.PACKS / n) for n in PACKS})
 
     def test_a_broken_team_stops_no_other(self):
@@ -350,7 +353,7 @@ class Command(unittest.TestCase):
             (root / n / "team.toml").write_text(text)
         self.assertEqual(set(teams.folders(root)), {"good", "helper", "broken", "odd"})
         self.assertEqual(teams.startable(root), ["good"])
-        self.assertEqual([n for n in teams.startable() if n in INCLUDED], ["research", "software"])
+        self.assertEqual([n for n in teams.startable() if n in INCLUDED], ["discovery", "research", "software"])
 
 
 class Mistakes(unittest.TestCase):

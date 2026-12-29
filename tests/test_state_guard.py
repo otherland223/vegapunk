@@ -202,7 +202,7 @@ class StateGuard(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "must not start the real claude"):
             db.refuse_real_claude(str(versions / "2.1.319"))
         self.assertFalse((h / "CALLED").exists())
-        for fake in ("fake_claude", "fake_claude_sw", "fake_trial"):
+        for fake in ("fake_claude", "fake_claude_discovery", "fake_claude_sw", "fake_trial"):
             self.assertIn("Claude Code", subprocess.run([str(REPO / "tests" / fake / "claude"), "--version"], capture_output=True, text=True).stdout)
 
     def test_a_live_test_needs_the_setting(self):
