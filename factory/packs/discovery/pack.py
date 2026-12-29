@@ -171,7 +171,7 @@ def on_lab_created(con, lab):
     """The lab starts its one study by itself: no agent and no round of cards. @relation(SF-DIS-001, scope=function)"""
     text = newest(con, lab, "charter")[2].get("text", "").strip()
     if not text:
-        raise SystemExit("the charter is empty: write the idea into it")
+        raise ValueError("the charter is empty: write the idea into it")
     title = next((t for ln in text.splitlines() if (t := ln.strip().lstrip("#").strip())), "Idea")
     rec(con, lab, "card", LAB_STAGE, {"id": "D1", "title": title[:80], "points": points_of(text)})
 

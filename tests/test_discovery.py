@@ -149,7 +149,7 @@ class Studies(unittest.TestCase):
 
     def test_an_empty_charter(self):
         """@relation(SF-DIS-001, scope=function)"""
-        with mock.patch.object(pack, "newest", return_value=(1, "charter", {"text": " \n"})), self.assertRaisesRegex(SystemExit, "charter is empty"):
+        with mock.patch.object(pack, "newest", return_value=(1, "charter", {"text": " \n"})), self.assertRaisesRegex(ValueError, "charter is empty"):
             pack.on_lab_created(None, "x")
 
 

@@ -1,7 +1,7 @@
 <!-- Provenance: written for the discovery team (2026-12-29). The rules for sources are adapted from the prompts of the research team. -->
 ## Task: write the product brief
 
-Write `brief.md` for two readers: the owner, who decides after it whether to build, and a software team, which may start from it and knows nothing else. The program has written `sources.md`. Read it. Do not repeat it.
+Write `brief.md` for two readers: the owner, who decides after it whether to build, and a software team, which may start from it and knows nothing else. The program has written `sources.md`. Read it. Do not repeat it, but say the name of a tool or paper next to its id at first use (`Tool A [T1]`), because the software team may see only `brief.md`.
 
 `brief.md` has a title and exactly these headings, in this order:
 
