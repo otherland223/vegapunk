@@ -40,11 +40,11 @@ h2+p{max-width:44rem}
 .teams li{background:var(--paper);border:2px solid var(--ink);padding:0 1.2rem 1.4rem}.teams li::before{content:"";display:block;height:.8rem;margin:0 -1.2rem 1.2rem;border-bottom:2px solid var(--ink);background:var(--c)}
 .r{--c:#14d07a}.s{--c:#7da2ff}.e{--c:#ffb02e}.teams .y{--c:transparent;border-style:dashed}.teams .y::before{border-bottom-style:dashed}
 .teams h3{font-size:1.5rem;letter-spacing:-.02em;margin-bottom:.4rem}.teams .now{color:var(--grey);font-size:1rem;margin-top:.8rem}
-.row{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2.1fr);gap:3.5rem;align-items:center;margin-top:clamp(4rem,9vw,7rem)}.row.q{grid-template-columns:1fr 1fr}.row h2{margin-top:0}.row p+p{margin-top:1rem}.note{color:var(--grey);font-size:1rem}.q figure{max-width:32rem}
+.row{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2.1fr);gap:3.5rem;align-items:center;margin-top:clamp(4rem,9vw,7rem)}.row h2{margin-top:0}.row p+p{margin-top:1rem}.note{color:var(--grey);font-size:1rem}
 .box{background:var(--paper);border:2px solid var(--ink);padding:clamp(1.2rem,3vw,2.4rem);margin-top:clamp(4rem,9vw,7rem)}.box h2{margin-top:0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ground);border:1px solid var(--hair);padding:1rem;margin:1.2rem 0;font:1rem/1.6 ui-monospace,monospace}
 footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:var(--grey)}
-@media(max-width:64rem){.hero,.row,.row.q{grid-template-columns:minmax(0,1fr)}.teams{grid-template-columns:1fr 1fr}}
+@media(max-width:64rem){.hero,.row{grid-template-columns:minmax(0,1fr)}.teams{grid-template-columns:1fr 1fr}}
 @media(max-width:36rem){.teams{grid-template-columns:1fr}}
 .more{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin-top:2.5rem;font-weight:600}
 </style>
@@ -82,12 +82,12 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:va
 <figure class="shot"><picture><source media="(max-width:600px) and (prefers-color-scheme: dark)" srcset="img/page-plan-phone-dark.png"><source media="(max-width:600px)" srcset="img/page-plan-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-plan-dark.png"><img src="img/page-plan-light.png" width="2000" height="1239" loading="lazy" alt="The plan of a software lab. Its six stages stand side by side, from requirements to release. Each column says who works, which program check must pass, which other agents review, how many rounds there are and when the owner is asked. Four projects stand at their stage: one waits for the owner, two are released and one ended early. Arrows show to which earlier stages work can go back."></picture>
 <figcaption>The plan of the software team, with four invented projects of the demo.</figcaption></figure>
 
-<section class="row q"><div>
+<section class="row"><div>
 <h2>You answer questions, not chats</h2>
 <p>When a decision is yours, you get one question with choices. It says what happened and, if there is a basis for it, what the factory recommends.</p>
 <p>In software labs you set how important a question must be to reach you. A panel of AI judges answers the others, and you can overrule them.</p>
 <p><a href="https://github.com/otherland223/vegapunk/blob/main/docs/HIPS.md">When you are asked, and what your answer changes</a></p>
-</div><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/page-question-dark.png"><img src="img/page-question-light.png" width="810" height="1128" loading="lazy" alt="A question of the demo. Reviewers asked for changes to an analysis six times in a row. The choices are: allow six more rounds, which is recommended, or stop the project, which keeps all records. If you do nothing, the study waits."></picture></figure></section>
+</div><figure><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="img/page-question-phone-dark.png"><source media="(max-width: 600px)" srcset="img/page-question-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-question-dark.png"><img src="img/page-question-light.png" width="1518" height="1124" loading="lazy" alt="A question of the demo, about a booking page for a sports club. Two tests still fail after two repairs: two members can book the same court in the same second, and the second one is not told. The answers are: one more round of repairs, which is recommended, go back to the tests, go back to the design, or stop the project. Each says what it does."></picture></figure></section>
 
 <section class="box" id="try"><h2>Try the demo</h2>
 <p>The demo needs Node 24.8 and Python 3.12 or later. Nothing is installed and nothing costs money.</p>

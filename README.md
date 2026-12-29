@@ -114,8 +114,10 @@ We call such a question a HIP, a human interaction point. It says what happened,
 
 <p align="center">
 <picture>
+<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-question-phone-dark.png">
+<source media="(max-width: 600px)" srcset="assets/page-question-phone-light.png">
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-question-dark.png">
-<img src="assets/page-question-light.png" width="440" alt="A question of the demo. Reviewers asked for changes to an analysis six times in a row. The choices are: allow six more rounds, which is recommended, or stop the project, which keeps all records. If you do nothing, the study waits.">
+<img src="assets/page-question-light.png" width="760" alt="A question of the demo, about a booking page for a sports club. Two tests still fail after two repairs: two members can book the same court in the same second, and the second one is not told. The answers are: one more round of repairs, which is recommended, go back to the tests, go back to the design, or stop the project. Each says what it does.">
 </picture>
 </p>
 
