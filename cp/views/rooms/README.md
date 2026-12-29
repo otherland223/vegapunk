@@ -4,7 +4,7 @@ A room is one project. The rooms of one lab stand side by side behind one name p
 a hall. What waits for you has the signal colour and a door to the hall, and on the start page a line leads from the question to that door.
 
 **What a room says:** code and cost, topic, state, a bar with one part for each stage, the name of the stage, and one ring for each time
-that reviewers sent the work back. The number in the middle counts the rings. Without room for the rings only the number stands there.
+that reviewers sent the work back. The number in the middle counts the rings. In a low room they are half rings that rise from the wall. Without room for those only the number stands there.
 
 **Size.** The area of a room is what the project has cost, with one scale for the whole picture. A cheap room has the smallest size that
 its words need, and the legend says so. A cost that is not known says "$?" and has the smallest size.

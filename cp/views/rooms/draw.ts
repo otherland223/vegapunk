@@ -15,6 +15,12 @@ function rings(k: number, x: number, y: number, w: number, h: number, u: number)
 }
 const kind = (x: Study) => ({ wait: "need", run: "run", rest: "", done: "", ended: "over" })[x.state];
 // one room. up: its door is at its lower edge, so its words stand there. f: how many lines each fact has in this row
+// the same as half rings that rise from the far wall, for rooms without the height for whole ones
+function halves(k: number, x: number, wall: number, w: number, free: number, up: boolean, u: number): string {
+  const r0 = 10 * u, step = Math.min(4 * u, (Math.min(free, w / 2) - r0) / k), c = x + w / 2, s = up ? 1 : -1; if (step < 1.8) return ""; let o = "";
+  for (let i = 1; i <= k; i++) { const r = r0 + i * step, e = r * 0.8; o += path(`M${n(c - r)} ${n(wall)}v${n(s * (r - e))}q0 ${n(s * e)} ${n(e)} ${n(s * e)}h${n(2 * (r - e))}q${n(e)} 0 ${n(e)} ${n(-s * e)}V${n(wall)}`, "ring"); }
+  return o + text(c, up ? wall + 12 * u : wall - 4 * u, String(k), { size: 13 * u, weight: 700, anchor: "middle", cls: "count" });
+}
 function room(p: Placed, x: number, y: number, up: boolean, all: Lines | null, mode: Mode, u: number, own: boolean, size: Size): string {
   const { w, h } = p, r = says(p.r, mode), k = back(r.x), gap = PAD * u, max = inner(w, u), f = all || linesOf(p.r, max, mode, u), high = highOf({ ...f, back: false }, mode, u) - (mode.tight ? 1 : 6) * u, ty = up ? y + h - high - 6 * u : y + 2 * u, over = r.x.state === "ended";
   let o = rect(x, y, w, h, `wall${own ? "" : " outside"}`), yy = ty + 19 * u; if (over) o += rect(x + 1.5, y + 1.5, w - 3, h - 3, "plain", ` fill="url(#${size.id}hatch)"`) + rect(x + 1.5, Math.max(y + 1.5, up ? ty : 0), w - 3, Math.min(high + 2 * u, h - 3), "clear");
@@ -25,7 +31,8 @@ function room(p: Placed, x: number, y: number, up: boolean, all: Lines | null, m
   wrap(r.stage, max, 12 * u, mode.tight ? 700 : 500).slice(0, f.stage).forEach((t, i) => (o += text(x + gap, yy + (i + 1) * 14 * u, t, { size: 12 * u, weight: mode.tight ? 700 : 500, cls: mode.tight ? "state" : "quiet" })));
   if (k && h - high > 20 * u && wide(`${k}× back`, 12 * u) <= max) {   // the rings take the free place beside the words or on their far side, whichever is larger
     const free = h - high - 8 * u, top = up ? y + 4 * u : ty + high, words = Math.max(mode.bar ? Math.min(max, 96 * u) : 0, ...wrap(r.topic, max, 13 * u).map((t) => wide(t, 13 * u)), ...wrap(r.state, max, 13 * u, 700).map((t) => wide(t, 13 * u, 700)), ...wrap(r.stage, max, 12 * u).map((t) => wide(t, 12 * u))) + gap, side = max - words, low = ty + 26 * u, tall = y + h - low - 10 * u, far = Math.min(side, tall) > Math.min(max, free);
-    const ring = !own || over ? "" : far ? rings(k, x + gap + words, low, side, tall, u) : rings(k, x + gap, top, max, free, u); o += ring || (over ? rect(x + gap - 4 * u, (up ? y + 17 * u : ty + high + 11 * u) - 11 * u, wide(`${k}× back`, 12 * u) + 8 * u, 15 * u, "clear") : "") + text(x + gap, up ? y + 17 * u : ty + high + 11 * u, `${k}× back`, { size: 12 * u, cls: "quiet" }); }
+    const stageW = Math.max(0, ...wrap(r.stage, max, 12 * u).map((t) => wide(t, 12 * u))) + 4 * u;
+    const ring = !own || over ? "" : mode.ring < 40 ? halves(k, x + 2, up ? y + 1.5 : y + h - 1.5, w - 4, h - high - 5 * u, up, u) || (up ? "" : halves(k, x + gap + stageW, y + h - 1.5, w - 2 - gap - stageW, h - high - 5 * u + f.stage * 14 * u, up, u)) : far ? rings(k, x + gap + words, low, side, tall, u) : rings(k, x + gap, top, max, free, u); o += ring || (over ? rect(x + gap - 4 * u, (up ? y + 17 * u : ty + high + 11 * u) - 11 * u, wide(`${k}× back`, 12 * u) + 8 * u, 15 * u, "clear") : "") + text(x + gap, up ? y + 17 * u : ty + high + 11 * u, `${k}× back`, { size: 12 * u, cls: "quiet" }); }
   const d = up ? y + h - 6 : y; if (r.x.state === "wait") o += rect(x + w / 2 - 18 * u, d, 36 * u, 6, "door"); if (r.x.state === "run") o += path(`M${n(x + 6)} ${n(up ? y + h - 4 : y + 4)}H${n(x + w - 6)}`, "work flows");
   return `<g data-for="${r.x.id}" class="room ${kind(r.x)}">${o}</g>`;
 }
