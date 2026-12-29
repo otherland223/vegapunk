@@ -48,6 +48,7 @@ Or give the software team its own page with `systemd/factory-sw-cp.service` (htt
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
 | **One project** `/project/<id>` | What it asks, where it stands, how it got there, what it stands on, and its report. |
 | **One lab** `/lab/<key>` | Which team works there, what goes on now, and the way of its work as one plan: for each stage who works, what a program checks, who reviews, how many rounds, when you are asked, and where work can go back to. Each project stands at its stage. A value that stages share stands once, with a line over them. Click a stage for its rules. Below: projects, results, costs. A lab name on the overview or above a project leads here. |
+| **Money** `/money` | Where the money went and what it bought, for 7 days, 30 days or all: by lab, stage, role and model, the share of checks and of repeated rounds, failed runs, tokens, and the runs whose cost is not known. Labs and projects show the same for themselves ([Costs](../docs/COSTS.md)). |
 | **Teams** `/teams` | The core as one block, the teams that are plugged into it with their stages and labs, and an empty place for your own team. |
 | **All views** `/views` | The catalog of drawings. Choose which one the overview starts with and which ones are tabs. |
 
@@ -98,6 +99,7 @@ No dependencies and no build step: `server.ts` makes the pages, and `static/` ho
   from `factory view teams --json`, which reads the team folders and never the ledger. The page asks for it at the start and then every ten
   minutes. Without it, or for a team whose file has a problem, the page shows the names of the stages and says what is missing.
 - `team.toml` describes a team, the code in its `pack.py` runs it. The page says so, and it shows no gates for a team that has none in the core.
+- `lib/money.ts` gives each run its group and makes the sums, and `lib/moneypage.ts` draws them. No other file adds up what became of the money.
 - `lib/catalog.ts` finds the views and leaves out one that breaks. `lib/viewcheck.ts` is the check that every view must pass.
 - `static/tokens.css` is the only file that names a colour, a font or a size, in light and dark.
 - The buttons of a question are its `options` in the ledger, all of them and nothing else. `STATE/control/words.json` can

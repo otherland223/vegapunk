@@ -16,7 +16,7 @@
 
 | Team | Read |
 |---|---|
-| Research | [Running the research factory](OPERATIONS.md), [Confirmatory studies](CONFIRMATORY.md) |
+| Research | [Running the research factory](OPERATIONS.md), [Costs](COSTS.md), [Confirmatory studies](CONFIRMATORY.md) |
 | Software | [Software factory](SOFTWARE.md), [the software lab step by step](software-lab/README.md) |
 | Experiments | [The team](../factory/packs/experiment/README.md) |
 
