@@ -249,6 +249,49 @@ class Hips(unittest.TestCase):
         self.assertEqual(hips.importance({"class": "design", "importance": 4}), 4)
         self.assertEqual(hips.importance({"type": "conflict"}), 3)
 
+    def test_both_levels_are_kept(self):
+        """@relation(SF-HIP-009, scope=function)"""
+        from factory.core import points
+        con = ledger()
+        body = lambda rid: json.loads(con.execute("SELECT body FROM records WHERE id=?", (rid,)).fetchone()[0])
+        levels = lambda rid: (body(rid)["importance_given"], body(rid)["importance"])
+        ask = {"type": "decision", "action": "hip", "short": "names", "question": "who sees the names", "options": ["a", "b"], "raised_by": "designer"}
+        low = pack.point(con, "p1", "1-design", None, dict(ask, **{"class": "security", "importance": 1}))
+        self.assertEqual(levels(low), (1, 3))
+        self.assertEqual(levels(pack.point(con, "p1", "1-design", None, dict(ask, **{"class": "design", "importance": 4}))), (4, 4))
+        none = points.add(con, "p1", "1-design", dict(ask, type="conflict"))      # the writer of the other teams
+        self.assertEqual(levels(none), (None, 3))
+        self.assertEqual(levels(points.add(con, "p1", "1-design", body(none))), (None, 3))   # asked again: still nobody's rating
+        self.assertEqual(levels(points.add(con, "p1", "1-design", body(low))), (1, 3))
+        hips.set_policy(con, "p1", 2, "owner:cli", "test")   # the raised question is above the line, so no judge starts for it
+        hips.sweep(con, pack)
+        self.assertFalse(con.execute("SELECT 1 FROM tasks WHERE created_by=?", (f"hip:{low}",)).fetchone())
+        self.assertNotIn("panel", body(low))
+
+    def test_the_view_gives_the_level(self):
+        """@relation(SF-HIP-010, scope=function)"""
+        from factory.core import views
+        con = ledger()
+        pack.point(con, "p1", "1-design", None, {"class": "security", "importance": 1, "action": "hip", "short": "names", "question": "q", "options": ["a", "b"]})
+        old = {"type": "decision", "class": "plan", "importance": 3, "short": "old", "question": "q", "options": ["a", "b"]}   # from before both were kept
+        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('p1','interaction_point','1-design',?,'runner',0)", (json.dumps(old),))
+        hips.set_policy(con, "p1", 2, "owner:cli", "test")
+        see = lambda p: [(x["importance"], x["class_floor"], x["owner_only"], x["judge_level"]) for x in views.points(con, p)["points"] if x["record"]]
+        self.assertEqual(see(pack), [(3, 3, False, 2), (3, 2, False, 2)])
+        from factory.packs.research import pack as research
+        self.assertEqual({x[3] for x in see(research)}, {None})   # no judges in this team
+
+    def test_the_line_is_not_set_by_an_agent(self):
+        """@relation(SF-HIP-003, scope=function)"""
+        con = ledger()
+        os.environ["FACTORY_RUN_ID"] = "r-agent"
+        try:
+            with self.assertRaises(SystemExit):
+                hips.set_policy(con, "p1", 4, "owner:cli", "test")
+        finally:
+            os.environ.pop("FACTORY_RUN_ID")
+        self.assertEqual(hips.judge_level(con, "p1"), 0)   # and without a setting, every question is the owner's
+
     def test_hip_memo_checked(self):
         """@relation(SF-HIP-001, scope=function)"""
         h = {"short": "x", "options": ["a", "b"], "default": "c", "do_nothing_option": "a", "recommendation": "b"}

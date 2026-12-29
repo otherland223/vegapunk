@@ -10,7 +10,7 @@ import json
 import re
 import time
 
-from . import db
+from . import db, hips
 
 MEMO = ("happened", "blocks", "reason", "if_nothing")
 FIELDS = ("happened", "blocks", "effects", "recommendation", "reason", "if_nothing")
@@ -46,7 +46,8 @@ def problems(b):
 
 
 def add(con, project, stage, body, run=None, now=None):
-    """The one place that writes an interaction point. Returns the record id."""
+    """Writes an interaction point with its level. Returns the record id. (The software team has a writer of its own, `point`.)"""
+    body = hips.rate(dict(body))
     return con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                        (project, "interaction_point", stage, json.dumps(body), run, "runner", now or time.time())).lastrowid
 

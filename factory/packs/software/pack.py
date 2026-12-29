@@ -491,7 +491,7 @@ def point(con, pid, stage, run_id, body):
                 return r["id"]
     body.setdefault("type", "decision")
     body.setdefault("raised_by", "runner")
-    body["importance"] = hips.importance(body)
+    hips.rate(body)
     cur = con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                       (pid, "interaction_point", stage, json.dumps(body), run_id, "runner", time.time()))
     return cur.lastrowid
