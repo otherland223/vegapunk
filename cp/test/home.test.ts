@@ -152,3 +152,6 @@ test("the lab teams: a lab that also runs experiments is one team, a paused proj
   assert.match(html, /Idle since/); assert.match(html, /Counts &lt;i&gt;bees/); assert.ok(!html.includes("<b>a1")); assert.match(html, /data-lab="a1 a2 a3"/); assert.match(html, /Replaced by &lt;b&gt;b1/); assert.match(html, /<small>Finished: yes</); assert.match(html, /0 of 1 project finished, 1 replaced, \$4/); assert.match(labTeams(s, [], () => "", undefined, (n) => (n === "Bee Lab" ? 2 : 0)), /1 replaced, \$6/, "the lab's own cost is in the sum, as on its page"); assert.match(html, /Research and Experiment team/);
   assert.match(asks({ live: [], rooms: [] } as any, s), /Nothing waits for you/); assert.match(newest([]), /No project has a result yet/);
 });
+test("how often work was sent back has one form: the ring sign, the number, and words for a screen reader", async () => {
+  const { rounds } = await import("../lib/html.ts"); assert.equal(rounds(0), ""); assert.match(rounds(1), /<b aria-hidden="true">1<\/b><span class="vh">sent back once</); assert.match(rounds(9), /class="rnd"><svg[^]*<b aria-hidden="true">9<\/b><span class="vh">sent back 9 times</);
+});
