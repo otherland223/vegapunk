@@ -53,11 +53,12 @@ const attr = (a: string, k: string) => a.match(new RegExp(`\\s${k}="([^"]*)"`))?
 export function read(svg: string): { words: Word[]; classes: Map<string, Set<string>>; ids: string[]; notes: string[] } {
   const words: Word[] = [], classes = new Map<string, Set<string>>(), ids: string[] = [], notes: string[] = [];
   type At = { x: number; y: number; k: number; turned: boolean; of: string; hidden: boolean }; const stack: At[] = [{ x: 0, y: 0, k: 1, turned: false, of: "", hidden: false }];
-  let t: { x: number; y: number; size: number; weight: number; anchor: string; w: number; s: string; at: At } | null = null, weights: number[] = [];
+  let t: { x: number; y: number; size: number; weight: number; anchor: string; w: number; s: string; at: At } | null = null, weights: number[] = [], titled = false;
   for (const m of svg.matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>|([^<]+)|</g)) {
     const [, close, tag, a = "", self, chars] = m;
     if (!tag && chars === undefined) { notes.push("markup: a tag that cannot be read"); continue; }
-    if (chars !== undefined) { if (t) { const s = plain(chars); t.s += s; t.w += wide(s, t.size, (weights[weights.length - 1] || t.weight) as Weight); } else if (chars.trim()) notes.push(`markup: words outside of a text element: ${chars.trim().slice(0, 20)}`); continue; }
+    if (chars !== undefined) { if (titled) continue; if (t) { const s = plain(chars); t.s += s; t.w += wide(s, t.size, (weights[weights.length - 1] || t.weight) as Weight); } else if (chars.trim()) notes.push(`markup: words outside of a text element: ${chars.trim().slice(0, 20)}`); continue; }
+    if (tag === "title") { titled = !close; continue; }   // what the pointer says when it rests there
     if (close) { if (tag === "text" && t) { const { at, size } = t, x = at.x + (t.x - (t.anchor === "end" ? t.w : t.anchor === "middle" ? t.w / 2 : 0)) * at.k, y = at.y + t.y * at.k; if (t.s.trim()) { words.push({ s: t.s.trim(), of: at.of, size: size * at.k, x, X: x + t.w * at.k, y: y - size * 0.72 * at.k, Y: y + size * 0.2 * at.k }); if (at.turned) notes.push(`text: "${t.s}" stands in a turned group and cannot be measured`); } t = null; }
       if (tag === "tspan") weights.pop(); else stack.pop(); continue; }
     const top = stack[stack.length - 1], id = attr(a, "id"), of = attr(a, "data-for") ?? top.of, tr = attr(a, "transform") || "", mv = tr.match(/translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)/), sc = tr.match(/scale\(\s*(-?[\d.]+)\s*\)/), k = sc ? Number(sc[1]) : 1;
@@ -133,13 +134,14 @@ export function checkDrawing(draw: Draw, state: State, size: Size, css = ""): { 
   bad.push(...air(words, boxes(d.svg, css)));
   // marks
   const all = studies(s), box = new Map<string, Box[]>();
-  for (const m of d.marks) { const b = { x: m.x, y: m.y, X: m.x + m.w, Y: m.y + m.h }, x = all.find((q) => q.id === m.id); if (!x) { bad.push(`marks: "${m.id}" is no study`); continue; } if (b.x < -0.5 || b.y < -0.5 || b.X > page.X + 0.5 || b.Y > page.Y + 0.5) bad.push(`marks: ${x.code} is outside of the drawing`); if (m.w < 22 || m.h < 16 || (size.phone && m.h < 24)) bad.push(`marks: ${x.code} is too small to hit`); box.set(m.id, [...(box.get(m.id) || []), b]); }
+  for (const m of d.marks) { const b = { x: m.x, y: m.y, X: m.x + m.w, Y: m.y + m.h }, x = m.what === "lab" ? s.labs.map((l) => ({ id: `lab:${l.key}`, code: l.name })).find((q) => q.id === m.id) : all.find((q) => q.id === m.id); if (!x) { bad.push(`marks: "${m.id}" is no study`); continue; } if (b.x < -0.5 || b.y < -0.5 || b.X > page.X + 0.5 || b.Y > page.Y + 0.5) bad.push(`marks: ${x.code} is outside of the drawing`); if (m.w < 22 || m.h < 16 || (size.phone && m.h < 24)) bad.push(`marks: ${x.code} is too small to hit`); box.set(m.id, [...(box.get(m.id) || []), b]); }
   const flat = [...box].flatMap(([id, bs]) => bs.map((b) => ({ id, b }))), code = new Map(all.map((x) => [x.id, x.code]));
   flat.forEach((a, i) => flat.slice(i + 1).forEach((b) => { if (a.id !== b.id && meet(a.b, b.b, 2)) bad.push(`marks: ${code.get(a.id)} and ${code.get(b.id)} lie on each other`); }));
-  for (const w of words) for (const m of flat) if (w.of !== m.id && meet(w, m.b, 2)) bad.push(`text: "${w.s}" runs into ${code.get(m.id)}`);
+  for (const w of words) for (const m of flat) if (w.of !== m.id && code.has(m.id) && meet(w, m.b, 2)) bad.push(`text: "${w.s}" runs into ${code.get(m.id)}`);
   const said = new Set(words.flatMap((w) => w.s.split(/[\s,.:()]+/)));
   for (const x of all) {
-    if (!d.marks.some((m) => m.id === x.id && m.what === "study")) bad.push(`marks: the study ${x.code} is not there`); else if (!said.has(x.code)) bad.push(`text: the code ${x.code} cannot be read`);
+    if (x.state === "ended" && !d.marks.some((m) => m.id === x.id)) { if (!/\d+ ended early/.test(words.map((w) => w.s).join(" "))) bad.push(`text: ${x.code} ended early, but nothing says so`); continue; }   // what ended may be folded to its number
+    if (!d.marks.some((m) => m.id === x.id && m.what === "study")) bad.push(`marks: the study ${x.code} is not there`); else if (x.code ? !said.has(x.code) : !d.svg.includes(`>${esc(x.short || x.title)}<`)) bad.push(`text: the code ${x.code} cannot be read`);
     if (x.state === "wait" && !d.marks.some((m) => m.id === x.id && m.what === "question")) bad.push(`marks: the question of ${x.code} is not there`);
     const c = classes.get(x.id); if (!c) bad.push(`parts: nothing in the drawing has data-for of ${x.code}, so the frame cannot show that it is chosen`);
     else { if ((x.state === "wait") !== c.has("need")) bad.push(`state: ${x.code} ${x.state === "wait" ? "waits, but has no part with the class need" : "does not wait, but has the class need"}`); if ((x.state === "run") !== c.has("run")) bad.push(`state: ${x.code} ${x.state === "run" ? "runs, but has no part with the class run" : "does not run, but has the class run"}`); }

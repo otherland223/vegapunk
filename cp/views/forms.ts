@@ -13,7 +13,7 @@ export const open = (x: Study) => x.state === "wait" || x.state === "run";
 
 // ---------- who the labs are ----------
 export type Team = { name: string; note: string; tone: string; own: boolean; busy: boolean; stages: Lab["stages"]; studies: Study[] };
-export const teams = (s: State): Team[] => s.labs.map((l) => ({ name: l.name, note: l.note, tone: tone(s.labs, l.name), own: true, busy: l.busy, stages: l.stages, studies: l.studies }));
+export const teams = (s: State): Team[] => s.labs.map((l) => ({ name: l.name, note: l.note, tone: l.shared ? "" : tone(s.labs, l.name), own: !l.shared, busy: l.busy, stages: l.stages, studies: l.studies }));
 export type Wing = { stages: Lab["stages"]; teams: Team[] };   // the labs that work through the same stages
 export function wings(s: State): Wing[] {
   const out: Wing[] = [], key = (t: Pick<Lab, "stages">) => JSON.stringify(t.stages.map((g) => g.name)); for (const t of teams(s)) { const w = out.find((q) => key(q) === key(t)); if (w) w.teams.push(t); else out.push({ stages: t.stages, teams: [t] }); } return out;
