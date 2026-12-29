@@ -1095,7 +1095,7 @@ KIND: QUALITY
 VERIFICATION: TEST
 ACCEPTANCE: >>>
 - The command is killed before each write in turn. Afterwards the ledger holds no part of the lab, and the command given again makes it.
-- The same name with another charter is refused. A folder that the ledger does not know and that holds work is refused and stays as it is.
+- The same name with another charter is refused. A folder that the ledger does not know is refused and stays as it is.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
@@ -1137,13 +1137,14 @@ STATUS: PROPOSED
 UID: SF-PRJ-005
 TITLE: Soft money limit of a lab
 STATEMENT: >>>
-When the runs of a lab and its jobs have cost as much as the limit of the lab, no new task of it shall start, and the owner shall be asked once.
+When the runs of a lab and its jobs have cost as much as the limit of the lab, no new task of it shall start, and the owner shall be told the command that raises the limit.
 <<<
 PRIORITY: MUST
 KIND: CONSTRAINT
 VERIFICATION: TEST
 ACCEPTANCE: >>>
-- The limit counts all runs of the lab and its jobs. A run without a cost counts with its budget or its estimate.
+- The limit counts all runs of the lab and its jobs. A run without a cost counts with its budget or its estimate, and a task counts from the moment it is leased, so jobs side by side share the limit.
+- A limit is refused for a lab whose name shares its first part with other work.
 - Running tasks finish, so the limit is soft.
 - The work goes on after the owner gives a higher limit.
 <<<
@@ -1162,6 +1163,8 @@ VERIFICATION: TEST
 ACCEPTANCE: >>>
 - A project ledger that is the ledger of a team is refused, and the other way round, and nothing is changed.
 - The ledger of an earlier version keeps its rows.
+- A lab that was not made for the project is never changed, also when it has the same name.
+- Only the owner starts a project or sets a limit.
 - A project may have one team. Then nobody is asked between teams.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams
@@ -1180,6 +1183,10 @@ ACCEPTANCE: >>>
 - Each command is killed before each effect in turn: the ledgers and packages afterwards are the same as without the kill.
 - A change of direction needs a note and runs the same team again, twice at most in one step.
 - A team without a result leads to a question. A stop waits for a running task.
+- A question is settled by the program when its cause is gone. A new round starts only after the lab of the round before has stopped.
+- The last team may give several results, and all of them are listed.
+- After `factory-project stop` the present teams start no new task until `factory-project resume`.
+- The timer starts paid work only for a project that the owner made with --auto-work.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
@@ -1196,6 +1203,7 @@ VERIFICATION: TEST
 ACCEPTANCE: >>>
 - The spending of two ledgers counts against one limit.
 - A higher limit lets the work go on.
+- The lab's own limit is lowered before the owner is asked, and nobody is asked while a task still runs.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
@@ -1211,7 +1219,8 @@ KIND: FUNCTIONAL
 VERIFICATION: TEST
 ACCEPTANCE: >>>
 - The list holds a question of a project and one of a team, and the printed command works.
-- A new question of a project is told to the owner once.
+- A new question of a project or of its present team is told to the owner once, right after the pass that found it.
+- A job that waits for the usage limit and a team that is ready to start are told with their command.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
