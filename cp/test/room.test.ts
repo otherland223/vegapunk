@@ -12,7 +12,7 @@ import { markdown } from "../lib/markdown.ts";
 import { codeOf, Model } from "../lib/model.ts";
 import { DECIDES, pointTask, sumCost, triage } from "../lib/stats.ts";
 import { broke, figure, Pages } from "../lib/pages.ts";
-import { chartFile, path } from "../lib/study.ts";
+import { chartFile } from "../lib/study.ts";
 
 const EVIL = `<img src=x onerror=alert(1)>"'`;
 const NOW = Date.now() / 1000;
@@ -147,7 +147,7 @@ test("a finished report: its answer goes away when the report changes", () => {
   words.projects["labA-a1"].report = m.reportSha("labA-a1"); writeFileSync(join(m.cfg.control, "words.json"), JSON.stringify(words) + " ");
   const again = new Pages([new Model(m.cfg, db)]); again.main.views = m.views;
   assert.match(again.results(), /Moderate evidence, 1"/); assert.ok(again.results().includes("Because."));
-  assert.ok(again.project("labA-a1")!.includes('<p class="ans">Because.</p>') && !again.project("labA-a1")!.includes("<img"));
+  assert.ok(again.project("labA-a1")!.includes('<h2>Because.</h2>') && !again.project("labA-a1")!.includes("<img"));
 });
 
 test("a study page holds the report: contents, claims, unchecked numbers, folded appendix, charts only from its own results", () => {
@@ -159,7 +159,7 @@ test("a study page holds the report: contents, claims, unchecked numbers, folded
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
   writeFileSync(join(figs, "a.png"), png); writeFileSync(join(figs, "fake.png"), "<svg onload=x>"); symlinkSync("/etc/hostname", join(figs, "link.png")); writeFileSync(join(figs, "a.json"), JSON.stringify({ labels: [EVIL, "count"] }));
   const h = new Pages([m]).project("labA-a1")!;
-  for (const x of ['<a href="#s-results">Results</a>', '<a href="#s-charts">', '<h2 id="s-summary">Summary</h2>', '<span class="nr" title="Not re-checked">0.5</span>', '>-0.25</span>', 'href="#claim-C1" title="Claim C1, weak evidence"', '<span class="cl">C9</span>', "<code>x [C1]</code>", '<tr id="claim-C1">', "From the report", "it was a coin toss", 'src="/chart/labA-a1/a.png"']) assert.ok(h.includes(x), x);
+  for (const x of ['<a href="#s-results">Results</a>', '<a href="#s-charts">', '<h2 id="s-summary">Summary</h2>', '<span class="nr" title="Not re-checked">0.5</span>', '>-0.25</span>', 'href="#claim-C1" title="Claim C1, weak evidence"', '<span class="cl">C9</span>', "<code>x [C1]</code>", '<tr id="claim-C1">', "from the report", "it was a coin toss", 'src="/chart/labA-a1/a.png"']) assert.ok(h.includes(x), x);
   assert.ok(!h.includes("<img src=x") && !h.includes('<h2 id="s-not-a-heading"') && h.indexOf('<details class="fold" id="s-appendix-provenance">') > h.indexOf("coin toss"));
   assert.ok(chartFile(m, "labA-a1", "a.png")!.equals(png));
   for (const n of ["fake.png", "link.png", "a.json", "../a.png", "none.png"]) assert.equal(chartFile(m, "labA-a1", n), null, n);
@@ -171,7 +171,7 @@ test("an ended study says why, only while the reason fits its state, and else wh
   db.prepare("INSERT INTO events(project, kind, body, created) VALUES('labA-a1','project_stopped',?,?)").run(JSON.stringify({ reason: `raw reason ${EVIL}`, writer: "owner" }), NOW);
   const end = { head: "We could not measure it.", why: "No error was found.", not: "This does not show that it is harmless.", by: "The factory" }, words = (stamp: string) => ({ projects: { "labA-a1": { stamp, end } } });
   const good = pagesFor(db, [], [], words("stopped|2-data|0")).project("labA-a1")!, old = pagesFor(db, [], [], words("stopped|2-data|9")).project("labA-a1")!;
-  assert.ok(good.includes("Ended early, no answer") && good.includes(end.head) && good.includes(end.not) && !/raw reason/.test(good.slice(good.indexOf('id="now"'), good.indexOf('id="progress"'))) && good.includes("Ended in Data, stage 3 of 10"));
+  assert.ok(good.includes("Ended early, no answer") && good.includes(end.head) && good.includes(end.not) && !/raw reason/.test(good.slice(good.indexOf('id="now"'), good.indexOf('id="progress"'))) && good.includes("at data.") && good.includes("Stage 3 of 4") && good.includes("Ended here"));
   assert.ok(!old.includes(end.head) && old.includes("raw reason") && !old.includes("<img") && old.includes("<dd>You</dd>"));
 });
 
@@ -227,8 +227,7 @@ test("a planned pause counts neither as failed nor as passed, also in old rows",
   addRun(db, 1, { role: "runner", outcome: "failed", reason: "TIME BUDGET: rerun", started: NOW - 10 });   // a new row counts as it is stored
   const pg = pagesFor(db), v = pg.views()[0], h = pg.projectMore(v, "p");
   assert.equal(v.projects[0].failed, 3);
-  assert.match(pg.projectSum(v, "p"), /8 runs, 3 failed, 4 planned pauses/);
-  assert.match(path(pg.main, v.projects[0]), /<td class="n">8<\/td><td class="n">3<\/td>/);
+  assert.match(pg.project("p")!, /<p>8 runs, [^<]*3 failed, 4 planned pauses<\/p>/); assert.match(pg.project("p")!, /<span>8 runs, 3 failed<\/span>/);
   assert.equal(h.split("<td>paused</td>").length - 1, 4);   // in the list of all runs; the list of what broke groups them by reason
   assert.ok(h.split("A planned pause").length - 1 >= 5);
   assert.match(pg.run(ids[1])!, /Runner: paused<\/h1>[^]*Why it stopped/);
@@ -268,9 +267,9 @@ test("an empty ledger renders every page", () => {
 test("the shell: login pages load no app script, the style respects reduced motion", () => {
   assert.ok(!layout("Log in", "x", "", "", true).includes("app.js") && layout("t", "x").includes("app.js"));
   const read = (f: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "static", f), "utf8"), css = read("style.css"), h = layout("t", "x");
-  assert.ok(h.indexOf('<script src="/static/theme.js">') < h.indexOf("<link rel=\"stylesheet\"") && h.includes("data-theme-switch") === false && /Space/.test(read("fonts/space-grotesk-OFL.txt") + read("tokens.css")));
+  assert.ok(h.indexOf('<script src="/static/theme.js">') < h.indexOf("<link rel=\"stylesheet\"") && h.includes("data-theme-switch") === false && /Bricolage/.test(read("fonts/bricolage-grotesque-OFL.txt") + read("tokens.css")));
   assert.ok(css.includes("prefers-reduced-motion:reduce") && !/url\(|@import/.test(css));
-  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(/i.test(css + read("draw.css")), "colours stand in tokens.css alone"); assert.deepEqual([...read("tokens.css").matchAll(/url\(([^)]*)\)/g)].map((x) => x[1]), ["/static/fonts/space-grotesk-wght.woff2"]);
+  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(/i.test(css + read("draw.css")), "colours stand in tokens.css alone"); assert.deepEqual([...read("tokens.css").matchAll(/url\(([^)]*)\)/g)].map((x) => x[1]), ["/static/fonts/bricolage-grotesque-wght.woff2"]);
 });
 
 test("the state for the drawings: a stopped lab is not in it, a lab at work on its ideas is busy, and every study stands at one of its stages", () => {

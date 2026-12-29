@@ -4,7 +4,7 @@
 (() => {
   const frame = document.querySelector("[data-frame]"); if (!frame) return;
   const side = frame.querySelector("[data-side]"), body = side.querySelector("[data-side-body]"), first = frame.dataset.first;
-  const phone = matchMedia("(max-width:1000px)"), drafts = new Map(); let chosen = side.dataset.id, turn = 0, timer = 0, coming = null, from = null;
+  const desk = "desk" in frame.dataset, phone = matchMedia(desk ? "(max-width:1180px)" : "(max-width:1000px)"), drafts = new Map(); let chosen = side.dataset.id, turn = 0, timer = 0, coming = null, from = null;
   const views = [...frame.querySelectorAll("[data-view]")], view = () => views.find((v) => !v.hidden);
   const seen = (a) => a.getClientRects().length > 0 && a.tabIndex >= 0, all = () => [...view().querySelectorAll("a[data-study]")].filter(seen), at = (id) => all().find((a) => a.dataset.study === id);
   const code = (id) => [...document.querySelectorAll("a[data-study]")].find((a) => a.dataset.study === id)?.dataset.code || id.replace(/^level:/, "");
@@ -13,12 +13,13 @@
     for (const a of frame.querySelectorAll("a[data-study]")) { if (side.contains(a)) continue; const on = a.dataset.study === chosen; a.classList.toggle("sel", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }
     for (const c of frame.querySelectorAll("[data-mark]")) c.classList.toggle("sel", c.dataset.mark === chosen);
     for (const c of frame.querySelectorAll(".draw [data-for]")) c.classList.toggle("sel", c.dataset.for === chosen);   // the parts of a drawing that belong to the study
+    document.dispatchEvent(new CustomEvent("cp:marked"));   // join.js draws the lines
   }
   function show(id) {
     if (!views.some((v) => v.dataset.view === id)) id = first;
     for (const v of views) v.hidden = v.dataset.view !== id;
     for (const b of frame.querySelectorAll("[data-v]")) if (b.dataset.v === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
-    frame.toggleAttribute("data-list", view().hasAttribute("data-long")); load(view().querySelector("[data-lazy]"));
+    frame.toggleAttribute("data-list", view().hasAttribute("data-long")); load(view().querySelector("[data-lazy]")); document.dispatchEvent(new CustomEvent("cp:marked"));
   }
   async function load(box) {   // a view that is shown for the first time
     if (!box) return; const url = box.dataset.lazy; let html = null;

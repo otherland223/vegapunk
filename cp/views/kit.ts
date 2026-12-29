@@ -3,6 +3,8 @@
 // It knows no lab and no stage by name: all names come with the state.
 import { wide } from "../lib/type.ts";
 export { wide };
+export * from "./forms.ts";   // room, name plate, bar, hatching and legend, drawn as docs/IDENTITY.md says
+export * from "./grid.ts";    // rows of labs and columns that they share
 
 // ---------- what a visualization gets ----------
 // Where a word is "" or a number is null, the ledger does not say. Times are seconds since 1970, money is US dollars.
@@ -57,7 +59,9 @@ export type Drawing = {
   label: string;          // one sentence for people who do not see the drawing
   svg: string;            // the content of an <svg>, without the <svg> itself
   marks: Mark[];          // where each study is. The frame puts click, keyboard, focus and selection there
+  doors?: Door[];         // where a line from a question beside the drawing may come in. Without them the start page draws no lines
 };
+export type Door = { id: string; x: number; y: number; lane: number };   // the line comes from the left at the height lane, turns at x and ends at y
 export type Mark = { id: string; what: "study" | "question"; x: number; y: number; w: number; h: number };
 export type Draw = (s: State, size: Size) => Drawing;
 

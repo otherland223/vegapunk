@@ -16,6 +16,49 @@ switch between them. Click, keyboard, selection, focus, details and answers belo
 5. It then stands in the catalog (`/views`). A preview there is drawn only when it comes near the screen. The owner chooses which view
    Home starts with and which ones are tabs, up to five, and the browser keeps that in the cookies `cp_view` and `cp_tabs`.
 
+## Shown and taken out
+
+A picture has its place in the catalog when it answers a question that no other one answers. Six do:
+
+| View | Its question |
+| --- | --- |
+| Rooms | What did each project cost? |
+| House | At which stage is each project of a lab? |
+| Metro map | At which stages did reviewers send the work back? |
+| Ground floor | At which stages does the work of all labs pile up? |
+| Theatre | What is finished, and what is nearest to its end? |
+| Harbour | Which projects stand still, and for how long? |
+
+A picture that says the same as another, or that cannot be made very good, is taken out: `shown = "no"` in its `view.toml`, and beside it
+`reason`, one or two sentences. It is then not in the catalog, not in the tabs and not on `/views`. Its folder stays, its test still runs and
+`try.ts` still draws it. To bring it back, take both lines away. Taken out now, still in their old forms:
+
+- `cloisters`: It answers the same as House, at which stage each project is. A walk around a garden is harder to read than a row of stages, and the way to the next lab is long.
+- `lifted-floors`: It answers the same as House, with the same floors and rooms. Drawn flat, as the identity asks, nothing is left that sets it apart.
+- `one-deck`: It answers the same as House, turned by a quarter: labs side by side and stages from the ground up. Stage names have less room that way.
+- `street`: How far each project has grown is what Theatre shows, and the stage itself is what House shows. A floor for each stage leaves no room for text.
+- `exchange`: How often a project was sent back at each stage is what Metro map shows, with fewer lines. How long a question waits is what Harbour shows.
+- `cabinets`: It answers the same as House: a lab is a cabinet and a stage a drawer. Without its sides and depth it is the same table.
+- `open-roof`: It answers the same as House, and rooms seen from above are what Rooms and Ground floor show already.
+- `round-tower`: It answers the same as House. Rings and arches need slanted text and curves, which the identity does not have.
+- `shipyard`: It answers the same as House, with steps to the water for the stages. Harbour keeps the ships and uses them for a question of its own.
+
+## The shared forms
+
+`docs/IDENTITY.md` says how the forms look, and `kit.ts` gives them ready to use, so that a room is the same room in each picture.
+
+- `forms.ts`: the room with its words in order of weight, the name plate, the door, the small stage bar, the board of all labs and the legend.
+  `roomWide` and `roomHigh` say how much room the words need, before anything is drawn.
+- `grid.ts`: a row for each lab and columns that all share. House and Harbour use it.
+- `forms.css`: the paint of these forms. Copy it to the head of the `style.css` of your view and put your own lines below, because the
+  test reads only the file of the view.
+
+A lab is never told by its colour alone. A room without a plate beside it says the short name of its lab, and a small one its number.
+A picture may give `doors`, the places where the start page lets the line from a question end. Give one only where a hall is free all the way
+from the left edge, so that no line crosses a room or a text.
+
+## When something breaks
+
 A view that breaks a code rule, cannot be loaded or stops while it draws does not touch the others. It is left out, and the catalog says why.
 The order of `marks` is the way through the studies by keyboard: put what waits first.
 

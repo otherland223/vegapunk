@@ -14,11 +14,11 @@ function asked(m: Model, p: Proj): string {   // the whole question; the ledger'
   const r = m.one("SELECT json_extract(body,'$.question') AS q FROM records WHERE project=? AND kind='card' AND json_valid(body) ORDER BY id DESC LIMIT 1", p.id);
   return text(r?.q);
 }
-export function sentBack(m: Model, p: Proj): Map<number, number> {   // place of a stage in the list of the factory -> how often reviewers sent the study back there
+export function sentBack(m: Model, p: Proj): Map<number, number> {   // place of a stage in the list of the factory -> how often a reviewer or an automatic check sent the project back there, by the same rule as its own page (story.ts)
   const keys: string[] = m.views.overview?.stages?.[p.mode] || [], back = new Map<number, number>();
   if (p.belt === "e") { const main = new Set(m.all("SELECT json_extract(body,'$.id') AS id FROM records WHERE project=? AND kind='design' AND json_valid(body) AND json_extract(body,'$.pilot')=0", p.id).map((r) => r.id));
     for (const r of m.all("SELECT json_extract(body,'$.design_id') AS id, COUNT(*) AS n FROM records WHERE project=? AND kind='design_review' AND json_valid(body) AND json_extract(body,'$.verdict')='REVISE' GROUP BY 1", p.id)) { const i = main.has(r.id) ? 2 : 0; back.set(i, (back.get(i) || 0) + Number(r.n)); } }
-  else for (const r of m.all("SELECT stage, COUNT(*) AS n FROM records WHERE project=? AND kind='verdict' AND json_valid(body) AND json_extract(body,'$.verdict')='REVISE' AND json_extract(body,'$.role') IN ('critic','adjudicator') GROUP BY stage", p.id)) back.set(keys.indexOf(r.stage), Number(r.n));
+  else for (const r of m.all("SELECT stage, COUNT(*) AS n FROM records WHERE project=? AND json_valid(body) AND (kind='check_return' OR kind='verdict' AND json_extract(body,'$.verdict')='REVISE' AND COALESCE(NULLIF(json_extract(body,'$.role'),''),'critic') IN ('critic','reviewer','adjudicator')) GROUP BY stage", p.id)) back.set(keys.indexOf(r.stage), Number(r.n));
   return back;
 }
 function steps(m: Model, p: Proj): Step[] {

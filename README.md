@@ -172,4 +172,4 @@ Planned, without dates. None of it exists today.
 
 One person set the goals, made the decisions and tested. AI agents (Claude Code) wrote the code, the requirements and this page.
 
-Licence: [MIT](LICENSE). The control plane brings a copy of Mermaid with [its own MIT licence](cp/static/vendor/MERMAID-LICENSE.txt) and the font Space Grotesk under the [Open Font License](cp/static/fonts/space-grotesk-OFL.txt).
+Licence: [MIT](LICENSE). The control plane brings a copy of Mermaid with [its own MIT licence](cp/static/vendor/MERMAID-LICENSE.txt) and the fonts [Bricolage Grotesque](cp/static/fonts/bricolage-grotesque-OFL.txt) and [Space Grotesk](cp/static/fonts/space-grotesk-OFL.txt), Open Font License.

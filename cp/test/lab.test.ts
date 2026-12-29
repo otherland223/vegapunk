@@ -52,15 +52,16 @@ test("what comes over the wire is checked: a broken form is a team with a name o
 });
 test("the page of a lab of an unknown team: each project at its stage, the rules of each stage, and nothing of it is run as HTML", () => {
   const x = setup(); x.project("words-lab", "0-draft", { kind: "lab", title: `Words: ${EVIL}` }); x.project("w1", "0-draft"); x.project("w2", "1-review", { title: EVIL }); x.project("w3", "reported", { status: "reported" });
-  const m = x.model(wire(TEAM())), pg = new Pages([m]), h = pg.lab("words")!, col = (id: string) => h.slice(h.indexOf(`data-col="0.${id}"`), h.indexOf("</li><li", h.indexOf(`data-col="0.${id}"`)) + 1 || undefined);
+  const m = x.model(wire(TEAM())), pg = new Pages([m]), h = pg.lab("words")!, room = (id: string) => h.split(`data-col="0.${id}"`)[1].split(/<li class="room/)[0];
   assert.ok(!h.includes("<img") && !/undefined|NaN|\[object/.test(h));
-  assert.ok(col("0").split("<h3>")[0].includes("/project/w1") && col("1").split("<h3>")[0].includes("/project/w2") && h.slice(h.indexOf('class="end1"')).split("<h3>")[0].includes("/project/w3"));
+  assert.ok(room("0").includes("/project/w1") && !room("0").includes("/project/w2") && room("1").includes("/project/w2") && h.split('class="room end1"')[1].split("</ol>")[0].includes("/project/w3"), "each project in the room of its stage");
+  assert.match(h, /<header class="lab-plate"[^]*<h1>[^]*<\/header>[^]*class="plan /, "the name plate stands above the rooms");
   const t = text(h); for (const w of ["Translation team", "Translator", "Must pass", "Up to 4 reviews", "Up to 2 repairs", "You sign the text", "Back to Draft", "AI judges may answer this first", "You have to choose a word.", "The core can ask here too. The disk is full.", "The work itself runs from"]) assert.ok(t.includes(w), w);
   assert.equal(pg.lab("nowhere"), null); assert.equal(pg.labFragment("words", "", "nothing"), null); assert.ok(pg.labFragment("words", "", "plana")!.includes("/project/w1"));
   assert.match(pg.lab("words", "", "0.1")!, /class="sheet on" id="s0-1"/); assert.match(pg.lab("words", "", "0.1")!, /data-sheets="0">/);
   for (const w of ["", "0.99"]) assert.ok(!pg.lab("words", "", w)!.includes("sheet on") && pg.lab("words", "", w)!.includes('data-sheets="0" hidden'), "closed until a stage is asked for");
   assert.ok(h.indexOf('class="mut src1"') > h.lastIndexOf('class="sheet"'), "the source stands at the bottom");
-  assert.ok(pg.projectFragment("w1", "head")!.includes('href="/lab/words"'), "the crumb of a project leads to its lab");
+  assert.ok(pg.projectFragment("w1", "top")!.includes('href="/lab/words"'), "the crumb of a project leads to its lab");
 });
 test("without a form the page shows the names of the stages it knows and says what is missing", () => {
   for (const fs of [[], wire(TEAM({ steps: [] }))]) { const x = setup(); x.project("w1", "1-review"); const h = new Pages([x.model(fs)]).lab("words")!; assert.match(text(h), /Only the names of the stages are known/); assert.ok(h.includes("/project/w1") && !/undefined|NaN/.test(h)); }
@@ -87,12 +88,12 @@ test("a team without gates is not shown with gates", () => {
 test("arrows start at every stage that sends work back, and no stage is open until one is asked for", () => {
   const x = setup(); x.project("w1", "1-review"); const m = x.model(wire(TEAM())), ps = [{ id: "w1", state: "you", at: 1, stage: "1-review", last: 1 }] as any[];
   const p = planOf(m, "r", { stages: [{ name: "Draft" }, { name: "Review" }, { name: "Reported" }], keys: ["0-draft", "1-review"], mode: "exploratory", ps } as any, m.forms);
-  assert.deepEqual(returns(p.stops), [{ to: 0, name: "Draft", from: [1] }]); assert.deepEqual([chosen(p), chosen(p, "0"), chosen(p, "9")], [null, 0, null]);
+  assert.deepEqual(returns(p.stops), [{ to: 0, name: "Draft", from: [1] }]); const h = plan(p, [], 0); assert.deepEqual(["up", "along", "down", "joint"].map((k) => h.split(`<i class="${k}"`).length - 1), [1, 1, 1, 0], "one line: out of a room, along, into a room"); assert.match(h, /<b>Can go back to<\/b><div>Draft<\/div>/); assert.deepEqual([chosen(p), chosen(p, "0"), chosen(p, "9")], [null, 0, null]);
 });
 test("the page Teams: every installed team with its labs, a team with a problem, and an empty place", () => {
   const x = setup(); x.project("w1", "0-draft"); const h = new Pages([x.model(wire(TEAM(), { name: "broken", problem: EVIL }))]).teams(), t = text(h);
   assert.ok(!h.includes("<img") && h.includes('href="/lab/words"') && h.includes("docs/TEAMS.md")); for (const w of ["Translation team", "2 stages", "Broken team", "Its folder has a problem", "Your team", "runs it"]) assert.ok(t.includes(w), w);
-  const none = text(new Pages([setup().model([])]).teams()); assert.match(none, /did not say which teams are installed/); assert.match(none, /Software team/);
+  const none = text(new Pages([setup().model([])]).teams()); assert.match(none, /did not say which teams are installed/); assert.match(none, /Software team/); assert.match(none, /Four risk levels .*Level 4 of 4/);
 });
 
 // ---------- software: its questions and its results ----------
@@ -101,11 +102,11 @@ test("a software question names each failure and what came instead, and every ch
   const x = setup("software", SOFT); x.project("s1", "3-build", { status: "waiting" });
   x.ask("s1", "3-build", { action: "stuck", failures: ["A: it saves", "B"], short: "s1: 2 failure(s) survived 2 fix rounds at 3-build", question: "Which stage owns them?", evidence: [{ locator: "records", note: `A: it saves: expected 1, found 2\nB: ${EVIL}` }, 7], options: ["one more fix round with this evidence", "reopen the tests stage", "stop the project"], recommendation: "one more fix round with this evidence" });
   const m = x.model([]), e = explain(m, m.projects()[0], m.cards()[0]); assert.deepEqual(e.facts, [{ what: "A: it saves", got: "expected 1, found 2" }, { what: "B", got: EVIL }]);
-  assert.match(e.title, /the same 2 failures are still there/); assert.match(e.lead.join(" "), /after 2 repairs/); assert.ok(Object.keys(e.effect).length === 3 && !/ledger does not say/.test(new Pages([m]).projectFragment("s1", "needs")!));
-  assert.ok(!new Pages([m]).projectFragment("s1", "needs")!.includes("<img"));
+  assert.match(e.title, /the same 2 failures are still there/); assert.match(e.lead.join(" "), /after 2 repairs/); assert.ok(Object.keys(e.effect).length === 3 && !/ledger does not say/.test(new Pages([m]).projectFragment("s1", "top")!));
+  assert.ok(!new Pages([m]).projectFragment("s1", "top")!.includes("<img"));
 });
 test("released software is called released, with the tests of its last full check, and has no evidence grade", () => {
   const x = setup("software", SOFT); x.project("s1", "reported", { status: "reported" }); x.rec("s1", "green_check", "3-build", { cases: 9, failed: 2 }); x.rec("s1", "release_check", "5-release", { cases: 10, failed: 0 }); x.rec("s1", "focus_check", "3-build", { cases: 3, failed: 3 });
-  const pg = new Pages([x.model([])]), t = text(pg.projectFragment("s1", "sum")!); assert.match(t, /Released/); assert.match(t, /10 of 10 passed/); assert.ok(!/Evidence|Main number|Answer/.test(t));
+  const pg = new Pages([x.model([])]), t = text(pg.projectFragment("s1", "top")!); assert.match(t, /Released/); assert.match(t, /10 of 10 passed/); assert.ok(!/Evidence|Main number|Answer/.test(t));
   const r = text(pg.results("list")); assert.match(r, /Released/); assert.ok(!/Answered|Not graded/.test(r));
 });

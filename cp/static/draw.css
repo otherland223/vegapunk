@@ -13,9 +13,8 @@
 @media(prefers-reduced-motion:reduce){.draw :is(.turns,.flows,.beats){animation:none}}
 .draw .mark{cursor:pointer;outline:none}.draw .mark rect{fill:transparent}
 .draw .mark:hover rect{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3}
-.draw .mark.sel rect{stroke:var(--ink);stroke-width:2.5;stroke-dasharray:none}
-.draw .mark:focus-visible rect{stroke:var(--run);stroke-width:3.5;stroke-dasharray:none}
-.draw .mark.run:focus-visible rect{stroke:var(--ink)}
+.draw .mark.sel rect{stroke:var(--act);stroke-width:4;stroke-dasharray:none}
+.draw .mark:focus-visible rect{stroke:var(--act);stroke-width:6;stroke-dasharray:none}
 /* the colour of a lab, for the drawings and the page */
 .laba{--t:var(--lab-a)}.labb{--t:var(--lab-b)}.labc{--t:var(--lab-c)}.labd{--t:var(--lab-d)}.labe{--t:var(--lab-e)}.labf{--t:var(--lab-f)}
 .draw .mark.hov rect{stroke:var(--ink);stroke-width:3}
