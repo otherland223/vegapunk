@@ -15,7 +15,7 @@ factory-sw pilot
 
 After a change to the code of the factory, restart the pilot. Work that was running goes back into the queue.
 
-The **supervisor** (`factory-sw supervise`) runs every five minutes from a timer. It cleans up after dead workers, starts the pilot when work can run, and [reminds you of open questions](HIPS.md#reminders) and of projects in which nothing moves.
+The **supervisor** (`factory-sw supervise`) runs every five minutes from a timer. It cleans up after dead workers, starts the pilot when work can run, and [reminds you of open questions](HIPS.md#what-waits-and-what-your-answer-does) and of projects in which nothing moves.
 
 ## Stages
 

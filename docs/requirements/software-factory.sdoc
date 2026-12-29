@@ -975,6 +975,111 @@ STATUS: PROPOSED
 [[/SECTION]]
 
 [[SECTION]]
+TITLE: Money
+
+[REQUIREMENT]
+UID: SF-MON-001
+TITLE: Every run counts once
+STATEMENT: >>>
+The money page shall put each run with a known cost into exactly one group of what became of the money, and the groups, the labs and the whole shall add up to the same sum in cents.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The parts equal the sum over the ledger, also for amounts that rounding would change, and also over two ledgers.
+- The page states how each group is defined and in which order a run is placed.
+- Small labs that share one row still count.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-002
+TITLE: An unknown cost is named
+STATEMENT: >>>
+A run without a known cost shall be counted and named on the money page and shall never count as zero.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A finished run without a cost is in no sum and is listed with a link.
+- A run still at work is told apart from it.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-003
+TITLE: What the money bought
+STATEMENT: >>>
+The money page shall give the cost of each finished project, the average, and the average with stopped projects and work outside projects included.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Failed runs and checks of a project are part of its cost.
+- The money of open projects is in neither average and is named.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-004
+TITLE: Why it was expensive
+STATEMENT: >>>
+The money page, the page of a lab and the page of a project shall show the cost by role, the share of checking and the share of repeated rounds, and shall state only what the ledger records.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Token kinds are shown as shares of tokens and not as money.
+- How often a check led to a change is said only when the ledger records changed files.
+- Failed runs stand with their reasons, and the dearest runs link to their page.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-005
+TITLE: Fast and readable for everybody
+STATEMENT: >>>
+The money page shall work without scripts, on a narrow screen and with a screen reader, and the server shall build it from 3,000 runs in under 100 ms.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Every picture has a table with the same numbers.
+- Text of the ledger is inert on the page.
+- The time is measured with an invented ledger.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-MON-006
+TITLE: Link to Langfuse only by configuration
+STATEMENT: >>>
+A run page shall link to its trace and a project page to its session in Langfuse only when both the web address and the project id are set in the configuration of the web page, and never from another source.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Without one of the two values no link appears.
+- An address that is not http or https, or that holds a name or password, is ignored.
+- The trace id equals the one that the runner sends.
+<<<
+SOURCE: owner request 2026-12-29, a money breakdown
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
 TITLE: Discovery team
 
 [REQUIREMENT]
