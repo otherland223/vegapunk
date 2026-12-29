@@ -205,7 +205,7 @@ class Contract(unittest.TestCase):
                 self.assertIn(f"`{f}`", page)
         for f in teams.PACKAGE:
             self.assertRegex(teams.__doc__, rf"(?m)^    {f} = ")
-        for f in ("[[steps]]", "[lab]", "[[back]]", "[[questions]]", "[roles.<name>]", "[limits.<name>]", "[steps.mode.<mode>]", *(set(teams.CORE_QUESTIONS) - {"lab_limit"})):   # lab_limit: docs/TEAMS.md does not name it yet
+        for f in ("[[steps]]", "[lab]", "[[back]]", "[[questions]]", "[roles.<name>]", "[limits.<name>]", "[steps.mode.<mode>]", *teams.CORE_QUESTIONS):
             self.assertIn(f"`{f}`", page)
 
     def test_every_field_is_used_by_a_team(self):

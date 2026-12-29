@@ -29,7 +29,8 @@ class CPCore(unittest.TestCase):
         cls.con = db.connect()
 
     def setUp(self):
-        os.environ.pop("FACTORY_CHANNEL", None)
+        for k in ("FACTORY_CHANNEL", "CLAUDECODE"):   # also when a Claude session starts the tests
+            os.environ.pop(k, None)
         runner.STOP.unlink(missing_ok=True)
 
     def project(self, pid):
