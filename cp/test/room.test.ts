@@ -268,9 +268,9 @@ test("an empty ledger renders every page", () => {
 test("the shell: login pages load no app script, the style respects reduced motion", () => {
   assert.ok(!layout("Log in", "x", "", "", true).includes("app.js") && layout("t", "x").includes("app.js"));
   const read = (f: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "static", f), "utf8"), css = read("style.css"), h = layout("t", "x");
-  assert.ok(h.indexOf('<script src="/static/theme.js">') < h.indexOf("<link rel=\"stylesheet\"") && h.includes("data-theme-switch") === false && /Space/.test(read("fonts/space-grotesk-OFL.txt") + read("tokens.css")));
+  assert.ok(h.indexOf('<script src="/static/theme.js">') < h.indexOf("<link rel=\"stylesheet\"") && h.includes("data-theme-switch") === false && /Bricolage/.test(read("fonts/bricolage-grotesque-OFL.txt") + read("tokens.css")));
   assert.ok(css.includes("prefers-reduced-motion:reduce") && !/url\(|@import/.test(css));
-  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(/i.test(css + read("draw.css")), "colours stand in tokens.css alone"); assert.deepEqual([...read("tokens.css").matchAll(/url\(([^)]*)\)/g)].map((x) => x[1]), ["/static/fonts/space-grotesk-wght.woff2"]);
+  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(/i.test(css + read("draw.css")), "colours stand in tokens.css alone"); assert.deepEqual([...read("tokens.css").matchAll(/url\(([^)]*)\)/g)].map((x) => x[1]), ["/static/fonts/bricolage-grotesque-wght.woff2"]);
 });
 
 test("the state for the drawings: a stopped lab is not in it, a lab at work on its ideas is busy, and every study stands at one of its stages", () => {

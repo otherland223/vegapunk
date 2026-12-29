@@ -1,0 +1,4 @@
+name = "Rooms"
+what = "Each name plate is a lab and each room is one of its projects. The larger the room, the more the project has cost."
+shows = "The lab, name, state, stage and cost of every project, how often reviewers sent it back, and what waits for you."
+lacks = "Data sets, the tasks in line, and at which stage reviewers sent the work back."

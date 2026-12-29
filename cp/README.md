@@ -43,7 +43,7 @@ Or give the software team its own page with `systemd/factory-sw-cp.service` (htt
 
 | Page | What it shows |
 |---|---|
-| **Overview** `/` | The whole factory as one drawing: every lab, every project at its stage, what runs (green) and what waits for you (red). Beside it the questions, the way of the chosen project, the lab teams and the newest results. Click a project, and its question and your choices stand beside it. |
+| **Overview** `/` | What waits for you at the left, with a line from each question to its project in the drawing. The drawing shows every lab and every project, its stage, its cost and how often work was sent back. Below are the work under way, the newest results and the lab teams. Click a project, and its question and your choices stand beside it. |
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line, what changed since yesterday, and the cost of seven days. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
 | **One project** `/project/<id>` | What it asks, where it stands, how it got there, what it stands on, and its report. |
@@ -57,7 +57,7 @@ there each lab is one click away.
 There are smaller ones too: one run (`/run/<id>`), older notes (`/notes`), an HTML page of your own (`/spec`, set `"spec"` in `config.json` or `FACTORY_SPEC`), and the drawing as a picture to keep
 (`/factory.svg`, with codes and names of labs only).
 
-A new browser starts with Ground floor, and has Lifted floors, Metro map and Under one deck as tabs. This stands in one place, `START` in
+A new browser starts with Rooms, and has Lifted floors, Metro map, Ground floor and Under one deck as tabs. This stands in one place, `START` in
 `lib/catalog.ts`. Your own choice is kept in your browser and always wins.
 
 Keys: N goes to the next question, the arrow keys change the study, Enter goes into the question, Escape goes back. The keys 1 to 9 point
@@ -109,4 +109,4 @@ No dependencies and no build step: `server.ts` makes the pages, and `static/` ho
 
 Tests: `node --test cp/test/*.test.ts`. They use invented data and their own folders.
 
-The font is Space Grotesk (`static/fonts/`, OFL). The page at `/spec` can use Mermaid 11.4.1 (`static/vendor/`, MIT).
+The font is Bricolage Grotesque (`static/fonts/`, OFL). Space Grotesk lies there for the project page in `docs/site`. The look follows [docs/IDENTITY.md](../docs/IDENTITY.md). The page at `/spec` can use Mermaid 11.4.1 (`static/vendor/`, MIT).

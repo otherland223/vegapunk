@@ -22,7 +22,7 @@ const STATIC = join(HERE, "static");
 const SESSION_IDLE_S = 12 * 3600;
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
             "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
-const OPEN = new Set(["login.js", "theme.js", "tokens.css", "draw.css", "style.css", "fonts/space-grotesk-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
+const OPEN = new Set(["login.js", "theme.js", "tokens.css", "draw.css", "style.css", "fonts/bricolage-grotesque-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".txt": "text/plain", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
 export function staticPath(path: string): string | null {
