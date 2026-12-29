@@ -4,7 +4,9 @@
 
 # Vegapunk
 
-**One core for teams of AI agents. Plug in a team, or build your own.**
+**A modular factory for AI agent teams.**<br>
+One core runs the work, the checks and your questions.<br>
+Plug in a lab team for research, software or experiments, or build your own.
 
 [![Tests](../../actions/workflows/tests.yml/badge.svg)](../../actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/otherland223/vegapunk)](../../releases)
