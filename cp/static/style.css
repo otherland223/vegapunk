@@ -202,6 +202,7 @@ details>summary:hover{color:var(--ink)}
 .money{display:block;margin-bottom:.6rem}input.money{display:inline-block;width:6rem;margin:0 0 0 .5rem}
 .an li p{color:var(--grey);margin-top:.35rem}
 .an li p b{color:var(--ink)}
+.part .an{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr));gap:1.25rem 2rem}.part .an li{margin-top:0}      /* a wide box has room for two answers side by side */
 .point>p{margin-top:.8rem}.point>.ask+p{margin-top:.4rem}
 .point .without{font-weight:600}
 .point>details:first-of-type{margin-top:1rem}
