@@ -17,7 +17,7 @@ The ledger stores the cost that Claude Code reports at the end of each run, at l
 | Limit | How to set it | What happens when it is reached |
 |---|---|---|
 | For one day, all projects of a ledger | `FACTORY_DAILY_USD=20`, see below | No new task starts, and the pilot ends. Start it again the next day. The software team's supervisor does that by itself |
-| For one lab with all its projects, any team | `--limit 100` when you make the lab with `factory lab`, later `factory lab-limit <lab> --usd 150` | No new task of the lab starts, and you are asked |
+| For one lab with all its projects, any team | `--limit 100` when you make the lab with `factory lab`, later `factory lab-limit <lab> --usd 150` | No new task of the lab starts. `factory pilot` and `factory questions` name the lab and the command that goes on |
 | For one software project, or each project of a lab | `factory-sw budget <project or lab> --usd 50 --source terminal --writer owner:cli` | All work of the project stops, and [you are asked](SOFTWARE.md#when-a-project-hangs) |
 | For one project with several teams | `--limit 100` in `factory-project new` | No new task starts, and you are asked |
 | For one design of the experiment team | `stop.spend_usd` in the design | No new trial starts, and you are asked for a new limit |

@@ -40,7 +40,7 @@ words: the software team did 35 runs
 words: finished. 0.40 USD spent. The result: .../software/projects/wordss2-s01
 ```
 
-`run` goes one step forward, and `--work` also starts agents, which costs money. `systemd/factory-projects.timer` does both every five minutes. `status` shows where each project stands. `questions` lists the open questions of all projects and teams, each with the command that answers it.
+`run` goes one step forward, and `--work` also starts agents, which costs money. `systemd/factory-projects.timer` looks every five minutes and tells you what waits. It starts paid work only for a project that you made with `--auto-work`. `status` shows where each project stands. `questions` lists the open questions of all projects and teams, each with the command that answers it.
 
 On the [web page](../cp/README.md#more-than-one-factory) a project has its own page: its teams, the locked results, the costs and all questions.
 
@@ -58,6 +58,8 @@ The core packs the main record of the finished job and the files that its team n
 
 You are also asked when a team ends without a result, and when the money is used up. The questions of a job itself stay questions of its team.
 
+`factory-project stop` holds all projects and the labs that work for them. A run that has started ends first. `resume` lets them go on.
+
 ## The spending limit
 
 One limit covers all teams. Each team gets what the others have left of it. It is soft: when it is reached, no new task starts, but a running one ends first. So a project can cost a little more. To go on, answer with a higher limit: `factory-project answer <id> resume --ceiling 80 --writer owner:cli`.
@@ -67,6 +69,5 @@ One limit covers all teams. Each team gets what the others have left of it. It i
 - Teams work one after the other, never at the same time.
 - There is no way back to an earlier team. You would start a new project.
 - Discovery and then Software is the only order that fits today. Research can work alone in a project, but gives nothing to a next team. Experiments cannot be a step.
-- A project can be stopped, but not paused.
 - Nothing backs up the ledger of the projects by itself. `factory-project backup --out <file>` does it when you call it.
 - It has never run with real agents, so nobody knows what a project costs or how good the handover is.

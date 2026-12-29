@@ -67,7 +67,7 @@ export class Stats {
 // The ledger keeps a point open until it is answered, also when its task has moved on. This says what the ledger
 // knows about that. Nothing is hidden: the page lists the overtaken points too, with every button.
 // The questions whose answer decides how a study goes on, the same list as DECIDES in core/points.py and in the software pack. A study that ended takes no answer to them.
-export const DECIDES = /^(idle:|round_limit|revise_limit:|lab_head_wait|confirm_release:|confirm_mismatch:|carried_primary:|not_estimable_primary:|spend_stop:|infra_stop:|lab_limit:|(hang|stuck|design_conflict|incomplete_review|trace_infra)$)/;
+export const DECIDES = /^(idle:|round_limit|revise_limit:|lab_head_wait|confirm_release:|confirm_mismatch:|carried_primary:|not_estimable_primary:|spend_stop:|infra_stop:|(hang|stuck|design_conflict|incomplete_review|trace_infra)$)/;
 export const ENDED = ["reported", "stopped", "dropped"];
 export function triage(point: any, project: any, task: any, body: any = {}, main = ""): { live: boolean; why: string } {
   if (project && ENDED.includes(project.status)) return { live: false, why: `the project is ${project.status}` };

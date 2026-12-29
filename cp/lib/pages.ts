@@ -185,8 +185,8 @@ export class Pages {
 
   // the new spending limit has a field of its own: a free note never steers an amount
   ceiling(m: Model, pt: any, choice: string, key: string, preset = ""): { field: string; attr: string } {
-    if (m.viewError || choice !== "resume" || !/^(spend_stop|lab_limit):/.test(String(pt.body?.action || ""))) return { field: "", attr: "" };
-    return { field: `<label class="money">New ${S.isSeveral(m) ? "limit for the whole project" : String(pt.body.action).startsWith("lab_limit:") ? "limit for the whole lab" : "ceiling"} in $ <input class="money" type="number" inputmode="decimal" min="0" step="any" data-key="${esc(key)}-ceiling" value="${esc(preset)}"></label>`, attr: " data-ceiling" };
+    if (m.viewError || choice !== "resume" || !String(pt.body?.action || "").startsWith("spend_stop:")) return { field: "", attr: "" };
+    return { field: `<label class="money">New ${S.isSeveral(m) ? "limit for the whole project" : "ceiling"} in $ <input class="money" type="number" inputmode="decimal" min="0" step="any" data-key="${esc(key)}-ceiling" value="${esc(preset)}"></label>`, attr: " data-ceiling" };
   }
   // The buttons are the choices of the ledger, all of them and nothing else. words.json may give one a plainer label; then the words of the factory stand under it.
   card(v: View, c: Card, after = ""): string {

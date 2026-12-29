@@ -203,6 +203,8 @@ class Contract(unittest.TestCase):
         for spec in (teams.TEAM, teams.STEP, teams.BACK, teams.ROLE, teams.QUESTION, teams.LIMIT, teams.PACKAGE):
             for f in set(spec) - {"limits", "roles", "lab", "steps", "back", "questions", "package", "mode", *teams.MODES}:
                 self.assertIn(f"`{f}`", page)
+        for f in teams.PACKAGE:
+            self.assertRegex(teams.__doc__, rf"(?m)^    {f} = ")
         for f in ("[[steps]]", "[lab]", "[[back]]", "[[questions]]", "[package]", "[roles.<name>]", "[limits.<name>]", "[steps.mode.<mode>]", *teams.CORE_QUESTIONS):
             self.assertIn(f"`{f}`", page)
 
