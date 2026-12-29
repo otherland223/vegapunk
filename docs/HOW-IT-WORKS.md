@@ -44,7 +44,7 @@ In [a study on predicting how happy people say they are](https://github.com/othe
 
 [The exact contract](CORE.md#what-the-core-asks-from-a-team), and [where the line is not clean yet](CORE.md#where-the-line-is-not-clean-yet).
 
-Three teams are included: research, software and experiments. The research and software factories each have their own folder and ledger. One web page can show both.
+Four teams are included: discovery, research, software and experiments. Discovery, research and software each have their own folder and ledger. One web page can show them all. Discovery and software can also work one after the other on [one project](PROJECTS.md).
 
 ## Safeguards
 

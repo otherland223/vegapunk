@@ -2,7 +2,7 @@
 
 Vegapunk has one core, and teams plug into it. [What the core does](CORE.md) is on its own page. A team is a folder that says who works, in which steps, who checks, and when a human is asked.
 
-Three teams are included: [research](../factory/packs/research/README.md), [software](../factory/packs/software/README.md) and [experiment](../factory/packs/experiment/README.md). `factory teams` lists them with their steps. You can add your own.
+Four teams are included: [discovery](../factory/packs/discovery/README.md), [research](../factory/packs/research/README.md), [software](../factory/packs/software/README.md) and [experiment](../factory/packs/experiment/README.md). `factory teams` lists them with their steps. You can add your own.
 
 A step is what the other pages call a stage. The code counts from 0, the web page from 1.
 
@@ -137,7 +137,7 @@ The file is [TOML](https://toml.io). `factory teams --json` gives all teams as J
 | `judges` | `true`: a panel of AI judges may answer, up to the importance the owner has set for the lab. In some cases, for example the second time, the code still asks the owner. Without the field: always the owner |
 | `modes`, `code` | only in these modes, and the function that asks |
 
-The core asks some questions for every team, so no `team.toml` lists them: a task that failed and is held (`task_hold`), a project with nothing to do and a closed gate (`idle`), a disk that is too full (`disk_floor`), and the rental of a GPU machine that you asked for (`gpu_rent`, research team only).
+The core asks some questions for every team, so no `team.toml` lists them: a task that failed and is held (`task_hold`), a project with nothing to do and a closed gate (`idle`), a disk that is too full (`disk_floor`), a lab that has used its money limit (`lab_limit`), and the rental of a GPU machine that you asked for (`gpu_rent`, research team only).
 
 **A worker** (`[roles.<name>]`)
 
@@ -154,6 +154,17 @@ The core asks some questions for every team, so no `team.toml` lists them: a tas
 | `outside` | it works in no step. The text says who calls it |
 
 **A limit** (`[limits.<name>]`): `meaning`, and one `value` or a number for each mode.
+
+**What goes to another team** (`[package]`). Only a team that works with others in one [project](PROJECTS.md) needs it.
+
+| Field | Meaning |
+|---|---|
+| `takes` | the kinds of package it can start from. Without it: only a goal in words |
+| `gives` | the kind of package it makes. Without it: no team can follow |
+| `record` | with `gives`: the record whose newest accepted content goes along |
+| `files` | with `gives`: the files that go along. The first is the main text |
+
+A kind is a name that both teams use, for example `product_brief`. The core compares only the name.
 
 There are no conditions in the file. A rule that needs one is a function in `pack.py`, and the file only names it. Turns, time, cost limits and result forms of a worker stay in `TASK_TYPES` in `pack.py`.
 
@@ -248,4 +259,4 @@ records = ["verdict"]
 
 ## What the tests compare
 
-For every team in `factory/packs` a test compares with the code: steps, order, gates, workers, tools, files, who gives a verdict, and which questions exist and who may answer them. For the three included teams tests also compare the records of each worker and the numbers of the limits. They run the ways back that move a project or repair failed work, except the two in the software team that follow the owner's answer to a project that hangs. The texts (`purpose`, `meaning`, `when`, `owner`, `once_per`, `outside`), the choice of `hands_over` and `files`, and the `from` and `modes` of a question are checked only for form. For `takes`, a test checks only that the team's code reads such a record.
+For every team in `factory/packs` a test compares with the code: steps, order, gates, workers, tools, files, who gives a verdict, and which questions exist and who may answer them. For the included teams tests also compare the records of each worker and the numbers of the limits. They run the ways back that move a project or repair failed work, except the two in the software team that follow the owner's answer to a project that hangs. The texts (`purpose`, `meaning`, `when`, `owner`, `once_per`, `outside`), the choice of `hands_over` and `files`, and the `from` and `modes` of a question are checked only for form. For `takes`, a test checks only that the team's code reads such a record.

@@ -36,15 +36,17 @@ figure{margin:0}.shot{margin-top:2rem}.hero{display:grid;grid-template-columns:1
 figcaption{color:var(--grey);font-size:1rem;margin-top:1.4rem}
 h2{font-size:clamp(1.8rem,3.6vw,2.8rem);line-height:1.1;letter-spacing:-.03em;margin:clamp(4rem,9vw,7rem) 0 .8rem;max-width:22ch}
 h2+p{max-width:44rem}
-.teams{list-style:none;padding:0;margin:2rem 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:1.2rem}
+.teams{list-style:none;padding:0;margin:2rem 0 0;display:grid;grid-template-columns:repeat(5,1fr);gap:1rem}
 .teams li{background:var(--paper);border:2px solid var(--ink);padding:0 1.2rem 1.4rem}.teams li::before{content:"";display:block;height:.8rem;margin:0 -1.2rem 1.2rem;border-bottom:2px solid var(--ink);background:var(--c)}
-.r{--c:#14d07a}.s{--c:#7da2ff}.e{--c:#ffb02e}.teams .y{--c:transparent;border-style:dashed}.teams .y::before{border-bottom-style:dashed}
+.d{--c:#cf9bf5}.r{--c:#14d07a}.s{--c:#7da2ff}.e{--c:#ffb02e}.teams .y{--c:transparent;border-style:dashed}.teams .y::before{border-bottom-style:dashed}
 .teams h3{font-size:1.5rem;letter-spacing:-.02em;margin-bottom:.4rem}.teams .now{color:var(--grey);font-size:1rem;margin-top:.8rem}
 .row{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2.1fr);gap:3.5rem;align-items:center;margin-top:clamp(4rem,9vw,7rem)}.row h2{margin-top:0}.row p+p{margin-top:1rem}.note{color:var(--grey);font-size:1rem}
 .box{background:var(--paper);border:2px solid var(--ink);padding:clamp(1.2rem,3vw,2.4rem);margin-top:clamp(4rem,9vw,7rem)}.box h2{margin-top:0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ground);border:1px solid var(--hair);padding:1rem;margin:1.2rem 0;font:1rem/1.6 ui-monospace,monospace}
 footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:var(--grey)}
-@media(max-width:64rem){.hero,.row{grid-template-columns:minmax(0,1fr)}.teams{grid-template-columns:1fr 1fr}}
+@media(max-width:75rem){.teams{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:64rem){.hero,.row{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:52rem){.teams{grid-template-columns:1fr 1fr}}
 @media(max-width:36rem){.teams{grid-template-columns:1fr}}
 .more{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin-top:2.5rem;font-weight:600}
 </style>
@@ -69,13 +71,15 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:va
 <p class="note">From the demo. All projects are invented.</p>
 </div><figure><picture><source media="(max-width:600px) and (prefers-color-scheme: dark)" srcset="img/page-house-phone-dark.png"><source media="(max-width:600px)" srcset="img/page-house-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-house-dark.png"><img src="img/page-house-light.png" width="1646" height="1322" loading="lazy" alt="The house of the demo: a drawing of the whole factory. Each of five labs has a floor, and each stage of the work is a room. Projects stand in the room of their stage. Lines lead from ten projects to the desk of the owner at the top: five wait for an answer, five are being worked on."></picture></figure></section>
 
-<h2>Three teams are included</h2>
+<h2>Four teams are included</h2>
 <ul class="teams">
+<li class="d"><h3>Discovery</h3><p>From an idea to a brief: does it exist already, and what is the smallest useful version?</p><p class="now">It runs in the tests. No real idea has gone through it yet.</p></li>
 <li class="r"><h3>Research</h3><p>From a question to a checked report on open data.</p><p class="now">Six exploratory studies are <a href="https://github.com/otherland223/emerald-works">published</a>.</p></li>
 <li class="s"><h3>Software</h3><p>From a product brief to a tested release.</p><p class="now">Its whole life cycle runs in the tests. No real product is released yet.</p></li>
 <li class="e"><h3>Experiments</h3><p>From a design to a graded data set about AI agents.</p><p class="now">Pilots have run. No data set is exported yet.</p></li>
 <li class="y"><h3>Your team</h3><p>Copy the example folder, then change its Python file and its prompts. The core stays as it is.</p><p class="now"><a href="https://github.com/otherland223/vegapunk/blob/main/docs/TEAMS.md">Make your own team</a></p></li>
 </ul>
+<p style="margin-top:1.6rem">Discovery and Software can work on one project, one after the other. You decide in between. No real project has gone through it yet. <a href="https://github.com/otherland223/vegapunk/blob/main/docs/PROJECTS.md">How projects work</a></p>
 
 <h2>Every lab shows how it works</h2>
 <p>Who does what, what a program checks, which other agents review, and when you are asked. Each team has its own stages.</p>
