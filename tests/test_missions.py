@@ -9,9 +9,13 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 if __package__:
-    from tests.project_kit import Home
+    from tests import needs
+    from tests.project_kit import ROOT, Home
+    from tests.test_discovery import site
 else:
-    from project_kit import Home
+    import needs
+    from project_kit import ROOT, Home
+    from test_discovery import site
 from factory.core import db
 
 NEW = ("new", "p07", "--goal-file", "goal.md", "--teams", "scout,maker", "--title", "Word counter")
@@ -153,6 +157,35 @@ class TwoTeams(unittest.TestCase):
         self.assertIn("p07: stopped", h.run("run").stdout)
         self.assertEqual(h.rows("scout", "SELECT DISTINCT status FROM projects"), [{"status": "stopped"}])
         self.assertEqual(len(h.rows("scout", "SELECT 1 FROM runs")), 1)   # the second task never started
+
+
+class RealTeams(unittest.TestCase):
+    def test_discovery_then_software(self):
+        """@relation(SF-PRJ-007, scope=function)"""
+        why = needs.overlay() or needs.strictdoc()
+        if why:
+            self.skipTest(why)
+        h = Home()
+        (h.path / "goal.md").write_text("# Word counter\n\nA tool that counts words.\n\n## Starting points\n\n- Look at tool A.\n- Who needs this?\n")
+        (h.path / "fake" / "claude").write_text(f"""#!/bin/sh
+# factory-fake-claude: the fake of the team that works
+case "$OTEL_RESOURCE_ATTRIBUTES" in *factory.task=search_*|*factory.task=check_sources*|*factory.task=brief*|*factory.task=review_informed*|*factory.task=review_blind*) t=discovery;; *) t=sw;; esac
+case "$PWD" in *factory-discovery*) t=discovery;; esac
+exec {ROOT}/tests/fake_claude_$t/claude "$@"
+""")
+        env = dict(FACTORY_TEAM_STATES=json.dumps({"software": str(h.path / "software")}), FACTORY_HOST_DISCOVERY=site(self), FACTORY_QUIET_WAIT_S="0", FAKE_SW="")
+        h.run("new", "words", "--goal-file", "goal.md", "--teams", "discovery,software", "--limit", 50, **env)
+        h.run("run", "--work", **env)
+        q, = h.questions("projects")
+        self.assertEqual((q["action"], q["recommendation"]), ("handover:1:1", "build"))
+        answer(h, "build", **env)
+        text = h.run("run", "--work", **env).stdout
+        rows = lambda sql: [tuple(r) for r in sqlite3.connect(h.path / "software" / "ledger.sqlite").execute(sql)]
+        order = json.loads(rows("SELECT body FROM records WHERE kind='charter' AND project='wordss2'")[0][0])["text"]
+        for part in ("A tool that counts words.", "It counts the words of a file [T1].", "[begin sources.md", "https://8.8.8.8/tool-a"):
+            self.assertIn(part, order)
+        self.assertIn("words: finished", text, rows("SELECT id, stage, status FROM projects") + rows("SELECT type, status, note FROM tasks WHERE status NOT IN ('done')"))
+        self.assertEqual(rows("SELECT status FROM projects WHERE kind='project'"), [("reported",)])
 
 
 class Killed(unittest.TestCase):

@@ -294,7 +294,7 @@ def finish_turn(con, mid, step, seen, spent):
     rec(con, mid, "package", {"step": step["step"], "round": step["round"], **package.carried(folder, sha, f"project {mid}")})
     rid = ask(con, mid, step, "handover", f"The {step['team']} team has finished job {seen['study']}. {spent:.2f} of {said['limit']:g} USD are spent. Read its result: {folder / 'files' / body['order'][0]}.",
               "Go on, change direction or stop?", options, advice if advice in options else "",
-              "The team recommends this in its result." if advice in options else "The program cannot judge the result: read it.", {"package": {"folder": str(folder), "sha256": sha}})
+              f"The {step['team']} team recommends: {advice}. Read its result before you decide." if advice else "The program cannot judge the result: read it.", {"package": {"folder": str(folder), "sha256": sha}})
     con.execute("COMMIT")
     return f"{mid}: the {step['team']} team is done. Question {rid} waits for you"
 
