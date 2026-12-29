@@ -1,8 +1,10 @@
-"""Quick checks of the texts and figures: python3 tests/check_docs.py links | length | figures | private
+"""Quick checks of the texts and figures: python3 tests/check_docs.py links | length | figures | patterns | private
 
 links    every link and picture in a Markdown file points to a file, and every #anchor to a heading
 length   no page has more words than LIMITS allows: what is new replaces something, it is not put on top
 figures  every SVG is well-formed XML with a size, has no script and loads nothing from outside
+patterns the counts in docs/COMPARISON.md, in its picture and in README.md are those of its tables, the page with the
+         sources has the same patterns, and each `name` in a link to a program starts a name in that program
 private  no path of a private computer, no mail address, no reference to a record that is not published. These are only
          general shapes. Your own patterns (names, codes of studies, data sets) stand in .git/info/private-words, one
          a line. That list is private itself, so it is used where it exists and is never committed.
@@ -100,6 +102,35 @@ def figures():
     return bad
 
 
+def patterns():
+    sys.path.insert(0, str(ROOT / "assets"))
+    import figures as f
+    page, sources, bad = (ROOT / "docs/COMPARISON.md").read_text(), (ROOT / "docs/COMPARISON-SOURCES.md").read_text(), []
+    rows, n, c = [r for _, g in f.GROUPS for r in g], sum(f.COUNT.values()), f.COUNT
+    want = lambda ok, text: ok or bad.append(text)
+    # every row of the nine tables is read, and they are numbered 1, 2, 3
+    want([r[0] for r in rows] == list(range(1, n + 1)) and len(f.GROUPS) == 9 and n == len(re.findall(r"(?m)^\| \*\*\d+\. ", page)),
+         "docs/COMPARISON.md: a row is not numbered in order or has no known state")
+    want(f"We collected {n} patterns" in page and f"Of {n} patterns, Vegapunk covers **{c['Covered']}**, covers **{c['Partly']}** partly, leaves out "
+         f"**{c['Left out on purpose']}** on purpose, and **{c['Missing']}** are missing." in page, f"docs/COMPARISON.md: the text does not have the counts of the tables: {n}, {c}")
+    share = {g: (sum(r[2] == "Covered" for r in t), len(t)) for g, t in f.GROUPS}
+    best, *low = re.findall(r"(Check|[A-Z][a-z]+ (?:\w+ )?\w+), with (\d+) of (\d+)", page)
+    want(all(share.get(g) == (int(a), int(b)) for g, a, b in [best, *low]) and share[best[0]][0] == max(a for a, _ in share.values())
+         and {g for g, *_ in low} == set(sorted(share, key=lambda g: share[g][0] / share[g][1])[:2]), "docs/COMPARISON.md: the strongest and weakest groups are others")
+    for state, head in [("Left out on purpose", "What it leaves out on purpose"), ("Missing", "What is missing, and what to use instead")]:
+        part = page.split(f"\n## {head}\n")[1].split("\n## ")[0]
+        want(re.findall(r"(?m)^(?:\| |- \*\*)(.+?) \((\d+)\)", part) == [(name, str(k)) for k, name, s in rows if s == state], f"docs/COMPARISON.md: {head}: not the rows of the tables")
+    want(f'alt="{f.pattern_text()}"' in page, "docs/COMPARISON.md: the text of the picture is not that of assets/figures.py")
+    for name in ("pattern-coverage", "pattern-coverage-phone"):
+        want((ROOT / f"assets/{name}.svg").read_text() == f.MADE[name].svg(), f"assets/{name}.svg is old: run python3 assets/figures.py")
+    want(re.findall(r"(?m)^\| (\d+)\. (.+?) \|", sources) == [(str(k), name) for k, name, _ in rows], "docs/COMPARISON-SOURCES.md: other patterns than the page")
+    want(f"[{n} factory patterns: {c['Covered']} covered, {c['Partly']} partly, {n - c['Covered'] - c['Partly']} not](docs/COMPARISON.md)" in (ROOT / "README.md").read_text(),
+         "README.md: other counts of factory patterns")
+    for name, path in re.findall(r"\[`(\w+)`\]\(\.\./([^)#]+\.py)\)", page):
+        want(re.search(rf"\b{name}", (ROOT / path).read_text()), f"docs/COMPARISON.md: {name} is not in {path}")
+    return bad
+
+
 def private():
     lists = Path(ROOT / subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True).stdout.strip())
     words = lists / "info" / "private-words"
@@ -123,6 +154,6 @@ def private():
 
 
 if __name__ == "__main__":
-    found = {"links": links, "length": length, "figures": figures, "private": private}[sys.argv[1]]()
+    found = {"links": links, "length": length, "figures": figures, "patterns": patterns, "private": private}[sys.argv[1]]()
     print("\n".join(found))
     sys.exit(1 if found else 0)
