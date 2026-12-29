@@ -284,6 +284,34 @@ def check_output(con, proj, task, out, wt):
     return []
 
 
+def _effect(con, pack, r, b, choice):
+    """What an answer does: first the core's own questions (a held task, a low disk), then those of the pack."""
+    from . import points
+    effect = points.apply(con, pack, r, b, choice)
+    if effect is None:
+        effect = pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") else ""
+    return effect
+
+
+def _panel_effect(con, pack, r, b, choice):
+    """The panel restarts a held task once. If it holds again, or an open question stops the project, the owner decides."""
+    from . import points
+    why, held = points.refusal(con, b, choice), points._held(con, b)
+    again = held is not None and held["status"] in ("hold", "quarantine") and choice == points.RUN
+    if not why and again:
+        if hasattr(pack, "waiting") and pack.waiting(con, r["project"]):
+            why = "the project hangs and waits for the owner"
+        elif any(json.loads(e["body"]).get("task") == held["id"] for e in con.execute(
+                "SELECT body FROM events WHERE project=? AND kind='hip_requeue'", (r["project"],))):
+            why = "the panel restarted this task once already"
+    if why:
+        return f"REFUSED: {why}"
+    effect = _effect(con, pack, r, b, choice)
+    if again:
+        db.event(con, "hip_requeue", r["project"], task=held["id"], record=r["id"])
+    return effect
+
+
 def ingest(con, proj, task, run_id, out):
     """@relation(SF-HIP-003, scope=function)"""
     from .owner_actions import _decide
@@ -307,9 +335,11 @@ def ingest(con, proj, task, run_id, out):
     con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
     from .. import cli
     pack = cli.PACKS.get(proj["pack"]) or cli.PACK
-    effect = pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") else ""
+    effect = _panel_effect(con, pack, r, b, choice)
     if str(effect).startswith("REFUSED"):   # the answer could not take effect: the point goes back open, to the owner
-        b.update({"status": "open", "owner_only": True, "panel": "refused", "refused_effect": effect})
+        for k in ("answer", "answered_by", "decision", "note"):   # the owner's later answer must not carry the panel's name
+            b.pop(k, None)
+        b.update({"status": "open", "owner_only": True, "panel": "refused", "refused_choice": choice, "refused_effect": effect})
         con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
     db.event(con, "hip_judged", proj["id"], record=r["id"], decision=did, choice=choice, confidence=out["confidence"], effect=effect or "none")
     return effect
@@ -340,7 +370,7 @@ def overrule(con, pack, record, choice, writer, source, note=""):
         b.update({"overruled": {"answer": b.get("answer"), "by": b.get("answered_by"), "decision": b.get("decision")},
                   "answer": choice, "note": note, "decision": did, "answered_by": writer, "status": "applied"})
         con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), r["id"]))
-        effect = pack.apply_answer(con, r, b, choice) if hasattr(pack, "apply_answer") and choice != b["overruled"]["answer"] else "same answer"
+        effect = _effect(con, pack, r, b, choice) if choice != b["overruled"]["answer"] else "same answer"
         db.event(con, "hip_overruled", r["project"], record=r["id"], decision=did, effect=effect or "none")
         con.execute("COMMIT")
         return {"status": "applied", "decision": did, "effect": effect}

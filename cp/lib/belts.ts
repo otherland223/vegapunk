@@ -3,6 +3,12 @@ import type { Kind, Model, Proj, State } from "./model.ts";
 
 export type Lab = { key: string; id: string; name: string; sub: string; items: Proj[]; done: Proj[]; busy?: boolean };
 export type Block = { kind: Kind; labs: Lab[] };
+// The labs one team after the other, so that each kind of team is seen at once: the first lab of research, of software and of experiments, then
+// the second ones. Inside a team the order is that of the ledger, the oldest first, so it changes only when a lab comes or goes.
+export function turns<T>(xs: T[], kind: (x: T) => Kind, lab: (x: T) => string): T[] {
+  const rows = (["r", "s", "e"] as Kind[]).map((k) => { const by = new Map<string, T[]>(); for (const x of xs) if (kind(x) === k) by.set(lab(x), [...(by.get(lab(x)) || []), x]); return [...by.values()]; });
+  return Array.from({ length: Math.max(0, ...rows.map((r) => r.length)) }, (_, i) => rows.flatMap((r) => r[i] || [])).flat();
+}
 const ORDER: State[] = ["you", "run", "pause", "stop"];
 
 export function blocks(models: Model[], projects: Map<Model, Proj[]>): Block[] {

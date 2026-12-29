@@ -1,5 +1,5 @@
 """State backup and restore: the ledger through SQLite's online backup, plus the run store, the project repos, the
-result store and the signature files. Worktrees, checkpoint, reproduce and temporary folders are not kept."""
+result store, the signature files and the list of rented machines (it says which approvals are used). Worktrees, checkpoint, reproduce and temporary folders are not kept."""
 import fnmatch
 import json
 import shutil
@@ -9,8 +9,8 @@ from pathlib import Path
 
 from . import db
 
-KEEP = ("runs", "projects", "control", "data", "results", "signatures")
-SKIP = {"results": ("ckpt", "repro", "tmp")}   # sandbox state and scratch, never part of a result
+KEEP = ("runs", "projects", "control", "data", "results", "signatures", "remote")
+SKIP = {"results": ("ckpt", "repro", "tmp"), "remote": ("fake",)}   # sandbox state and scratch, never part of a result
 STORE = "data/store"   # the data store: the copy that a backup on a low disk leaves out
 PAGES = -1             # the whole ledger in one step: in WAL mode that holds a read snapshot only and blocks no writer,
                        # while a copy in steps restarts on every write of another connection
@@ -169,6 +169,9 @@ def restore(src, state=None, past_confirm_mount=False):
     for d in KEEP:
         if not (src / d).exists():
             continue   # not in the backup (an old one has no results or signatures): the live folder stays
+        if d == "remote":   # which approvals were used: what is here now stays, so a restore never lets one pay for a second machine
+            shutil.copytree(src / d, state / d, dirs_exist_ok=True, copy_function=lambda a, b: b if Path(b).exists() else shutil.copy2(a, b))
+            continue
         keep = "store" if d == "data" and STORE in skipped else None   # not in the backup: the live data store stays
         if (state / d).exists():
             for p in (state / d).iterdir() if keep else [state / d]:

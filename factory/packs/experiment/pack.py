@@ -536,6 +536,7 @@ def export_task(ctx, wt):
 
 
 RUNNER_TASKS = {"trial": trial_task, "export": export_task}
+HEAVY_TASKS = ("trial",)   # an agent installs and builds in a folder of its own
 
 
 # ---------------- owner and builder operations (factory experiment ...) ----------------

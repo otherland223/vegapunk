@@ -2,6 +2,7 @@
 @relation(SF-CORE-001, scope=file)
 """
 import argparse
+import importlib
 import json
 import os
 import shutil
@@ -12,16 +13,18 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .core import db, gates, runner
+from .core import db, gates, runner, teams
 from .packs.research import pack as research
 from .packs.software import pack as software
 
-PACKS = {"research": research, "software": software}
-# One factory state holds one pack's labs: FACTORY_PACK picks it (default research). The software factory runs
-# with its own FACTORY_STATE, so the two ledgers never mix.
-if os.environ.get("FACTORY_PACK", "research") not in PACKS:
-    raise SystemExit(f"FACTORY_PACK must be one of {sorted(PACKS)}")
-PACK = PACKS[os.environ.get("FACTORY_PACK", "research")]
+# One factory state holds one team's labs: FACTORY_PACK picks the team (default research), and every folder below factory/packs with
+# a team.toml is one (docs/TEAMS.md). The software factory runs with its own FACTORY_STATE, so the two ledgers never mix.
+# `factory teams` reads the folders and needs no team: it must also work while one is broken or has just got another name.
+_name = "research" if sys.argv[1:2] == ["teams"] else os.environ.get("FACTORY_PACK", "research")
+if _name not in teams.startable():
+    raise SystemExit(f"FACTORY_PACK must be one of {teams.startable()}. `factory teams check` says what is wrong with a team folder")
+PACK = importlib.import_module(f"{__package__}.packs.{_name}.pack")
+PACKS = {"research": research, "software": software, PACK.NAME: PACK}
 
 
 def new_repo(path: Path, files=None):
@@ -94,7 +97,7 @@ def _main(argv=None):
     a = sub.add_parser("remark"); a.add_argument("action", choices=["add", "list", "resolve"]); a.add_argument("id", nargs="?", type=int)
     a.add_argument("--page", default=""); a.add_argument("--anchor", default=""); a.add_argument("--quote", default=""); a.add_argument("--body", default=""); a.add_argument("--reply", default="")
     a.add_argument("--writer", default=""); a.add_argument("--source", default="factory remark"); a.add_argument("--open", action="store_true"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
-    a = sub.add_parser("view"); a.add_argument("what", choices=["overview", "points", "project"]); a.add_argument("id", nargs="?"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("view"); a.add_argument("what", choices=["overview", "points", "project", "teams"]); a.add_argument("id", nargs="?"); a.add_argument("--json", action="store_true")
     sub.add_parser("audit")
     a = sub.add_parser("freeze"); a.add_argument("project"); a.add_argument("path"); a.add_argument("--reason", required=True); a.add_argument("--writer", required=True)
     a = sub.add_parser("work"); a.add_argument("--max", type=int, default=1); a.add_argument("--project"); a.add_argument("--wait", action="store_true")
@@ -137,6 +140,11 @@ def _main(argv=None):
     sub.add_parser("keysetup")
     a = sub.add_parser("lift-hold", help="lift the confirmatory hold, owner's own shell only"); a.add_argument("--reason", required=True)
     a = sub.add_parser("selfcheck"); a.add_argument("--quick", action="store_true", help="skip the suite and the service lines")
+    a = sub.add_parser("teams", help="the teams in factory/packs with their steps. `check` says what is wrong with a team folder"); a.add_argument("action", nargs="?", default="list", choices=["list", "check"])
+    a.add_argument("folder", nargs="*", help="only these team folders"); a.add_argument("--json", action="store_true", help="everything, for another program")
+    a = sub.add_parser("gpu", help="one script on a rented GPU machine, after your approval (docs/RENTED-GPU.md)")
+    a.add_argument("action", choices=["request", "status", "clean"]); a.add_argument("project", nargs="?"); a.add_argument("script", nargs="?", help="a committed file of the project repo")
+    a.add_argument("--data", action="append", default=[], help="a data set the project has access to (its id)"); a.add_argument("--time-limit", type=int, default=60, help="minutes, from the start of the machine to its end"); a.add_argument("--reason", default="")
     a = sub.add_parser("experiment", help="experiment pack (agent trials): init, template, design, schedule, export, status")
     a.add_argument("action", choices=["init", "template", "design", "schedule", "export", "status"])
     a.add_argument("project", nargs="?"); a.add_argument("arg", nargs="?", help="design id, or the spec file for design")
@@ -150,6 +158,8 @@ def _main(argv=None):
         if why:
             out(args, {"status": "refused", "why": why})
         args.writer, args.source = "owner:web", "control-plane"   # attribution is forced, whatever the arguments say
+    if args.cmd == "teams":   # reads files, never the ledger
+        return teams.main(args.action, args.folder, args.json)
     if args.cmd == "stop":   # the STOP file first: stopping must work while the ledger is busy
         runner.STOP.write_text("stop\n")
     if args.cmd == "oversee":   # before db.connect: with no ledger at FACTORY_STATE it creates nothing
@@ -163,6 +173,10 @@ def _main(argv=None):
         why = owner_actions.minutes_refusal(args.minutes, action_writer(args))
         if why:
             out(args, {"status": "refused", "why": why})
+    if args.cmd == "view" and args.what == "teams":   # from the team folders, not from the ledger
+        from .core import team_view
+        print(json.dumps(team_view.teams(), indent=None if args.json else 2))
+        return
     if args.cmd == "view":
         from .core import views
         con = db.connect(readonly=True)
@@ -244,7 +258,7 @@ def safe_count(con, action, writer, minutes=None, project=None, ref=None):
 
 
 # The only commands the control plane may run. Everything else is refused under FACTORY_CHANNEL=web.
-# start-design (owner decision) approves an exploratory main design. Every other signature stays terminal-only.
+# start-design approves an exploratory main design. Every other signature stays terminal-only.
 WEB_ALLOWED = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "view", "start-design"}
 WEB_WRITES = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "start-design"}
 
@@ -290,6 +304,34 @@ def writer_of(args):
     return getattr(args, "writer", "") or owner_actions.default_writer()
 
 
+def cmd_gpu(con, args):
+    from .core import remote
+    if gates.in_agent():
+        raise SystemExit("gpu refused: not from an agent run")
+    if args.action == "request" and os.environ.get("CLAUDECODE"):
+        raise SystemExit("gpu refused: a Claude session cannot ask for a rental, run this in your own terminal")
+    try:
+        if args.action == "request":
+            proj = con.execute("SELECT * FROM projects WHERE id=?", (args.project,)).fetchone()
+            if not proj or proj["pack"] != "research" or not args.script or not args.reason.strip():
+                raise SystemExit("usage: factory gpu request <research project> <script> --reason \"...\" [--data <id>] [--time-limit minutes]")
+            rid = remote.request(con, proj, args.script, research.gpu_grants(con, proj["id"], args.data), args.time_limit, args.reason)
+            print(f"question {rid}: nothing is rented yet. Read it with `factory view points`, then\n"
+                  f"factory answer {rid} \"{remote.RENT}\" --writer owner:cli")
+        elif args.action == "clean":
+            print("deleted or settled:", remote.clean(con, sweep=True) or "nothing")
+            if left := [st for st in remote.states() if st["state"] != "deleted" and not remote.alive(st)]:
+                raise SystemExit("NOT DELETED, delete them at the provider: " + ", ".join(f"{st.get('machine') or st['name']} ({st.get('delete_error')})" for st in left))
+        else:
+            cfg = remote.config()
+            print("settings:", {k: v for k, v in cfg.items()} if cfg else f"off, there is no {remote.config_file()}")
+            for st in remote.states():
+                print(f"request {st['request']}: {st['state']}, machine {st.get('machine')} at {st['provider']}, {remote.cost(st)} USD{' (upper estimate)' if remote.estimated(st) else ''}"
+                      + ("" if st["state"] == "deleted" else ", its job runs" if remote.alive(st) else ", LEFT BEHIND: factory gpu clean"))
+    except (remote.RemoteError, ValueError) as e:
+        raise SystemExit(f"gpu refused: {e}")
+
+
 def dispatch(con, args):
     if args.cmd in ("adopt", "env", "reproduce") and not hasattr(PACK, "ANALYSIS_LOCK"):
         raise SystemExit(f"`factory {args.cmd}` is a research-pack command (FACTORY_PACK={PACK.NAME})")
@@ -316,7 +358,7 @@ def dispatch(con, args):
     elif args.cmd == "hip-policy":
         from .core import hips
         print(json.dumps(hips.set_policy(con, args.project, args.judge_level, args.writer, args.reason)))
-    elif args.cmd == "doc-url":   # Lab A documents: no agent names a URL (owner decision)
+    elif args.cmd == "doc-url":   # documents from a list of the owner: no agent names a URL
         from .core import data
         from .core import owner_actions
         writer = writer_of(args)
@@ -544,6 +586,8 @@ def dispatch(con, args):
         out(args, owner_actions.resume(con, runner.STOP, args.reason, writer_of(args), args.source, args.request))
     elif args.cmd == "reap":
         runner.reap(con); print("reaped")
+    elif args.cmd == "gpu":
+        return cmd_gpu(con, args)
     elif args.cmd == "supervise":
         from .core import supervisor
         print(json.dumps(supervisor.supervise(con, PACK)))

@@ -1554,6 +1554,8 @@ RUNNER_TASKS = {"survey": survey_task, "req_check": req_check_task, "design_chec
                 "green_check": green_check_task, "focus_check": focus_check_task, "verify_check": verify_check_task,
                 "release_check": release_check_task}
 RUNNER_TASKS = {k: _stray_guard(v) for k, v in RUNNER_TASKS.items()}
+# these install packages, build or run the product: none starts while the disk is nearly full
+HEAVY_TASKS = ("design_check", "red_check", "implement", "focus_check", "green_check", "verify_check", "release_check")
 
 
 # ---- output checks (the runner's, from the factory repo) ------------------------------------------------------------

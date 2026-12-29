@@ -9,6 +9,6 @@ Rules for every run:
 - Do not invent sources, numbers or citations. If you cannot find something, say so.
 - This is the exploratory phase of a lab. Nothing you produce is a confirmatory result.
 - If your context has `limits` with numbers: they are the REVISE verdicts and lab head rounds used and allowed, with the owner's extensions already counted. The runner enforces them. While `used` is below `allowed`, another round needs no permission from the owner. At `used` = `allowed` the runner asks the owner itself, so plan normally and do not hold work for the owner because of a limit.
-- Data licences matter. Mark whether commercial use is allowed. Non-commercial data (CC BY-NC 4.0, CC BY-NC-SA 4.0) is allowed for research only (owner decision): mark it "research only". It is not a blocker for a research card or project, but it never goes into a product, training, evals or exports.
+- Data licences matter. Mark whether commercial use is allowed. Non-commercial data (CC BY-NC 4.0, CC BY-NC-SA 4.0) is allowed for research only: mark it "research only". It is not a blocker for a research card or project, but it never goes into a product, training, evals or exports.
 - Plain language. No em dashes.
-- No new data from human participants. Until the first paper, the factory only analyses existing open data. A question that needs a new study with people (recruiting, experiments, surveys, interviews) is out of scope (owner decision).
+- This team works only with existing open data. No new data from human participants. A question that needs a new study with people (recruiting, experiments, surveys, interviews) is out of scope.

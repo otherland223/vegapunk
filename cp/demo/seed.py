@@ -1,7 +1,7 @@
-"""Fills the ledger of the demo with the invented studies of studies.py.
+"""Fills the ledger of the demo with the invented projects of studies.py.
 
 usage: FACTORY_STATE=<new temporary folder> seed.py create | software | step
-`software` fills a second state folder with the software lab: that team keeps a ledger of its own.
+`software` fills a second state folder with the software labs: that team keeps a ledger of its own.
 It refuses a state folder without the marker file that demo.ts writes, so it can never touch a real ledger.
 """
 import hashlib
@@ -135,7 +135,8 @@ def study(db_, s):
                 if pics.is_dir():
                     shutil.copytree(pics, STATE / "results" / run / "out" / "figures")
         else:
-            out = {"role": "critic", "verdict": "REVISE" if kind == "back" else "ACCEPT", "findings": [] if kind == "ok" else [{"severity": "major", "issue": text, **({"card": "rederivation"} if text in S.SAME_PART else {})}]}
+            out = {"role": "critic", "verdict": "REVISE" if kind == "back" else "ACCEPT", "findings": [] if kind == "ok" else [{"severity": "major", "issue": text, **({"card": "rederivation"} if text in S.SAME_PART else {})}]
+                   + ([{"severity": "major", "issue": x} for x in S.MORE_FOUND[S.SAME_PART.index(text):]] if text in S.SAME_PART else [])}
             run = db_.run(pid, WORK[i], stage, t, minutes, cost, {**out, "handoff": text or "Accepted."}, role="critic")
             db_.record(pid, "verdict", stage, out, done, run)
         if last and (over or i < s["stage"]):
@@ -146,7 +147,7 @@ def study(db_, s):
     elif s["act"] == "queued":
         db_.task(pid, WORK[s["stage"]], now, NOW - HOUR, "queued")
     elif s["act"] == "stop":
-        db_.event(pid, "project_stopped", ends + HOUR, reason=f"The log books hold too few readings of the wind. {s['replaced']} asks a question that they can answer.")
+        db_.event(pid, "project_stopped", ends + HOUR, reason=s["ended"], writer="owner")
     words = {"code": code, "short": s["short"], "about": [{"h": h, "t": t} for h, t in s.get("about", []) + [("The question", s["card"]["summary"]), ("The data", s["card"]["data"])]]}
     if s["stage"] > 2:
         d = s.get("dataset") or {"key": f"{pid}-data", "version": "1", "licence": "CC BY 4.0"}
@@ -158,7 +159,8 @@ def study(db_, s):
         words.update({k: s[k] for k in ("caption", "figure") if k in s})
         if "checknote" in s:
             words["check"] = s["checknote"]
-        words["charts"] = {"growth.png": "Growth by month: ferns on south walls (solid line) and on north walls (dashed line). Invented numbers."}
+        if "charts" in s:
+            words["charts"] = s["charts"]
     asks(db_, pid, now, result)
     return words
 
@@ -170,7 +172,7 @@ def asks(db_, pid, stage, run=None):
 
 
 def test(db_, s):
-    """A study that runs its own tests: a small one first, then the main study, which the owner signs."""
+    """A project that runs its own tests: a small one first, then the main study, which the owner signs."""
     pid, lab, end = s["id"], S.TRIALS[0], NOW - s["ago"] * DAY - 2 * HOUR
     runs = sum(sum(n for _, n in d[3].values()) for d in s["designs"])
     t = end - runs * 900 - len(s["designs"]) * 30 * HOUR
@@ -182,7 +184,7 @@ def test(db_, s):
         for k in range((s["back"] if pilot or len(s["designs"]) == 1 else 0) + 1):
             t += 4 * HOUR
             ok = k == (s["back"] if pilot or len(s["designs"]) == 1 else 0)
-            out = {"design_id": name, "design_sha": sha, "verdict": "ACCEPT" if ok else "REVISE", "findings": [] if ok else [{"severity": "major", "issue": "The two settings differ in length as well. Then length alone could give the result."}]}
+            out = {"design_id": name, "design_sha": sha, "verdict": "ACCEPT" if ok else "REVISE", "findings": [] if ok else [{"severity": "major", "issue": "The two settings also differ in the time that the agent gets. Time alone could give the result."}]}
             run = db_.run(pid, "design_review", "experiment", t, 12, 0.9, out, {"design_id": name}, role="critic")
             db_.record(pid, "design_review", "experiment", out, t + 720, run)
         if not pilot and cells:
@@ -198,15 +200,18 @@ def test(db_, s):
         if bad:
             t = max(t, NOW - S.ASKS[pid][0] * HOUR - 600)   # the failures come just before the question about them
         for k in range(bad):
-            db_.run(pid, "trial", "experiment", t + 60 * k, 1, 0.02, given={"design_id": name, "cell_id": "words"}, failure="infra", reason="URLError: the connection was closed")
+            db_.run(pid, "trial", "experiment", t + 60 * k, 1, 0.02, given={"design_id": name, "cell_id": S.ASKS[pid][1]["cell"]}, failure="infra", reason="URLError: the connection was closed")
         live = 2 if s.get("act") == "run" else 0
         for k in range(live):
             db_.run(pid, "trial", "experiment", NOW - 200 - 70 * k, None, 0, given={"design_id": name, "cell_id": "twice"})
         for k in range(trials - did - bad - live if cells else 0):
             db_.task(pid, "trial", "experiment", t, "queued", {"design_id": name, "cell_id": list(cells)[-1]})
         t += 5 * HOUR
+    if s["answer"]:   # the last step of the team: the results as a data set
+        run = db_.run(pid, "export", "experiment", t - 4 * HOUR, 1, 0, given={"design_id": s["designs"][-1][0]}, role="runner")
+        db_.record(pid, "export", "experiment", {"design_id": s["designs"][-1][0], "n_trials": s["designs"][-1][2]}, t - 4 * HOUR + 60, run)
     asks(db_, pid, "experiment")
-    out = {"code": "T" + pid[-2:], "short": s["short"], "caption": "Each square is one test run, a filled one was solved.", "about": [{"h": "What is compared", "t": s["compare"]}]}
+    out = {"code": pid[0].upper() + pid[-2:], "short": s["short"], "caption": "Each square is one test run, a filled one was solved.", "about": [{"h": "What is compared", "t": s["compare"]}]}
     if s["answer"]:
         out.update(answer=s["answer"], why=s["why"])
     if s["labels"]:
@@ -214,21 +219,36 @@ def test(db_, s):
     return out
 
 
+def failed(db_, pid, stage, kind, body, t, run):   # a check that failed, and the return to the author that follows
+    fails = [{"name": n, "message": m} for n, m in S.FAILURES]
+    db_.record(pid, kind, stage, {**body, "failures": fails}, t, run)
+    db_.record(pid, "check_return", stage, {"check": kind, "problems": [f"{len(fails)} of {body['cases']} test cases fail"], "failures": fails}, t + 1, run)
+
+
 def program(db_, s):
-    """A project of the software lab: requirements, design, tests, work packages, a check of all tests, a release."""
+    """A project of a software lab: requirements, design, tests, work packages, a check of all tests, a release."""
     pid, over, roles = s["id"], s["stage"] == 6, {t: v["role"] for t, v in software.TASK_TYPES.items()}
     stages, authors = list(software.stages("exploratory")), ["requirements", "design", "tests", "implement", "verify", "release"]
-    todo = [(i, kind) for i in range(min(s["stage"], 5) + 1) for kind in ["work", "back"] * s["back"].get(i, 0) + (["work", "ok"] if i < s["stage"] else ["work"] if s["act"] == "ask" else [])]
-    end = NOW - s["ago"] * DAY - 4 * HOUR
+    built_only = sum(tests is not None and ok is None for _, tests, ok in s.get("packs", []))   # packages that are built before the check of all tests
+    todo = [(i, kind) for i in range(min(s["stage"], 5) + 1) for kind in ["work", "back"] * s["back"].get(i, 0) + (["work", "ok"] if i < s["stage"] else ["work", "fix", "fix"] if s["act"] == "ask" else ["part"] * built_only if i == 3 else [])]
+    end = NOW - s["ago"] * DAY - (S.SOFT_ASK[1] + 1 if s["act"] == "ask" else 4) * HOUR
     times = [end - k * 7 * HOUR for k in range(len(todo))][::-1]
     start = (times or [end])[0]
-    db_.project(pid, S.SOFT[0], s["title"], "reported" if over else stages[s["stage"]], start, "reported" if over else "active", pack="software")
+    db_.project(pid, s["lab"], s["title"], "reported" if over else stages[s["stage"]], start, "reported" if over else "stopped" if s["act"] == "stop" else "active", pack="software")
     db_.record(pid, "card", stages[0], {"question": s["title"], **s["card"]}, start)
     write(pid, "cards/card.md", f"# {s['title']}\n\n" + "\n\n".join(s["card"].values()) + "\n")
     packs, nth = s.get("packs", []), {}
     for n, ((i, kind), t) in enumerate(zip(todo, times)):
         stage, cost, done = stages[i], s["cost"] / len(todo), t + 40 * 60
-        if kind == "work":
+        if kind == "part":
+            nth["part"] = nth.get("part", 0) + 1
+            wp = f"WP-0{nth['part']}"
+            run = db_.run(pid, "implement", stage, t, 40, cost, {"handoff": f"{packs[nth['part'] - 1][0]}: built."}, role=roles["implement"])
+            db_.record(pid, "implementation", stage, {"wp": wp, "done": True}, done, run)
+        elif kind == "fix":   # a repair, and a check of the tests that failed: the same ones fail again
+            run = db_.run(pid, "implement", stage, t, 40, cost, {"handoff": "The two failing tests were looked at and the booking step was changed."}, role=roles["implement"])
+            failed(db_, pid, stage, "focus_check", {"all_pass": False, "cases": packs[1][1], "failed": len(S.FAILURES)}, done + 60, run)
+        elif kind == "work":
             run = db_.run(pid, authors[i], stage, t, 40, cost, {"handoff": "Done as asked."}, role=roles[authors[i]])
             if i == 1:
                 db_.record(pid, "design", stage, {"work_packages": [{"id": f"WP-0{k}", "title": what, "depends": [f"WP-0{k - 1}"] if k > 1 else []} for k, (what, *_) in enumerate(packs, 1)]}, done, run)
@@ -239,7 +259,11 @@ def program(db_, s):
                 for wp, *_ in built:
                     db_.record(pid, "implementation", stage, {"wp": wp, "done": True}, done, run)
                 cases, passed = sum(b[1] for b in built), sum(b[2] for b in built)
-                db_.record(pid, "green_check", stage, {"all_pass": cases == passed, "cases": cases, "failed": cases - passed, "wp_matrix": {wp: {"tests": a, "passed": b, "ok": a == b} for wp, a, b in built}}, done + 60, run)
+                body = {"all_pass": cases == passed, "cases": cases, "failed": cases - passed, "wp_matrix": {wp: {"tests": a, "passed": b, "ok": a == b} for wp, a, b in built}}
+                if cases == passed:
+                    db_.record(pid, "green_check", stage, body, done + 60, run)
+                else:
+                    failed(db_, pid, stage, "green_check", body, done + 60, run)
         else:
             says = S.SOFT_OBJECTIONS[i]
             nth[i] = nth.get(i, -1) + 1
@@ -249,13 +273,15 @@ def program(db_, s):
             if kind == "ok":
                 db_.event(pid, "advanced", done + 90, frm=stage, to=(stages + ["reported"])[i + 1], by="demo")
     if s["act"] == "run":
-        db_.run(pid, "implement", stages[s["stage"]], NOW - 700, None, 0, role=roles["implement"])
+        db_.run(pid, authors[s["stage"]], stages[s["stage"]], NOW - (700 if s["stage"] == 3 else 1300), None, 0, role=roles[authors[s["stage"]]])
     elif s["act"] == "queued":
-        db_.task(pid, "requirements", stages[0], NOW - HOUR, "queued")
+        db_.task(pid, authors[s["stage"]], stages[s["stage"]], NOW - HOUR, "queued")
+    elif s["act"] == "stop":   # as the owner stops a project, with the reason they gave (factory/core/owner_actions.py)
+        db_.event(pid, "project_stopped", end + 3 * HOUR, reason=s["ended"], writer="owner")
     elif s["act"] == "ask":
         _, hours, q = S.SOFT_ASK
-        db_.record(pid, "interaction_point", stages[s["stage"]], {"type": "decision", "class": "plan", "blocking": True, "raised_by": "runner", **q}, NOW - hours * HOUR)
-    words = {"code": "W" + pid[-2:], "short": s["short"], "about": [{"h": "What it is", "t": s["card"]["summary"]}, {"h": "Who uses it", "t": s["card"]["users"]}, {"h": "When it is done", "t": s["card"]["done_when"]}]}
+        db_.record(pid, "interaction_point", stages[s["stage"]], {"type": "decision", "blocking": True, "raised_by": "runner", **q}, NOW - hours * HOUR)
+    words = {"code": pid[0].upper() + pid[-2:], "short": s["short"], "about": [{"h": "What it is", "t": s["card"]["summary"]}, {"h": "Who uses it", "t": s["card"]["users"]}, {"h": "When it is done", "t": s["card"]["done_when"]}]}
     if over:
         text = f"# {s['title']}\n\n*Demo report. The program and every number are invented.*\n\n{s['answer']} {s['why']}\n" + "".join(f"\n## {h}\n\n{t}\n" for h, t in s["points"])
         words.update(answer=s["answer"], why=s["why"], points=[{"h": h, "t": t} for h, t in s["points"]], report=write(pid, "report/report.md", text))
@@ -270,10 +296,11 @@ def finish(d, labs, projects):
     (STATE / "control" / "words.json").write_text(json.dumps({"labs": labs, "projects": projects, "cards": {}}))
 
 
-def workshop():
-    d, (lab, name, sub) = Ledger(), S.SOFT
-    d.project(f"{lab}-lab", lab, f"{name}: {sub}", list(software.stages("exploratory"))[0], NOW - 40 * DAY, kind="lab", pack="software")
-    finish(d, {lab: {"name": name, "sub": sub}}, {s["id"]: program(d, s) for s in S.PROGRAMS})
+def software_labs():
+    d = Ledger()
+    for k, (lab, name, sub) in enumerate(S.SOFT):
+        d.project(f"{lab}-lab", lab, f"{name}: {sub}", list(software.stages("exploratory"))[0], NOW - 40 * DAY + k, kind="lab", pack="software")
+    finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, {s["id"]: program(d, s) for s in S.PROGRAMS})
 
 
 def create():
@@ -288,7 +315,7 @@ def create():
     for s in S.TESTS:
         projects[s["id"]] = test(d, s)
     labs = {lab: {"name": name, "sub": sub} for lab, name, sub in S.LABS}
-    labs[S.TRIALS[0]] = {"name": S.TRIALS[0], "sub": S.TRIALS[1], "tests": "Our own tests"}
+    labs[S.TRIALS[0]] = {"name": S.TRIALS[0], "sub": S.TRIALS[1], "tests": S.TRIALS[1]}
     finish(d, labs, projects)
 
 
@@ -314,4 +341,4 @@ def step():
 
 
 if __name__ == "__main__":
-    {"create": create, "software": workshop, "step": step}[sys.argv[1]]()
+    {"create": create, "software": software_labs, "step": step}[sys.argv[1]]()

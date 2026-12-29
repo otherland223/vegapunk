@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_software_units import BASE, build, check, ledger, pack, repo
-from factory.core import hips, lifecycle, owner_actions, runner  # noqa: E402
+from factory.core import hips, lifecycle, owner_actions, points, runner  # noqa: E402
 from factory.packs.software import baseline  # noqa: E402
 
 OWNER = "owner, relayed by the test"
@@ -340,6 +340,53 @@ class Counter(Case):
         self.assertTrue(pack.apply_answer(self.con, row, json.loads(row["body"]), "b").startswith("REFUSED"))   # the panel's way in
         self.assertEqual(self.queued(), [])
         self.assertEqual(owner_actions.answer(self.con, pack, rid, baseline.STOP, OWNER, "test")["status"], "applied")
+
+    def held(self):
+        """A task on hold with its question, and an adjudicator that says "run the task again" to it."""
+        tid = self.con.execute("INSERT INTO tasks(project, type, stage, input, status, created) VALUES('p1','implement','3-build','{}','hold',0)").lastrowid
+        return tid, self.hold_again(tid)
+
+    def hold_again(self, tid):
+        task = self.con.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+        return points.hold(self.con, pack, task, "the agent crashed", None)
+
+    def judge(self, rid, choice):
+        task = {"type": "hip_adjudicator", "stage": "3-build", "input": json.dumps({"record": rid})}
+        return hips.ingest(self.con, self.proj, task, None, {"choice": choice, "rationale": "r", "confidence": 0.9, "dissent": "", "conditions": []})
+
+    def status(self, tid):
+        return self.con.execute("SELECT status, note FROM tasks WHERE id=?", (tid,)).fetchone()
+
+    def test_the_panel_restarts_a_held_task_once(self):
+        """@relation(SF-HIP-003, SF-HIP-006, scope=function)"""
+        tid, rid = self.held()
+        self.assertIn("queued again", self.judge(rid, points.RUN))
+        self.assertEqual(tuple(self.status(tid)), ("queued", "run again: panel answer"))
+        self.con.execute("UPDATE tasks SET status='hold' WHERE id=?", (tid,))
+        rid = self.hold_again(tid)
+        self.assertIn("once already", self.judge(rid, points.RUN))
+        self.assertEqual(self.status(tid)["status"], "hold")
+        b = json.loads(self.con.execute("SELECT body FROM records WHERE id=?", (rid,)).fetchone()["body"])
+        self.assertNotIn("answered_by", b)
+        self.assertEqual((b["status"], b["owner_only"]), ("open", True))   # back to the owner, whose answer works
+        self.assertEqual(owner_actions.answer(self.con, pack, rid, points.RUN, OWNER, "test")["status"], "applied")
+        self.assertEqual(tuple(self.status(tid)), ("queued", "run again: owner answer"))
+
+    def test_the_panel_restarts_nothing_during_a_hang(self):
+        """@relation(SF-LAB-008, SF-HIP-006, scope=function)"""
+        tid, rid = self.held()
+        self.failing(8)
+        self.hang()
+        self.assertIn("waits for the owner", self.judge(rid, points.RUN))
+        self.assertEqual(self.status(tid)["status"], "hold")
+
+    def test_the_owner_overrules_a_restart(self):
+        """@relation(SF-HIP-005, scope=function)"""
+        tid, rid = self.held()
+        self.judge(rid, points.RUN)
+        self.con.execute("UPDATE tasks SET status='hold' WHERE id=?", (tid,))
+        self.assertEqual(hips.overrule(self.con, pack, rid, points.CANCEL, OWNER, "test")["status"], "applied")
+        self.assertEqual(self.status(tid)["status"], "cancelled")
 
     def test_no_answer_while_a_task_runs_or_the_project_is_stopped(self):
         """@relation(SF-LAB-008, scope=function)"""

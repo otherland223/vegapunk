@@ -808,7 +808,9 @@ class Standstill(unittest.TestCase):
         hips.sweep(self.con, pack)
         self.assertEqual((len(first), panel()), (1, 3))
         self.con.execute("UPDATE tasks SET status='done'")
-        self.assertEqual(self.answer(first[0], "queue a lab head round")["status"], "applied")
+        asked = json.loads(self.con.execute("SELECT body FROM records WHERE id=?", (first[0],)).fetchone()[0])
+        self.assertEqual(asked["options"], ["queue the work of this stage again", "stop the project"])   # the team has no lab head
+        self.assertEqual(self.answer(first[0], asked["options"][0])["status"], "applied")
         self.assertEqual(self.look(), [])   # work is queued
         self.con.execute("UPDATE tasks SET status='done'")   # and leads nowhere
         again = self.look()

@@ -61,6 +61,7 @@
   document.addEventListener("pointerover", (e) => {
     const a = e.target.closest?.("a[data-study]"), lab = e.target.closest?.("[data-lab]"), ids = a ? [a.dataset.study] : lab ? lab.dataset.lab.split(" ") : [];
     for (const x of document.querySelectorAll("a[data-study]")) x.classList.toggle("hov", ids.includes(x.dataset.study));
+    for (const x of document.querySelectorAll(".draw [data-for]")) x.classList.toggle("hov", ids.includes(x.dataset.for));
   });
 
   document.addEventListener("click", (e) => {

@@ -19,9 +19,9 @@
 .thick { stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
 .hol { fill: none; stroke: var(--grey); stroke-width: 1 }
 text.grey { fill: var(--grey) }
-.wire { fill: none; stroke: var(--c); stroke-width: 2.4; stroke-linejoin: round }
-.under { fill: none; stroke: var(--lit); stroke-width: 5; stroke-linejoin: round }
-.sel .wire { stroke-width: 4.4 }
+.wire { fill: none; stroke: color-mix(in srgb, var(--c) 45%, var(--lit)); stroke-width: 1.4; stroke-linejoin: round }
+.under { fill: none; stroke: var(--lit); stroke-width: 4; stroke-linejoin: round }
+:is(.sel, .hov) .wire { stroke: var(--c); stroke-width: 3.6 }
 .box { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.2 }
 .rest .box { fill: var(--rest) }
 .need .box, .run .box { fill: var(--c); stroke: var(--c) }

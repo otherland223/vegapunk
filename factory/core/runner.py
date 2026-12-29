@@ -28,11 +28,11 @@ RUNS_ROOT = db.STATE / "runs"
 LEASE_SECONDS = 300
 HEARTBEAT_SECONDS = 60
 BUSY_MARGIN_S = 30           # a heartbeat on a busy ledger is retried until this long before the lease runs out
-DISK_FLOOR = 25 << 30        # free bytes the state disk needs before a sandbox or fetch task is leased (owner default 25 GB).
+DISK_FLOOR = 25 << 30        # free bytes the state disk needs before a task that writes large files is leased.
                              # FACTORY_DISK_FLOOR (bytes) overrides it: tests/run_suite.sh sets 0, the tests use tiny data
-FLOOR_TYPES = ("run_script", "run_rederive", "simulate", "fetch", "fetch_docs", "split")   # the task types that write large files
-RUN_BUDGETS = os.environ.get("FACTORY_RUN_BUDGETS", "off") == "on"  # off: measure real costs first (owner decision 2026-10-25)
-DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless set (owner decision 2026-10-25)
+FLOOR_TYPES = ("run_script", "run_rederive", "simulate", "fetch", "fetch_docs", "split")   # these write large files, when a team does not name its own (HEAVY_TASKS)
+RUN_BUDGETS = os.environ.get("FACTORY_RUN_BUDGETS", "off") == "on"  # off: measure real costs first
+DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless set
 CLAUDE_VERSION = "2.1.319"   # isolation re-tested 2026-11-06 (tests/isolation_live.py: read and write refused, no leak, canary ok)
 
 def claude_bin():
@@ -228,6 +228,11 @@ def reap(con):
     """Requeue tasks whose worker died or whose lease (renewed by heartbeats) expired.
     The decision and the change happen under one write lock; processes are killed only after."""
     now = time.time()
+    try:   # rented machines whose job died: first, so the cost reaches the run row before it is closed
+        from . import remote
+        remote.clean(con)
+    except Exception as e:
+        db.event(con, "reap_error", None, error=f"rented machines: {type(e).__name__}: {e}"[:300])
     for t0 in con.execute("SELECT id FROM tasks WHERE status='running'").fetchall():
         try:
             _reap_one(con, t0["id"], now)
@@ -391,6 +396,15 @@ def disk_point(con, t):
     db.event(con, "disk_floor", t["project"], task=t["id"], free=free, floor=disk_floor())
 
 
+def heavy(con, t, pack):
+    """True for a task that writes large files. A project may belong to another team than the factory (experiment)."""
+    try:
+        pack = pack_for(con.execute("SELECT * FROM projects WHERE id=?", (t["project"],)).fetchone(), pack)
+    except (ValueError, ImportError):
+        pass   # run_task reports a team that cannot be loaded
+    return t["type"] in getattr(pack, "HEAVY_TASKS", FLOOR_TYPES)
+
+
 CANDIDATES = (
         "SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status IN ('queued','ready') "
         "AND p.status='active' AND (? IS NULL OR t.project=?) "
@@ -417,13 +431,13 @@ def runnable(con, project=None):
     return out
 
 
-def lease_next(con, project=None):
+def lease_next(con, project=None, pack=None):
     """Lease the oldest waiting task of a project that has no running task.
     Projects run in parallel. Inside a project the tasks run strictly in order:
     a task waits while any earlier task of its project is unfinished (running,
     queued, ready, hold or quarantine), and while any task in depends_on is not done.
     A held re-verify task blocks no other task, and no held task blocks a re-verify.
-    A sandbox or fetch task waits while the state disk is below DISK_FLOOR, with one owner point.
+    A task that writes large files (heavy) waits while the state disk is below DISK_FLOOR, with one owner point.
     @relation(SF-CORE-002, scope=function)
     """
     low = disk_low()
@@ -434,7 +448,7 @@ def lease_next(con, project=None):
         if deps and con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
                                 deps).fetchone()[0] < len(deps):
             continue
-        if low and t["type"] in FLOOR_TYPES:
+        if low and heavy(con, t, pack):
             disk_point(con, t)
             continue
         token = uuid.uuid4().hex
@@ -660,7 +674,7 @@ def run_task(con, pack, task):
         env = {k: v for k, v in env.items() if not k.startswith("OTEL_")}
         env["FACTORY_STATE"] = str(db.STATE)   # the runner's own state, never a different one from the environment
         # overrides (tests). FACTORY_TEST counts only with the test ledger marker in a state dir that is not the default
-        env.update({k: v for k, v in os.environ.items() if k.startswith(("FACTORY_HOST_", "FACTORY_EXPERIMENT_"))
+        env.update({k: v for k, v in os.environ.items() if k.startswith(("FACTORY_HOST_", "FACTORY_EXPERIMENT_", "FACTORY_GPU_"))
                     or k in ("FACTORY_ANALYSIS_LOCK", "FACTORY_ENVS", "FACTORY_SIZE_EXCEPTIONS", "FACTORY_TEST", "FACTORY_BROWSER", "FACTORY_STRICTDOC", "FACTORY_QUIET_WAIT_S")})
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
@@ -1076,7 +1090,7 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
             break
         try:
             tick(con, pack)
-            t = lease_next(con, project)
+            t = lease_next(con, project, pack)
             if not t:
                 busy = con.execute("SELECT 1 FROM tasks WHERE status='running' AND (? IS NULL OR project=?)", (project, project)).fetchone()
                 waiting = con.execute("SELECT 1 FROM tasks WHERE status IN ('queued','ready') AND (? IS NULL OR project=?)", (project, project)).fetchone()

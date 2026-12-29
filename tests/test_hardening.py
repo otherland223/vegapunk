@@ -138,6 +138,20 @@ class Hardening(unittest.TestCase):
         for typ in ("run_rederive", "simulate", "fetch", "fetch_docs"):
             self.assertIn(typ, runner.FLOOR_TYPES)
 
+    def test_each_team_names_its_own_heavy_tasks(self):
+        """@relation(SF-CORE-010, scope=function)"""
+        from factory.packs.software import pack as software
+        self.assertLessEqual(set(software.HEAVY_TASKS), set(software.TASK_TYPES))
+        for pid, team, typ, held in (("h-sw1", "software", "green_check", True), ("h-sw2", "software", "requirements", False), ("h-sw3", "software", "fetch", False),
+                                     ("h-xp1", "experiment", "trial", True), ("h-xp2", "experiment", "design_review", False)):
+            self.project(pid)
+            tid = self.queue(pid, typ)
+            self.con.execute("UPDATE projects SET pack=? WHERE id=?", (team, pid))
+            with self.subTest(pid), mock.patch.dict(os.environ, {"FACTORY_DISK_FLOOR": str(1 << 62)}):
+                t = runner.lease_next(self.con, pid, software if team == "software" else pack)
+                self.assertEqual(t and t["id"], None if held else tid)
+            self.con.execute("UPDATE tasks SET status='cancelled', lease_token=NULL WHERE id=?", (tid,))
+
     def test_disk_floor_override_only_lowers_the_floor_for_a_test_state(self):
         with mock.patch.object(db, "DEFAULT_STATE", db.STATE):   # as if this were the live state
             for v, want in (("0", runner.DISK_FLOOR), ("1", runner.DISK_FLOOR), (str(1 << 40), 1 << 40)):

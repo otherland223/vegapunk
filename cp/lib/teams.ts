@@ -5,13 +5,13 @@ import type { Front, Live } from "./front.ts";
 import { day, dollars, esc, plural } from "./html.ts";
 import { OUTCOME, type Row } from "./rows.ts";
 
-export type Team = { name: string; tone: string; studies: Study[]; wait: number; run: number; busy: boolean; done: number; of: number; cost: number; last: number; on: boolean };
+export type Team = { name: string; tone: string; studies: Study[]; wait: number; run: number; busy: boolean; done: number; of: number; old: number; cost: number; last: number; on: boolean };
 // One team for each name: a lab that also runs experiments stands twice in the drawing, but it is one team.
 // A lab is active when it has a project that runs or waits for you, or when it works on its own ideas. A paused project does not count.
 export function teams(s: State): Team[] {
   return [...new Set(s.labs.map((l) => l.name))].map((name) => {
     const ls = s.labs.filter((l) => l.name === name), xs = ls.flatMap((l) => l.studies), n = (k: Study["state"]) => xs.filter((x) => x.state === k).length, wait = n("wait"), run = n("run"), busy = ls.some((l) => l.busy);
-    return { name, tone: tone(s.labs, name), studies: xs, wait, run, busy, done: n("done"), of: xs.filter((x) => !x.after).length, cost: xs.reduce((a, x) => a + (x.cost || 0), 0), last: Math.max(0, ...xs.map((x) => x.last)), on: wait + run > 0 || busy };
+    return { name, tone: tone(s.labs, name), studies: xs, wait, run, busy, done: n("done"), of: xs.filter((x) => !x.after).length, old: xs.filter((x) => x.after).length, cost: xs.reduce((a, x) => a + (x.cost || 0), 0), last: Math.max(0, ...xs.map((x) => x.last)), on: wait + run > 0 || busy };
   });
 }
 const waits = (n: number) => `${n} ${n === 1 ? "waits" : "wait"} for you`;
@@ -31,14 +31,19 @@ export function runs(d: Front, s: State): string {
   const xs = d.live.filter((x) => !x.need);
   return `<h2>${xs.length ? `${xs.length} working now` : "Nothing runs now"}</h2>${xs.length ? `<ol class="asks">${xs.map((x) => row(s, x, "", "Works")).join("")}</ol>` : ""}`;
 }
-const says = (x: Study, stage: string) => (x.state === "wait" ? "Waits for you" : x.state === "run" ? `${stage}, working` : x.state === "done" ? x.answer || "Finished" : x.state === "ended" ? (x.after ? `Replaced by ${x.after}` : "Ended early") : `Idle at ${stage}`);
-export function labTeams(s: State, rs: Row[], purpose: (name: string) => string): string {
+// what a finished project says as a state: "Yes" is "Finished: yes"
+export const finished = (a: string) => { const t = a.replace(/[.]$/, ""); return /^released\b/i.test(t) ? "Released" : !t || t === OUTCOME.answered || t === OUTCOME.unknown ? "Finished" : t === OUTCOME.open ? "Finished, still open" : `Finished: ${/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t}`; };
+const says = (x: Study, stage: string, name: (code: string) => string) => (x.state === "wait" ? "Waits for you" : x.state === "run" ? `${stage}, working` : x.state === "done" ? finished(x.answer) : x.state === "ended" ? (x.after ? `Replaced by ${name(x.after)}` : "Ended early") : `Idle at ${stage}`);
+const KIND: Record<string, string> = { r: "Research", e: "Experiment", s: "Software" };   // the last part of a lab's key
+export function labTeams(s: State, rs: Row[], purpose: (name: string) => string, href: (name: string) => string = () => "", own: (name: string) => number = () => 0): string {   // own: what the lab itself has cost, beside its projects
   const by = new Map(rs.map((r) => [r.id, r])), rank = (x: Study) => ["wait", "run", "rest", "done", "ended"].indexOf(x.state);
+  const all = s.labs.flatMap((l) => l.studies), title = (code: string) => all.find((x) => x.code === code)?.short || code;
   const stage = (x: Study) => s.labs.find((l) => l.studies.includes(x))?.stages[x.stage]?.name || "";
-  return `<h2>Lab teams</h2><p class="mut">Each lab is a team of AI agents. Some do the work, others check it. You decide when they are stuck.</p><div class="teams">${teams(s).map((t) => {
+  return `<h2>Lab teams</h2><p class="mut">Each lab is one team of AI agents at work on its own field or product. Open a lab to see how it works, or see <a href="/teams">all teams</a>.</p><div class="teams">${teams(s).map((t) => {
     const state = [t.run ? `<b class="runs">${t.run} working</b>` : "", t.wait ? `<b class="needs">${waits(t.wait)}</b>` : "", t.busy ? `<b class="runs">looks for new questions</b>` : ""].filter(Boolean).join(", ") || `Idle${t.last ? ` since ${day(t.last)}` : ""}`;
-    return `<section class="team ${t.tone}"><header data-lab="${esc(t.studies.map((x) => x.id).join(" "))}"><h3>${esc(t.name)}</h3><p>${state}</p>${purpose(t.name) ? `<p>${esc(purpose(t.name))}</p>` : ""}<p class="mut">${t.done} of ${plural(t.of, "project")} finished, ${esc(dollars(t.cost))}</p></header><ul>${
-      [...t.studies].sort((a, b) => rank(a) - rank(b) || b.last - a.last).map((x) => { const r = by.get(x.id); return `<li>${link(x.id, r?.href || `/project/${x.id}`, r?.code || x.code, x.state === "wait" ? "need" : x.state === "run" ? "run" : "", `<span>${esc(x.short || x.title)}</span><small>${esc(says(x, stage(x)))}</small>`)}</li>`; }).join("")}</ul></section>`; }).join("")}</div>`;
+    const kinds = [...new Set(s.labs.filter((l) => l.name === t.name).map((l) => KIND[l.key.split("/").pop() || ""]).filter(Boolean))].join(" and ");
+    return `<section class="team ${t.tone}"><header data-lab="${esc(t.studies.map((x) => x.id).join(" "))}">${kinds ? `<p class="kind">${kinds} team</p>` : ""}<h3>${href(t.name) ? `<a href="${esc(href(t.name))}">${esc(t.name)}</a>` : esc(t.name)}</h3><p>${state}</p>${purpose(t.name) ? `<p>${esc(purpose(t.name))}</p>` : ""}<p class="mut">${t.done} of ${plural(t.of, "project")} finished${t.old ? `, ${t.old} replaced` : ""}, ${esc(dollars(t.cost + own(t.name)))}</p></header><ul>${
+      [...t.studies].sort((a, b) => rank(a) - rank(b) || b.last - a.last).map((x) => { const r = by.get(x.id); return `<li>${link(x.id, r?.href || `/project/${x.id}`, r?.code || x.code, x.state === "wait" ? "need" : x.state === "run" ? "run" : "", `<span>${esc(x.short || x.title)}</span><small>${esc(says(x, stage(x), title))}</small>`)}</li>`; }).join("")}</ul></section>`; }).join("")}</div>`;
 }
 export function newest(rs: Row[], n = 5): string {
   const xs = rs.filter((r) => r.state === "done" && r.answer && r.finished).sort((a, b) => b.finished - a.finished).slice(0, n);

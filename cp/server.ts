@@ -9,6 +9,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, chmodSync, watch } 
 import { join, dirname, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, other, type Config } from "./lib/config.ts";
+import { forms } from "./lib/mechanics.ts";
 import { Model } from "./lib/model.ts";
 import { Pages } from "./lib/pages.ts";
 import { layout, esc } from "./lib/html.ts";
@@ -39,26 +40,32 @@ export function newToken(cfg: Config): string {
   return t;
 }
 
-type Source = { m: Model; version: number; lastEvent: number; refreshing: boolean; dirty: boolean; lastRefresh: number };
+type Source = { m: Model; version: number; lastEvent: number; refreshing: boolean; dirty: boolean; lastRefresh: number; teamsAt: number };
 
 export function start(cfg: Config = loadConfig()) {
   // the first factory must be there; another one that cannot be opened is left out and never stops the page
   const sources: Source[] = [];
   for (const c of [cfg, ...cfg.extra.map((e) => other(cfg, e))]) {
-    try { sources.push({ m: new Model(c, new DatabaseSync(c.ledger, { readOnly: true })), version: -1, lastEvent: 0, refreshing: false, dirty: false, lastRefresh: 0 }); }
+    try { sources.push({ m: new Model(c, new DatabaseSync(c.ledger, { readOnly: true })), version: -1, lastEvent: 0, refreshing: false, dirty: false, lastRefresh: 0, teamsAt: 0 }); }
     catch (e) { if (c === cfg) throw e; console.error(`factory ${c.name} left out: ${(e as Error).message}`); }
   }
   const pages = new Pages(sources.map((s) => s.m));
   const sessions = new Map<string, number>();
   const clients = new Set<ServerResponse>();
 
+  // The team folders change seldom: read at the start and then every ten minutes. A factory that does not know this view is no error, the pages then name the stages alone.
+  async function readTeams(s: Source) {
+    if (s.teamsAt && Date.now() - s.teamsAt < 600_000) return;
+    s.teamsAt = Date.now();
+    try { const v = await factory.viewJson(s.m.cfg, ["teams"]); if (v.contract === 1) s.m.forms = forms(v); } catch { /* it keeps what it knew */ }
+  }
   async function refresh(s: Source) {
     // a change that arrives during a refresh or inside the one-second throttle is never lost: it marks the cache dirty
     if (s.refreshing || Date.now() - s.lastRefresh < 1000) { s.dirty = true; return; }
     s.refreshing = true;
     s.dirty = false;
     try {
-      const [overview, points] = await Promise.all([factory.viewJson(s.m.cfg, ["overview"]), factory.viewJson(s.m.cfg, ["points"])]);
+      const [overview, points] = await Promise.all([factory.viewJson(s.m.cfg, ["overview"]), factory.viewJson(s.m.cfg, ["points"]), readTeams(s)]);
       if (overview.contract !== 1 || points.contract !== 1) throw new Error(`contract ${overview.contract} is not the supported 1`);
       s.m.views = { overview, points };
       s.m.viewError = "";
@@ -254,10 +261,12 @@ export function start(cfg: Config = loadConfig()) {
 
       await Promise.all(sources.filter((x) => !x.m.lastRead).map(refresh));
       for (let i = 0; i < 200 && sources.some((x) => !x.m.lastRead); i++) await new Promise((r) => setTimeout(r, 50));   // the first read runs already: a page before its end would be empty
+      const name = (s: string) => { try { return decodeURIComponent(s); } catch { return ""; } };
       const q = (k: string) => (url.searchParams.get(k) || "").slice(0, 80);
       if (path === "/") return send(res, 200, pages.overview(q("view"), q("study"), cookie(req, "cp_view"), cookie(req, "cp_tabs")));
       if (path === "/studies") return send(res, 200, pages.studies(q("view"), q("study")));
       if (path === "/results") return send(res, 200, pages.results(q("view"), q("study")));
+      if (path === "/teams") return send(res, 200, pages.teams());
       if (path === "/views") return send(res, 200, pages.catalog(cookie(req, "cp_view"), cookie(req, "cp_tabs")));
       if (path === "/views.css") return send(res, 200, styles(), "text/css", { "Cache-Control": "max-age=60" });
       if (path === "/notes") return send(res, 200, pages.notes());
@@ -269,16 +278,21 @@ export function start(cfg: Config = loadConfig()) {
       if (path === "/spec") return send(res, 200, pages.spec());
       let m = path.match(/^\/frag\/side\/((?:level:)?[A-Za-z0-9._-]{1,80})$/);
       if (m) { const h = pages.side(m[1] === "none" ? "" : m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
+      m = path.match(/^\/lab\/([^/?#]{1,120})$/);
+      if (m) { const h = pages.lab(name(m[1]), q("in"), q("stage")); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such lab.</h1>")); }
+      m = path.match(/^\/frag\/lab\/([^/?#]{1,120})\/([a-z]{1,20})$/);
+      if (m) { const h = pages.labFragment(name(m[1]), q("in"), m[2]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})$/);
-      if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such project.</p>")); }
+      const own = m && pages.labOfProject(m[1]); if (own) return send(res, 302, "", "text/plain", { Location: own });   // the page of the lab itself
+      if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such project.</h1>")); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})\/file\/([^?#]{1,600})$/);
-      if (m) { let f = ""; try { f = decodeURIComponent(m[2]); } catch { /* not a name */ } const h = f && pages.file(m[1], f); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such file.</p>")); }
+      if (m) { let f = ""; try { f = decodeURIComponent(m[2]); } catch { /* not a name */ } const h = f && pages.file(m[1], f); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such file.</h1>")); }
       m = path.match(/^\/frag\/project\/([A-Za-z0-9._-]{1,80})\/([a-z]{1,20})$/);
       if (m) { const h = pages.projectFragment(m[1], m[2]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/report\/([A-Za-z0-9._-]{1,80})$/);
       if (m) return send(res, 302, "", "text/plain", { Location: `/project/${m[1]}#report` });   // the report is part of the study page now
       m = path.match(/^\/study\/([a-z0-9-]{1,40})$/);
-      if (m) { const h = pages.other(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such study.</p>")); }
+      if (m) { const h = pages.other(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such study.</h1>")); }
       m = path.match(/^\/chart\/([A-Za-z0-9._-]{1,80})\/([A-Za-z0-9._-]{1,90})$/);
       if (m) { const o = pages.where(m[1]), b = o && chartFile(o, m[1], m[2]); return b ? send(res, 200, b, "image/png", { "Cache-Control": "private, max-age=300" }) : send(res, 404, "not found", "text/plain"); }
       m = path.match(/^\/frag\/shot\/([a-z][a-z0-9-]{0,30})$/);
@@ -288,7 +302,7 @@ export function start(cfg: Config = loadConfig()) {
       m = path.match(/^\/frag\/([a-z]{1,20})$/);
       if (m) { const h = pages.fragment(m[1], cookie(req, "cp_view"), cookie(req, "cp_tabs")); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/run\/([A-Za-z0-9-]{1,40})$/);
-      if (m) { const h = pages.run(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<p>No such run.</p>")); }
+      if (m) { const h = pages.run(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such run.</h1>")); }
       return send(res, 404, pages.page("Not found", `<p>Nothing at ${esc(path)}.</p>`));
     } catch (e) {
       return send(res, 500, `server error: ${esc((e as Error).message)}`, "text/plain");

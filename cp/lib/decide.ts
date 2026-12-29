@@ -9,9 +9,10 @@ import { taskWord } from "./now.ts";
 export type Kind = "fault" | "decision" | "signature";
 export type Fold = { key: string; title: string; text?: string; runs?: { id: string; t: number; why: string; exact: string }[] };
 export type Case = { title: string; lead: string[]; full: boolean; effect: Record<string, string>; hint: string; folds: Fold[];
-  best: string; reason: string; nothing: string };   // what the question itself recommends, why, and what happens without an answer; "" where it says nothing
+  best: string; reason: string; nothing: string; facts: { what: string; got: string }[] };   // what the question itself recommends, why, and what happens without an answer; "" where it says nothing
 
 const parse = (s: unknown): any => { try { const v = JSON.parse(String(s ?? "null")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+const list = (v: unknown): any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 
 export function kindOf(c: Card): Kind {
@@ -112,7 +113,7 @@ function listed(m: Model, c: Card): Fold[] {
 export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   const pt = c.point, b = pt.body || {}, action = String(b.action || ""), code = p?.code || c.project, q = String(pt.question || ""), opts: string[] = pt.options || [];
   const raw = String(pt.short || "").replace(String(p?.view?.title || "\u0000"), "").replace(/^[\s:]+/, "") || q, at = p ? stageWord(p.belt, p.at) : "";
-  const out: Case = { title: raw, lead: [], full: false, effect: {}, hint: "", folds: [], best: opts.includes(b.recommendation) ? b.recommendation : "", reason: text(b.reason), nothing: text(b.if_nothing) }, set = (re: RegExp, s: string) => { for (const o of opts) if (re.test(o)) out.effect[o] = s; };
+  const out: Case = { title: raw, lead: [], full: false, effect: {}, hint: "", folds: [], best: opts.includes(b.recommendation) ? b.recommendation : "", reason: text(b.reason), nothing: text(b.if_nothing), facts: [] }, set = (re: RegExp, s: string) => { for (const o of opts) if (re.test(o)) out.effect[o] = s; };
   const whole = () => { if (q) out.folds.push({ key: "q", title: "The question as the factory wrote it", text: q }); };
   if (action.startsWith("revise_limit:") && p) {
     const rs = rounds(m, p), last = rs[rs.length - 1], n = opts.map((o) => o.match(/^allow (\d+)/)?.[1]).find(Boolean), part = samePart(rs), said = clean(last?.finding?.issue), k = check(m, p.id);
@@ -157,7 +158,7 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
     const parts = (text(b.happened) || q).match(/^The gate is closed \(([^]*)\) and no task is queued\./)?.[1].split("; ") || [], known = [...new Set(parts.map(lacks).filter(Boolean))], more = parts.some((x) => !lacks(x));
     out.title = `${code} has run out of work${at ? ` at ${at}` : ""}. Plan more, or stop it?`;
     out.lead.push(`${known.length ? `To pass this stage it still needs ${known.join(" and ")}${more ? ", and more that is listed below" : ""}.` : "It has not passed this stage yet."} No task is planned to get there.`);
-    set(/^queue a lab head round/, `The lab head looks at what is still needed and plans the next tasks. ${NO_PRICE}`); set(/^stop/, STOPS); whole();
+    set(/^queue a lab head round/, `The lab head looks at what is still needed and plans the next tasks. ${NO_PRICE}`); set(/^queue the work of this stage/, `The agents do the work of this stage again. ${NO_PRICE}`); set(/^stop/, STOPS); whole();
   } else if (action === "round_limit" && /\bround limit reached \(\d+ lab head rounds?\)/.test(raw)) {   // the research pack: the lab head has planned as many rounds as it may
     const used = raw.match(/\((\d+) lab head/)![1], plan: string[] = (Array.isArray(b.planned_tasks) ? b.planned_tasks : []).filter((x: unknown) => typeof x === "string"), more = opts.map((o) => o.match(/^allow (\d+)/)?.[1]).find(Boolean), steps = [...new Set(plan.map(taskWord))];
     out.title = `${code} has used all ${used} rounds of work. Allow more?`;
@@ -168,10 +169,19 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   } else if (/^Task \d+ \(/.test(q)) {
     const w = q.match(/^Task \d+ \((\w+)\) is (?:on )?(\w+): ([^]*)$/);
     out.title = `${code} is stuck: ${w ? taskWord(w[1]) : "a task"}`; out.lead.push(w ? broke({ reason: w[3], failure_class: "" }) : ""); whole();
+  } else if (action === "stuck" && Array.isArray(b.failures) && b.failures.length) {   // stuck_point() of the software pack: the same checks fail after several repairs
+    const n = b.failures.length, tries = raw.match(/survived (\d+) fix rounds/)?.[1], evidence = list(b.evidence).map((e) => text(e?.note)).join("\n").split("\n"), what = n === 1 ? "The same failure is" : `The same ${num(n)} failures are`;
+    out.title = `${code}: ${what[0].toLowerCase()}${what.slice(1)} still there. Who should fix ${n === 1 ? "it" : "them"}?`;
+    out.lead.push(`${what} back ${tries ? `after ${plural(Number(tries), "repair")}` : "again and again"} at ${at}. Either the program is wrong, or a test is, or the design cannot meet ${n === 1 ? "it" : "them"}.`);
+    out.facts = b.failures.slice(0, 5).map((f: unknown) => ({ what: text(f), got: (evidence.find((l) => l.startsWith(`${text(f)}: `)) || "").slice(text(f).length + 2) }));
+    set(/^one more fix round/, `The agent that builds the program gets this list and tries once more. ${NO_PRICE}`); set(/^reopen the tests stage/, `The work goes back to Tests, then through the later stages again. ${NO_PRICE}`);
+    set(/^reopen the design stage/, `The work goes back to Design, then through the later stages again. ${NO_PRICE}`); set(/^stop the project/, STOPS); whole();
   } else {
     out.lead.push(q === raw ? "" : q); out.full = true;
     set(/^stop the project/, STOPS);
   }
+  const proof = list(b.evidence).filter((e) => text(e?.note).trim());   // what the asker saw, in its own words
+  if (proof.length) out.folds.push({ key: "seen", title: "What this question is based on", text: proof.map((e) => `${text(e.note).trim()}${text(e.locator) ? `\nFrom: ${text(e.locator)}` : ""}`).join("\n\n") });
   // a question that carries its own explanation (core/points.py in the factory) speaks for itself; an older one is explained from the rules above
   const own = b.effects && typeof b.effects === "object" ? b.effects : {}, happened = text(b.happened);
   if (happened && (action.startsWith("idle:") || out.title.endsWith("rounds of work. Allow more?"))) { if (text(b.blocks)) out.lead.push(`Waiting for your answer: ${text(b.blocks)}`); } else if (happened) { const rest = q.startsWith(happened) ? q.slice(happened.length).trim() : ""; out.title = rest || out.title; out.lead = [happened, text(b.blocks) && `Waiting for your answer: ${text(b.blocks)}`]; out.full = false; out.folds = out.folds.filter((x) => x.key !== "q"); }

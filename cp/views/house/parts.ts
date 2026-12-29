@@ -1,6 +1,8 @@
 // What the house for a window and the house for a phone share: a box with its spring, its words, and the sizes of both.
 import { back, longest, money, n, span, text, wide, wrap, type State, type Study, type Weight } from "../kit.ts";
 
+// the team of a storey, from the last part of the key of its lab (lib/state.ts)
+export const team = (l: { key: string; note: string }): string => (l.note === "Other stages" ? "" : l.note) || ({ r: "Research", s: "Software", e: "Experiments" } as Record<string, string>)[l.key.match(/\/([rse])\d*$/)?.[1] || ""] || l.note;
 export const BH = 21;
 export const rect = (x: number, y: number, w: number, h: number, c: string) => `<rect x="${n(x)}" y="${n(y)}" width="${n(Math.max(0, w))}" height="${n(Math.max(0, h))}" class="${c}"/>`;
 export const path = (d: string, c: string) => `<path d="${d}" class="${c}"/>`;

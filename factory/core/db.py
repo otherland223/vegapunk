@@ -1,8 +1,9 @@
 """Ledger: one SQLite file, written only by the runner and the owner CLI.
 
-Core tables know tasks, runs, records, edges, decisions, forecasts and owner
-verdicts. They do not know claims, datasets or papers; a pack adds its own
-tables through PACK_SCHEMA.
+Every team uses the tables for projects, tasks, runs, records, edges, decisions,
+events and owner verdicts. Some tables here serve only the research team:
+datasets, dataset_names, data_access, numbers and holdout_locks. A team cannot
+add tables of its own. What it has to say goes into `records`, as JSON.
 """
 import json
 import os

@@ -1,0 +1,402 @@
+# The software team in the standard form (docs/TEAMS.md). tests/test_teams.py compares most of it with pack.py.
+name = "software"
+purpose = "Build a small software product from a description, with tests that exist before the code."
+modes = ["exploratory"]
+ends = { exploratory = "reported" }
+starts_with = ["charter"]
+shared_prompt = "prompts/common.md"
+
+# ---- limits ----
+
+[limits.review_rounds]
+meaning = "rounds of one step that end with a verdict, for each pass. Then the question goes to the judges or the owner"
+value = 3
+
+[limits.fix_rounds]
+meaning = "rounds of one step after a failed program check, for each pass. Then the question goes to the judges or the owner"
+value = 3
+
+[limits.fix_rounds_in_all]
+meaning = "the same over all passes of one step, until the owner changes the task"
+value = 12
+
+[limits.reopens]
+meaning = "returns to one step because of a defect, until the owner changes the task. Then a question"
+value = 2
+
+[limits.stuck_after]
+meaning = "repairs that one failure may survive before it becomes a question"
+value = 2
+
+[limits.failed_checks_of_one_test]
+meaning = "failed checks of one test over all passes before it becomes a question"
+value = 4
+
+[limits.checks_without_a_version]
+meaning = "checks of the product, from the build on, without a new working version. Then all work stops and the owner is asked"
+value = 8
+
+[limits.author_retries]
+meaning = "new attempts of one author in one step when its result breaks the form. Then the task is held"
+value = 3
+
+[limits.conflict_questions]
+meaning = "design conflicts in one build that the judges may answer. Later ones go to the owner"
+value = 3
+
+[limits.projects_at_once]
+meaning = "open projects of one lab"
+value = 1
+
+# ---- the lab: turns the description into product cards ----
+
+[lab]
+work = ["intake", "review_primed", "review_unprimed", "adjudicator"]
+takes = ["charter"]
+makes = ["card"]
+files = ["cards/*.md"]
+judged = ["card"]
+verdict = "ACCEPT"
+hands_over = ["card"]
+code = ["on_lab_created", "spawn_candidates", "on_spawn"]
+
+# ---- the steps of a project ----
+
+[[steps]]
+id = "0-requirements"
+label = "Requirements"
+work = ["survey", "requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+takes = ["charter"]
+makes = ["survey", "requirements"]
+files = ["docs/sdoc/requirements.sdoc", "docs/context/*"]
+checks = ["req_check"]
+judged = ["requirements", "req_check", "survey"]
+verdict = "ACCEPT"
+hands_over = ["requirements"]
+code = ["gate_checks"]
+
+[[steps]]
+id = "1-design"
+label = "Design"
+work = ["design", "design_check", "review_primed", "review_unprimed", "adjudicator"]
+takes = ["charter", "requirements"]
+makes = ["design"]
+files = ["docs/design.md", "factory-build.json"]
+checks = ["design_check"]
+judged = ["design", "design_check"]
+verdict = "ACCEPT"
+hands_over = ["design"]
+code = ["gate_checks", "on_accept"]                     # on_accept freezes the build files
+
+[[steps]]
+id = "2-tests"
+label = "Tests"
+work = ["tests", "red_check", "review_primed", "review_unprimed", "adjudicator"]
+takes = ["charter", "requirements", "design"]
+makes = ["test_suite"]
+checks = ["red_check"]
+judged = ["test_suite", "red_check"]
+verdict = "ACCEPT"
+hands_over = ["test_suite", "red_check"]
+code = ["gate_checks", "on_accept"]                     # on_accept freezes the tests
+
+[[steps]]
+id = "3-build"
+label = "Build"
+work = ["implement", "green_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+may_add = ["focus_check"]
+takes = ["charter", "requirements", "design", "test_suite", "red_check"]
+makes = ["implementation"]
+files = ["docs/screens/*"]
+checks = ["green_check"]
+judged = ["implementation", "green_check"]
+verdict = "ACCEPT"
+hands_over = ["implementation"]
+limits = { fix_rounds = 6 }
+code = ["gate_checks", "stage_plan_for", "advance_build", "raise_conflicts"]   # the next work package, or the check
+
+[[steps]]
+id = "4-verify"
+label = "Verify"
+work = ["verify_check", "verify", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+takes = ["charter", "requirements", "design", "red_check"]
+makes = ["verification"]
+files = ["docs/verification.md"]
+checks = ["verify_check"]
+judged = ["verification", "verify_check"]
+verdict = "ACCEPT"
+hands_over = ["verification", "verify_check"]
+code = ["gate_checks"]
+
+[[steps]]
+id = "5-release"
+label = "Release"
+work = ["release", "release_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+takes = ["charter", "requirements", "design", "red_check", "verification", "verify_check"]
+makes = ["release"]
+files = ["README.md", "CHANGELOG.md", "docs/operations.md"]
+checks = ["release_check"]
+judged = ["release", "release_check"]
+verdict = "ACCEPT"
+hands_over = ["release"]
+code = ["gate_checks"]
+
+# ---- ways back: `to` is an earlier step. Without `to` it is a small round in the same step ----
+
+[[back]]
+from = ["lab", "1-design", "2-tests", "3-build", "4-verify", "5-release"]
+by = ["adjudicator"]
+when = "the adjudicator says REVISE and this step can repair it: the whole step again"
+limit = "review_rounds"
+code = "new_round"
+
+[[back]]
+from = ["0-requirements"]
+by = ["adjudicator"]
+when = "the adjudicator says REVISE"
+work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+limit = "review_rounds"
+code = "new_round"
+
+[[back]]
+from = ["0-requirements"]
+by = ["req_check"]
+when = "the program check of the requirements fails"
+work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+limit = "fix_rounds"
+code = "new_round"
+
+[[back]]
+from = ["1-design", "2-tests", "4-verify", "5-release"]
+by = ["design_check", "red_check", "verify_check", "release_check"]
+when = "the program check fails and this step owns the defect"
+limit = "fix_rounds"
+code = "new_round"
+
+[[back]]
+from = ["3-build"]
+by = ["green_check", "focus_check"]
+when = "a build check fails: only the implementer works and only the failed tests run, then the full suite"
+work = ["implement", "focus_check", "green_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+limit = "fix_rounds"
+code = "new_round"
+
+[[back]]
+from = ["1-design", "2-tests", "3-build", "4-verify", "5-release"]
+to = "0-requirements"
+by = ["adjudicator", "implement", "owner"]
+when = "a requirement is wrong, or the owner changes the task"
+work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+limit = "reopens"
+code = "reopen"
+
+[[back]]
+from = ["2-tests", "3-build", "4-verify", "5-release"]
+to = "1-design"
+by = ["adjudicator", "implement", "red_check", "green_check", "focus_check", "verify_check", "release_check", "owner"]
+when = "the design is wrong or does not cover a requirement"
+limit = "reopens"
+code = "reopen"
+
+[[back]]
+from = ["3-build", "4-verify", "5-release"]
+to = "2-tests"
+by = ["adjudicator", "implement", "green_check", "focus_check", "verify_check", "release_check", "owner"]
+when = "a test is wrong, missing, skipped or gives two results on the same code"
+limit = "reopens"
+code = "reopen"
+
+[[back]]
+from = ["4-verify", "5-release"]
+to = "3-build"
+by = ["adjudicator", "verify", "verify_check", "release_check", "owner"]
+when = "the product has a defect"
+limit = "reopens"
+code = "reopen"
+
+[[back]]
+from = ["4-verify", "5-release"]
+to = "3-build"
+by = ["owner"]
+when = "the project hangs and the owner sets the failing requirements aside: the full check and the reviews run again"
+work = ["green_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+code = "apply_answer"
+
+[[back]]
+from = ["4-verify", "5-release"]
+to = "4-verify"
+by = ["owner"]
+when = "the project hangs and the owner goes back to the last working version"
+code = "apply_answer"
+
+# ---- questions of this team. `judges`: a panel of AI judges may answer, up to the importance the owner has set for the lab.
+# Without it, or above that importance, the owner answers. The core asks some more for every team (docs/TEAMS.md) ----
+
+[[questions]]
+id = "hip"
+when = "an agent needs a decision that is not its own"
+judges = true
+code = "ingest"
+
+[[questions]]
+id = "round_limit"
+when = "a step has used its rounds or its returns"
+judges = true
+code = "new_round"
+
+[[questions]]
+id = "stuck"
+when = "the same failure is still there after several repairs, or comes back again and again"
+judges = true
+code = "stuck_point"
+
+[[questions]]
+id = "design_conflict"
+from = ["3-build"]
+when = "requirements, design and tests cannot all be met"
+judges = true
+code = "raise_conflicts"
+
+[[questions]]
+id = "incomplete_review"
+when = "a reviewer could not finish its review twice"
+judges = true
+code = "ingest"
+
+[[questions]]
+id = "trace_infra"
+when = "the tool that writes the list of requirements and tests fails for a reason no agent can repair"
+code = "ingest"
+
+[[questions]]
+id = "hang"
+when = "too many checks without a working version, or the money limit is reached: all work of the project has stopped"
+
+# ---- who works: a prompt (an agent) or a program (a function in pack.py) ----
+
+[roles.verify]
+as = "verifier"
+prompt = "prompts/verify.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["docs/verification.md"]
+records = ["verification"]
+
+[roles.adjudicator]
+as = "adjudicator"
+reviews = true
+prompt = "prompts/adjudicator.md"
+tools = ["Read"]
+records = ["verdict"]
+read_limited = true
+
+[roles.intake]
+as = "lab_head"
+prompt = "prompts/intake.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+writes = ["cards/*.md"]
+records = ["card"]
+
+[roles.survey]
+as = "runner"
+program = "survey_task"
+writes = ["docs/context/*", "docs/sdoc/grammar.sgra"]
+records = ["survey"]
+
+[roles.requirements]
+as = "req_author"
+prompt = "prompts/requirements.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+writes = ["docs/sdoc/requirements.sdoc"]
+records = ["requirements"]
+
+[roles.req_check]
+as = "runner"
+program = "req_check_task"
+records = ["req_check"]
+
+[roles.design]
+as = "designer"
+prompt = "prompts/design.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+writes = ["docs/design.md", "factory-build.json", "package.json", "*/package.json", "*/*/package.json", "tsconfig*.json", "*/tsconfig*.json", "*/*/tsconfig*.json", "pyproject.toml", "*/pyproject.toml", ".gitignore", "*/.gitignore"]
+records = ["design"]
+
+[roles.design_check]
+as = "runner"
+program = "design_check_task"
+writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*"]
+records = ["design_check"]
+
+[roles.tests]
+as = "test_author"
+prompt = "prompts/tests.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+records = ["test_suite"]
+write_limited = true
+
+[roles.red_check]
+as = "runner"
+program = "red_check_task"
+writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*"]
+records = ["red_check"]
+
+[roles.implement]
+as = "implementer"
+prompt = "prompts/implement.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+records = ["implementation"]
+write_limited = true
+once_per = "work package"
+
+[roles.focus_check]
+as = "runner"
+program = "focus_check_task"
+writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock"]
+records = ["focus_check"]
+
+[roles.green_check]
+as = "runner"
+program = "green_check_task"
+writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*", "docs/screens/*"]
+records = ["green_check"]
+
+[roles.verify_check]
+as = "runner"
+program = "verify_check_task"
+writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*", "docs/screens/*"]
+records = ["verify_check"]
+
+[roles.release]
+as = "release_author"
+prompt = "prompts/release.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+writes = ["README.md", "CHANGELOG.md", "docs/operations.md", "deploy/**"]
+records = ["release"]
+
+[roles.release_check]
+as = "runner"
+program = "release_check_task"
+writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*", "docs/screens/*"]
+records = ["release_check"]
+
+[roles.review_primed]
+as = "reviewer"
+reviews = true
+prompt = "prompts/review_primed.md"
+tools = ["Read", "Glob", "Grep"]
+records = ["review"]
+
+[roles.review_unprimed]
+as = "reviewer"
+reviews = true
+prompt = "prompts/review_unprimed.md"
+tools = ["Read"]
+records = ["review"]
+read_limited = true
+
+[roles.review_ux]
+as = "ux_reviewer"
+reviews = true
+prompt = "prompts/review_ux.md"
+tools = ["Read", "Glob", "Grep"]
+records = ["review"]

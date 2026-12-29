@@ -1,0 +1,565 @@
+# The research team in the standard form (docs/TEAMS.md). tests/test_teams.py compares most of it with pack.py.
+name = "research"
+purpose = "Answer one question with open data and write a report in which every number and source can be traced."
+modes = ["exploratory", "confirmatory"]
+ends = { exploratory = "reported", confirmatory = "released" }
+starts_with = ["charter"]
+shared_prompt = "prompts/common.md"
+
+# ---- limits ----
+
+[limits.fix_rounds]
+meaning = "new attempts for the author of failed work, for each entry into a step. Then the work is held and the owner is asked"
+exploratory = 4
+confirmatory = 2
+
+[limits.revise]
+meaning = "REVISE verdicts in one step since the last ACCEPT. Then the owner is asked"
+exploratory = 6
+confirmatory = 2
+
+[limits.lab_head_rounds]
+meaning = "rounds the lab head may plan in one lab or project. Then the owner is asked"
+exploratory = 15
+confirmatory = 5
+
+[limits.projects_at_once]
+meaning = "open exploratory projects of one lab"
+value = 8
+
+# ---- the lab: finds questions and hands them out as cards ----
+
+[lab]
+may_add = ["scout", "fetch_docs", "verify", "synthesize", "critic", "novelty", "lab_head"]   # the lab head picks and orders them
+takes = ["charter"]
+makes = ["card", "verdict", "shortlist"]
+files = ["cards/*.md"]
+owner = "picks the cards for confirmatory projects. The lab head approves the exploratory ones"
+hands_over = ["card"]
+code = ["spawn_candidates", "carried_conditions", "on_spawn"]
+
+# ---- the steps of a project ----
+
+[[steps]]
+id = "0-question"
+label = "Question"
+work = ["critic"]
+may_add = ["synthesize", "verify", "scout", "lab_head"]
+takes = ["charter", "card"]
+makes = ["card"]
+judged = ["card"]
+verdict = "ACCEPT"
+hands_over = ["card"]
+[steps.mode.confirmatory]
+verdict = ""
+owner = "signs the question"
+
+[[steps]]
+id = "1-novelty"
+label = "Novelty"
+work = ["novelty", "critic"]
+may_add = ["verify", "scout", "synthesize", "lab_head"]
+takes = ["charter", "card"]
+makes = ["novelty"]
+files = ["notes/novelty/*.md"]
+judged = ["novelty"]
+verdict = "ACCEPT"
+hands_over = ["novelty"]
+
+[[steps]]
+id = "2-data"
+label = "Data"
+work = ["data_plan", "fetch", "data_units", "split", "memorisation", "critic"]
+may_add = ["verify", "synthesize", "lab_head"]
+takes = ["charter", "card", "novelty"]
+makes = ["dataset", "split"]
+files = ["data/plans/*.md", "data/docs/**", "data/catalogue/*"]
+judged = ["data_plan", "dataset", "data_units", "split", "memorisation"]
+verdict = "ACCEPT"
+hands_over = ["data_plan", "dataset", "data_units", "split", "memorisation"]
+
+[[steps]]
+id = "3-design"
+label = "Design"
+work = ["analysis_plan", "critic"]
+may_add = ["verify", "lab_head"]
+takes = ["charter", "card", "data_plan", "dataset", "data_units", "split", "memorisation"]
+makes = ["plan"]
+files = ["analysis/plan.md", "analysis/vocabulary.csv"]
+judged = ["plan", "amendment", "analysis_script", "simulation"]
+verdict = "ACCEPT"
+hands_over = ["plan"]
+[steps.mode.confirmatory]
+work = ["analysis_plan", "analysis_script", "simulate", "critic"]
+makes = ["plan", "simulation"]
+files = ["analysis/plan.md", "analysis/vocabulary.csv", "analysis/main.py", "analysis/simulate.py"]
+checks = ["simulation"]
+owner = "signs the plan, the scripts and the held-back data, before any result exists"
+hands_over = ["plan", "analysis_script", "simulation"]
+code = ["signable", "holdout_keys", "simulation_mismatch"]
+
+[[steps]]
+id = "4-access"
+label = "Access"
+work = ["access"]
+may_add = ["lab_head"]
+takes = ["card", "split"]
+makes = ["access"]
+files = ["data/catalogue/*"]
+judged = ["access"]
+hands_over = ["access"]
+
+[[steps]]
+id = "5-analysis"
+label = "Analysis"
+work = ["analysis_script", "run_script", "critic_rederive", "run_rederive", "critic"]
+may_add = ["explore_scan", "lab_head"]
+takes = ["charter", "card", "dataset", "split", "plan", "access"]
+makes = ["result", "rederivation"]
+files = ["analysis/*.py", "reviews/*/rederive.py"]
+carried_checks = ["rederivation"]        # numbers that do not match go on, each with a mark
+judged = ["result", "rederivation"]
+verdict = "ACCEPT"
+hands_over = ["analysis_script", "result", "rederivation"]
+code = ["gate_checks", "carried_missing"]
+[steps.mode.confirmatory]
+work = ["run_script", "critic_rederive", "run_rederive", "critic"]
+may_add = ["lab_head"]
+takes = ["charter", "card", "dataset", "split", "plan", "analysis_script", "simulation", "access"]
+files = ["reviews/*/rederive.py"]
+carried_checks = []
+checks = ["rederivation"]                # every number must match
+hands_over = ["result", "rederivation"]
+code = ["gate_checks", "confirm_gate_checks"]
+
+[[steps]]
+id = "6-claims"
+label = "Claims"
+work = ["interpret", "critic"]
+may_add = ["lab_head"]
+takes = ["charter", "card", "split", "plan", "result", "rederivation"]
+makes = ["claim"]
+files = ["analysis/claims/*.md"]
+judged = ["claim"]
+verdict = "ACCEPT"
+hands_over = ["claim"]
+
+[[steps]]
+id = "7-verification"
+label = "Verify"
+work = ["converge", "critic"]
+may_add = ["lab_head"]
+takes = ["charter", "card", "split", "plan", "result", "rederivation", "claim"]
+makes = ["convergence"]
+files = ["analysis/claims/*.md"]
+judged = ["convergence"]
+verdict = "ACCEPT"
+hands_over = ["convergence"]
+[steps.mode.confirmatory]
+code = ["confirm_gate_checks"]           # the second implementation also matches on the held-back data
+
+[[steps]]
+id = "8-writing"
+label = "Write"
+work = ["write_report", "build_report"]
+may_add = ["lab_head"]
+takes = ["charter", "card", "dataset", "memorisation", "plan", "analysis_script", "access", "result", "rederivation", "claim", "convergence"]
+makes = ["report"]
+files = ["analysis/report.md", "report/report.md"]
+judged = ["report"]
+hands_over = ["report"]
+code = ["gate_checks"]
+
+[[steps]]
+id = "9-paper-review"
+label = "Review"
+work = ["panel_primed", "panel_unprimed", "adjudicator"]
+may_add = ["lab_head"]
+takes = ["charter", "card", "report"]
+verdict = "ACCEPT"
+code = ["gate_checks"]
+
+[[steps]]
+id = "10-release"
+label = "Release"
+modes = ["confirmatory"]
+takes = ["report"]
+owner = "signs the release"
+code = ["signable"]
+
+[[steps]]
+id = "11-after"
+label = "After"
+modes = ["confirmatory"]
+work = ["after"]
+makes = ["after"]
+files = ["report/release.md"]
+code = ["confirm_gate_checks", "release_context"]
+
+# ---- ways back: `to` is an earlier step. Without `to` it is a small round in the same step ----
+
+[[back]]
+from = ["0-question", "1-novelty", "2-data", "3-design", "5-analysis", "6-claims", "7-verification"]
+by = ["critic"]
+when = "the critic says REVISE or REJECT: the lab head plans another round, or drops the project"
+work = ["lab_head"]
+limit = "revise"
+code = "ingest"
+
+[[back]]
+from = ["lab", "0-question", "1-novelty", "2-data", "3-design", "4-access", "5-analysis", "6-claims", "7-verification", "8-writing", "9-paper-review"]
+by = ["lab_head"]
+when = "the lab head wants more work, from the list of this step"
+limit = "lab_head_rounds"
+code = "plan_next"
+
+[[back]]
+from = ["2-data"]
+by = ["fetch"]
+when = "the planned data cannot be fetched"
+work = ["data_plan", "fetch", "data_units", "split", "memorisation", "critic"]
+limit = "fix_rounds"
+code = "on_check_failure"
+
+[[back]]
+from = ["2-data"]
+by = ["split"]
+when = "the data cannot be read or split as described"
+work = ["data_units", "split", "memorisation", "critic"]
+limit = "fix_rounds"
+code = "on_check_failure"
+
+[[back]]
+from = ["3-design"]
+modes = ["confirmatory"]
+by = ["simulate"]
+when = "the simulation of the plan fails"
+work = ["analysis_script", "simulate", "critic"]
+limit = "fix_rounds"
+code = "on_check_failure"
+
+[[back]]
+from = ["5-analysis"]
+modes = ["exploratory"]
+by = ["run_script"]
+when = "the analysis script fails"
+work = ["analysis_script", "run_script", "critic_rederive", "run_rederive", "critic"]
+limit = "fix_rounds"
+code = "on_check_failure"
+
+[[back]]
+from = ["5-analysis"]
+modes = ["exploratory"]
+by = ["run_rederive"]
+when = "the second implementation fails"
+work = ["critic_rederive", "run_rederive", "critic"]
+limit = "fix_rounds"
+code = "on_check_failure"
+
+[[back]]
+from = ["8-writing"]
+by = ["build_report"]
+when = "the draft breaks a rule of the report"
+work = ["write_report", "build_report"]
+limit = "fix_rounds"
+code = "on_check_failure"
+
+[[back]]
+from = ["9-paper-review"]
+to = "8-writing"
+by = ["adjudicator"]
+when = "the paper review says REVISE"
+work = ["write_report", "build_report"]
+limit = "revise"
+code = "send_back_to_writing"
+
+[[back]]
+from = ["9-paper-review"]
+to = "5-analysis"
+modes = ["exploratory"]
+by = ["owner"]
+when = "the paper review needs new numbers"
+work = ["analysis_script", "run_script", "run_rederive", "critic"]
+code = "send_back_to_analysis"
+
+[[back]]
+from = ["5-analysis"]
+to = "3-design"
+modes = ["exploratory"]
+by = ["owner"]
+when = "the plan itself must change, or the data cannot give its main number"
+work = ["analysis_plan", "critic"]
+code = "send_back_to_design"
+
+# ---- questions this team asks the owner. The core asks some more for every team (docs/TEAMS.md) ----
+
+[[questions]]
+id = "pick_candidate"
+from = ["lab"]
+when = "the lab head marks a card as ready for a confirmatory project"
+code = "ingest"
+
+[[questions]]
+id = "lab_head_wait"
+when = "the lab head needs a decision it may not take itself"
+code = "plan_next"
+
+[[questions]]
+id = "round_limit"
+when = "the lab head has used its rounds"
+code = "round_limit_point"
+
+[[questions]]
+id = "revise_limit"
+when = "the critic or the paper review said REVISE too often in one step"
+code = "revise_limit"
+
+[[questions]]
+id = "not_estimable_primary"
+from = ["5-analysis"]
+when = "the data cannot give the main number of the plan"
+code = "on_check_failure"
+
+[[questions]]
+id = "carried_primary"
+from = ["5-analysis"]
+modes = ["exploratory"]
+when = "the main number differs between the two scripts"
+code = "write_tags"
+
+[[questions]]
+id = "confirm_release"
+from = ["4-access"]
+modes = ["confirmatory"]
+when = "the held-back data could not be opened, because a signature or a file does not fit"
+code = "ingest"
+
+[[questions]]
+id = "confirm_mismatch"
+from = ["5-analysis"]
+modes = ["confirmatory"]
+when = "the second script does not give the same numbers on the held-back data"
+code = "ingest"
+
+[[questions]]
+id = "meta_auditor"
+when = "the audit of the factory's own rules proposes to loosen a check"
+code = "ingest"
+
+# ---- who works: a prompt (an agent) or a program (a function in pack.py) ----
+
+[roles.scout]
+as = "scout"
+prompt = "prompts/scout.md"
+tools = ["WebSearch", "WebFetch", "Read", "Write", "Glob"]
+writes = ["notes/scout/*.md"]
+records = ["scout"]
+
+[roles.fetch_docs]
+as = "runner"
+program = "fetch_docs_task"
+writes = ["data/docs/**", "data/catalogue/*"]
+records = ["dataset_docs", "dataset"]
+
+[roles.verify]
+as = "verifier"
+prompt = "prompts/verify.md"
+tools = ["WebSearch", "WebFetch", "Read", "Write", "Glob"]
+writes = ["notes/verify/*.md"]
+records = ["verify"]
+
+[roles.synthesize]
+as = "synthesizer"
+prompt = "prompts/synthesize.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["cards/*.md"]
+records = ["card"]
+
+[roles.critic]
+as = "critic"
+reviews = true
+prompt = "prompts/critic.md"
+tools = ["Read", "Glob", "Grep"]
+records = ["verdict"]
+
+[roles.lab_head]
+as = "lab_head"
+prompt = "prompts/lab_head.md"
+tools = ["Read", "Glob", "Grep"]
+records = ["shortlist"]
+
+[roles.novelty]
+as = "novelty_searcher"
+prompt = "prompts/novelty.md"
+tools = ["WebSearch", "WebFetch", "Read", "Write", "Glob"]
+writes = ["notes/novelty/*.md"]
+records = ["novelty"]
+
+[roles.data_plan]
+as = "data_engineer"
+prompt = "prompts/data_plan.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["data/plans/*.md"]
+records = ["data_plan"]
+
+[roles.fetch]
+as = "runner"
+program = "fetch_task"
+writes = ["data/docs/**", "data/catalogue/*"]
+records = ["dataset"]
+
+[roles.data_units]
+as = "data_engineer"
+prompt = "prompts/data_units.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["data/plans/*.md"]
+records = ["data_units"]
+
+[roles.split]
+as = "runner"
+program = "split_task"
+writes = ["data/docs/**", "data/catalogue/*"]
+records = ["split"]
+
+[roles.memorisation]
+as = "memorisation_checker"
+prompt = "prompts/memorisation.md"
+records = ["memorisation"]
+
+[roles.analysis_plan]
+as = "analyst"
+prompt = "prompts/analysis_plan.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["analysis/plan.md", "analysis/vocabulary.csv"]
+records = ["plan"]
+read_limited = true
+
+[roles.analysis_script]
+as = "analyst"
+prompt = "prompts/analysis_script.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+writes = ["analysis/*.py", "analysis/vocabulary.csv"]
+records = ["analysis_script"]
+read_limited = true
+
+[roles.simulate]
+as = "runner"
+program = "simulate_task"
+records = ["simulation"]
+
+[roles.access]
+as = "runner"
+program = "access_task"
+writes = ["data/catalogue/*"]
+records = ["access"]
+
+[roles.explore_scan]
+as = "explorer"
+prompt = "prompts/explore_scan.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+writes = ["analysis/explore/*.py", "analysis/vocabulary.csv"]
+records = ["explore_scan"]
+
+[roles.run_script]
+as = "runner"
+program = "run_script_task"
+records = ["result"]
+
+[roles.gpu_script]                      # never planned by a step: only the owner asks for it (docs/RENTED-GPU.md)
+as = "runner"
+program = "gpu_script_task"
+outside = "the owner asks for it with `factory gpu request`"
+records = ["gpu_result"]
+
+[roles.critic_rederive]
+as = "critic"
+prompt = "prompts/critic_rederive.md"
+tools = ["Read", "Write"]
+writes = ["reviews/*/rederive.py"]
+records = ["rederive_script"]
+read_limited = true
+
+[roles.run_rederive]
+as = "runner"
+program = "run_rederive_task"
+records = ["rederivation"]
+
+[roles.interpret]
+as = "interpreter"
+prompt = "prompts/interpret.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["analysis/claims/*.md"]
+records = ["claim"]
+
+[roles.converge]
+as = "convergence"
+prompt = "prompts/converge.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["analysis/claims/*.md"]
+records = ["convergence"]
+
+[roles.write_report]
+as = "writer"
+prompt = "prompts/write_report.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+writes = ["analysis/report.md"]
+records = ["report_draft"]
+
+[roles.build_report]
+as = "runner"
+program = "build_report_task"
+writes = ["report/*"]
+records = ["report"]
+
+[roles.panel_primed]
+as = "reviewer_primed"
+reviews = true
+prompt = "prompts/panel_primed.md"
+tools = ["Read", "Glob", "Grep"]
+records = ["review"]
+
+[roles.panel_unprimed]
+as = "reviewer_unprimed"
+reviews = true
+prompt = "prompts/panel_unprimed.md"
+tools = ["Read"]
+records = ["review"]
+read_limited = true
+
+[roles.adjudicator]
+as = "adjudicator"
+reviews = true
+prompt = "prompts/adjudicator.md"
+tools = ["Read"]
+records = ["verdict"]
+read_limited = true
+
+[roles.after]
+as = "runner"
+program = "after_task"
+writes = ["report/release.md"]
+records = ["after"]
+
+[roles.amend]
+as = "designer"
+prompt = "prompts/amend.md"
+tools = ["Read", "Write", "Edit", "Glob", "Grep"]
+writes = ["docs/*.md"]
+records = ["amendment"]
+outside = "called by hand to change a document"
+
+[roles.synthesize_line]
+as = "synthesis"
+prompt = "prompts/synthesize_line.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["lines/*.md"]
+records = ["line_synthesis"]
+outside = "called by hand in a lab: what several reported projects say together"
+
+[roles.meta_audit]
+as = "meta_auditor"
+prompt = "prompts/meta_audit.md"
+tools = ["Read", "Write", "Glob", "Grep"]
+writes = ["proposals/*.md"]
+records = ["proposal"]
+outside = "called by the factory after repeated trouble: proposes changes to its rules"
