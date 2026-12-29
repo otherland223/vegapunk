@@ -26,14 +26,14 @@ Every team of AI agents needs the same things: a queue, safe places to work, che
 
 It runs on your own Linux machine. Today every agent is a run of [Claude Code](https://code.claude.com/docs/en/overview). That is not the aim: [other harnesses and models are planned](#roadmap).
 
-You give a team a short text, the *charter*. A web page shows the factory as a house and what waits for you. Each floor is a lab, each room is a stage, and the desk at the top is yours.
+You give a team a short text, the *charter*. A web page shows what waits for you and at which stage each project stands.
 
 <p align="center">
 <picture>
-<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-house-phone-dark.png">
-<source media="(max-width: 600px)" srcset="assets/page-house-phone-light.png">
-<source media="(prefers-color-scheme: dark)" srcset="assets/page-house-dark.png">
-<img src="assets/page-house-light.png" width="820" alt="The house of the demo: a drawing of the whole factory. Each of five labs has a floor, and each stage of the work is a room. Projects stand in the room of their stage. Lines lead from ten projects to the desk of the owner at the top: five wait for an answer, five are being worked on.">
+<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-overview-phone-dark.png">
+<source media="(max-width: 600px)" srcset="assets/page-overview-phone-light.png">
+<source media="(prefers-color-scheme: dark)" srcset="assets/page-overview-dark.png">
+<img src="assets/page-overview-light.png" width="900" alt="The start page of the demo. On the left, six questions wait for the owner, sorted by risk level, and the first is open: two tests of a booking page still fail, with the choices below. On the right, five labs in five colours. Each project is a line that ends in the stage where it stands, with its state and its cost.">
 </picture>
 </p>
 <p align="center"><sub>From the demo. All projects are invented.</sub></p>
@@ -71,7 +71,7 @@ The page of a lab shows who does what, what is checked, and when you are asked:
 <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-plan-phone-dark.png">
 <source media="(max-width: 600px)" srcset="assets/page-plan-phone-light.png">
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-plan-dark.png">
-<img src="assets/page-plan-light.png" width="900" alt="The plan of a software lab, stage by stage, starting with requirements and design. Each stage says who does the work, which program check must pass and to which earlier stages the work can go back. Projects stand at their stage: at design, a project for a shop stock list ended early.">
+<img src="assets/page-plan-light.png" width="900" alt="The plan of a software lab with its six stages, from requirements to release. A booking page stands at build and waits for the owner. Below stand who works at each stage, which program check must pass and to which earlier stages the work can go back. Two projects are released, one ended early at design.">
 </picture>
 </p>
 
@@ -112,7 +112,7 @@ The program raises a level that is too low for the kind of question, and never l
 <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-question-phone-dark.png">
 <source media="(max-width: 600px)" srcset="assets/page-question-phone-light.png">
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-question-dark.png">
-<img src="assets/page-question-light.png" width="760" alt="A question of the demo. Two tests still fail after two repairs: two members can book the same court in the same second, and the second one is not told. The answers stand below with what each does. The first is one more round of repairs, which is recommended. The next is to go back to the tests.">
+<img src="assets/page-question-light.png" width="760" alt="A question of the demo, about a booking page for a sports club. 63 of 65 tests pass. Two still fail: two members can book the same court in the same second, and the second one is not told. The risk level is 3 of 4, costly to undo. One more round of repairs is recommended.">
 </picture>
 </p>
 
@@ -172,4 +172,4 @@ Planned, without dates. None of it exists today.
 
 One person set the goals, made the decisions and tested. AI agents (Claude Code) wrote the code, the requirements and this page.
 
-Licence: [MIT](LICENSE). The control plane brings a copy of Mermaid with [its own MIT licence](cp/static/vendor/MERMAID-LICENSE.txt) and the fonts [Bricolage Grotesque](cp/static/fonts/bricolage-grotesque-OFL.txt) and [Space Grotesk](cp/static/fonts/space-grotesk-OFL.txt), Open Font License.
+Licence: [MIT](LICENSE). The control plane brings a copy of Mermaid with [its own MIT licence](cp/static/vendor/MERMAID-LICENSE.txt) and the font [Bricolage Grotesque](cp/static/fonts/bricolage-grotesque-OFL.txt), Open Font License.
