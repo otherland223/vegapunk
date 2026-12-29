@@ -5,7 +5,10 @@
 This page follows `REQ-002` of the invented product Tool Shelf: **a tool that is already lent is refused.** Each step is one link. You can open every file.
 
 <p align="center">
-<img src="../../assets/trace-req-002.svg" width="900" alt="How the documents of REQ-002 are linked. The components, the two work packages, the test cases and the verdict each point to the requirement they serve. Test case TC-0005 also points to work package WP-01.">
+<picture>
+<source media="(max-width: 600px)" srcset="../../assets/trace-req-002-phone.svg">
+<img src="../../assets/trace-req-002.svg" width="900" alt="Three things point to the requirement REQ-002, a tool that is already lent is refused. The design: two components and two work packages, Shelf and HTTP server. The tests: TC-0002 and TC-0005, both passed. The verdict: VR-REQ-002, verified. TC-0005 also points to the work package Shelf.">
+</picture>
 </p>
 
 An arrow means "belongs to". Every link points back to what it serves, so the requirement does not change when something is added below it.
