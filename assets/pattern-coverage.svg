@@ -1,81 +1,264 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 818" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 746" width="900" height="746" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
 <title id="title">Which factory patterns Vegapunk covers</title>
-<desc id="desc">All 45 patterns in nine groups. 18 are covered, 13 partly, 3 left out on purpose and 11 missing. Most covered ones are in the groups Check, Run agents, Plan and split, and Isolate. Most missing ones are in the group Learn and scale.</desc>
+<desc id="desc">51 patterns in nine groups: 20 covered, 17 partly, 2 left out on purpose and 12 missing. The group Check has the most covered ones, 6 of 10. The fewest are in Learn and scale, 0 of 6, and in Merge and release, 1 of 6.</desc>
 <style>
-text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:#1c2866}
-.bg{fill:#f7ebd6}
-.c{fill:#14d07a;stroke:#1c2866;stroke-width:2}.p{fill:#ffb02e;stroke:#1c2866;stroke-width:2}
-.o{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.m{fill:#fffaf0;stroke:#b81548;stroke-width:2.5;stroke-dasharray:7 5}
-.g{fill:none;stroke:#1c2866;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.gf{fill:#1c2866}.gm{fill:none;stroke:#b81548;stroke-width:2.2;stroke-linecap:round}
-.h{font-size:18px;font-weight:700}.n{font-size:13.5px;font-weight:600}.d{fill:#1c2866}.big{font-size:26px;font-weight:700}.l{font-size:15px;font-weight:600}
-@media (prefers-color-scheme:dark){
-text{fill:#eceef0}.bg{fill:#101215}.c,.p{stroke:#101215}.o{fill:#1d2126;stroke:#a1a9b1}.m{fill:#16191d;stroke:#ff8566}
-.d{fill:#16191d}.go{stroke:#eceef0}.gm{stroke:#ff8566}.g.k,.gf{stroke:#16191d}.gf{fill:#16191d;stroke:none}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<defs>
-<g id="sc"><path class="g k" d="M-6,0 L-2,5 L6,-5"/></g>
-<g id="sp"><circle class="g k" r="6"/><path class="gf" d="M0,-6 A6,6 0 0 0 0,6 Z"/></g>
-<g id="so"><circle class="g go" r="6"/><path class="g go" d="M-4,4 L4,-4"/></g>
-<g id="sm"><path class="gm" d="M-5,-5 L5,5 M5,-5 L-5,5"/></g>
-</defs>
-<rect class="bg" width="900" height="818"/>
-<g transform="translate(18,22)"><rect class="c" width="38" height="38"/><use href="#sc" x="19" y="19"/><text class="big" x="50" y="28">18</text><text class="l" x="88" y="26">covered</text></g>
-<g transform="translate(200,22)"><rect class="p" width="38" height="38"/><use href="#sp" x="19" y="19"/><text class="big" x="50" y="28">13</text><text class="l" x="88" y="26">partly</text></g>
-<g transform="translate(366,22)"><rect class="o" width="38" height="38"/><use href="#so" x="19" y="19"/><text class="big" x="50" y="28">3</text><text class="l" x="72" y="26">left out on purpose</text></g>
-<g transform="translate(614,22)"><rect class="m" width="38" height="38"/><use href="#sm" x="19" y="19"/><text class="big" x="50" y="28">11</text><text class="l" x="88" y="26">missing</text></g>
-<text class="h" x="18" y="117" style="font-size:16.5px">Take in work</text>
-<g transform="translate(178,88)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Written</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">goal</text></g>
-<g transform="translate(320,88)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Trackers</text><text class="n" x="28" y="36.5" style="font-size:12.5px">and chat</text></g>
-<g transform="translate(462,88)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Schedule</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">or event</text></g>
-<g transform="translate(604,88)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Agents</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">propose work</text></g>
-<text class="h" x="18" y="180" style="font-size:16.5px">Plan and split</text>
-<g transform="translate(178,151)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Planner and</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">workers</text></g>
-<g transform="translate(320,151)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Path fixed</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">in code</text></g>
-<g transform="translate(462,151)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Several tries,</text><text class="n" x="28" y="36.5" style="font-size:12.5px">keep the best</text></g>
-<text class="h" x="18" y="243" style="font-size:16.5px">Run agents</text>
-<g transform="translate(178,214)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Queue that</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">survives a crash</text></g>
-<g transform="translate(320,214)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">New agent</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">for each task</text></g>
-<g transform="translate(462,214)"><rect class="o" width="136" height="46"/><use href="#so" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Many agents in</text><text class="n" x="28" y="36.5" style="font-size:12.5px">one project</text></g>
-<g transform="translate(604,214)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Choice of</text><text class="n" x="28" y="36.5" style="font-size:12.5px">models</text></g>
-<g transform="translate(746,214)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Teams that</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">plug in</text></g>
-<g transform="translate(178,267)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Library of</text><text class="n" x="28" y="36.5" style="font-size:12.5px">teams</text></g>
-<text class="h" x="18" y="359" style="font-size:16.5px">Isolate</text>
-<g transform="translate(178,330)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Own copy</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">of the files</text></g>
-<g transform="translate(320,330)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Agent in a</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">closed box</text></g>
-<g transform="translate(462,330)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Few rights,</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">always checked</text></g>
-<g transform="translate(604,330)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Secrets and</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">network closed</text></g>
-<text class="h" x="18" y="422" style="font-size:16.5px">Check</text>
-<g transform="translate(178,393)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Programs</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">decide first</text></g>
-<g transform="translate(320,393)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Checks before</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">the work</text></g>
-<g transform="translate(462,393)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Tests hidden</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">from builder</text></g>
-<g transform="translate(604,393)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Separate</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">reviewer</text></g>
-<g transform="translate(746,393)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Reviewers</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">are tested</text></g>
-<g transform="translate(178,446)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Repairs with</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">a limit</text></g>
-<g transform="translate(320,446)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Product used</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">like a user</text></g>
-<g transform="translate(462,446)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Copies of</text><text class="n" x="28" y="36.5" style="font-size:12.5px">services</text></g>
-<g transform="translate(604,446)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Claims linked</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">to proof</text></g>
-<text class="h" x="18" y="538" style="font-size:16.5px">Ask a human</text>
-<g transform="translate(178,509)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Approval at</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">set points</text></g>
-<g transform="translate(320,509)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Help when</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">stuck</text></g>
-<g transform="translate(462,509)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Risk decides</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">who looks</text></g>
-<g transform="translate(604,509)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Talk to a</text><text class="n" x="28" y="36.5" style="font-size:12.5px">running agent</text></g>
-<g transform="translate(746,509)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Reach you</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">where you are</text></g>
-<text class="h" x="18" y="601" style="font-size:16.5px">Merge and release</text>
-<g transform="translate(178,572)"><rect class="o" width="136" height="46"/><use href="#so" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Pull request</text><text class="n" x="28" y="36.5" style="font-size:12.5px">and your CI</text></g>
-<g transform="translate(320,572)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">One place</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">that merges</text></g>
-<g transform="translate(462,572)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Merge without</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">a human</text></g>
-<g transform="translate(604,572)"><rect class="o" width="136" height="46"/><use href="#so" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Release in</text><text class="n" x="28" y="36.5" style="font-size:12.5px">small steps</text></g>
-<g transform="translate(746,572)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Signals from</text><text class="n" x="28" y="36.5" style="font-size:12.5px">production</text></g>
-<text class="h" x="18" y="664" style="font-size:16.5px">Watch and pay</text>
-<g transform="translate(178,635)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Record and</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">live view</text></g>
-<g transform="translate(320,635)"><rect class="c" width="136" height="46"/><use href="#sc" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Cost of each</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">result</text></g>
-<g transform="translate(462,635)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Limit on</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">money</text></g>
-<text class="h" x="18" y="727" style="font-size:16.5px">Learn and scale</text>
-<g transform="translate(178,698)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Memory across</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">projects</text></g>
-<g transform="translate(320,698)"><rect class="p" width="136" height="46"/><use href="#sp" x="14" y="23"/><text class="n d" x="28" y="19.5" style="font-size:12.5px">Factory</text><text class="n d" x="28" y="36.5" style="font-size:12.5px">improves itself</text></g>
-<g transform="translate(462,698)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Regular</text><text class="n" x="28" y="36.5" style="font-size:12.5px">clean-up</text></g>
-<g transform="translate(604,698)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Compare with</text><text class="n" x="28" y="36.5" style="font-size:12.5px">a simple setup</text></g>
-<g transform="translate(746,698)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Many</text><text class="n" x="28" y="36.5" style="font-size:12.5px">machines</text></g>
-<g transform="translate(178,751)"><rect class="m" width="136" height="46"/><use href="#sm" x="14" y="23"/><text class="n" x="28" y="19.5" style="font-size:12.5px">Many people,</text><text class="n" x="28" y="36.5" style="font-size:12.5px">with rights</text></g>
+<rect class="ground" width="900" height="746"/>
+<style>.thin{stroke-width:1.5}.wall.dash.thin{stroke-dasharray:3 2.500}</style>
+<text x="24" y="40" class="h">Take in work</text>
+<path class="rule" d="M24,50 H288"/>
+<rect class="core" x="24" y="58" width="20" height="20"/>
+<path class="io" transform="translate(24,58) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="74" y="73" class="s q e">1</text>
+<text x="82" y="73" class="s">Written goal</text>
+<rect class="wall dash thin" x="24" y="84" width="20" height="20"/>
+<path class="i" transform="translate(24,84) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="74" y="99" class="s q e">2</text>
+<text x="82" y="99" class="s">Trackers and chat</text>
+<rect class="room thin" x="24" y="110" width="20" height="20"/>
+<rect class="core" x="24" y="120" width="20" height="10"/>
+<text x="74" y="125" class="s q e">3</text>
+<text x="82" y="125" class="s">Schedule or event</text>
+<rect class="core" x="24" y="136" width="20" height="20"/>
+<path class="io" transform="translate(24,136) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="74" y="151" class="s q e">4</text>
+<text x="82" y="151" class="s">Agents propose work</text>
+<text x="24" y="194" class="h">Plan and split</text>
+<path class="rule" d="M24,204 H288"/>
+<rect class="core" x="24" y="212" width="20" height="20"/>
+<path class="io" transform="translate(24,212) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="74" y="227" class="s q e">5</text>
+<text x="82" y="227" class="s">Planner and workers</text>
+<rect class="core" x="24" y="238" width="20" height="20"/>
+<path class="io" transform="translate(24,238) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="74" y="253" class="s q e">6</text>
+<text x="82" y="253" class="s">Path fixed in code</text>
+<rect class="wall dash thin" x="24" y="264" width="20" height="20"/>
+<path class="i" transform="translate(24,264) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="74" y="279" class="s q e">7</text>
+<text x="82" y="279" class="s">Several tries, keep the best</text>
+<text x="24" y="322" class="h">Run agents</text>
+<path class="rule" d="M24,332 H288"/>
+<rect class="core" x="24" y="340" width="20" height="20"/>
+<path class="io" transform="translate(24,340) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="74" y="355" class="s q e">8</text>
+<text x="82" y="355" class="s">Queue that survives a crash</text>
+<rect class="core" x="24" y="366" width="20" height="20"/>
+<path class="io" transform="translate(24,366) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="74" y="381" class="s q e">9</text>
+<text x="82" y="381" class="s">New agent for each task</text>
+<rect class="wall thin" x="24" y="392" width="20" height="20"/>
+<path class="i" transform="translate(24,392) scale(1)" d="M5,10 H15"/>
+<text x="74" y="407" class="s q e">10</text>
+<text x="82" y="407" class="s">Many agents in one project</text>
+<rect class="room thin" x="24" y="418" width="20" height="20"/>
+<rect class="core" x="24" y="428" width="20" height="10"/>
+<text x="74" y="433" class="s q e">11</text>
+<text x="82" y="433" class="s">Choice of models</text>
+<rect class="core" x="24" y="444" width="20" height="20"/>
+<path class="io" transform="translate(24,444) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="74" y="459" class="s q e">12</text>
+<text x="82" y="459" class="s">Teams that plug in</text>
+<rect class="wall dash thin" x="24" y="470" width="20" height="20"/>
+<path class="i" transform="translate(24,470) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="74" y="485" class="s q e">13</text>
+<text x="82" y="485" class="s">Library of teams</text>
+<rect class="core" x="24" y="496" width="20" height="20"/>
+<path class="io" transform="translate(24,496) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="74" y="511" class="s q e">14</text>
+<text x="82" y="511" class="s">Time limit for a run</text>
+<rect class="room thin" x="24" y="522" width="20" height="20"/>
+<rect class="core" x="24" y="532" width="20" height="10"/>
+<text x="74" y="537" class="s q e">15</text>
+<text x="82" y="537" class="s">Project knowledge for agents</text>
+<text x="320" y="40" class="h">Isolate</text>
+<path class="rule" d="M320,50 H584"/>
+<rect class="core" x="320" y="58" width="20" height="20"/>
+<path class="io" transform="translate(320,58) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="370" y="73" class="s q e">16</text>
+<text x="378" y="73" class="s">Own copy of the files</text>
+<rect class="room thin" x="320" y="84" width="20" height="20"/>
+<rect class="core" x="320" y="94" width="20" height="10"/>
+<text x="370" y="99" class="s q e">17</text>
+<text x="378" y="99" class="s">Agent in a closed box</text>
+<rect class="core" x="320" y="110" width="20" height="20"/>
+<path class="io" transform="translate(320,110) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="370" y="125" class="s q e">18</text>
+<text x="378" y="125" class="s">Few rights, always checked</text>
+<rect class="room thin" x="320" y="136" width="20" height="20"/>
+<rect class="core" x="320" y="146" width="20" height="10"/>
+<text x="370" y="151" class="s q e">19</text>
+<text x="378" y="151" class="s">Secrets and network closed</text>
+<rect class="room thin" x="320" y="162" width="20" height="20"/>
+<rect class="core" x="320" y="172" width="20" height="10"/>
+<text x="370" y="177" class="s q e">20</text>
+<text x="378" y="177" class="s">Prepared work environments</text>
+<rect class="wall dash thin" x="320" y="188" width="20" height="20"/>
+<path class="i" transform="translate(320,188) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="370" y="203" class="s q e">21</text>
+<text x="378" y="203" class="s">Outside text is screened</text>
+<text x="320" y="246" class="h">Check</text>
+<path class="rule" d="M320,256 H584"/>
+<rect class="core" x="320" y="264" width="20" height="20"/>
+<path class="io" transform="translate(320,264) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="370" y="279" class="s q e">22</text>
+<text x="378" y="279" class="s">Programs decide first</text>
+<rect class="core" x="320" y="290" width="20" height="20"/>
+<path class="io" transform="translate(320,290) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="370" y="305" class="s q e">23</text>
+<text x="378" y="305" class="s">Checks before the work</text>
+<rect class="room thin" x="320" y="316" width="20" height="20"/>
+<rect class="core" x="320" y="326" width="20" height="10"/>
+<text x="370" y="331" class="s q e">24</text>
+<text x="378" y="331" class="s">Tests hidden from the builder</text>
+<rect class="core" x="320" y="342" width="20" height="20"/>
+<path class="io" transform="translate(320,342) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="370" y="357" class="s q e">25</text>
+<text x="378" y="357" class="s">Separate reviewer</text>
+<rect class="core" x="320" y="368" width="20" height="20"/>
+<path class="io" transform="translate(320,368) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="370" y="383" class="s q e">26</text>
+<text x="378" y="383" class="s">Findings are checked too</text>
+<rect class="room thin" x="320" y="394" width="20" height="20"/>
+<rect class="core" x="320" y="404" width="20" height="10"/>
+<text x="370" y="409" class="s q e">27</text>
+<text x="378" y="409" class="s">Reviewers are tested</text>
+<rect class="core" x="320" y="420" width="20" height="20"/>
+<path class="io" transform="translate(320,420) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="370" y="435" class="s q e">28</text>
+<text x="378" y="435" class="s">Repairs with a limit</text>
+<rect class="room thin" x="320" y="446" width="20" height="20"/>
+<rect class="core" x="320" y="456" width="20" height="10"/>
+<text x="370" y="461" class="s q e">29</text>
+<text x="378" y="461" class="s">Product used like a user</text>
+<rect class="wall dash thin" x="320" y="472" width="20" height="20"/>
+<path class="i" transform="translate(320,472) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="370" y="487" class="s q e">30</text>
+<text x="378" y="487" class="s">Copies of outside services</text>
+<rect class="core" x="320" y="498" width="20" height="20"/>
+<path class="io" transform="translate(320,498) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="370" y="513" class="s q e">31</text>
+<text x="378" y="513" class="s">Claims linked to proof</text>
+<text x="616" y="40" class="h">Ask a human</text>
+<path class="rule" d="M616,50 H880"/>
+<rect class="room thin" x="616" y="58" width="20" height="20"/>
+<rect class="core" x="616" y="68" width="20" height="10"/>
+<text x="666" y="73" class="s q e">32</text>
+<text x="674" y="73" class="s">Approval at set points</text>
+<rect class="core" x="616" y="84" width="20" height="20"/>
+<path class="io" transform="translate(616,84) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="666" y="99" class="s q e">33</text>
+<text x="674" y="99" class="s">Help when stuck</text>
+<rect class="room thin" x="616" y="110" width="20" height="20"/>
+<rect class="core" x="616" y="120" width="20" height="10"/>
+<text x="666" y="125" class="s q e">34</text>
+<text x="674" y="125" class="s">Risk decides who looks</text>
+<rect class="wall dash thin" x="616" y="136" width="20" height="20"/>
+<path class="i" transform="translate(616,136) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="666" y="151" class="s q e">35</text>
+<text x="674" y="151" class="s">Talk to a running agent</text>
+<rect class="room thin" x="616" y="162" width="20" height="20"/>
+<rect class="core" x="616" y="172" width="20" height="10"/>
+<text x="666" y="177" class="s q e">36</text>
+<text x="674" y="177" class="s">Reach you where you are</text>
+<text x="616" y="220" class="h">Merge and release</text>
+<path class="rule" d="M616,230 H880"/>
+<rect class="wall thin" x="616" y="238" width="20" height="20"/>
+<path class="i" transform="translate(616,238) scale(1)" d="M5,10 H15"/>
+<text x="666" y="253" class="s q e">37</text>
+<text x="674" y="253" class="s">Pull request and your CI</text>
+<rect class="core" x="616" y="264" width="20" height="20"/>
+<path class="io" transform="translate(616,264) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="666" y="279" class="s q e">38</text>
+<text x="674" y="279" class="s">One place that merges</text>
+<rect class="room thin" x="616" y="290" width="20" height="20"/>
+<rect class="core" x="616" y="300" width="20" height="10"/>
+<text x="666" y="305" class="s q e">39</text>
+<text x="674" y="305" class="s">Merge without a human</text>
+<rect class="room thin" x="616" y="316" width="20" height="20"/>
+<rect class="core" x="616" y="326" width="20" height="10"/>
+<text x="666" y="331" class="s q e">40</text>
+<text x="674" y="331" class="s">Return to a good state</text>
+<rect class="wall dash thin" x="616" y="342" width="20" height="20"/>
+<path class="i" transform="translate(616,342) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="666" y="357" class="s q e">41</text>
+<text x="674" y="357" class="s">Release in small steps</text>
+<rect class="wall dash thin" x="616" y="368" width="20" height="20"/>
+<path class="i" transform="translate(616,368) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="666" y="383" class="s q e">42</text>
+<text x="674" y="383" class="s">Signals from production</text>
+<text x="616" y="426" class="h">Watch and pay</text>
+<path class="rule" d="M616,436 H880"/>
+<rect class="core" x="616" y="444" width="20" height="20"/>
+<path class="io" transform="translate(616,444) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="666" y="459" class="s q e">43</text>
+<text x="674" y="459" class="s">Record and live view</text>
+<rect class="core" x="616" y="470" width="20" height="20"/>
+<path class="io" transform="translate(616,470) scale(1)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="666" y="485" class="s q e">44</text>
+<text x="674" y="485" class="s">Cost of each result</text>
+<rect class="room thin" x="616" y="496" width="20" height="20"/>
+<rect class="core" x="616" y="506" width="20" height="10"/>
+<text x="666" y="511" class="s q e">45</text>
+<text x="674" y="511" class="s">Limit on money</text>
+<text x="616" y="554" class="h">Learn and scale</text>
+<path class="rule" d="M616,564 H880"/>
+<rect class="room thin" x="616" y="572" width="20" height="20"/>
+<rect class="core" x="616" y="582" width="20" height="10"/>
+<text x="666" y="587" class="s q e">46</text>
+<text x="674" y="587" class="s">Memory across projects</text>
+<rect class="room thin" x="616" y="598" width="20" height="20"/>
+<rect class="core" x="616" y="608" width="20" height="10"/>
+<text x="666" y="613" class="s q e">47</text>
+<text x="674" y="613" class="s">Factory improves itself</text>
+<rect class="wall dash thin" x="616" y="624" width="20" height="20"/>
+<path class="i" transform="translate(616,624) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="666" y="639" class="s q e">48</text>
+<text x="674" y="639" class="s">Regular clean-up</text>
+<rect class="wall dash thin" x="616" y="650" width="20" height="20"/>
+<path class="i" transform="translate(616,650) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="666" y="665" class="s q e">49</text>
+<text x="674" y="665" class="s">Compare with a simpler setup</text>
+<rect class="wall dash thin" x="616" y="676" width="20" height="20"/>
+<path class="i" transform="translate(616,676) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="666" y="691" class="s q e">50</text>
+<text x="674" y="691" class="s">Many machines</text>
+<rect class="wall dash thin" x="616" y="702" width="20" height="20"/>
+<path class="i" transform="translate(616,702) scale(1)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="666" y="717" class="s q e">51</text>
+<text x="674" y="717" class="s">Many people, with rights</text>
+<rect class="panel" x="24" y="594" width="272" height="60"/>
+<rect class="core" x="38" y="609" width="30" height="30"/>
+<path class="io" transform="translate(38,609) scale(1.5)" d="M5,10.500 L9,14.500 L15.500,6"/>
+<text x="116" y="634" class="x e">20</text>
+<text x="128" y="621" class="b">covered</text>
+<text x="128" y="641" class="s q">built and tested</text>
+<rect class="panel" x="304" y="594" width="272" height="60"/>
+<rect class="room thin" x="318" y="609" width="30" height="30"/>
+<rect class="core" x="318" y="624" width="30" height="15"/>
+<text x="396" y="634" class="x e">17</text>
+<text x="408" y="621" class="b">partly</text>
+<text x="408" y="641" class="s q">a part, or one team</text>
+<rect class="panel" x="24" y="662" width="272" height="60"/>
+<rect class="wall thin" x="38" y="677" width="30" height="30"/>
+<path class="i" transform="translate(38,677) scale(1.5)" d="M5,10 H15"/>
+<text x="116" y="702" class="x e">2</text>
+<text x="128" y="689" class="b">left out on purpose</text>
+<text x="128" y="709" class="s q">with a written reason</text>
+<rect class="panel" x="304" y="662" width="272" height="60"/>
+<rect class="wall dash thin" x="318" y="677" width="30" height="30"/>
+<path class="i" transform="translate(318,677) scale(1.5)" d="M6,6 L14,14 M14,6 L6,14"/>
+<text x="396" y="702" class="x e">12</text>
+<text x="408" y="689" class="b">missing</text>
+<text x="408" y="709" class="s q">not there</text>
 </svg>

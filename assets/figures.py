@@ -3,6 +3,7 @@
 All colours, type sizes and forms stand here once. A room has an ink edge, a name plate has the colour of its team, a
 plug has one step, lines have right angles. The signal colour is only for the human. A dashed edge: planned or outside.
 """
+import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -781,6 +782,90 @@ def trace_phone(f):
 both("trace-req-002", "What belongs to requirement REQ-002",
      "Three things point to the requirement REQ-002, a tool that is already lent is refused. The design: two components and two work packages, Shelf and HTTP server. The tests: TC-0002 and TC-0005, both passed. The verdict: VR-REQ-002, verified. TC-0005 also points to the work package Shelf.",
      312, 556, trace_wide, trace_phone)
+
+# ---------------------------------------------------------------- factory patterns, read from the tables of the page
+STATES = {"Covered": "covered", "Partly": "partly", "Left out on purpose": "left out on purpose", "Missing": "missing"}
+MEANS = {"Covered": "built and tested", "Partly": "a part, or one team", "Left out on purpose": "with a written reason", "Missing": "not there"}
+
+
+def patterns():
+    """[(group, [(number, name, state)])] from docs/COMPARISON.md, so that picture and page cannot differ."""
+    page, out = (HERE.parent / "docs" / "COMPARISON.md").read_text(), []
+    for part in re.split(r"(?m)^## ", page)[1:]:
+        rows = re.findall(r"(?m)^\| \*\*(\d+)\. (.+?)\.\*\* .*? \| \*\*(" + "|".join(STATES) + r")\.\*\* ", part)
+        if rows:
+            out.append((part.split("\n")[0], [(int(n), name, state) for n, name, state in rows]))
+    return out
+
+
+GROUPS = patterns()
+COUNT = {s: sum(r[2] == s for _, rows in GROUPS for r in rows) for s in STATES}
+
+
+def pattern_text():
+    share = {g: (sum(r[2] == "Covered" for r in rows), len(rows)) for g, rows in GROUPS}
+    best = max(share, key=lambda g: share[g][0])
+    low = sorted(share, key=lambda g: share[g][0] / share[g][1])[:2]
+    return (f"{sum(COUNT.values())} patterns in nine groups: " + ", ".join(f"{COUNT[s]} {STATES[s]}" for s in list(STATES)[:3]) + f" and {COUNT['Missing']} missing. "
+            + f"The group {best} has the most covered ones, {share[best][0]} of {share[best][1]}. The fewest are in "
+            + ", and in ".join(f"{g}, {share[g][0]} of {share[g][1]}" for g in low) + ".")
+
+
+def mark(f, x, y, state, a=20):
+    """The sign of a state in a square. Each has its own form, so it reads without colour."""
+    f.rect(x, y, a, a, {"Covered": "core", "Partly": "room", "Left out on purpose": "wall", "Missing": "wall dash"}[state] + ("" if state == "Covered" else " thin"))
+    k = a / 20
+    if state == "Partly":
+        f.rect(x, y + a / 2, a, a / 2, "core")
+    else:
+        d = {"Covered": "M5,10.500 L9,14.500 L15.500,6", "Left out on purpose": "M5,10 H15", "Missing": "M6,6 L14,14 M14,6 L6,14"}[state]
+        f.add(f'<path class="{"io" if state == "Covered" else "i"}" transform="translate({x:g},{y:g}) scale({k:g})" d="{d}"/>')
+
+
+def pattern_wide(f):
+    f.add("<style>.thin{stroke-width:1.5}.wall.dash.thin{stroke-dasharray:3 2.500}</style>")
+    for x, take in [(24, GROUPS[:3]), (320, GROUPS[3:5]), (616, GROUPS[5:])]:
+        y = 24
+        for g, rows in take:
+            f.text(x, y + 16, g, "h")
+            f.add(f'<path class="rule" d="M{x},{y + 26} H{x + 264}"/>')
+            y += 34
+            for n, name, state in rows:
+                mark(f, x, y, state)
+                f.text(x + 50, y + 15, str(n), "s q e")
+                f.text(x + 58, y + 15, name, "s")
+                y += 26
+            y += 16
+    for k, s in enumerate(STATES):
+        x, y = 24 + k % 2 * 280, f.h - 152 + k // 2 * 68
+        f.rect(x, y, 272, 60, "panel")
+        mark(f, x + 14, y + 15, s, 30)
+        f.text(x + 92, y + 40, str(COUNT[s]), "x e")
+        f.text(x + 104, y + 27, STATES[s], "b")
+        f.text(x + 104, y + 47, MEANS[s], "s q")
+
+
+def pattern_phone(f):
+    f.add("<style>.thin{stroke-width:1.5}.wall.dash.thin{stroke-dasharray:3 2.500}</style>")
+    for k, s in enumerate(STATES):
+        y = 12 + k * 34
+        mark(f, 12, y, s, 26)
+        f.text(80, y + 21, str(COUNT[s]), "x e")
+        f.text(92, y + 19, STATES[s], "b")
+        if s != "Left out on purpose":
+            f.text(348, y + 19, MEANS[s], "s q e")
+    y = 160
+    for g, rows in GROUPS:
+        f.add(f'<path class="rule" d="M12,{y} H348"/>')
+        f.text(12, y + 22, g, "b")
+        f.text(348, y + 22, f"{sum(r[2] == 'Covered' for r in rows)} of {len(rows)} covered", "s q e")
+        for k, (n, _, state) in enumerate(rows):
+            mark(f, 12 + k * 34, y + 32, state, 26)
+            f.text(25 + k * 34, y + 73, str(n), "s q m")
+        y += 86
+
+
+both("pattern-coverage", "Which factory patterns Vegapunk covers", pattern_text(), 746, 942, pattern_wide, pattern_phone)
 
 if __name__ == "__main__":
     for name, fig in MADE.items():
