@@ -32,6 +32,7 @@ Or give the software team its own page with `systemd/factory-sw-cp.service` (htt
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
 | **One project** `/project/<id>` | What it asks, where it stands, how it got there, what it stands on, and its report. |
 | **One lab** `/lab/<key>` | Which team works there and its plan: for each stage who works, what is checked, when you are asked, and where work can go back to. Click a stage for its rules. Below are the projects, results and costs of the lab. |
+| **Money** `/money` | Where the money went and what it bought, for 7 days, 30 days or all. Labs and projects show the same for themselves ([Costs](../docs/COSTS.md#where-the-money-went)). |
 | **Teams** `/teams` | The core as one block, the teams that are plugged into it with their stages and labs, and an empty place for your own team. |
 | **All views** `/views` | The catalog of drawings. Choose which one the overview starts with and which ones are tabs. |
 
@@ -76,6 +77,8 @@ No dependencies and no build step: `server.ts` makes the pages, `lib/` holds the
 | What is read from the ledger | `lib/model.ts`, `lib/rows.ts`, `lib/state.ts` |
 | The frame of the pages, the order of the questions | `lib/frame.ts`, `lib/front.ts` |
 | The plan of a lab and the page Teams | `lib/mechanics.ts` reads the [`team.toml`](../docs/TEAMS.md) of each team, `lib/lab.ts` and `lib/teampage.ts` draw it |
+| The money | `lib/money.ts` gives each run its group and makes the sums, no other file does. `lib/moneypage.ts` draws them |
+| The level of a question | `lib/risk.ts` |
 | Colours, fonts and sizes | `static/tokens.css`, the only file that names them |
 | The demo | `demo/studies.py` holds the invented labs and projects |
 

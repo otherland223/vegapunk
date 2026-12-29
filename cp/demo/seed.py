@@ -31,6 +31,17 @@ DONE_NOTE = ["The question is written down with its measure.", "Nothing publishe
              "Each claim names the number it rests on.", "All key numbers were calculated a second time.", "The report is written, with its limits on the first page.", "The report was read as a whole and accepted."]
 NOW, HOUR, DAY = time.time(), 3600, 86400
 rnd = random.Random(7)   # the same pictures at each start
+use = random.Random(11)  # what each run used, apart from the pictures
+CHECKERS = ("critic", "reviewer", "adjudicator")
+
+
+def used(cost, small):
+    """Token counts that would fit the cost. The prices are invented, as is everything here."""
+    new, again, out = (use.uniform(a, b) for a, b in ((0.25, 0.4), (0.25, 0.4), (0.3, 0.45)))
+    scale = cost / (new + again + out) * 1e6 / (1 if small else 3)
+    stored, words = scale * new / 1.25, scale * out / 5
+    return {"input_tokens": int(stored * 0.04), "cache_creation_input_tokens": int(stored), "cache_read_input_tokens": int(scale * again / 0.1), "output_tokens": int(words),
+            "output_tokens_details": {"thinking_tokens": int(words * use.uniform(0.3, 0.6))}}
 
 
 class Ledger:
@@ -45,15 +56,26 @@ class Ledger:
         return self.c.execute("INSERT INTO tasks(project, type, stage, input, status, created, created_by, lease_deadline) VALUES(?,?,?,?,?,?,?,?)",
                               (pid, typ, stage, json.dumps(given or {}), status, t, "demo", NOW + 3650 * DAY if status == "running" else None)).lastrowid
 
-    def run(self, pid, typ, stage, t, minutes, cost, out=None, given=None, failure="", reason="", role=""):
-        """One finished run with its task. minutes=None: it still runs."""
+    def run(self, pid, typ, stage, t, minutes, cost, out=None, given=None, failure="", reason="", role="", task=None):
+        """One finished run with its task. minutes=None: it still runs. cost=None: the ledger never learned it. task: one more try of this task."""
         live = minutes is None
-        n = self.task(pid, typ, stage, t, "running" if live else "failed" if failure else "done", given)
+        n = task or self.task(pid, typ, stage, t, "running" if live else "failed" if failure else "done", given)
+        role = role or research.TASK_TYPES.get(typ, {}).get("role") or ("runner" if typ == "trial" else "critic")
+        program, small = typ == "export", typ == "trial" or role.startswith(CHECKERS)
+        model, tokens = "" if program or cost is None else "demo-small" if small else "demo-large", {} if live or program or cost is None else used(cost, small)
+        files = [] if live or failure or small or program else [f"work/{stage}.md"]
         rid = time.strftime("r%Y%m%d%H%M%S", time.gmtime(t)) + f"-{rnd.randrange(16 ** 6):06x}"
-        self.c.execute("INSERT INTO runs(id, task, role, started, ended, outcome, failure_class, model, cost_usd, turns, reason, structured) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                       (rid, n, role or research.TASK_TYPES.get(typ, {}).get("role") or ("runner" if typ == "trial" else "critic"), t, None if live else t + minutes * 60,
-                        None if live else "failed" if failure else "passed", failure or None, "demo", None if live else round(cost, 3), None if live else rnd.randrange(6, 40), reason, json.dumps(out or {})))
+        self.c.execute("INSERT INTO runs(id, task, role, started, ended, outcome, failure_class, model, cost_usd, turns, reason, structured, tokens, files_changed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (rid, n, role, t, None if live else t + minutes * 60,
+                        None if live else "failed" if failure else "passed", failure or None, model, None if live or cost is None else round(cost, 3), None if live else rnd.randrange(6, 40), reason, json.dumps(out or {}), json.dumps(tokens), json.dumps(files)))
         return rid
+
+    def tries(self, pid, typ, stage, t, cost, role="", unknown=False):
+        """A failed try before a run that then worked. Returns the task and what is left of the cost."""
+        kind, reason, part = use.choice(S.BREAKS) if not unknown else ("infra", "worker gone: the lease expired", 0)
+        n, lost = self.task(pid, typ, stage, t), cost * part
+        self.run(pid, typ, stage, t - 50 * 60, use.uniform(4, 25), None if unknown else lost, failure=kind, reason=reason, role=role, task=n)
+        return n, cost - lost
 
     def record(self, pid, kind, stage, body, t, run=None):
         return self.c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)", (pid, kind, stage, json.dumps(body), run, "runner", t)).lastrowid
@@ -112,7 +134,10 @@ def study(db_, s):
         minutes = rnd.uniform(6, 50)
         done, last = t + minutes * 60, n + 1 == len(todo) or todo[n + 1][0] != i
         if kind == "work":
-            run = db_.run(pid, WORK[i], stage, t, minutes, cost, {"handoff": text or "The remarks of the last review are worked in."})
+            again = None
+            if (pid, n) in S.UNKNOWN or n and use.random() < 0.16:
+                again, cost = db_.tries(pid, WORK[i], stage, t, cost, unknown=(pid, n) in S.UNKNOWN)
+            run = db_.run(pid, WORK[i], stage, t, minutes, cost, {"handoff": text or "The remarks of the last review are worked in."}, task=again)
             db_.record(pid, "handoff", stage, {"role": research.TASK_TYPES[WORK[i]]["role"], "text": text or "The remarks of the last review are worked in."}, done, run)
             if i == 2 and s.get("dataset"):
                 d = s["dataset"]
@@ -238,8 +263,9 @@ def program(db_, s):
     db_.record(pid, "card", stages[0], {"question": s["title"], **s["card"]}, start)
     write(pid, "cards/card.md", f"# {s['title']}\n\n" + "\n\n".join(s["card"].values()) + "\n")
     packs, nth = s.get("packs", []), {}
+    share = [use.uniform(0.6, 1.4) * ({"back": 0.4, "ok": 0.4}.get(kind, 1) + (i == 3) * 0.5) for i, kind in todo]   # building costs most, a review least
     for n, ((i, kind), t) in enumerate(zip(todo, times)):
-        stage, cost, done = stages[i], s["cost"] / len(todo), t + 40 * 60
+        stage, cost, done = stages[i], s["cost"] * share[n] / sum(share), t + 40 * 60
         if kind == "part":
             nth["part"] = nth.get("part", 0) + 1
             wp = f"WP-0{nth['part']}"
@@ -249,7 +275,10 @@ def program(db_, s):
             run = db_.run(pid, "implement", stage, t, 40, cost, {"handoff": "The two failing tests were looked at and the booking step was changed."}, role=roles["implement"])
             failed(db_, pid, stage, "focus_check", {"all_pass": False, "cases": packs[1][1], "failed": len(S.FAILURES)}, done + 60, run)
         elif kind == "work":
-            run = db_.run(pid, authors[i], stage, t, 40, cost, {"handoff": "Done as asked."}, role=roles[authors[i]])
+            again = None
+            if (pid, n) in S.UNKNOWN or n and use.random() < 0.16:
+                again, cost = db_.tries(pid, authors[i], stage, t, cost, roles[authors[i]], (pid, n) in S.UNKNOWN)
+            run = db_.run(pid, authors[i], stage, t, 40, cost, {"handoff": "Done as asked."}, role=roles[authors[i]], task=again)
             if i == 1:
                 db_.record(pid, "design", stage, {"work_packages": [{"id": f"WP-0{k}", "title": what, "depends": [f"WP-0{k - 1}"] if k > 1 else []} for k, (what, *_) in enumerate(packs, 1)]}, done, run)
             elif i in (0, 2):
@@ -289,12 +318,12 @@ def program(db_, s):
     return words
 
 
-def finish(d, labs, projects):
+def finish(d, labs, projects, cards=None):
     for pid, w in projects.items():   # the stamp of lib/model.ts: the words hold for this state of the study only
         p = d.c.execute("SELECT status, stage, (SELECT COALESCE(MAX(id), 0) FROM records WHERE project=p.id) FROM projects p WHERE id=?", (pid,)).fetchone()
         w["stamp"] = "|".join(map(str, tuple(p)))
     d.c.commit()
-    (STATE / "control" / "words.json").write_text(json.dumps({"labs": labs, "projects": projects, "cards": {}}))
+    (STATE / "control" / "words.json").write_text(json.dumps({"labs": labs, "projects": projects, "cards": cards or {}}))
 
 
 def software_labs():
@@ -318,7 +347,8 @@ def create():
         projects[s["id"]] = test(d, s)
     labs = {lab: {"name": name, "sub": sub} for lab, name, sub in S.LABS}
     labs[S.TRIALS[0]] = {"name": S.TRIALS[0], "sub": S.TRIALS[1], "tests": S.TRIALS[1]}
-    finish(d, labs, projects)
+    sha = hashlib.sha256(f"{S.START[0]}{S.START[1]}".encode()).hexdigest()
+    finish(d, labs, projects, {f"design:{S.START[1]}:{sha}": S.START[2]})
 
 
 def step():
