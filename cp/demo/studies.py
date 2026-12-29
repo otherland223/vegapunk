@@ -22,6 +22,7 @@ OBJECTIONS = {   # what a review says when it sends a study back, by stage
 SAME_PART = ["Only three of eleven numbers match in the second calculation.", "Five of eleven numbers match. The second calculation counts days on which the library was closed.",
              "Six of eleven numbers match. The two calculations use different limits for a rainy day.", "Seven of eleven numbers match. One branch is missing in the second calculation, without a reason.",
              "Eight of eleven numbers match. Renewed loans are counted in one calculation only.", "Nine of eleven numbers match. The two that do not are the ones that the main claim needs."]
+SAME_OK = [3, 5, 6, 7, 8, 9]   # how many of the eleven numbers matched in each of these rounds
 MORE_FOUND = ["The text calls two numbers equal that differ.", "The script does not say how it treats public holidays.", "One table has no unit.", "The number of days differs between the text and the table."]   # further serious objections of the same reviews
 
 STUDIES = [
@@ -84,7 +85,7 @@ def memo(happened, ask, blocks, options, best, reason, nothing):   # the fields 
 
 ASKS = {   # the open questions: study -> hours it has waited, and the question. {run} is the run it is about.
     "city-01": (5, dict(action="revise_limit:5-analysis", short="Six reviews asked for changes at the analysis", default="stop the project", **memo(
-        "AI reviewers asked for changes to the analysis six times in a row, so the study stopped to ask you. A second agent calculates every number again to find errors. At first three of eleven numbers matched, in the last try nine.", "Give C01 six more rounds, or stop it?", "All work on C01.",
+        "AI reviewers asked for changes to the analysis six times in a row, so the study stopped to ask you. A second agent calculates every number again to find errors.", "Give C01 six more rounds, or stop it?", "All work on C01.",
         {"allow 6 more rounds": "The agents go on with the analysis. A round has cost about $5 so far. After six more objections you are asked again.", "stop the project": "The study ends here without a result. All records stay."},
         "allow 6 more rounds", "The number of serious objections fell from five to one, so the rounds do improve the work.", "The study waits. It costs nothing, and nothing is lost."))),
     "transport-02": (31, dict(action="carried_primary:{run}", short="The main number did not match", default="stop the project", **memo(
