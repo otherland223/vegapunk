@@ -46,8 +46,8 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <g class="iy" transform="translate(232,340)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
 <text x="266" y="359" class="h y">You</text>
 <text x="232" y="388" class="y">get a question</text>
-<rect class="core" x="12" y="432" width="336" height="78"/>
-<g class="io" transform="translate(26,444)"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
-<text x="62" y="465" class="x o">Ledger</text>
-<text x="26" y="494" class="o">every try, with its time and cost</text>
+<rect class="room" x="12" y="432" width="336" height="78"/>
+<g class="i" transform="translate(26,444)"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
+<text x="62" y="462" class="h">Ledger</text>
+<text x="26" y="492" class="q">every try, with its time and cost</text>
 </svg>

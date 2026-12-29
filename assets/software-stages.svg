@@ -14,45 +14,45 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 @media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
 <rect class="ground" width="900" height="344"/>
-<text x="24" y="36" class="b">A fault goes back to the stage where it began</text>
-<path class="l" d="M669,102 V60 M807,102 V60 H105"/>
-<path class="a" d="M105,102 L99,91 L111,91 Z"/>
-<path class="l" d="M105,60 L105,94"/>
-<path class="a" d="M255,102 L249,91 L261,91 Z"/>
-<path class="l" d="M255,60 L255,94"/>
-<path class="a" d="M393,102 L387,91 L399,91 Z"/>
-<path class="l" d="M393,60 L393,94"/>
-<path class="a" d="M531,102 L525,91 L537,91 Z"/>
-<path class="l" d="M531,60 L531,94"/>
-<rect class="room" x="24" y="104" width="162" height="136"/>
-<text x="38" y="142" class="x">1</text>
-<text x="38" y="174" class="h">Requirements</text>
-<text x="38" y="198" class="q">what must</text>
-<text x="38" y="218" class="q">be true</text>
-<rect class="room" x="186" y="104" width="138" height="136"/>
-<text x="200" y="142" class="x">2</text>
-<text x="200" y="174" class="h">Design</text>
-<text x="200" y="198" class="q">how it</text>
-<text x="200" y="218" class="q">is built</text>
-<rect class="room" x="324" y="104" width="138" height="136"/>
-<text x="338" y="142" class="x">3</text>
-<text x="338" y="174" class="h">Tests</text>
-<text x="338" y="198" class="q">written before</text>
-<text x="338" y="218" class="q">the code</text>
-<rect class="room" x="462" y="104" width="138" height="136"/>
-<text x="476" y="142" class="x">4</text>
-<text x="476" y="174" class="h">Build</text>
-<text x="476" y="198" class="q">the code</text>
-<rect class="room" x="600" y="104" width="138" height="136"/>
-<text x="614" y="142" class="x">5</text>
-<text x="614" y="174" class="h">Verify</text>
-<text x="614" y="198" class="q">proof for each</text>
-<text x="614" y="218" class="q">requirement</text>
-<rect class="room" x="738" y="104" width="138" height="136"/>
-<text x="752" y="142" class="x">6</text>
-<text x="752" y="174" class="h">Release</text>
-<text x="752" y="198" class="q">documents</text>
-<text x="752" y="218" class="q">for the user</text>
+<text x="24" y="36" class="b">A fault goes back to one of these: the stage where it began</text>
+<path class="l" d="M663,102 V60 M805,102 V60 H95"/>
+<path class="a" d="M95,102 L89,91 L101,91 Z"/>
+<path class="l" d="M95,60 L95,94"/>
+<path class="a" d="M237,102 L231,91 L243,91 Z"/>
+<path class="l" d="M237,60 L237,94"/>
+<path class="a" d="M379,102 L373,91 L385,91 Z"/>
+<path class="l" d="M379,60 L379,94"/>
+<path class="a" d="M521,102 L515,91 L527,91 Z"/>
+<path class="l" d="M521,60 L521,94"/>
+<rect class="room" x="24" y="104" width="142" height="136"/>
+<text x="34" y="142" class="x">1</text>
+<text x="34" y="174" class="h">Requirements</text>
+<text x="34" y="198" class="q">what must</text>
+<text x="34" y="218" class="q">be true</text>
+<rect class="room" x="166" y="104" width="142" height="136"/>
+<text x="176" y="142" class="x">2</text>
+<text x="176" y="174" class="h">Design</text>
+<text x="176" y="198" class="q">how it</text>
+<text x="176" y="218" class="q">is built</text>
+<rect class="room" x="308" y="104" width="142" height="136"/>
+<text x="318" y="142" class="x">3</text>
+<text x="318" y="174" class="h">Tests</text>
+<text x="318" y="198" class="q">written before</text>
+<text x="318" y="218" class="q">the code</text>
+<rect class="room" x="450" y="104" width="142" height="136"/>
+<text x="460" y="142" class="x">4</text>
+<text x="460" y="174" class="h">Build</text>
+<text x="460" y="198" class="q">the code</text>
+<rect class="room" x="592" y="104" width="142" height="136"/>
+<text x="602" y="142" class="x">5</text>
+<text x="602" y="174" class="h">Verify</text>
+<text x="602" y="198" class="q">proof for each</text>
+<text x="602" y="218" class="q">requirement</text>
+<rect class="room" x="734" y="104" width="142" height="136"/>
+<text x="744" y="142" class="x">6</text>
+<text x="744" y="174" class="h">Release</text>
+<text x="744" y="198" class="q">documents</text>
+<text x="744" y="218" class="q">for the user</text>
 <rect x="24" y="240" width="852" height="48" fill="#2457b2"/>
 <rect class="wall" x="24" y="240" width="852" height="48"/>
 <g class="iw" transform="translate(38,252)"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>

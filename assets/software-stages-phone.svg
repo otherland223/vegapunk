@@ -52,9 +52,9 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="62" y="436" class="h">Release</text>
 <text x="62" y="457" class="s q">documents for the user</text>
 <path class="l" d="M282,376 H320 M282,440 H320 V120"/>
-<text x="12" y="500" class="b">A fault goes back to the stage</text>
-<text x="12" y="520" class="b">where it began.</text>
-<text x="12" y="550" class="q">In every stage an agent works, a program</text>
-<text x="12" y="570" class="q">checks and other agents review.</text>
-<text x="12" y="598" class="s q">ends with a released product</text>
+<text x="12" y="494" class="s q">ends with a released product</text>
+<text x="12" y="526" class="b">A fault goes back to the stage</text>
+<text x="12" y="546" class="b">where it began.</text>
+<text x="12" y="576" class="q">In every stage an agent works, a program</text>
+<text x="12" y="596" class="q">checks and other agents review.</text>
 </svg>

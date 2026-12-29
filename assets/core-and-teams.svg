@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 444" width="900" height="444" role="img" aria-labelledby="title desc">
 <!-- made by assets/figures.py -->
 <title id="title">One core, many teams</title>
 <desc id="desc">One solid core has five sockets. Four teams of the same shape are plugged in and included today: Discovery, from idea to brief in 4 stages. Research, from question to report in 12 stages. Software, from brief to release in 6 stages. Experiments, from design to data set in 3 stages. A fifth team, yours, stands before the open socket. It lists what you define: stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.</desc>
@@ -13,106 +13,108 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 .i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
 @media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<rect class="ground" width="900" height="440"/>
+<rect class="ground" width="900" height="444"/>
 <text x="24" y="38" class="h">Included today</text>
-<rect class="seg" x="532" y="28" width="26" height="7"/>
-<text x="704" y="38" class="s q e">one box, one stage</text>
-<text x="728" y="38" class="h">Yours</text>
-<rect class="core" x="24" y="216" width="852" height="200"/>
-<path class="ground" d="M63,206 L63,221 L77,221 L77,233 L123,233 L123,221 L137,221 L137,206 Z"/>
-<rect class="room" x="24" y="56" width="152" height="112"/>
-<rect x="24" y="168" width="152" height="40" fill="#6547b1"/>
-<path fill="#6547b1" d="M68,206 L68,216 L82,216 L82,228 L118,228 L118,216 L132,216 L132,206 Z"/>
-<path class="wall" d="M24,56 L176,56 L176,208 L132,208 L132,216 L118,216 L118,228 L82,228 L82,216 L68,216 L68,208 L24,208 Z"/>
-<path class="wall" d="M24,168 H176"/>
-<g class="iw" transform="translate(35,179) scale(0.75)" style="stroke-width:2.67"><circle cx="11" cy="11" r="8"/><path d="M21,21 L16.7,16.7"/></g>
-<text x="62" y="194" class="b w">Discovery</text>
-<text x="38" y="84" class="q">from idea</text>
-<text x="38" y="108" class="h">to brief</text>
-<text x="38" y="136" class="s q">4 stages</text>
-<rect class="seg" x="38" y="146" width="28" height="7"/>
-<rect class="seg" x="70" y="146" width="28" height="7"/>
-<rect class="seg" x="102" y="146" width="28" height="7"/>
-<rect class="seg" x="134" y="146" width="28" height="7"/>
-<path class="ground" d="M239,206 L239,221 L253,221 L253,233 L299,233 L299,221 L313,221 L313,206 Z"/>
-<rect class="room" x="200" y="56" width="152" height="112"/>
-<rect x="200" y="168" width="152" height="40" fill="#13706a"/>
-<path fill="#13706a" d="M244,206 L244,216 L258,216 L258,228 L294,228 L294,216 L308,216 L308,206 Z"/>
-<path class="wall" d="M200,56 L352,56 L352,208 L308,208 L308,216 L294,216 L294,228 L258,228 L258,216 L244,216 L244,208 L200,208 Z"/>
-<path class="wall" d="M200,168 H352"/>
-<g class="iw" transform="translate(211,179) scale(0.75)" style="stroke-width:2.67"><path d="M10,2 V9 L4,20 A1.5,1.5 0 0 0 5.300,22 H18.700 A1.5,1.5 0 0 0 20,20 L14,9 V2 M8,2 H16 M7,16 H17"/></g>
-<text x="238" y="194" class="b w">Research</text>
-<text x="214" y="84" class="q">from question</text>
-<text x="214" y="108" class="h">to report</text>
-<text x="214" y="136" class="s q">12 stages</text>
-<rect class="seg" x="214" y="146" width="6.7" height="7"/>
-<rect class="seg" x="224.7" y="146" width="6.7" height="7"/>
-<rect class="seg" x="235.3" y="146" width="6.7" height="7"/>
-<rect class="seg" x="246" y="146" width="6.7" height="7"/>
-<rect class="seg" x="256.7" y="146" width="6.7" height="7"/>
-<rect class="seg" x="267.3" y="146" width="6.7" height="7"/>
-<rect class="seg" x="278" y="146" width="6.7" height="7"/>
-<rect class="seg" x="288.7" y="146" width="6.7" height="7"/>
-<rect class="seg" x="299.3" y="146" width="6.7" height="7"/>
-<rect class="seg" x="310" y="146" width="6.7" height="7"/>
-<rect class="seg" x="320.7" y="146" width="6.7" height="7"/>
-<rect class="seg" x="331.3" y="146" width="6.7" height="7"/>
-<path class="ground" d="M415,206 L415,221 L429,221 L429,233 L475,233 L475,221 L489,221 L489,206 Z"/>
-<rect class="room" x="376" y="56" width="152" height="112"/>
-<rect x="376" y="168" width="152" height="40" fill="#2457b2"/>
-<path fill="#2457b2" d="M420,206 L420,216 L434,216 L434,228 L470,228 L470,216 L484,216 L484,206 Z"/>
-<path class="wall" d="M376,56 L528,56 L528,208 L484,208 L484,216 L470,216 L470,228 L434,228 L434,216 L420,216 L420,208 L376,208 Z"/>
-<path class="wall" d="M376,168 H528"/>
-<g class="iw" transform="translate(387,179) scale(0.75)" style="stroke-width:2.67"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
-<text x="414" y="194" class="b w">Software</text>
-<text x="390" y="84" class="q">from brief</text>
-<text x="390" y="108" class="h">to release</text>
-<text x="390" y="136" class="s q">6 stages</text>
-<rect class="seg" x="390" y="146" width="17.3" height="7"/>
-<rect class="seg" x="411.3" y="146" width="17.3" height="7"/>
-<rect class="seg" x="432.7" y="146" width="17.3" height="7"/>
-<rect class="seg" x="454" y="146" width="17.3" height="7"/>
-<rect class="seg" x="475.3" y="146" width="17.3" height="7"/>
-<rect class="seg" x="496.7" y="146" width="17.3" height="7"/>
-<path class="ground" d="M591,206 L591,221 L605,221 L605,233 L651,233 L651,221 L665,221 L665,206 Z"/>
-<rect class="room" x="552" y="56" width="152" height="112"/>
-<rect x="552" y="168" width="152" height="40" fill="#8d5708"/>
-<path fill="#8d5708" d="M596,206 L596,216 L610,216 L610,228 L646,228 L646,216 L660,216 L660,206 Z"/>
-<path class="wall" d="M552,56 L704,56 L704,208 L660,208 L660,216 L646,216 L646,228 L610,228 L610,216 L596,216 L596,208 L552,208 Z"/>
-<path class="wall" d="M552,168 H704"/>
-<g class="iw" transform="translate(563,179) scale(0.75)" style="stroke-width:2.67"><path d="M2,3 H10 V21 H2 Z M14,3 H22 V21 H14 Z M4,12 L5.500,14 L8,10 M16.300,10.300 L19.700,13.700 M19.700,10.300 L16.300,13.700"/></g>
-<text x="590" y="194" class="b w">Experiments</text>
-<text x="566" y="84" class="q">from design</text>
-<text x="566" y="108" class="h">to data set</text>
-<text x="566" y="136" class="s q">3 stages</text>
-<rect class="seg" x="566" y="146" width="38.7" height="7"/>
-<rect class="seg" x="608.7" y="146" width="38.7" height="7"/>
-<rect class="seg" x="651.3" y="146" width="38.7" height="7"/>
-<path class="ground" d="M765,206 L765,221 L779,221 L779,233 L825,233 L825,221 L839,221 L839,206 Z"/>
-<path class="wall dash" d="M728,56 L876,56 L876,184 L834,184 L834,192 L820,192 L820,204 L784,204 L784,192 L770,192 L770,184 L728,184 Z"/>
-<path class="wall dash" d="M728,148 H876"/>
-<text x="742" y="172" class="b">Your team</text>
-<text x="742" y="80" class="s">stages, roles,</text>
-<text x="742" y="105" class="s">prompts, checks,</text>
-<text x="742" y="130" class="s">limits</text>
-<text x="48" y="292" class="x o">One core</text>
-<text x="196" y="292" class="oq">the same for every team</text>
-<g class="io" transform="translate(48,318)"><path d="M6,3 L20,12 L6,21 Z"/></g>
-<text x="48" y="370" class="b o">runs agents</text>
-<text x="48" y="392" class="s oq">one run per task</text>
-<g class="io" transform="translate(180,318)"><path d="M12,2 L20,5 V12 C20,17 16,20 12,22 C8,20 4,17 4,12 V5 Z"/></g>
-<text x="180" y="370" class="b o">guards them</text>
-<text x="180" y="392" class="s oq">tools and files</text>
-<g class="io" transform="translate(308,318)"><path d="M3,3 H21 V21 H3 Z M7.500,12 L11,15.500 L17,8.500"/></g>
-<text x="308" y="370" class="b o">requires checks</text>
-<text x="308" y="392" class="s oq">made by programs</text>
-<g class="ir" transform="translate(456,318)"><path d="M3,3 H21 V17 H9 L4,21.500 V17 H3 Z M8,10 H16"/></g>
-<text x="456" y="370" class="b o">asks you</text>
-<text x="456" y="392" class="s oq">when you decide</text>
-<g class="io" transform="translate(592,318)"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
-<text x="592" y="370" class="b o">records it all</text>
-<text x="592" y="392" class="s oq">in one ledger</text>
-<g class="io" transform="translate(728,318)"><path d="M3,21 V15 M9,21 V7 M15,21 V11 M21,21 V3"/></g>
-<text x="728" y="370" class="b o">counts costs</text>
-<text x="728" y="392" class="s oq">of every run</text>
+<rect class="seg" x="530" y="28" width="26" height="7"/>
+<text x="701" y="38" class="s q e">one box, one stage</text>
+<text x="724" y="38" class="h">Yours</text>
+<rect class="core" x="24" y="232" width="852" height="188"/>
+<path class="ground" d="M63,222 L63,237 L77,237 L77,249 L123,249 L123,237 L137,237 L137,222 Z"/>
+<rect class="room" x="24" y="72" width="152" height="112"/>
+<rect x="24" y="184" width="152" height="40" fill="#6547b1"/>
+<path fill="#6547b1" d="M68,222 L68,232 L82,232 L82,244 L118,244 L118,232 L132,232 L132,222 Z"/>
+<path class="wall" d="M24,72 L176,72 L176,224 L132,224 L132,232 L118,232 L118,244 L82,244 L82,232 L68,232 L68,224 L24,224 Z"/>
+<path class="wall" d="M24,184 H176"/>
+<g class="iw" transform="translate(35,195) scale(0.75)" style="stroke-width:2.67"><circle cx="11" cy="11" r="8"/><path d="M21,21 L16.7,16.7"/></g>
+<text x="62" y="210" class="b w">Discovery</text>
+<text x="38" y="100" class="q">from idea</text>
+<text x="38" y="124" class="h">to brief</text>
+<text x="38" y="152" class="s q">4 stages</text>
+<rect class="seg" x="38" y="162" width="28" height="7"/>
+<rect class="seg" x="70" y="162" width="28" height="7"/>
+<rect class="seg" x="102" y="162" width="28" height="7"/>
+<rect class="seg" x="134" y="162" width="28" height="7"/>
+<path class="ground" d="M238,222 L238,237 L252,237 L252,249 L298,249 L298,237 L312,237 L312,222 Z"/>
+<rect class="room" x="199" y="72" width="152" height="112"/>
+<rect x="199" y="184" width="152" height="40" fill="#13706a"/>
+<path fill="#13706a" d="M243,222 L243,232 L257,232 L257,244 L293,244 L293,232 L307,232 L307,222 Z"/>
+<path class="wall" d="M199,72 L351,72 L351,224 L307,224 L307,232 L293,232 L293,244 L257,244 L257,232 L243,232 L243,224 L199,224 Z"/>
+<path class="wall" d="M199,184 H351"/>
+<g class="iw" transform="translate(210,195) scale(0.75)" style="stroke-width:2.67"><path d="M10,2 V9 L4,20 A1.5,1.5 0 0 0 5.300,22 H18.700 A1.5,1.5 0 0 0 20,20 L14,9 V2 M8,2 H16 M7,16 H17"/></g>
+<text x="237" y="210" class="b w">Research</text>
+<text x="213" y="100" class="q">from question</text>
+<text x="213" y="124" class="h">to report</text>
+<text x="213" y="152" class="s q">12 stages</text>
+<rect class="seg" x="213" y="162" width="6.7" height="7"/>
+<rect class="seg" x="223.7" y="162" width="6.7" height="7"/>
+<rect class="seg" x="234.3" y="162" width="6.7" height="7"/>
+<rect class="seg" x="245" y="162" width="6.7" height="7"/>
+<rect class="seg" x="255.7" y="162" width="6.7" height="7"/>
+<rect class="seg" x="266.3" y="162" width="6.7" height="7"/>
+<rect class="seg" x="277" y="162" width="6.7" height="7"/>
+<rect class="seg" x="287.7" y="162" width="6.7" height="7"/>
+<rect class="seg" x="298.3" y="162" width="6.7" height="7"/>
+<rect class="seg" x="309" y="162" width="6.7" height="7"/>
+<rect class="seg" x="319.7" y="162" width="6.7" height="7"/>
+<rect class="seg" x="330.3" y="162" width="6.7" height="7"/>
+<path class="ground" d="M413,222 L413,237 L427,237 L427,249 L473,249 L473,237 L487,237 L487,222 Z"/>
+<rect class="room" x="374" y="72" width="152" height="112"/>
+<rect x="374" y="184" width="152" height="40" fill="#2457b2"/>
+<path fill="#2457b2" d="M418,222 L418,232 L432,232 L432,244 L468,244 L468,232 L482,232 L482,222 Z"/>
+<path class="wall" d="M374,72 L526,72 L526,224 L482,224 L482,232 L468,232 L468,244 L432,244 L432,232 L418,232 L418,224 L374,224 Z"/>
+<path class="wall" d="M374,184 H526"/>
+<g class="iw" transform="translate(385,195) scale(0.75)" style="stroke-width:2.67"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="412" y="210" class="b w">Software</text>
+<text x="388" y="100" class="q">from brief</text>
+<text x="388" y="124" class="h">to release</text>
+<text x="388" y="152" class="s q">6 stages</text>
+<rect class="seg" x="388" y="162" width="17.3" height="7"/>
+<rect class="seg" x="409.3" y="162" width="17.3" height="7"/>
+<rect class="seg" x="430.7" y="162" width="17.3" height="7"/>
+<rect class="seg" x="452" y="162" width="17.3" height="7"/>
+<rect class="seg" x="473.3" y="162" width="17.3" height="7"/>
+<rect class="seg" x="494.7" y="162" width="17.3" height="7"/>
+<path class="ground" d="M588,222 L588,237 L602,237 L602,249 L648,249 L648,237 L662,237 L662,222 Z"/>
+<rect class="room" x="549" y="72" width="152" height="112"/>
+<rect x="549" y="184" width="152" height="40" fill="#8d5708"/>
+<path fill="#8d5708" d="M593,222 L593,232 L607,232 L607,244 L643,244 L643,232 L657,232 L657,222 Z"/>
+<path class="wall" d="M549,72 L701,72 L701,224 L657,224 L657,232 L643,232 L643,244 L607,244 L607,232 L593,232 L593,224 L549,224 Z"/>
+<path class="wall" d="M549,184 H701"/>
+<g class="iw" transform="translate(560,195) scale(0.75)" style="stroke-width:2.67"><path d="M2,3 H10 V21 H2 Z M14,3 H22 V21 H14 Z M4,12 L5.500,14 L8,10 M16.300,10.300 L19.700,13.700 M19.700,10.300 L16.300,13.700"/></g>
+<text x="587" y="210" class="b w">Experiments</text>
+<text x="563" y="100" class="q">from design</text>
+<text x="563" y="124" class="h">to data set</text>
+<text x="563" y="152" class="s q">3 stages</text>
+<rect class="seg" x="563" y="162" width="38.7" height="7"/>
+<rect class="seg" x="605.7" y="162" width="38.7" height="7"/>
+<rect class="seg" x="648.3" y="162" width="38.7" height="7"/>
+<path class="ground" d="M763,222 L763,237 L777,237 L777,249 L823,249 L823,237 L837,237 L837,222 Z"/>
+<path class="wall dash" d="M724,206 L724,54 L876,54 L876,206 L832,206"/>
+<path class="wall" style="stroke-dasharray:4 3" d="M768,206 L768,214 L782,214 L782,226 L818,226 L818,214 L832,214 L832,206"/>
+<path class="wall dash" d="M768,206 L724,206"/>
+<path class="wall dash" d="M724,166 H876"/>
+<text x="738" y="192" class="b">Your team</text>
+<text x="738" y="84" class="s">stages, roles,</text>
+<text x="738" y="110" class="s">prompts, checks,</text>
+<text x="738" y="136" class="s">limits</text>
+<text x="48" y="304" class="x o">One core</text>
+<text x="196" y="304" class="oq">the same for every team</text>
+<g class="io" transform="translate(48,326)"><path d="M6,3 L20,12 L6,21 Z"/></g>
+<text x="48" y="376" class="b o">runs agents</text>
+<text x="48" y="398" class="s oq">one run per task</text>
+<g class="io" transform="translate(185,326)"><path d="M12,2 L20,5 V12 C20,17 16,20 12,22 C8,20 4,17 4,12 V5 Z"/></g>
+<text x="185" y="376" class="b o">guards them</text>
+<text x="185" y="398" class="s oq">tools and files</text>
+<g class="io" transform="translate(322,326)"><path d="M3,3 H21 V21 H3 Z M7.500,12 L11,15.500 L17,8.500"/></g>
+<text x="322" y="376" class="b o">requires checks</text>
+<text x="322" y="398" class="s oq">by programs</text>
+<g class="ir" transform="translate(459,326)"><path d="M3,3 H21 V17 H9 L4,21.500 V17 H3 Z M8,10 H16"/></g>
+<text x="459" y="376" class="b o">asks you</text>
+<text x="459" y="398" class="s oq">you decide</text>
+<g class="io" transform="translate(596,326)"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
+<text x="596" y="376" class="b o">records it all</text>
+<text x="596" y="398" class="s oq">in one ledger</text>
+<g class="io" transform="translate(733,326)"><path d="M3,21 V15 M9,21 V7 M15,21 V11 M21,21 V3"/></g>
+<text x="733" y="376" class="b o">counts costs</text>
+<text x="733" y="398" class="s oq">of every run</text>
 </svg>

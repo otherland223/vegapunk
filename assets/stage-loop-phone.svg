@@ -35,15 +35,12 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="26" y="382" class="h">Next stage</text>
 <text x="26" y="406" class="s q">the gate opens</text>
 <rect class="room" x="254" y="116" width="94" height="176"/>
-<rect class="l" style="stroke-width:1.500" x="295" y="156" width="12" height="12" rx="4.8"/>
-<rect class="l" style="stroke-width:1.500" x="288" y="149" width="26" height="26" rx="10.4"/>
-<rect class="l" style="stroke-width:1.500" x="281" y="142" width="40" height="40" rx="16"/>
-<rect class="l" style="stroke-width:1.500" x="274" y="135" width="54" height="54" rx="21.6"/>
-<rect class="l" style="stroke-width:1.500" x="267" y="128" width="68" height="68" rx="27.2"/>
-<text x="264" y="218" class="s b">Is a</text>
-<text x="264" y="237" class="s b">round left?</text>
-<text x="264" y="262" class="s q">one ring:</text>
-<text x="264" y="279" class="s q">one round</text>
+<rect class="l" x="291" y="150" width="20" height="20" rx="8"/>
+<rect class="l" x="281" y="140" width="40" height="40" rx="16"/>
+<text x="264" y="214" class="b">Rounds</text>
+<text x="264" y="233" class="b">left?</text>
+<text x="264" y="260" class="s q">two rings:</text>
+<text x="264" y="277" class="s q">back twice</text>
 <path class="a" d="M252,150 L241,144 L241,156 Z"/>
 <path class="l" d="M202,150 L244,150"/>
 <text x="228" y="141" class="s m">failed</text>
