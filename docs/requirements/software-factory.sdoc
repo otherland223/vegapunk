@@ -959,6 +959,22 @@ ACCEPTANCE: >>>
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
 
+[REQUIREMENT]
+UID: SF-PRJ-002
+TITLE: A lab is made whole or not at all
+STATEMENT: >>>
+The creation of a lab, with its charter, judge level and first tasks, shall be one transaction, and the same command given again shall change nothing.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The command is killed before each write in turn. Afterwards the ledger holds no part of the lab, and the command given again makes it.
+- The same name with another charter is refused. A folder that the ledger does not know and that holds work is refused and stays as it is.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
 [[/SECTION]]
 
 [[SECTION]]
