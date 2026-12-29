@@ -109,6 +109,12 @@ TESTS = [   # projects that run their own tests. designs: id, small test?, runs,
          designs=[("first", True, 36, {"once": (6, 10), "twice": (8, 11)})], labels={}, answer="", compare="Share of texts in which the mistake is found when the agent is asked twice, against once."),
 ]
 
+# The start of a main study waits for the owner: project, plan, and the words of the question with an estimate from the small test.
+START = ("agents-02", "main", dict(title="Start the main study of A02?", text="The plan has 180 runs and the AI reviewer accepted it. The small test ran 28 and cost about $0.15 for each.", start="These 50 runs will cost about $8, going by the small test, and all 180 about $27."))
+# How a run can fail before the next try works: kind, message, and the part of the cost that was lost.
+BREAKS = [("infra", "URLError: the connection was closed", 0.15), ("budget", "error_max_turns", 0.4), ("check", "structured output missing", 0.35), ("infra", "usage limit reached", 0.2)]
+UNKNOWN = {("transport-01", 8), ("city-01", 6), ("web-02", 4)}   # tries whose cost the ledger never learned, because the computer was restarted: project and step
+
 # The software labs, with a ledger of their own as in a real factory. packs: work packages as (what, tests, tests that pass).
 # tests None: the package is not built yet. pass None: it is built, but the check of all tests has not run yet.
 # A software lab works on one project at a time (MAX_ACTIVE_PER_LAB in factory/packs/software/pack.py). So each lab here has one open project, and the
