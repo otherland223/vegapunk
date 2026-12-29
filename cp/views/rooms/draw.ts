@@ -17,7 +17,7 @@ const kind = (x: Study) => ({ wait: "need", run: "run", rest: "", done: "", ende
 // one room. up: its door is at its lower edge, so its words stand there. f: how many lines each fact has in this row
 // the same as half rings that rise from the far wall, for rooms without the height for whole ones
 function halves(k: number, x: number, wall: number, w: number, free: number, up: boolean, u: number): string {
-  const r0 = 10 * u, step = Math.min(4 * u, (Math.min(free, w / 2) - r0) / k), c = x + w / 2, s = up ? 1 : -1; if (step < 1.8) return ""; let o = "";
+  const r0 = 9 * u, step = Math.min(4 * u, (Math.min(free, w / 2) - r0) / k), c = x + w / 2, s = up ? 1 : -1; if (step < 1.7) return ""; let o = "";
   for (let i = 1; i <= k; i++) { const r = r0 + i * step, e = r * 0.8; o += path(`M${n(c - r)} ${n(wall)}v${n(s * (r - e))}q0 ${n(s * e)} ${n(e)} ${n(s * e)}h${n(2 * (r - e))}q${n(e)} 0 ${n(e)} ${n(-s * e)}V${n(wall)}`, "ring"); }
   return o + text(c, up ? wall + 12 * u : wall - 4 * u, String(k), { size: 13 * u, weight: 700, anchor: "middle", cls: "count" });
 }
@@ -45,12 +45,12 @@ function plate(b: { house: House; x: number; w: number; title: string[] }, x: nu
 function legend(s: State, x0: number, y: number, W: number, u: number, sized: boolean, id: string, halt = false): { svg: string; h: number } {
   const all = houses(s).flatMap((h) => h.rooms.map((r) => r.x)); if (!all.length) return { svg: "", h: 0 };
   const items: [string, (x: number, y: number) => string, boolean][] = [
-    ["the larger the area, the more it cost", (x, y) => rect(x + 1, y - 5 * u, 7 * u, 6 * u, "key") + rect(x + 11 * u, y - 11 * u, 12 * u, 12 * u, "key"), sized],
+    ["larger area: cost more", (x, y) => rect(x + 1, y - 5 * u, 7 * u, 6 * u, "key") + rect(x + 11 * u, y - 11 * u, 12 * u, 12 * u, "key"), sized],
     ["a ring: sent back once", (x, y) => [3, 6, 9].map((r) => `<rect x="${n(x + (11 - r * 1.1) * u)}" y="${n(y - (4 + r * 0.8) * u)}" width="${n(r * 2.2 * u)}" height="${n(r * 1.6 * u)}" rx="${n(r * 0.7 * u)}" class="ring"/>`).join(""), sized && all.some(back)],
     ["a filled part: stage done", (x, y) => rect(x, y - 7 * u, 10 * u, 5 * u, "past") + rect(x + 12 * u, y - 7 * u, 10 * u, 5 * u, "next"), true],
     ["waits for you", (x, y) => `<g class="need">${rect(x, y - 11 * u, 22 * u, 13 * u, "key wall")}${rect(x + 4 * u, y - 4 * u, 14 * u, 6 * u, "door")}</g>`, all.some((q) => q.state === "wait")],
     ["works now", (x, y) => rect(x, y - 11 * u, 22 * u, 13 * u, "key") + path(`M${n(x + 3)} ${n(y - 2)}H${n(x + 22 * u - 3)}`, "work"), all.some((q) => q.state === "run")],
-    [all.some((q) => q.state === "ended" && q.after) ? "ended early or replaced" : "ended early", (x, y) => rect(x, y - 11 * u, 22 * u, 13 * u, "key") + rect(x + 1, y - 10 * u, 20 * u, 11 * u, "plain", ` fill="url(#${id}hatch)"`), all.some((q) => q.state === "ended")]];
+    [all.some((q) => q.state === "ended" && q.after) ? "ended" : "ended early", (x, y) => rect(x, y - 11 * u, 22 * u, 13 * u, "key") + rect(x + 1, y - 10 * u, 20 * u, 11 * u, "plain", ` fill="url(#${id}hatch)"`), all.some((q) => q.state === "ended")]];
   let x = x0, yy = y + 13 * u, o = halt ? off(x0, yy, u) : text(x0, yy, W > 400 ? "A name plate is a lab, a team of AI agents. A room is one of its projects." : "A plate is a lab. A room is one of its projects.", { size: 13 * u, weight: 600 }); yy += 22 * u;
   for (const [t, sign, on] of items) { if (!on) continue; const w = 30 * u + wide(t, 12 * u); if (x + w > x0 + W) { x = x0; yy += 20 * u; } o += sign(x, yy) + text(x + 29 * u, yy, t, { size: 12 * u, cls: "quiet" }); x += w + 22 * u; }
   return { svg: o, h: yy - y + 6 * u };
