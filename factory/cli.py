@@ -83,6 +83,13 @@ def _main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True, parser_class=WebParser)
     a = sub.add_parser("lab"); a.add_argument("id"); a.add_argument("--title", required=True); a.add_argument("--charter-file", required=True)
     a.add_argument("--judge-level", type=int, default=0, help="HIPs up to this importance (1 to 4) are answered by the model judge panel; 0 = all go to the owner")
+    a.add_argument("--limit", type=float, help="a soft money limit in USD for the lab and all its jobs: past it no new task starts")
+    a.add_argument("--package", help="the folder of a package from another team"); a.add_argument("--package-sha", default=""); a.add_argument("--by", default="factory lab"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("lab-limit", help="a new soft money limit for a lab and all its jobs"); a.add_argument("lab"); a.add_argument("--usd", type=float, required=True); a.add_argument("--by", default="factory lab-limit")
+    a.add_argument("--writer", default=""); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("handover", help="hand the result of a finished job to another team: a locked package becomes the charter of a new lab"); a.add_argument("study"); a.add_argument("--to", required=True)
+    a.add_argument("--limit", type=float, required=True, help="a soft money limit in USD for the new lab"); a.add_argument("--note", default="", help="your own words for the next team")
+    a.add_argument("--lab", default="", help="the name of the new lab"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("amend"); a.add_argument("project"); a.add_argument("--text", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory amend")
     a = sub.add_parser("overrule"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory overrule"); a.add_argument("--note", default="")
     a = sub.add_parser("hip-policy"); a.add_argument("project"); a.add_argument("--judge-level", type=int, required=True); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
@@ -347,14 +354,44 @@ def dispatch(con, args):
             raise SystemExit("--judge-level must lie between 0 and 4")
         if gates.in_agent():
             raise SystemExit("a lab is made from the owner's shell, not from an agent run")
-        from .core import lifecycle
+        from .core import lifecycle, package
         try:
-            repo, done = lifecycle.make_lab(con, PACK, args.id, args.title, Path(args.charter_file).read_text(), args.judge_level, writer_of(args))
-        except ValueError as e:
+            if args.limit is not None and not 0 < args.limit < float("inf"):
+                raise ValueError("--limit must be an amount in USD above 0")
+            carried = package.carried(args.package, args.package_sha, args.by) if args.package else None
+            if carried and carried["gives"] not in teams.package_of(PACK.NAME).get("takes", []):
+                raise ValueError(f"the team {PACK.NAME} does not take a package '{carried['gives']}'")
+            repo, done = lifecycle.make_lab(con, PACK, args.id, args.title, Path(args.charter_file).read_text(), args.judge_level, writer_of(args), carried,
+                                            {"usd": args.limit, "by": args.by} if args.limit is not None else None)
+        except (ValueError, package.PackageError) as e:
+            if args.json:
+                out(args, {"status": "refused", "why": str(e)})
             raise SystemExit(str(e))
+        if args.json:
+            out(args, {"status": done, "repo": str(repo)})
         if done == "already":
             print(f"{args.id} was made before with the same charter: nothing changed", file=sys.stderr)
         print(repo)
+    elif args.cmd == "lab-limit":
+        lab = con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (args.lab,)).fetchone()
+        if gates.in_agent() or not lab or not 0 < args.usd < float("inf"):
+            out(args, {"status": "refused", "why": "not from an agent run" if gates.in_agent() else f"no lab {args.lab}" if not lab else "--usd must be above 0"})
+        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
+                    (args.lab, "lab_limit", None, json.dumps({"usd": args.usd, "by": args.by}), writer_of(args), time.time()))
+        out(args, {"status": "applied", "lab": args.lab, "usd": args.usd})
+    elif args.cmd == "handover":
+        from .core import package
+        if gates.in_agent():
+            raise SystemExit("handover refused: not from an agent run")
+        try:
+            res = package.handover(con, PACK.NAME, args.study, args.to, args.limit, args.note, args.lab)
+        except package.PackageError as e:
+            res = {"status": "refused", "why": str(e)}
+        if res["status"] in ("applied", "already") and not args.json:
+            print(f"{'handed over' if res['status'] == 'applied' else 'handed over before, nothing changed'}: {args.study} -> lab {res['lab']} of the team {args.to}\n"
+                  f"package {res['package']}\nstart it with: FACTORY_PACK={args.to} FACTORY_STATE={res['state']} factory pilot")
+            return
+        out(args, res)
     elif args.cmd == "hip-policy":
         from .core import hips
         print(json.dumps(hips.set_policy(con, args.project, args.judge_level, args.writer, args.reason)))

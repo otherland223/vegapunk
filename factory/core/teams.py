@@ -38,6 +38,7 @@ CORE_QUESTIONS = {   # asked by the core for every team, so no team.toml lists t
     "task_hold": "a task failed and is held: run it again, cancel it, or stop the project",
     "idle": "a project has nothing to do and its gate is closed",
     "disk_floor": "the disk is too full to start work",
+    "lab_limit": "a lab has used the money limit that `factory handover` or `factory lab --limit` gave it",
     "gpu_rent": "the owner asked for a job on a rented GPU machine: price, time and data need a yes (research team, off by default)",
 }
 TOOLS = ("Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch")
