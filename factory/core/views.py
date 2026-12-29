@@ -1,5 +1,8 @@
 """Read-only views for the control plane: `factory view overview|points|project <id> --json`.
 
+The ledger of the projects with several teams (core/missions.py) has no stages and no gates. Each of its projects carries `plan`
+instead: the goal, the limit, each turn of a team with its state and its cost, the locked packages, and all open questions.
+
 The control plane reads plain tables itself and takes computed data (gates, states, owner points,
 pack sections) from here. CONTRACT changes when a field changes its meaning. Nothing here writes:
 the caller passes a read-only connection.
@@ -12,6 +15,38 @@ from .points import FIELDS
 from .runner import spent_today
 
 CONTRACT = 1
+
+
+def _plan(con, mid, asked):
+    """What a project of several teams looks like now. Its jobs are read from the ledgers of their teams."""
+    from . import missions as M
+    said, steps, turns = M.order(con, mid), M.bodies(con, mid, "mission_step"), []
+    for s in steps:
+        x = {k: s[k] for k in ("id", "step", "round", "team", "lab")}
+        try:   # a team that was removed, or a ledger that cannot be read, hides only its own turn
+            seen = M.look(s)
+            with M.snapshot(s["team"]) as led:
+                blind = led.execute("SELECT COUNT(*) FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE p.lab=? AND u.cost_usd IS NULL "
+                                    "AND COALESCE(u.outcome, '')!='skipped'", (s["lab"],)).fetchone()[0] if led else 0
+            x.update(state=seen["state"], why=seen.get("why", ""), spent=round(seen["spent"], 4), estimated=blind, study=seen.get("study"),
+                     jobs=[{k: j[k] for k in ("id", "status", "stage")} for j in seen["jobs"]])
+        except Exception as e:
+            x.update(state="unknown", why=f"The work of this team cannot be read ({type(e).__name__}: {e})"[:300], spent=None, estimated=0, study=None, jobs=[])
+        turns.append(x)
+    ids = {mid, *(s["lab"] for s in steps), *(j["id"] for t in turns for j in t["jobs"])}
+    return {"goal": said["goal"], "teams": said["teams"], "limit": said["limit"], "spent": round(sum(t["spent"] or 0 for t in turns), 4), "steps": turns,
+            "packages": M.bodies(con, mid, "package"), "questions": [q for q in asked if q["project"] in ids]}
+
+
+def _projects_with_plans(con, only=None):
+    from . import missions as M
+    rows = con.execute("SELECT * FROM projects WHERE kind=? AND (? IS NULL OR id=?) ORDER BY created", (M.NAME, only, only)).fetchall()
+    try:
+        asked = M.questions(con) if rows else []
+    except Exception:   # the questions of one broken ledger must not break the view: the plan still shows its turns
+        asked = []
+    return [{"id": p["id"], "kind": p["kind"], "lab": None, "title": p["title"], "mode": p["mode"], "stage": p["stage"], "stage_label": p["stage"], "status": p["status"], "card": None,
+             "state_class": "ok", "state_text": "", "gate": {"ok": True, "next": None, "missing": []}, "last_verdict": None, "details": [], "plan": _plan(con, p["id"], asked)} for p in rows]
 
 
 def _project(con, pack, p, tasks):
@@ -29,9 +64,13 @@ def _project(con, pack, p, tasks):
             "last_verdict": (verdict or {}).get("verdict"), "details": details}
 
 
+def _several(pack):
+    return getattr(pack, "NAME", "") == "mission"
+
+
 def overview(con, pack):
     tasks = [dict(t) for t in con.execute("SELECT id, project, type, stage, status FROM tasks")]
-    projects = [_project(con, pack, p, tasks) for p in con.execute("SELECT * FROM projects ORDER BY created")]
+    projects = _projects_with_plans(con) if _several(pack) else [_project(con, pack, p, tasks) for p in con.execute("SELECT * FROM projects ORDER BY created")]
     running = [dict(r) for r in con.execute(
         "SELECT t.id AS task, t.project, t.type, u.id AS run, u.role, u.started FROM tasks t JOIN runs u ON u.task=t.id "
         "WHERE t.status='running' AND u.ended IS NULL")]
@@ -78,7 +117,8 @@ def project(con, pack, pid):
         "FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? ORDER BY u.started", (pid,))]
     recs = [{"id": r["id"], "kind": r["kind"], "stage": r["stage"], "run": r["run"], "writer": r["writer"], "created": r["created"]}
             for r in con.execute("SELECT id, kind, stage, run, writer, created FROM records WHERE project=? ORDER BY id", (pid,))]
-    return {"contract": CONTRACT, "project": _project(con, pack, p, tasks), "gate": gates.gate_status(con, pack, pid),
+    mine = _projects_with_plans(con, pid)[0] if _several(pack) else _project(con, pack, p, tasks)
+    return {"contract": CONTRACT, "project": mine, "gate": {"stage": p["stage"], **mine["gate"]} if _several(pack) else gates.gate_status(con, pack, pid),
             "tasks": tasks, "runs": runs, "records": recs}
 
 

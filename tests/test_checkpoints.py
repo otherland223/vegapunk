@@ -1,4 +1,4 @@
-"""Checkpointed sandbox runs (docs/CHECKPOINTS.md), tests 1 to 8 first.
+"""Checkpointed sandbox runs (docs/HARDENING.md), tests 1 to 8 first.
 
 1 kill and resume, 2 no stale state, 3 separation, 4 caps, 5 atomic units, 6 restart of the supervisor,
 7 reproduce with an empty /ckpt and a timeout from the recorded run time, 8 the default comparison rule.

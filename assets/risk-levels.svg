@@ -1,37 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 582" width="900" height="582" role="img" aria-labelledby="title desc">
-<title id="title">Risk levels: who may answer a question</title><desc id="desc">Every question of an agent has a risk level from 1 to 4. Level 4 cannot be undone, for example to delete data or spend money. Level 3 is costly to undo, for example who may read private data. Level 2 can be undone, for example a default port. Level 1 is small. The owner sets a line, here at level 2. The owner decides above the line. AI judges answer at and below it, in the software team only: two advise, a third decides. The program raises a level that is too low for its kind of question: a security question that an agent rated 1 becomes 3. The owner can overrule the judges. Without a line the owner answers everything, and this is the start setting. With the line at 4 the judges also answer level 4, except questions that are always the owner's.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">Risk levels: who may answer a question</title>
+<desc id="desc">Every question of an agent has a risk level from 1 to 4. Level 4 cannot be undone, for example to delete data or spend money. Level 3 is costly to undo, for example who may read private data. Level 2 can be undone, for example a default port. Level 1 is small. The owner sets a line, here at level 2. The owner decides above the line. AI judges answer at and below it, in the software team only: two advise, a third decides. The program raises a level that is too low for its kind of question: a security question that an agent rated 1 becomes 3. The owner can overrule the judges. Without a line the owner answers everything, and this is the start setting. With the line at 4 the judges also answer level 4, except questions that are always the owner's.</desc>
 <style>
-text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:#1c2866;font-size:17px}
-.bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.co{fill:#1c2866}.of{fill:none;stroke:#1c2866;stroke-width:2}
-.you{fill:#b81548}.ln{fill:none;stroke:#b81548;stroke-width:4;stroke-dasharray:11 7}.lh{fill:none;stroke:#b81548;stroke-width:4}.hh,.q{fill:#b81548}
-.l{fill:none;stroke:#1c2866;stroke-width:3}.h{fill:#1c2866}
-.n{font-size:34px;font-weight:700;fill:#fffaf0}.b{font-size:20px;font-weight:700}.t{font-size:22px;font-weight:700}.y{font-size:40px;font-weight:700;fill:#fffaf0}.w{fill:#fffaf0}.g{fill:#4d568a}.m{text-anchor:middle}.e{text-anchor:end}
-@media (prefers-color-scheme:dark){
-text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#16191d;stroke:#eceef0}.co{fill:#eceef0}.of{stroke:#eceef0}
-.you{fill:#ff8566}.ln,.lh{stroke:#ff8566}.hh,.q{fill:#ff8566}.l{stroke:#eceef0}.h{fill:#eceef0}
-.n,.y,.w{fill:#101215}.g{fill:#a1a9b1}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<rect class="bg" width="900" height="582"/>
-<text class="t" x="166" y="42">How hard is it to undo?</text><text class="t" x="656" y="42">Who answers?</text>
-<rect class="pa" x="166" y="62" width="440" height="80"/><rect class="co" x="166" y="62" width="58" height="80"/><text class="n m" x="195" y="114">4</text><text class="b" x="240" y="96">cannot be undone</text><text class="g" x="240" y="122">delete data, spend money</text><rect class="co" x="548" y="104.0" width="8" height="13"/><rect class="co" x="559" y="98.0" width="8" height="19"/><rect class="co" x="570" y="92.0" width="8" height="25"/><rect class="co" x="581" y="86.0" width="8" height="31"/>
-<rect class="pa" x="166" y="150" width="440" height="80"/><rect class="co" x="166" y="150" width="58" height="80"/><text class="n m" x="195" y="202">3</text><text class="b" x="240" y="184">costly to undo</text><text class="g" x="240" y="210">who may read private data</text><rect class="co" x="548" y="192.0" width="8" height="13"/><rect class="co" x="559" y="186.0" width="8" height="19"/><rect class="co" x="570" y="180.0" width="8" height="25"/><rect class="of" x="582" y="175.0" width="6" height="29"/>
-<rect class="pa" x="166" y="292" width="440" height="80"/><rect class="co" x="166" y="292" width="58" height="80"/><text class="n m" x="195" y="344">2</text><text class="b" x="240" y="326">can be undone</text><text class="g" x="240" y="352">choose a default port</text><rect class="co" x="548" y="334.0" width="8" height="13"/><rect class="co" x="559" y="328.0" width="8" height="19"/><rect class="of" x="571" y="323.0" width="6" height="23"/><rect class="of" x="582" y="317.0" width="6" height="29"/>
-<rect class="pa" x="166" y="380" width="440" height="80"/><rect class="co" x="166" y="380" width="58" height="80"/><text class="n m" x="195" y="432">1</text><text class="b" x="240" y="414">small, cheap to undo</text><text class="g" x="240" y="440">how to read one sentence</text><rect class="co" x="548" y="422.0" width="8" height="13"/><rect class="of" x="560" y="417.0" width="6" height="17"/><rect class="of" x="571" y="411.0" width="6" height="23"/><rect class="of" x="582" y="405.0" width="6" height="29"/>
-<path class="l" d="M166,420 H134 V190 H152"/><path class="h" d="M166,190 L151,182 V198 Z"/>
-<text class="e" x="122" y="338">a security</text>
-<text class="e" x="122" y="360">question,</text>
-<text class="e" x="122" y="382">rated 1</text>
-<text class="e" x="122" y="404">by an agent</text>
-<text class="e" style="font-weight:700" x="122" y="172">the program</text>
-<text class="e" style="font-weight:700" x="122" y="194">raises it to 3</text>
-<rect class="you" x="656" y="62" width="214" height="168"/><text class="y" x="678" y="140">You</text><text class="w" x="678" y="172">decide above the line</text>
-<rect class="pa" x="656" y="292" width="214" height="168"/><text class="t" x="678" y="336">AI judges</text><text x="678" y="366">two advise,</text><text x="678" y="390">a third decides</text><text style="font-weight:700" x="678" y="428">software team only</text>
-<path class="l" d="M606,146 H642"/><path class="h" d="M656,146 L641,138 V154 Z"/>
-<path class="l" d="M606,376 H642"/><path class="h" d="M656,376 L641,368 V384 Z"/>
-<path class="ln" d="M20,261 H870"/><rect class="bg" x="240" y="242" width="292" height="38"/><text class="b q m" x="386" y="268">the line you set, here at 2</text>
-<path class="lh" d="M846,230 V276"/><path class="hh" d="M846,292 L836,275 H856 Z"/><text class="q e" style="font-weight:700" x="834" y="252">overrule</text>
-<text x="30" y="502"><tspan style="font-weight:700">No line set:</tspan> you answer everything. This is the start setting.</text>
-<text x="30" y="530"><tspan style="font-weight:700">Line at 4:</tspan> judges also answer level 4, except questions that are always yours.</text>
-<text x="30" y="558"><tspan style="font-weight:700">Research, experiments:</tspan> no judges. You answer everything.</text>
+<rect class="ground" width="900" height="540"/>
+<text x="24" y="40" class="h">How hard is it to undo?</text>
+<text x="640" y="40" class="h">Who answers?</text>
+<rect class="room" x="24" y="56" width="560" height="80"/>
+<path class="rule" d="M88,58 V134"/>
+<text x="56" y="106" class="x m">4</text>
+<text x="108" y="91" class="h">cannot be undone</text>
+<text x="108" y="116" class="q">delete data, spend money</text>
+<rect class="room" x="24" y="136" width="560" height="80"/>
+<path class="rule" d="M88,138 V214"/>
+<text x="56" y="186" class="x m">3</text>
+<text x="108" y="171" class="h">costly to undo</text>
+<text x="108" y="196" class="q">who may read private data</text>
+<rect class="room" x="24" y="272" width="560" height="80"/>
+<path class="rule" d="M88,274 V350"/>
+<text x="56" y="322" class="x m">2</text>
+<text x="108" y="307" class="h">can be undone</text>
+<text x="108" y="332" class="q">choose a default port</text>
+<rect class="room" x="24" y="352" width="560" height="80"/>
+<path class="rule" d="M88,354 V430"/>
+<text x="56" y="402" class="x m">1</text>
+<text x="108" y="387" class="h">small, cheap to undo</text>
+<text x="108" y="412" class="q">how to read an unclear sentence</text>
+<rect class="you" x="640" y="56" width="236" height="160"/>
+<g class="iy" transform="translate(656,72)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="690" y="91" class="h y">You</text>
+<text x="656" y="120" class="y">decide above the line,</text>
+<text x="656" y="141" class="y">and you can overrule</text>
+<text x="656" y="162" class="y">the judges below it.</text>
+<text x="656" y="188" class="y">Some are always yours.</text>
+<rect class="room" x="640" y="272" width="236" height="160"/>
+<text x="656" y="307" class="h">AI judges</text>
+<text x="656" y="336">answer at and below</text>
+<text x="656" y="357">the line: two advise,</text>
+<text x="656" y="378">a third decides</text>
+<text x="656" y="414" class="b">software team only</text>
+<path class="lr" style="stroke-width:3" d="M24,244 H40 M296,244 H876"/>
+<text x="52" y="250" class="h r">your line, here at level 2</text>
+<path class="a" d="M586,176 L597,182 L597,170 Z"/>
+<path class="l" d="M612,236 L612,176 L594,176"/>
+<path class="l" d="M586,392 H612 V252"/>
+<text x="568" y="387" class="e">the program raises a</text>
+<text x="568" y="408" class="e">security question to 3</text>
+<text x="24" y="464" class="b">No line set</text>
+<text x="140" y="464" class="q">You answer everything. This is the start setting.</text>
+<text x="24" y="490" class="b">Line at 4</text>
+<text x="140" y="490" class="q">Judges also answer level 4, except questions that are always yours.</text>
+<text x="24" y="516" class="b">Other teams</text>
+<text x="140" y="516" class="q">No judges. You answer everything.</text>
 </svg>

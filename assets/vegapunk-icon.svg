@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
 <title>Vegapunk: one core, lab teams plug into it</title>
-<rect width="512" height="512" rx="112" fill="#0d1b4a"/>
+<rect width="512" height="512" rx="112" fill="#1d1f21"/>
 <!-- core -->
-<path d="M216 72 C300 72 352 222 352 300 C352 380 292 436 216 436 C140 436 80 380 80 300 C80 222 132 72 216 72 Z" fill="#f4f7fb"/>
-<!-- lab team pods (navy stroke cuts them out of the core) -->
-<g stroke="#0d1b4a" stroke-width="12">
+<path d="M216 72 C300 72 352 222 352 300 C352 380 292 436 216 436 C140 436 80 380 80 300 C80 222 132 72 216 72 Z" fill="#f4f4f2"/>
+<!-- lab team pods (the stroke cuts them out of the core) -->
+<g stroke="#1d1f21" stroke-width="12">
   <rect x="246" y="126" width="196" height="80" rx="40" fill="#14d07a"/>
   <rect x="246" y="216" width="196" height="80" rx="40" fill="#5b8cff"/>
   <rect x="246" y="306" width="196" height="80" rx="40" fill="#ffb02e"/>
 </g>
-<g fill="none" stroke="#0d1b4a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#1d1f21" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
   <!-- research: flask -->
   <path d="M378 146 v14 l-14 24 a4 4 0 0 0 3.5 6 h37 a4 4 0 0 0 3.5 -6 l-14 -24 v-14"/>
   <line x1="372" y1="146" x2="400" y2="146"/>
@@ -19,7 +19,7 @@
   <line x1="391" y1="238" x2="381" y2="274"/>
 </g>
 <!-- experiments: bars -->
-<g fill="#0d1b4a">
+<g fill="#1d1f21">
   <rect x="362" y="334" width="12" height="28" rx="3"/>
   <rect x="380" y="322" width="12" height="40" rx="3"/>
   <rect x="398" y="328" width="12" height="34" rx="3"/>

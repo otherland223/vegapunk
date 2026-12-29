@@ -2,7 +2,7 @@
 
 # Stage 2: Design
 
-**The question of this stage: how will it work, who may write which file, and how will we prove each requirement?**
+**The question of this stage: how will it work, who may write which file, and how will each requirement be proven?**
 
 ## What comes in
 

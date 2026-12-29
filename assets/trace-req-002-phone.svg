@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 556" width="360" height="556" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">What belongs to requirement REQ-002</title>
+<desc id="desc">Three things point to the requirement REQ-002, a tool that is already lent is refused. The design: two components and two work packages, Shelf and HTTP server. The tests: TC-0002 and TC-0005, both passed. The verdict: VR-REQ-002, verified. TC-0005 also points to the work package Shelf.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;fill:#1d1f21}
+.x{font-size:24px}.h{font-size:17px}.s{font-size:13px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
+</style>
+<rect class="ground" width="360" height="556"/>
+<rect x="12" y="12" width="316" height="76" fill="#2457b2"/>
+<rect class="wall" x="12" y="12" width="316" height="76"/>
+<text x="28" y="45" class="x w">REQ-002</text>
+<text x="308" y="42" class="s w e">requirement</text>
+<text x="28" y="72" class="s w">a tool that is already lent is refused</text>
+<path class="l" d="M28,98 V478 M28,190 H50 M28,350 H50 M28,478 H50"/>
+<path class="a" d="M28,91 L34,102 L22,102 Z"/>
+<path class="l" d="M28,120 L28,99"/>
+<text x="42" y="111" class="s q">belongs to</text>
+<rect class="room" x="52" y="124" width="276" height="138"/>
+<text x="68" y="151" class="h">Design</text>
+<text x="68" y="172" class="s q">2 components, 2 work packages</text>
+<path class="rule" d="M54,184 H326"/>
+<text x="68" y="208" class="b">HTTP server</text>
+<text x="308" y="208" class="s q e">work package</text>
+<path class="rule" d="M54,222 H326"/>
+<text x="68" y="246" class="b">Shelf</text>
+<text x="308" y="246" class="s q e">work package</text>
+<rect class="room" x="52" y="284" width="276" height="138"/>
+<text x="68" y="311" class="h">Tests</text>
+<text x="68" y="332" class="s q">one for each criterion</text>
+<path class="rule" d="M54,344 H326"/>
+<text x="68" y="368" class="b">TC-0002</text>
+<text x="308" y="368" class="s q e">passed</text>
+<path class="rule" d="M54,382 H326"/>
+<text x="68" y="406" class="b">TC-0005</text>
+<text x="308" y="406" class="s q e">passed</text>
+<rect class="room" x="52" y="444" width="276" height="100"/>
+<text x="68" y="471" class="h">Verdict</text>
+<text x="68" y="492" class="s q">one for the requirement</text>
+<path class="rule" d="M54,504 H326"/>
+<text x="68" y="528" class="b">VR-REQ-002</text>
+<text x="308" y="528" class="s q e">verified</text>
+<path class="a" d="M330,241 L341,247 L341,235 Z"/>
+<path class="l" d="M330,401 L346,401 L346,241 L338,241"/>
+</svg>
