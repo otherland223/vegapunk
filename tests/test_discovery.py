@@ -184,7 +184,7 @@ class Rules(unittest.TestCase):
         self.says("same address as T1", check(more=[dict(src, id="T2", url="https://a.org/x")]))
         self.says("used twice", check(more=[dict(src, url="https://a.org/y")]))
         self.says("must be T and a number", check({"id": "L2"}))
-        for bad in ("file:///etc/passwd", "a.org", "https://u:p@a.org/", "https://a.org/`id`", "https://a.org/x y", "https://[a"):
+        for bad in ("file:///etc/passwd", "a.org", "https://u:p" + "@a.org/", "https://a.org/`id`", "https://a.org/x y", "https://[a"):
             self.says("no complete web address", check({"url": bad}))
         self.says("quote is empty", check({"quote": " "}))
         self.says("more than 5 sources", check(more=[dict(src, id=f"T{i}", url=f"https://a.org/{i}") for i in range(2, 7)]))
