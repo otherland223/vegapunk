@@ -54,7 +54,8 @@ test("a late answer of an old request never shows another study's question", { s
   const tries = Number(process.env.CP_TRIES || 4); let wrong = 0, live = 0, late = 0;
   for (let i = 0; i < tries; i++) {
     const [a, b] = i % 2 ? ["t-one", "t-two"] : ["t-two", "t-one"];
-    await run(`window.slow = {}; ${pick(a)}`); await until(shows(a), `${a} shown`);
+    await run(`window.slow = {}; if (document.querySelector("[data-side]").dataset.id !== "${a}") { ${pick(a)} }`);   // a second click on the chosen one would take the choice back
+    await until(shows(a), `${a} shown`);
     // the refresh asks for study a and gets a slow answer; meanwhile study b is chosen
     const r = await run(`window.slow = { "/frag/side/${a}": 350, "/frag/side/${b}": ${i % 3 * 200} }; window.came = []; return window.asked.length;`);
     py(`c.execute("INSERT INTO events(project, kind, body, created) VALUES('t-three', 'note', ?, ?)", (json.dumps({"n": ${i}}), time.time()))`);

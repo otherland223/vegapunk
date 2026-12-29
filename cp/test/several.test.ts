@@ -27,7 +27,7 @@ test("the page of a project has its goal, its teams with their state, the locked
   assert.match(text(part(h, "goal")), /We are a family of four/);
   assert.match(way, /Team 1 of 2 Discovery Done .*You Go on .*Only for our home network\. No prices\..*Team 2 of 2 Software Works now/);
   assert.match(text(part(h, "results")), /From the Discovery team Locked\. The next team gets exactly these 2 files.*brief\.md.*Smallest useful version.*sources\.md/);
-  assert.match(text(part(h, "costs")), /\$72\.60 of \$150 spent, \$77\.40 left .*Discovery \$13\.60 Software \$59\.00/);
+  assert.match(text(part(h, "costs")), /\$72\.60 of \$150 used or held, \$77\.40 left .*Discovery \$13\.60 Software \$59\.00/);
   for (const j of ["mealss1-d1", "mealss2-s01"]) { assert.ok(h.includes(`href="/project/${j}"`), j); assert.ok(all.project(j)!.includes('<a href="/project/meals">A weekly shopping list</a>'), `${j} leads back`); }
   assert.ok(!h.includes('id="needs"')); assert.ok(!/mission/i.test(text(h)), "the word of the code stays in the code");
 });
