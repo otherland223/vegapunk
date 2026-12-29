@@ -43,7 +43,7 @@ export const plateHigh = (name: string, w: number, u: number) => (wrap(name, w -
 
 // ---------- one project ----------
 // what a room says: which facts, and on how many lines the topic may stand. head: the code stands on a plate in the colour of the lab
-export type Says = { cost: boolean | "below"; topic: number; state: boolean | "answers"; back: boolean; bar?: number; stage?: string; head?: boolean; small?: boolean; who?: boolean };   // answers: only the answer of a finished one. small: the code alone. who: beside the code stands which lab it is. below: the cost stands with the times it was sent back
+export type Says = { cost: boolean | "below"; topic: number; state: boolean | "answers"; back: boolean; bar?: number; stage?: string; head?: boolean; small?: boolean; who?: boolean };   // answers: only the answer of a finished one. small: the code alone, or with the stage beside it. who: beside the code stands which lab it is. below: the cost stands with the times it was sent back
 const speaks = (x: Study, f: Says) => (f.state === "answers" ? x.state === "done" && !!x.answer : f.state);
 type Line = { t: string; size: number; weight: Weight; cls: string; h: number };
 // a plan asks for the same words many times: each study keeps what was measured
@@ -52,15 +52,15 @@ function keep<T>(x: Study, key: string, make: () => T): T { let m = kept.get(x);
 const mode = (f: Says) => `${f.cost} ${f.topic} ${f.state} ${f.back} ${f.stage || ""} ${f.small} ${f.who} ${f.head}`;
 const words = (x: Study, w: number, f: Says, u: number): Line[] => keep(x, `${Math.floor(w)} ${u} ${mode(f)}`, () => worded(x, Math.floor(w), f, u));
 function worded(x: Study, w: number, f: Says, u: number): Line[] {
-  const max = w - 16 * u, line = (t: string, size: number, weight: Weight, cls: string, h: number) => wrap(t, max, size * u, weight).map((q): Line => ({ t: q, size: size * u, weight, cls, h: h * u }));
-  return [...(f.topic ? line(x.short, 13, 500, "topic", 15) : []), ...(speaks(x, f) ? line(stateWord(x), 13, 700, "state", 15) : []), ...(f.stage ? line(f.stage, 12, 500, "quiet", 14) : []), ...(f.cost === "below" ? [`${costWord(x)}${f.back && back(x) ? `, ${back(x)}× back` : ""}`].flatMap((q) => (wide(q, 12 * u) <= max ? [q] : q.split(", "))).flatMap((q) => line(q, 12, 500, "quiet", 14)) : f.back && back(x) ? line(`${back(x)}× back`, 12, 500, "quiet", 14) : [])];
+  if (f.small) return []; const max = w - 16 * u, line = (t: string, size: number, weight: Weight, cls: string, h: number) => wrap(t, max, size * u, weight).map((q): Line => ({ t: q, size: size * u, weight, cls, h: h * u }));
+  return [...(f.topic ? line(x.short, 13, 500, "topic", 15) : []), ...(speaks(x, f) ? line(stateWord(x), 13, 700, "state", 15) : []), ...(f.stage ? (wide(f.stage, 12 * u) <= max ? [f.stage] : f.stage.split(/, (?=\d+ to go$)/)).flatMap((q) => line(q, 12, 500, "quiet", 14)) : []), ...(f.cost === "below" ? [`${costWord(x)}${f.back && back(x) ? `, ${back(x)}× back` : ""}`].flatMap((q) => (wide(q, 12 * u) <= max ? [q] : q.split(", "))).flatMap((q) => line(q, 12, 500, "quiet", 14)) : f.back && back(x) ? line(`${back(x)}× back`, 12, 500, "quiet", 14) : [])];
 }
 const HEAD = 24, headOf = (f: Says) => (f.small ? 25 : HEAD), codeOf = (f: Says) => (f.small ? 13 : 15);
 export const roomHigh = (x: Study, w: number, f: Says, u: number) => (headOf(f) + (f.head ? 3 : 0)) * u + words(x, w, f, u).reduce((a, q) => a + q.h, 0) + (f.bar ? 12 * u : 0) + (f.small ? 0 : (x.state === "ended" ? 19 : 9) * u);   // what ended has place for its hatching
 export const roomWide = (x: Study, f: Says, u: number, who = ""): number => keep(x, `wide ${u} ${mode(f)} ${who}`, () => least(x, f, u, who));
 function least(x: Study, f: Says, u: number, who: string): number {   // the least width: no word is cut and the topic keeps to its lines
   const one = (t: string, size: number, weight: Weight) => Math.max(0, ...t.split(" ").map((q) => wide(q, size * u, weight)));
-  let m = Math.max(wide(x.code, codeOf(f) * u, 700) + (f.who && !f.small ? wide(who, 12 * u) + 8 * u : f.cost === true ? wide(costWord(x), 12 * u) + 8 * u : 0), f.topic ? one(x.short, 13, 500) : 0, speaks(x, f) ? one(stateWord(x), 13, 700) : 0, f.stage ? one(f.stage, 12, 500) : 0, f.back && back(x) ? wide(`${back(x)}× back`, 12 * u) : 0) + (f.small ? (f.who ? 25 : 10) : 16) * u + 1;
+  let m = Math.max(wide(x.code, codeOf(f) * u, 700) + (f.small && f.stage ? wide(f.stage, 12 * u) + 6 * u : 0) + (f.who && !f.small ? wide(who, 12 * u) + 8 * u : f.cost === true ? wide(costWord(x), 12 * u) + 8 * u : 0), f.topic ? one(x.short, 13, 500) : 0, speaks(x, f) ? one(stateWord(x), 13, 700) : 0, f.stage && !f.small ? one(f.stage, 12, 500) : 0, f.back && back(x) ? wide(`${back(x)}× back`, 12 * u) : 0) + (f.small ? (f.who ? 25 : 10) : 16) * u + 1;
   if (f.topic) while (wrap(x.short, m - 16 * u, 13 * u).length > f.topic) m += 4; return m;
 }
 // one room. edge: "wall" with its ink edge, or "bare" for a part of a larger room. low: the dashes of a working agent run at the lower edge
@@ -70,6 +70,7 @@ export function room(x: Study, X: number, Y: number, w: number, h: number, f: Sa
   if (f.head) s += `<g class="${o.tone || "none"}">${rect(X, Y, w, (f.small ? 20 : HEAD - 2) * u, o.tone ? `${o.edge} plate` : `${o.edge} plate out`)}</g>`;
   const strip = f.small && f.who ? 15 * u : 0; if (strip) s += `<g class="${o.tone || "none"}">${rect(X, Y, strip, h, o.tone ? `${o.edge} plate` : `${o.edge} plate out`)}</g>` + text(X + strip / 2, Y + h / 2 + 4.3 * u, o.who || "", { size: 12 * u, weight: 700, anchor: "middle", cls: o.tone ? "name" : "" });
   s += text(X + P + strip, base, x.code, { size: codeOf(f) * u, weight: 700, cls: f.head ? (o.tone ? "name" : "") : "code" }) + (f.who && !f.small && o.who ? text(X + w - P, base, o.who, { size: 12 * u, anchor: "end", cls: f.head && o.tone ? "name" : "quiet" }) : f.cost === true ? text(X + w - P, base, costWord(x), { size: 12 * u, anchor: "end", cls: f.head ? (o.tone ? "name" : "") : "quiet" }) : "");
+  if (f.small && f.stage) s += text(X + P + strip + wide(x.code, 13 * u, 700) + 6 * u, base, f.stage, { size: 12 * u, cls: "quiet" });
   if (f.head) y += 3 * u; for (const q of ls) { y += q.h; s += text(X + P, y - 4 * u, q.t, { size: q.size, weight: q.weight, cls: q.cls }); }
   if (f.bar && o.stages) s += bar(X + P, y + 3 * u, Math.min(w - 2 * P, 96 * u), x, o.stages, u);
   if (x.state === "run") s += path(f.small && f.who ? `M${n(X + 19 * u)} ${n(Y + h - low)}H${n(X + w - 4)}` : o.low === false ? `M${n(X + 6)} ${n(Y + 4)}H${n(X + w - 6)}` : `M${n(X + 6)} ${n(Y + h - low)}H${n(X + w - 6)}`, "work flows");

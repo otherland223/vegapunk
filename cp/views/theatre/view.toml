@@ -1,4 +1,4 @@
 name = "Theatre"
-what = "Every block is a lab and every column of chairs a study: each chair is one stage, the study sits where it is, and the finished ones stand on the stage with their answers."
-shows = "How near each study is to the stage, how often it was sent back, what waits at your desk, what runs, what was given up, and the answers."
-lacks = "At which stage a study was sent back, cost, data sets, spending and dates."
+what = "What is finished stands on the stage, with its answer. The projects on their way sit in the rows before it. The nearer a project sits to the stage, the more of its stages are done."
+shows = "Which projects of all labs are near to their end, and how many stages each one has still to go. Also the answers, what waits for you, what works and what ended early."
+lacks = "At which stage reviewers sent the work back, data sets and tasks in line. In a full factory the topics and answers are left out."
