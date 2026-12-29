@@ -1,6 +1,6 @@
 // What the two start views share (tracks and stages): how a project is named, its ring, its small plate, the name plate of a lab, the
 // legend. They measure in units: a pen multiplies all by u, so a drawing with few projects gets larger without another plan.
-import { back, n, text, wide, type Lab, type State, type Study, type Weight } from "./kit.ts";
+import { back, esc, n, text, wide, type Lab, type State, type Study, type Weight } from "./kit.ts";
 import { costWord, kind, off, open, path, ranked, rect, stateWord, teams, type Team } from "./forms.ts";
 
 export type Crew = Team & { key: string; shared: boolean; open: Study[]; rest: Study[] };   // open: not finished and not ended, the most urgent first
@@ -40,7 +40,7 @@ export function chip(p: Pen, x: Study, X: number, Y: number, w: number, h: numbe
   if (x.state === "run") { o += p.r(xx, b - 8, 7, 7, "now beats"); xx += 10; }
   o += p.t(xx, b, q.code, 13, 700, "code"); xx += wide(q.code, 13, 700) + 6; if (q.name) { o += p.t(xx, b, q.name, 13, 500, "topic"); xx += wide(q.name, 13) + 7; } if (q.word) { o += p.t(xx, b, q.word, 13, 600, "state"); xx += wide(q.word, 13, 600) + 6; }
   if (q.ring) o += p.ring(xx + 1, b, back(x), "state"); if (q.cost) o += p.t(X + w - 6, b, q.cost, 12, 500, "quiet", "end");
-  return `<g data-for="${x.id}" class="room ${kind(x)}">${o}</g>`;
+  return `<g data-for="${x.id}" class="room ${kind(x)}">${o}${stage ? `<title>${esc(`${x.title || x.short}, ${stage}`)}</title>` : ""}</g>`;
 }
 
 // The name plate of a lab, with a small arrow because a click shows the lab. says: what waits and works stands at the right, or with below under the name
@@ -51,10 +51,10 @@ export function nameplate(p: Pen, c: Crew, x: number, y: number, w: number, h: n
 }
 
 type Item = [string, (p: Pen, x: number, y: number) => string, boolean];
-export function key(s: State, p: Pen, title: string[], x0: number, y: number, W: number, id: string, dashes = false, more: Item[] = []): { svg: string; h: number } {   // one sentence and the signs that stand in the picture. dashes: work is shown by a line of dashes, not by a square
+export function key(s: State, p: Pen, title: string[], x0: number, y: number, W: number, id: string, dashes = false, folded = false): { svg: string; h: number } {   // one sentence and the signs that stand in the picture. dashes: work is shown by a line of dashes, not by a square. folded: what ended early stands only as a number
   const xs = [...s.labs.flatMap((l) => l.studies), ...s.outside], first = title.find((t) => wide(t, 13, 600) <= W) || title[title.length - 1]; let o = "", yy = y + 12, x = x0;
   if (s.stopped) { o += off(p.box(x0, 0, 0, 0).x, yy * p.u, p.u); yy += 20; }
-  const items: Item[] = [...more, ["sent back", (q, a, b) => q.ring(a, b, 2, "state"), xs.some((q) => back(q) > 0)], ["works now", (q, a, b) => (dashes ? q.r(a, b - 10, 22, 12, "card") + q.h(a + 3, a + 20, b - 1.5, "work short") : q.r(a + 8, b - 9, 8, 8, "now")), xs.some((q) => q.state === "run")], ["ended early", (q, a, b) => q.r(a, b - 10, 22, 12, "card") + q.r(a + 1, b - 9, 20, 10, "plain", ` fill="url(#${id}hatch)"`), xs.some((q) => q.state === "ended")]];
+  const items: Item[] = [["sent back", (q, a, b) => q.ring(a, b, 2, "state"), xs.some((q) => back(q) > 0)], ["works now", (q, a, b) => (dashes ? q.r(a, b - 10, 22, 12, "card") + q.h(a + 3, a + 20, b - 1.5, "work short") : q.r(a + 8, b - 9, 8, 8, "now")), xs.some((q) => q.state === "run")], ["ended early", (q, a, b) => q.r(a, b - 10, 22, 12, "card") + q.r(a + 1, b - 9, 20, 10, "plain", ` fill="url(#${id}hatch)"`), !folded && xs.some((q) => q.state === "ended")]];
   o += p.t(x, yy, first, 13, 600); x += wide(first, 13, 600) + 22;
   for (const [t, draw, on] of items) { if (!on) continue; const w = 30 + wide(t, 12); if (x + w > x0 + W) { x = x0; yy += 18; } o += draw(p, x, yy) + p.t(x + 29, yy, t, 12, 500, "quiet"); x += w + 18; }
   return { svg: o, h: yy - y + 6 };

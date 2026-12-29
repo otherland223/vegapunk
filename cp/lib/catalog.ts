@@ -23,7 +23,7 @@ export async function load(root: string): Promise<Record<string, View>> {
 }
 export const VIEWS = await load(ROOT);
 // What a browser without a choice of its own shows: the start page, and the tabs beside it. This is the only place that says so.
-export const START = { first: "rooms", tabs: ["house", "metro-map", "ground-floor", "theatre"] };
+export const START = { first: "tracks", tabs: ["stages", "metro-map", "ground-floor", "theatre"] };
 export const pick = (id: string, all = VIEWS) => (Object.hasOwn(all, id) && all[id].draw ? id : all[START.first]?.draw ? START.first : Object.keys(all).find((k) => all[k].draw) || "");
 // The few views that stand as tabs on Home: the one it starts with, then the favourites in the order of the catalog.
 export const MOST = 5;
@@ -40,15 +40,17 @@ export function drawing(v: View, s: State, size: Size): { h: number; label: stri
   try { const d = v.draw!(s, size), bad = unsafe(d.svg); if (bad.length || !(d.h > 0)) throw new Error(bad[0] || "no height"); return d; } catch (e) { console.error(`view ${v.id}: ${(e as Error).message}`); return null; }
 }
 const SAY = { wait: "waits for you", run: "running", rest: "idle", done: "finished", ended: "ended early" };
-export function place(v: View, s: State, href: (id: string) => string, key: (id: string) => string): string {   // on the home page: the drawing for each width, with its marks
-  const all = new Map(studies(s).map((x) => [x.id, x]));
+// slug: how the address names the lab of a drawing, "" when it has no page. A lab that stands twice in a drawing has one slug
+export function place(v: View, s: State, href: (id: string) => string, key: (id: string) => string, slug: (name: string) => string = () => ""): string {   // on the home page: the drawing for each width, with its marks
+  const all = new Map(studies(s).map((x) => [x.id, x])), labs = new Map(s.labs.map((l) => [`lab:${l.key}`, { name: l.name, slug: l.shared ? "" : slug(l.name) }])), home = new Map(s.labs.flatMap((l) => l.studies.map((x) => [x.id, l.shared ? "" : slug(l.name)])));
   const one = (name: string) => { const z = SIZES.find((x) => x.name === name)!, d = drawing(v, s, at(z, v.id)); if (!d) return ""; const seen = new Set<string>(), door = new Map((d.doors || []).map((q) => [q.id, `${q.x.toFixed(1)} ${q.y.toFixed(1)} ${q.lane.toFixed(1)}`]));
     // a study that waits is reached at its question, any other one at its place; the second mark of a study is for the pointer alone
-    const marks = d.marks.filter((m) => all.has(m.id)), main = (m: (typeof marks)[number]) => (all.get(m.id)!.state === "wait" ? "question" : "study") === m.what;
+    const marks = d.marks.filter((m) => all.has(m.id)), plates = d.marks.filter((m) => labs.get(m.id)?.slug), main = (m: (typeof marks)[number]) => (all.get(m.id)!.state === "wait" ? "question" : "study") === m.what;
     // the order of the marks is the way through them by keyboard
     const link = (m: (typeof marks)[number]) => { const x = all.get(m.id)!, first = main(m) && !seen.has(m.id); if (first) seen.add(m.id);
-      return `<a class="mark ${x.state === "wait" ? "need" : x.state}" href="${esc(href(x.id))}" data-study="${esc(x.id)}" data-code="${esc(key(x.id))}"${first && door.has(x.id) ? ` data-door="${door.get(x.id)}"` : ""}${first ? ` aria-label="${esc(`${x.code}${x.short ? ` ${x.short}` : ""}, ${SAY[x.state]}${x.question?.text ? `: ${x.question.text}` : ""}`)}"` : ' tabindex="-1" aria-hidden="true"'}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/></a>`; };
-    return `<svg class="${name}" viewBox="0 0 ${z.w} ${Math.ceil(d.h)}" role="group" aria-label="${esc(d.label)}">${inside(v.id, d.svg)}${marks.map(link).join("")}</svg>`; };
+      return `<a class="mark ${x.state === "wait" ? "need" : x.state}" href="${esc(href(x.id))}" data-study="${esc(x.id)}" data-code="${esc(key(x.id))}" data-in="${esc(home.get(x.id) || "")}"${first && door.has(x.id) ? ` data-door="${door.get(x.id)}"` : ""}${first ? ` aria-label="${esc(`${x.code}${x.short ? ` ${x.short}` : ""}, ${SAY[x.state]}${x.question?.text ? `: ${x.question.text}` : ""}`)}"` : ' tabindex="-1" aria-hidden="true"'}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/><title>${esc(x.title || x.short)}</title></a>`; };
+    const named = new Set<string>(), lab = (m: (typeof marks)[number]) => { const l = labs.get(m.id)!, again = named.has(l.slug); named.add(l.slug); return `<a class="mark plate1" href="/?lab=${esc(encodeURIComponent(l.slug))}" data-study="lab:${esc(l.slug)}" data-code="" data-in="${esc(l.slug)}"${again ? ' tabindex="-1" aria-hidden="true"' : ` aria-label="${esc(`${l.name}, show this lab`)}"`}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/><title>${esc(l.name)}: what it does, what waits and what it found</title></a>`; };
+    return `<svg class="${name}" viewBox="0 0 ${z.w} ${Math.ceil(d.h)}" role="group" aria-label="${esc(d.label)}">${inside(v.id, d.svg.replace(/ data-for="(lab:[^"]*)"/g, (_, k) => ` data-for="lab:${esc(labs.get(k)?.slug || "")}"`))}${plates.map(lab).join("")}${marks.map(link).join("")}</svg>`; };
   const h = ["wide", "mid", "slim"].map(one).join(""); return h ? `<div class="draw${s.stopped ? " halt" : ""}">${h}</div>` : "";
 }
 export function preview(v: View, s: State): string {   // small and only to look at
