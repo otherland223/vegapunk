@@ -22,5 +22,5 @@ export function figure(f?: Figure | null): string {
   if (f.type === "ci") { m += `<i class="rg" style="left:${pos(f.lo)}%;width:${Math.round((pos(f.hi) - pos(f.lo)) * 10) / 10}%"></i>${f.pt === undefined ? "" : mark(f.pt)}`; }
   else m += `<i class="way2" style="left:${Math.min(pos(f.from), pos(f.to))}%;width:${Math.abs(pos(f.to) - pos(f.from))}%"></i>${mark(f.from, f.fromLabel, N(f.from) > N(f.to) ? "r" : "l")}${mark(f.to, f.toLabel, N(f.from) > N(f.to) ? "l" : "r")}`;
   const label = f.type === "step" ? `${f.fromLabel}: ${N(f.from)}. ${f.toLabel}: ${N(f.to)}. ${f.refLabel} is at ${N(f.ref)}.` : `From ${N(f.lo)} to ${N(f.hi)}. ${f.refLabel} is at ${N(f.ref)}.`;
-  return `<div class="scale" role="img" aria-label="${esc(label)}"><div class="plot">${m}</div><p class="ends"><span>${esc(f.left)}</span><span>${esc(f.right)}</span></p></div>`;
+  return `<div class="scale" role="img" aria-label="${esc(label)}"><div class="plot">${m}</div><p class="ends"><span>${esc(f.left)}</span>${f.type === "ci" ? `<span class="rng">${num(f.lo)} to ${num(f.hi)}</span>` : ""}<span>${esc(f.right)}</span></p></div>`;
 }

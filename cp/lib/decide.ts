@@ -7,6 +7,7 @@ import { broke } from "./broke.ts";
 import { taskWord } from "./now.ts";
 
 export type Kind = "fault" | "decision" | "signature";
+export type Fact1 = { k: string; v: string; s?: string };   // one number of a question: its name, its value, a small word after it
 export type Fold = { key: string; title: string; text?: string; runs?: { id: string; t: number; why: string; exact: string }[] };
 export type Case = { title: string; lead: string[]; full: boolean; effect: Record<string, string>; hint: string; folds: Fold[];
   best: string; reason: string; nothing: string; facts: { what: string; got: string }[] };   // what the question itself recommends, why, and what happens without an answer; "" where it says nothing

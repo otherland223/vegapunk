@@ -15,30 +15,30 @@ const table = (label: string, head: Head[], rows: string[][], foot?: string[]) =
 const fold = (key: string, title: string, body: string) => `<details class="fold" data-key="${key}"><summary>${title}</summary>${body}</details>`;
 
 // ---------- the picture ----------
-type Box = { y: number; h: number; mid: number };
-// One column: each part is as high as its share, and small ones get enough room for their label.
+// Three columns: all money, a name plate for each part, and what became of it. A band is as thick as its share. A plate is as high as its bands,
+// or as high as its words need. All words stand on a plate or beside the bands, never on them.
+type Box = { y: number; h: number; mid: number; room: number };
 function column(vs: number[], k: number, slot: number, gap: number): { boxes: Box[]; height: number } {
-  let y = 0; const boxes = vs.map((v) => { const h = v > 0 ? Math.max(1.5, v * k) : 0, room = Math.max(h, slot), b = { y: y + (room - h) / 2, h, mid: y + room / 2 }; y += room + gap; return b; });
+  let y = 0; const boxes = vs.map((v) => { const h = v > 0 ? Math.max(1.5, v * k) : 0, room = Math.max(h, slot), b = { y: y + (room - h) / 2, h, mid: y + room / 2, room }; y += room + gap; return b; });
   return { boxes, height: Math.max(0, y - gap) };
 }
 const fit = (s: string, max: number, size: number) => { if (wide(s, size, 600) <= max) return s; let t = s; while (t.length > 1 && wide(`${t}…`, size, 600) > max) t = t.slice(0, -1); return `${t.trimEnd()}…`; };
 function svg(f: Flow, slim: boolean): string {
-  const W = slim ? 350 : 1200, bar = slim ? 10 : 16, X = slim ? [0, 74, W - bar] : [0, 410, 930], size = slim ? 13 : 16, slot = slim ? 38 : 46, gap = slim ? 12 : 14, top = slim ? 44 : 40, high = slim ? 420 : 380, k = high / f.sum;
-  const fates = FATES.filter((x) => f.cents[x.key] > 0), a = column(f.rows.map((r) => r.sum), k, slot, gap), b = column(fates.map((x) => f.cents[x.key]), k, slot, gap), H = Math.max(a.height, b.height, high), shift = (c: { height: number }) => top + (H - c.height) / 2, ya = shift(a), yb = shift(b), y0 = top + (H - high) / 2;
+  const W = slim ? 350 : 1200, bar = slim ? 8 : 16, plate = slim ? 132 : 290, X = slim ? [0, 52, 248] : [0, 380, 984], size = slim ? 13 : 16, slot = slim ? 40 : 48, gap = slim ? 8 : 12, top = slim ? 30 : 36, high = slim ? 360 : 340, k = high / f.sum;
+  const fates = FATES.filter((x) => f.cents[x.key] > 0), a = column(f.rows.map((r) => r.sum), k, slot, gap), b = column(fates.map((x) => f.cents[x.key]), k, slot, gap), H = Math.max(a.height, b.height, high), shift = (c: { height: number }) => top + (H - c.height) / 2, ya = shift(a), yb = shift(b), y0 = top;
   const n = (v: number) => String(Math.round(v * 10) / 10), band = (x1: number, y1: number, h1: number, x2: number, y2: number, h2: number) => { const m = (x1 + x2) / 2; return `M${n(x1)} ${n(y1)}C${n(m)} ${n(y1)} ${n(m)} ${n(y2)} ${n(x2)} ${n(y2)}V${n(y2 + h2)}C${n(m)} ${n(y2 + h2)} ${n(m)} ${n(y1 + h1)} ${n(x1)} ${n(y1 + h1)}Z`; };
-  const label = (x: number, mid: number, name: string, v: number, max: number, end = false) => `<text x="${n(x)}" y="${n(mid - 3)}" font-size="${size}"${end ? ' text-anchor="end"' : ""}><tspan class="b">${esc(fit(name, max, size))}</tspan><tspan x="${n(x)}" dy="${n(size * 1.2)}">${esc(dollars(v / 100))}, ${share(v, f.sum)}</tspan></text>`;
-  let from = y0; const bands: string[] = [], texts: string[] = [], bars = [`<rect class="all" x="0" y="${n(y0)}" width="${bar}" height="${high}"/>`], used = fates.map(() => 0);
+  const label = (x: number, mid: number, name: string, v: number, max: number) => `<text x="${n(x)}" y="${n(mid - 3)}" font-size="${size}"><tspan class="b">${esc(fit(name, max, size))}</tspan><tspan x="${n(x)}" dy="${n(size * 1.2)}">${esc(dollars(v / 100))}, ${share(v, f.sum)}</tspan></text>`;
+  let from = y0; const bands: { h: number; s: string }[] = [], texts: string[] = [], bars = [`<rect class="all" x="0" y="${n(y0)}" width="${bar}" height="${high}"/>`], used = fates.map(() => 0);
   f.rows.forEach((r, i) => {
-    const box = a.boxes[i], y = ya + box.y, h0 = r.sum * k, tone = esc(r.tone); if (!r.sum) return;
-    bands.push(`<path class="${tone}" d="${band(X[0] + bar, from, Math.max(1, h0), X[1], y, box.h)}"><title>${esc(r.name)}: ${cents(r.sum)}</title></path>`); from += h0; let out = 0;
+    const box = a.boxes[i], y = ya + box.y, h0 = r.sum * k, tone = esc(r.tone || "other"); if (!r.sum) return;
+    bands.push({ h: h0, s: `<path class="${tone}${h0 < 5 ? " thin" : ""}" d="${band(X[0] + bar, from, Math.max(1, h0), X[1], y, box.h)}"><title>${esc(r.name)}: ${cents(r.sum)}</title></path>` }); from += h0; let out = 0;
     fates.forEach((x, j) => { const v = r.cents[x.key]; if (!v) return; const to = b.boxes[j], p = box.h / r.sum, q = to.h / f.cents[x.key];
-      bands.push(`<path class="${tone}" d="${band(X[1] + bar, y + out * p, Math.max(1, v * p), X[2], yb + to.y + used[j] * q, Math.max(1, v * q))}"><title>${esc(r.name)}, ${x.name.toLowerCase()}: ${cents(v)}</title></path>`); out += v; used[j] += v; });
-    bars.push(`<rect class="${tone}" x="${X[1]}" y="${n(y)}" width="${bar}" height="${n(box.h)}"/>`);
-    const t = label(X[1] + bar + (slim ? 6 : 12), ya + box.mid, r.name, r.sum, slim ? 158 : 360); texts.push(r.href ? `<a href="${esc(r.href)}" tabindex="-1">${t}</a>` : t);
+      bands.push({ h: v * k, s: `<path class="${tone}${v * k < 5 ? " thin" : ""}" d="${band(X[1] + plate, y + out * p, Math.max(1, v * p), X[2], yb + to.y + used[j] * q, Math.max(1, v * q))}"><title>${esc(r.name)}, ${x.name.toLowerCase()}: ${cents(v)}</title></path>` }); out += v; used[j] += v; });
+    const t = `<g class="plate1 ${tone}"><rect x="${X[1] + 0.5}" y="${n(ya + box.mid - box.room / 2)}" width="${plate - 1}" height="${n(box.room)}"/>${label(X[1] + (slim ? 8 : 14), ya + box.mid, r.name, r.sum, plate - (slim ? 14 : 28))}</g>`; texts.push(r.href ? `<a href="${esc(r.href)}" tabindex="-1">${t}</a>` : t);
   });
-  fates.forEach((x, j) => { const box = b.boxes[j]; bars.push(`<rect class="all" x="${X[2]}" y="${n(yb + box.y)}" width="${bar}" height="${n(box.h)}"/>`); texts.push(slim ? label(X[2] - 6, yb + box.mid, x.brief, f.cents[x.key], 90, true) : label(X[2] + bar + 14, yb + box.mid, x.name, f.cents[x.key], 240)); });
-  const say = `<text x="0" y="${n(slim ? 18 : y0 - 20)}" font-size="${size + 1}"><tspan class="b">All money, ${esc(dollars(f.sum / 100))}</tspan></text>`;
-  return `<svg class="${slim ? "slim" : "wide1"}" viewBox="0 0 ${W} ${n(top + H + 6)}" role="img" aria-label="The money from left to right: from the whole to ${plural(f.rows.length, "part")}, and from there to what became of it. The table below has the same numbers.">${bands.join("")}${bars.join("")}${texts.join("")}${say}</svg>`;
+  fates.forEach((x, j) => { const box = b.boxes[j]; bars.push(`<rect class="all" x="${X[2]}" y="${n(yb + box.y)}" width="${bar}" height="${n(box.h)}"/>`); texts.push(label(X[2] + bar + (slim ? 6 : 14), yb + box.mid, slim ? x.brief : x.name, f.cents[x.key], slim ? 88 : 186)); });
+  const say = `<text x="0" y="${n(y0 - 12)}" font-size="${size}"><tspan class="b">All money, ${esc(dollars(f.sum / 100))}</tspan></text>`;
+  return `<svg class="${slim ? "slim" : "wide1"}" viewBox="0 0 ${W} ${n(top + H + 2)}" role="group" aria-label="The money from left to right: from the whole to ${plural(f.rows.length, "part")}, and from there to what became of it. The table below has the same numbers.">${bands.sort((x, y) => y.h - x.h).map((x) => x.s).join("")}${bars.join("")}${texts.join("")}${say}</svg>`;   // the thin bands last, so that a broad one never hides them
 }
 // The picture with its table. The table is the picture for a screen reader and for the exact amounts.
 export function picture(f: Flow, what: string, shut = ""): string {
@@ -120,7 +120,7 @@ export function moneyPage(b: Book, key: string, from: number, now: number, mid: 
   const models = by(ps, (p) => p.model), teams = [...groups(ps, (p) => p.team)];
   return `<div class="moneyp">${top}${sec("flow", "What became of it", picture(flow(ps, mid, 8, "smaller labs"), "Lab") + meaning())}
     ${sec("bought", "What it bought", results(b), key === "all" ? "" : "Always over the whole time, because a project can take longer than the time chosen above.")}
-    ${sec("spent", "Who spent it", `<div class="m3"><div><h3>By role</h3>${byRole(ps)}</div><div><h3>By model</h3>${bars(models, "Cost by model", "models", 8)}</div><div><h3>Making and checking</h3>${checking(ps, b, from)}</div>${teams.map(([t, rs]) => `<div><h3>By stage${teams.length > 1 ? `, ${esc(teamName(t).toLowerCase())}` : ""}</h3>${bars(byStage(rs), `Cost by stage, ${teamName(t)}`, `stages-${t}`, 12)}</div>`).join("")}</div>`)}
+    ${sec("spent", "Who spent it", `<div class="m3"><div><h3>By role</h3>${byRole(ps)}</div><div><h3>By model</h3>${bars(models, "Cost by model", "models", 8)}</div><div><h3>Making and checking</h3>${checking(ps, b, from)}</div></div><div class="m4">${teams.map(([t, rs]) => `<div><h3>By stage${teams.length > 1 ? `, ${esc(teamName(t).toLowerCase())}` : ""}</h3>${bars(byStage(rs), `Cost by stage, ${teamName(t)}`, `stages-${t}`, 12)}</div>`).join("")}</div>`)}
     ${sec("why", "Why it was expensive", `<div class="m2"><div><h3>Repeated rounds</h3>${again(ps)}<h3>Failed runs</h3>${failed(ps)}</div><div><h3>Tokens</h3>${tokens(ps)}</div></div><h3>The ${Math.min(10, ps.filter((p) => p.usd).length)} dearest runs</h3>${dearest(ps)}`)}
     ${sec("time", "Over time", time(ps, from, now))}${sec("unknown", "Runs with no known cost", notKnown(ps))}</div>`;
 }
@@ -136,5 +136,5 @@ export function labMoney(b: Book, now: number, month: number, week: number, lab:
 export function projectMoney(b: Book, tone: string, session: string): string {
   const ps = b.paid; if (!ps.length) return "";
   const at = new Map(ps.map((p) => [p.stage, p.at])), f = flow([...ps].sort((x, y) => at.get(x.stage)! - at.get(y.stage)!), (p) => ({ key: p.stage, name: p.stage, tone }), 10, "smaller stages", false);
-  return `<section class="part" id="money"><h2>Costs</h2><div>${picture(f, "Stage", "one-flow")}<div class="m2"><div><h3>By role</h3>${byRole(ps)}<h3>Checking</h3>${checking(ps, b)}</div><div><h3>Repeated rounds</h3>${again(ps)}<h3>Failed runs</h3>${failed(ps, "one-fails")}</div></div>${fold("one-top", "The dearest runs, and the tokens", `${dearest(ps, 5, true)}${tokens(ps)}`)}${unknown(ps).length ? `<h3>Runs with no known cost</h3>${notKnown(ps, "one-blind")}` : ""}<p class="mut s"><a href="/money#flow">What the groups mean</a>${session ? ` ${session}` : ""}</p></div></section>`;
+  return `<section class="band" id="money"><h2>Costs</h2><div>${picture(f, "Stage", "one-flow")}<div class="m2"><div><h3>By role</h3>${byRole(ps)}<h3>Checking</h3>${checking(ps, b)}</div><div><h3>Repeated rounds</h3>${again(ps)}<h3>Failed runs</h3>${failed(ps, "one-fails")}</div></div>${fold("one-top", "The dearest runs, and the tokens", `${dearest(ps, 5, true)}${tokens(ps)}`)}${unknown(ps).length ? `<h3>Runs with no known cost</h3>${notKnown(ps, "one-blind")}` : ""}<p class="mut s"><a href="/money#flow">What the groups mean</a>${session ? ` ${session}` : ""}</p></div></section>`;
 }

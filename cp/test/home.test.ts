@@ -56,9 +56,9 @@ test("a view that breaks or holds something forbidden is not shown, and the page
 });
 test("code that breaks a rule is not loaded, the reason stands in the catalog, and Home keeps to a few tabs", () => {
   assert.equal(mine["bad-view"].draw, null); assert.match(mine["bad-view"].why, /files|code/); assert.equal(mine["bad-view"].css, "");
-  const many = Object.fromEntries(["aa", "bb", "cc", "dd", "ee", "ff", "house", "metro-map"].map((id) => [id, { ...plain, id }])), all = { ...many, broken: { ...mine["bad-view"], id: "broken" } };
-  assert.deepEqual(choice("", "", all), { first: "house", tabs: ["house", "metro-map"], lost: [] }); assert.deepEqual(choice("cc", "aa.cc.ff", all).tabs, ["cc", "aa", "ff"]); assert.equal(choice("aa", Object.keys(many).join("."), all).tabs.length, 5);
-  assert.deepEqual(choice("broken", "bb.broken", all), { first: "house", tabs: ["house", "bb"], lost: ["broken"] }); assert.deepEqual(choice("<x>", "constructor.nope", all), { first: "house", tabs: ["house"], lost: [] }); assert.deepEqual(choice("", "", {}), { first: "", tabs: [], lost: [] });
+  const many = Object.fromEntries(["aa", "bb", "cc", "dd", "ee", "ff", "house", "metro-map", "rooms"].map((id) => [id, { ...plain, id }])), all = { ...many, broken: { ...mine["bad-view"], id: "broken" } };
+  assert.deepEqual(choice("", "", all), { first: "rooms", tabs: ["rooms", "house", "metro-map"], lost: [] }); assert.deepEqual(choice("cc", "aa.cc.ff", all).tabs, ["cc", "aa", "ff"]); assert.equal(choice("aa", Object.keys(many).join("."), all).tabs.length, 5);
+  assert.deepEqual(choice("broken", "bb.broken", all), { first: "rooms", tabs: ["rooms", "bb"], lost: ["broken"] }); assert.deepEqual(choice("<x>", "constructor.nope", all), { first: "rooms", tabs: ["rooms"], lost: [] }); assert.deepEqual(choice("", "", {}), { first: "", tabs: [], lost: [] });
 });
 test("the picture to keep shows codes and names of labs, no title, topic, question, answer or link; light and dark", async () => {
   const css = "/* secret */.x{fill:var(--ink)}</style>";

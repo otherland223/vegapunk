@@ -92,7 +92,7 @@ test("the periods start at midnight, every step of the time is there, and an unk
 test("the page has no script of its own, a table beside the picture, and inert text of the ledger", () => {
   const x = ledger(); x.project("p", "active", { title: EVIL, lab: EVIL }); x.run("p", 3, { role: EVIL, model: EVIL, type: EVIL, stage: EVIL, reason: EVIL, outcome: "failed" }); const pg = new Pages([x.model()]);
   for (const h of [pg.money(), pg.project("p")!, pg.overview()]) { assert.ok(!h.includes("<img src=x")); assert.ok(!/undefined|NaN|\[object|on(?:click|load|error)="/.test(h)); }
-  const h = pg.money(), main = h.slice(h.indexOf("<main"), h.indexOf("</main>")); assert.ok(!main.includes("<script")); assert.match(main, /<svg[^>]*role="img" aria-label="[^"]+table below/); assert.match(main, /<th scope="row">/); assert.match(pg.overview(), /href="\/money">The full breakdown/);
+  const h = pg.money(), main = h.slice(h.indexOf("<main"), h.indexOf("</main>")); assert.ok(!main.includes("<script")); assert.match(main, /<svg[^>]*role="group" aria-label="[^"]+table below/); assert.match(main, /<th scope="row">/); assert.match(pg.overview(), /href="\/money">The full breakdown/);
 });
 test("the server part of the page takes under 100 ms for 3,000 runs", () => {
   const x = ledger(), tokens = JSON.stringify({ input_tokens: 5, cache_creation_input_tokens: 9000, cache_read_input_tokens: 80000, output_tokens: 700 }); x.db.exec("BEGIN");

@@ -33,7 +33,8 @@ STAGES = list(research.stages("exploratory"))
 WORK = ["synthesize", "novelty", "data_plan", "analysis_plan", "access", "analysis_script", "interpret", "converge", "write_report", "panel_primed"]
 DONE_NOTE = ["The question is written down with its measure.", "Nothing published answers this question. The closest work is named.", "The data are chosen and their licence allows this use.",
              "The plan is fixed. Nobody has looked at the result yet.", "The data are loaded and the files are complete.", "The analysis ran from start to end and gave its numbers.",
-             "Each claim names the number it rests on.", "All key numbers were calculated a second time.", "The report is written, with its limits on the first page.", "The report was read as a whole and accepted."]
+             "Each claim names the number it rests on.", "", "The report is written, with its limits on the first page.", "The report was read as a whole and accepted."]
+FIRST_NOTE, NEXT_NOTE = "A first version is ready for the review.", "The remarks of the last review are worked in."
 NOW, HOUR, DAY = time.time(), 3600, 86400
 rnd = random.Random(7)   # the same pictures at each start
 use = random.Random(11)  # what each run used, apart from the pictures
@@ -106,16 +107,24 @@ def report(s):   # the long report is written by hand, the others are put togeth
             f"## Data\n\n{s['card']['data']}\n\n## Results\n\n{s['answer']} {s['why']}{left}\n{parts}")
 
 
+def second_look(s):   # the note of the check stage says what the ledger says about the second calculation
+    _, value, second, n_all, ok = s.get("main") or ("", 0, 0, 0, 0)
+    if ok == n_all:
+        return "All key numbers were calculated a second time."
+    return f"{ok} of {n_all} key numbers matched in a second calculation." + (" The main number was not calculated again." if second is None else " The main number did not match." if second != value else "")
+
+
 def steps(s):
     """What happened in a study, oldest first: (stage, kind, text). One step is one run."""
     out = []
     for i in range(min(s["stage"], 9) + 1):
         back, here, says = s["back"].get(i, 0), i == s["stage"], S.SAME_PART if s["act"] == "limit" and i == 5 else S.OBJECTIONS.get(i, [""])
         for k in range(back):
-            out += [(i, "work", ""), (i, "back", says[k % len(says)])]
+            out += [(i, "work", NEXT_NOTE if k else FIRST_NOTE), (i, "back", says[k % len(says)])]
         if here and s["act"] in ("limit", "stop", "run", "queued"):   # its last review is still open, or the work of the stage goes on
             continue
-        out += [(i, "work", DONE_NOTE[i]), (i, "ok", "")] if i not in (4, 8) else [(i, "work", DONE_NOTE[i])]
+        note = second_look(s) if i == 7 else DONE_NOTE[i]
+        out += [(i, "work", note), (i, "ok", "")] if i not in (4, 8) else [(i, "work", note)]
     return out
 
 
@@ -130,7 +139,7 @@ def study(db_, s):
         times.insert(0, times[0] - rnd.uniform(3, 19) * HOUR)
     status = "reported" if over else "stopped" if s["act"] == "stop" else "active"
     db_.project(pid, s["lab"], s["title"], "reported" if over else STAGES[s["stage"]], times[0], status)
-    db_.record(pid, "card", STAGES[0], {"question": s["title"], **s["card"]}, times[0])
+    db_.record(pid, "card", STAGES[0], {"id": code, "question": s["title"], **s["card"]}, times[0])
     write(pid, "cards/card.md", f"# {s['title']}\n\n" + "\n\n".join(s["card"].values()) + "\n")
     share = [rnd.uniform(0.5, 1.5) * (0.5 if k in ("back", "ok") else 1) for _, k, _ in todo] or [1]
     plan = result = None
@@ -142,8 +151,8 @@ def study(db_, s):
             again = None
             if (pid, n) in S.UNKNOWN or n and use.random() < 0.16:
                 again, cost = db_.tries(pid, WORK[i], stage, t, cost, unknown=(pid, n) in S.UNKNOWN)
-            run = db_.run(pid, WORK[i], stage, t, minutes, cost, {"handoff": text or "The remarks of the last review are worked in."}, task=again)
-            db_.record(pid, "handoff", stage, {"role": research.TASK_TYPES[WORK[i]]["role"], "text": text or "The remarks of the last review are worked in."}, done, run)
+            run = db_.run(pid, WORK[i], stage, t, minutes, cost, {"handoff": text}, task=again)
+            db_.record(pid, "handoff", stage, {"role": research.TASK_TYPES[WORK[i]]["role"], "text": text}, done, run)
             if i == 2 and s.get("dataset"):
                 d = s["dataset"]
                 db_.record(pid, "dataset", stage, {**{k: d[k] for k in ("key", "id", "version", "licence")}, "files": [{"name": "table.csv", "size": d["mb"] * 1_000_000}]}, done, run)
@@ -155,6 +164,8 @@ def study(db_, s):
                     write(pid, "analysis/plan.md", "# Plan\n\n" + "\n\n".join(f"{a}: {b}" for a, b in p["hypotheses"]) + f"\n\nCompared with chance: {p['null']}\n\nWhat would refute it: {p['refute']}\n")
             if i == 5 and s.get("main"):
                 name, value, second, n_all, ok = s["main"]
+                tried = sum(a == 5 and b == "work" for a, b, _ in todo[:n])   # each round of C01 matched as many numbers as its review says
+                ok = S.SAME_OK[tried] if s["act"] == "limit" else ok
                 numbers = {name: {"value": value}, **{f"number_{k}": {"value": k} for k in range(2, n_all + 1)}}
                 result = db_.record(pid, "result", stage, {"source": "analysis", "numbers": numbers}, done, run) and run
                 match = second is not None and value == second

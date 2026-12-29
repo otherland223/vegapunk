@@ -23,7 +23,7 @@ const STATIC = join(HERE, "static");
 const SESSION_IDLE_S = 12 * 3600;
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
             "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
-const OPEN = new Set(["login.js", "theme.js", "tokens.css", "draw.css", "style.css", "fonts/space-grotesk-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
+const OPEN = new Set(["login.js", "theme.js", "tokens.css", "draw.css", "style.css", "fonts/bricolage-grotesque-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".txt": "text/plain", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
 export function staticPath(path: string): string | null {
@@ -287,7 +287,7 @@ export function start(cfg: Config = loadConfig()) {
       if (m) { const h = pages.labFragment(name(m[1]), q("in"), m[2]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})$/);
       const own = m && pages.labOfProject(m[1]); if (own) return send(res, 302, "", "text/plain", { Location: own });   // the page of the lab itself
-      if (m) { const h = pages.project(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such project.</h1>")); }
+      if (m) { const h = pages.project(m[1], q("stage")); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such project.</h1>")); }
       m = path.match(/^\/project\/([A-Za-z0-9._-]{1,80})\/file\/([^?#]{1,600})$/);
       if (m) { let f = ""; try { f = decodeURIComponent(m[2]); } catch { /* not a name */ } const h = f && pages.file(m[1], f); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such file.</h1>")); }
       m = path.match(/^\/frag\/project\/([A-Za-z0-9._-]{1,80})\/([a-z]{1,20})$/);

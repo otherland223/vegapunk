@@ -1,4 +1,4 @@
 name = "Harbour"
-what = "Every pier is a lab, every berth a stage, every ship a study; red ships wait until you clear them, and finished ones are out at sea."
-shows = "Where each study lies, how often it was turned back, what waits for you and how it reaches you, what runs, and the answers."
-lacks = "At which stage a study was sent back, cost, data sets, spending and dates."
+what = "Each lab has a pier and each project is a ship. A ship at the quay has moved today. The further out a ship lies, the longer nothing has happened to it."
+shows = "Which projects stand still and for how long: the time since its last run, since it waits for you, or since it was finished. Also topic, state, cost and how often reviewers sent it back."
+lacks = "At which stage reviewers sent the work back, data sets and tasks in line. In a full factory only the code and the distance are left."

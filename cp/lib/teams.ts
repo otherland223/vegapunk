@@ -22,15 +22,16 @@ export function numbers(s: State, asked = s.waiting.length): string {   // asked
 }
 const link = (id: string, href: string, key: string, cls: string, body: string, open = false) => `<a class="${cls}" href="${esc(href)}" data-study="${esc(id)}" data-code="${esc(key)}"${open ? " data-open" : ""}>${body}</a>`;
 const topic = (x: Live) => x.short || x.title;
-const row = (s: State, x: Live, small: string, chip: string) => `<li>${link(x.id, x.href, x.key, `ask1 ${x.need ? "need" : "run"} ${tone(s.labs, x.lab)}`, `<span><b>${esc(topic(x))}</b><small>${esc(x.lab)}${small}</small></span><span class="q1">${esc(x.need ? x.ask : x.stage)}${sign(x.level, true)}</span><i class="chip">${chip}</i>`)}</li>`;
-const TAG: Record<string, string> = { fault: "Fault", start: "Start" };
+const WORD: Record<string, string> = { fault: "Fault. ", start: "Start. " };
+const row = (s: State, x: Live, time: string) => `<li>${link(x.id, x.href, x.key, `ask1 ${x.need ? "need" : "run"} ${tone(s.labs, x.lab)}`, `<b>${esc(topic(x))}</b><small class="t">${sign(x.level, "mini")}${esc(time)}</small><span class="q1">${WORD[x.type] ? `<i class="word">${WORD[x.type]}</i>` : ""}${esc(x.need ? x.ask : x.stage)}</span><small class="of">${esc(x.lab)}</small>`)}</li>`;
+export const MANY = 5;
 export function asks(d: Front, s: State): string {
   const xs = d.live.filter((x) => x.need);
-  return `<h2>${xs.length ? waits(xs.length) : "Nothing waits for you"}</h2>${xs.length ? `<ol class="asks">${xs.map((x) => row(s, x, x.since ? `, ${span(s.now - x.since)}` : "", TAG[x.type] || "Question")).join("")}</ol>` : ""}`;
+  return `<h2${xs.length ? ' class="waits"' : ""}>${xs.length ? waits(xs.length) : "Nothing waits for you"}</h2>${xs.length ? `<ol class="asks${xs.length > MANY ? " many" : ""}">${xs.map((x) => row(s, x, x.since ? span(s.now - x.since) : "")).join("")}</ol>` : ""}`;
 }
 export function runs(d: Front, s: State): string {
   const xs = d.live.filter((x) => !x.need);
-  return `<h2>${xs.length ? `${xs.length} working now` : "Nothing runs now"}</h2>${xs.length ? `<ol class="asks">${xs.map((x) => row(s, x, "", "Works")).join("")}</ol>` : ""}`;
+  return `<h2>${xs.length ? `${xs.length} working now` : "Nothing runs now"}</h2>${xs.length ? `<ol class="asks">${xs.map((x) => row(s, x, "working")).join("")}</ol>` : ""}`;
 }
 // what a finished project says as a state: "Yes" is "Finished: yes"
 export const finished = (a: string) => { const t = a.replace(/[.]$/, ""); return /^released\b/i.test(t) ? "Released" : !t || t === OUTCOME.answered || t === OUTCOME.unknown ? "Finished" : t === OUTCOME.open ? "Finished, still open" : `Finished: ${/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t}`; };
@@ -43,7 +44,7 @@ export function labTeams(s: State, rs: Row[], purpose: (name: string) => string,
   return `<h2>Lab teams</h2><p class="mut">Each lab is one team of AI agents at work on its own field or product. Open a lab to see how it works, or see <a href="/teams">all teams</a>.</p><div class="teams">${teams(s).map((t) => {
     const state = [t.run ? `<b class="runs">${t.run} working</b>` : "", t.wait ? `<b class="needs">${waits(t.wait)}</b>` : "", t.busy ? `<b class="runs">looks for new questions</b>` : ""].filter(Boolean).join(", ") || `Idle${t.last ? ` since ${day(t.last)}` : ""}`;
     const kinds = [...new Set(s.labs.filter((l) => l.name === t.name).map((l) => KIND[l.key.split("/").pop() || ""]).filter(Boolean))].join(" and ");
-    return `<section class="team ${t.tone}"><header data-lab="${esc(t.studies.map((x) => x.id).join(" "))}">${kinds ? `<p class="kind">${kinds} team</p>` : ""}<h3>${href(t.name) ? `<a href="${esc(href(t.name))}">${esc(t.name)}</a>` : esc(t.name)}</h3><p>${state}</p>${purpose(t.name) ? `<p>${esc(purpose(t.name))}</p>` : ""}<p class="mut">${t.done} of ${plural(t.of, "project")} finished${t.old ? `, ${t.old} replaced` : ""}, ${esc(dollars(t.cost + own(t.name)))}</p></header><ul>${
+    return `<section class="team ${t.tone}"><header data-lab="${esc(t.studies.map((x) => x.id).join(" "))}"><h3>${href(t.name) ? `<a href="${esc(href(t.name))}">${esc(t.name)}</a>` : esc(t.name)}</h3>${kinds ? `<p class="kind">${kinds} team</p>` : ""}<p>${state}</p>${purpose(t.name) ? `<p>${esc(purpose(t.name))}</p>` : ""}<p class="mut">${t.done} of ${plural(t.of, "project")} finished${t.old ? `, ${t.old} replaced` : ""}, ${esc(dollars(t.cost + own(t.name)))}</p></header><ul>${
       [...t.studies].sort((a, b) => rank(a) - rank(b) || b.last - a.last).map((x) => { const r = by.get(x.id); return `<li>${link(x.id, r?.href || `/project/${x.id}`, r?.code || x.code, x.state === "wait" ? "need" : x.state === "run" ? "run" : "", `<span>${esc(x.short || x.title)}</span><small>${esc(says(x, stage(x), title))}</small>`)}</li>`; }).join("")}</ul></section>`; }).join("")}</div>`;
 }
 export function newest(rs: Row[], n = 5): string {

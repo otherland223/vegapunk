@@ -31,26 +31,26 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 
 | Page | What it shows |
 |---|---|
-| **Overview** `/` | The whole factory as one drawing: every lab, every project at its stage, what runs (green) and what waits for you (red). Click a project, and its question and your choices stand beside it. |
+| **Overview** `/` | What waits for you, with a line from each question to its project in the drawing. Each room is a project, with its stage and cost. Click it for its question and your choices. |
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line and what changed since yesterday. |
-| **A project with several teams** `/project/<name>` | Its goal, its teams and their state, the locked results, all costs against the limit, and the questions of the project and of its jobs. |
+| **A project with several teams** `/project/<name>` | Its goal, its teams as rooms, the locked results, the costs against the limit, and all its questions. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
-| **One project** `/project/<id>` | What it asks, where it stands, how it got there, and its report. |
-| **One lab** `/lab/<key>` | Which team works there and its plan: for each stage who works, what is checked, when you are asked, and where work can go back to. Click a stage for its rules. |
+| **One project** `/project/<id>` | Its stages as a row of rooms, its question to you or its answer, and its report. Click a room for its rounds. |
+| **One lab** `/lab/<key>` | Its name plate, and a room for each stage: who works there, which projects are there, what is checked, when you are asked, and where work can go back to. Click a room for its rules. |
 | **Money** `/money` | Where the money went and what it bought, for 7 days, 30 days or all. Labs and projects show the same for themselves ([Costs](../docs/COSTS.md#where-the-money-went)). |
-| **Teams** `/teams` | The core as one block, the teams that are plugged into it with their stages and labs, and an empty place for your own team. |
-| **All views** `/views` | The catalog of drawings. Choose which one the overview starts with and which ones are tabs. |
+| **Teams** `/teams` | The core with its four risk levels, the teams plugged into it, their stages and labs, and a place for your own. |
+| **All views** `/views` | The six drawings. Choose which one the overview starts with and which ones are tabs. |
 
-Smaller pages: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
+Smaller: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
 
-A new browser starts with the view Ground floor. Your browser keeps your own choice.
+A new browser starts with the view Rooms (`START` in `lib/catalog.ts`), and keeps your choice.
 
 Keys: N goes to the next question, the arrow keys change the study, Enter goes into the question, Escape goes back. The keys 1 to 9 point
 at an answer but do not give it.
 
 ## Add a view
 
-A view is one drawing of the whole factory. Each one is a folder in `views/`.
+A view is one drawing, a folder in `views/`.
 
 1. Copy `cp/test/plain-view/` to `cp/views/<name>/`.
 2. Change `draw.ts`. It gets the state of the factory and a size, and returns the drawing and the place of each study.
@@ -89,4 +89,4 @@ No dependencies and no build step: `server.ts` makes the pages, `lib/` holds the
 
 Tests: `node --test cp/test/*.test.ts`. They use invented data and their own folders.
 
-The font is Space Grotesk (`static/fonts/`, OFL). The page at `/spec` can use Mermaid 11.4.1 (`static/vendor/`, MIT).
+The font is Bricolage Grotesque (`static/fonts/`, OFL). The look follows [the identity](../docs/IDENTITY.md). The page at `/spec` can use Mermaid 11.4.1 (`static/vendor/`, MIT).

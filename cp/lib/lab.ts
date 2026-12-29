@@ -1,6 +1,6 @@
-// The page of one lab. Its main picture is the way of the work: one column for each stage, read from top to bottom, with the projects
-// at their stage. What happens at a stage comes from the team's form (mechanics.ts), where a project stands from the ledger. A team without
-// a form, or a stage that its form does not know, still has its column with the name of the stage. Every value is escaped here.
+// The page of one lab. Its main picture stands under the name plate of the lab: one room for each stage, with who works there and the
+// projects that are there now. Below the rooms stand the ways back and the rules that several rooms can share. What happens at a stage comes from the team's form (mechanics.ts), where a project stands from the ledger. A team without
+// a form, or a stage that its form does not know, still has its room with the name of the stage. Every value is escaped here.
 import { esc, plural } from "./html.ts";
 import { cap, mechanics, type Form, type Station, type Who } from "./mechanics.ts";
 import { STAGES, type Kind, type Model, type Proj } from "./model.ts";
@@ -51,7 +51,7 @@ function people(ws: Who[], most = 6): string {   // each name once, with its sig
 }
 const same = (ws: Who[]) => { const by = new Map<string, number>(); for (const w of ws) by.set(w.name, (by.get(w.name) || 0) + 1); return [...by].map(([n, k]) => `<li>${icon("review")}<span>${esc(soft(n))}${k > 1 ? ` ×${k}` : ""}</span></li>`).join(""); };
 
-// one stage, lane by lane. The words of a lane stand in every column: on a narrow screen the columns are the rows
+// one stage, lane by lane. The first lane stands inside the room, the others below it. The words of a lane stand in every column: on a narrow screen the columns are the rows
 type Lane = { key: string; name: string; say: (s: Stop, p: Plan) => string };
 export const LANES: Lane[] = [
   { key: "work", name: "Does the work", say: (s, p) => s.work.length ? people(s.work) : s.id === "lab" && s.helpers.length ? people(s.helpers.filter((w) => !s.reviews.includes(w))) : p.lab && s.makes.length && s.makes.every((k) => s.takes.includes(k)) ? NONE(`${esc(cap(and(s.makes.map(record))))} from the lab`) : NONE("Nothing new is made") },
@@ -76,12 +76,18 @@ export function chosen(p: Plan, want = ""): number | null {   // the stage whose
   if (want === "lab" && p.lab) return -1; if (/^\d{1,2}$/.test(want) && Number(want) < p.stops.length) return Number(want);
   return null;
 }
-const size = (p: Plan) => { const n = p.stops.length + (p.lab ? 2 : 1); return n > 13 ? 3 : n > 9 ? 2 : 1; };   // how wide a screen it needs before its columns fit side by side (style.css)
+export const size = (p: Plan) => { const n = p.stops.length + (p.lab ? 2 : 1); return n > 13 ? 3 : n > 9 ? 2 : 1; };   // how wide a screen it needs before its columns fit side by side (style.css)
 const LEGEND = `<p class="lg"><span>${icon("agent")}AI agent</span><span>${icon("program")}Program</span><span>${icon("review")}Reviewer, an AI agent that did not do the work</span><span>${icon("you")}You decide here</span><span>${icon("maybe")}You are asked only when it is stuck</span></p>`;
 
+// The ways back as lines with right angles, below the rooms: one level for each stage that gets work back, the nearest to the rooms for the last
+// stage. A line leaves a room at its left third and enters one at its right third, so no line runs over another one. A dot is a joint.
+function ways(p: Plan, first: number, n: number): string {
+  const rs = returns(p.stops).reverse(), x = (i: number, q: number) => `--x:${(((i + first + q) / n) * 100).toFixed(2)}`, OUT = 0.3, IN = 0.7, deep = new Map(rs.flatMap((r, k) => r.from.map((f): [number, number] => [f, k])));   // deep: the lowest level of each stage that sends
+  return `<div class="backs" aria-hidden="true" style="--k:${rs.length}">${rs.map((r, k) => { const last = Math.max(...r.from); return `<i class="up" style="${x(r.to, IN)};--y:${k}"></i><i class="along" style="${x(r.to, IN)};--w:${(((last + OUT - r.to - IN) / n) * 100).toFixed(2)};--y:${k}"></i>${r.from.filter((f) => f !== last || deep.get(f) !== k).map((f) => `<i class="joint" style="${x(f, OUT)};--y:${k}"></i>`).join("")}`; }).join("")}${[...deep].map(([f, k]) => `<i class="down" style="${x(f, OUT)};--y:${k}"></i>`).join("")}</div>`;
+}
 export function plan(p: Plan, ps: Proj[], g: number, busy = false, own = "", want = ""): string {   // own: what the lab itself asks, one line
   const on = chosen(p, want), first = p.lab ? 1 : 0, all = p.lab ? [p.lab, ...p.stops] : p.stops, n = all.length + 1, form = p.stops.some((s) => s.known), at = (i: number) => ps.filter((x) => p.place(x) === i);
-  const lanes = form ? LANES : LANES.filter((l) => l.key === "review" || l.key === "you").filter((l) => p.stops.some((s) => (l.key === "you" ? s.sign : s.verdict))), back = returns(p.stops);
+  const lanes = form ? LANES : LANES.filter((l) => l.key === "review" || l.key === "you").filter((l) => p.stops.some((s) => (l.key === "you" ? s.sign : s.verdict))), back = returns(p.stops), under = lanes.filter((l) => l.key !== "work");
   // a value that neighbours share stands once, across their columns. On a narrow screen the usual value of a lane stands above the way, and only the exceptions at their stage
   const cell = (l: Lane, s: Stop) => (s.known || !form ? (form ? l.say(s, p) : l.key === "review" ? (s.verdict ? "AI reviewers must accept" : NONE("No review")) : s.sign ? `${icon("you")}You sign` : NONE("Not planned")) : NONE("Not described"));
   const rows = lanes.map((l) => { const xs = all.map((s) => cell(l, s)), n = (x: string) => xs.filter((y) => y === x).length, top = [...new Set(xs)].sort((x, y) => n(y) - n(x))[0], usual = l.key !== "work" && n(top) > 2 && n(top) * 2 > xs.length ? top : null;
@@ -89,15 +95,15 @@ export function plan(p: Plan, ps: Proj[], g: number, busy = false, own = "", wan
   const lane = (r: (typeof rows)[number], k: number) => { const x = r.xs[k], n = r.run[k], cls = `${r.l.key}${x === r.usual ? " usual" : ""}`; return r.l.key === "work" || n === 1 ? `<div class="ln ${cls}"><b>${r.l.name}</b><div>${x}</div></div>` : n ? `<div class="ln ${cls} span1" style="--r:${n}"><b>${r.l.name}</b><div>${x}</div></div>` : `<div class="ln ${cls} same"><b>${r.l.name}</b><div>${x}</div></div>`; };
   const col = (s: Stop, k: number) => { const i = k - first, id = i < 0 ? "lab" : String(i), here = i < 0 ? `${own ? `<span class="pj need"><b>The lab</b> <span>waits for you</span><small>${esc(own)}</small></span>` : ""}${busy ? `<span class="pj run"><b>The lab</b> <span>working</span><small>looks for work</small></span>` : ""}` : chips(at(i), 4);
     const to = uniq(s.backs.filter((b) => b.to).map((b) => b.toName));
-    return `<li class="${i < 0 ? "lab0 " : ""}${i === on ? "on" : ""}" data-col="${g}.${id}"><div class="here">${here}</div><h3><a href="?stage=${g}.${id}" data-stage="${g}.${id}" aria-expanded="${i === on}" aria-controls="s${g}-${id}"><i aria-hidden="true">${i < 0 ? "" : i + 1}</i><span>${esc(s.name)}</span></a></h3>${
-      rows.map((r) => lane(r, k)).join("")}${to.length ? `<div class="bk"><b>Can go back to</b><div>${esc(and(to))}</div></div>` : ""}</li>`; };
-  const done = at(p.stops.length);
-  return `<div class="plan n${size(p)}${form ? "" : " bare"}" style="--n:${n};--l:${lanes.length}">
-    <div class="names" aria-hidden="true"><span>Projects now</span><span>Stage</span>${lanes.map((l) => `<b>${l.name}</b>`).join("")}</div>
-    ${rows.some((r) => r.usual) ? `<div class="all1"><p>At each stage, if nothing else stands there:</p><dl>${rows.filter((r) => r.usual).map((r) => `<div><dt>${r.l.name}</dt><dd>${r.usual}</dd></div>`).join("")}</dl></div>` : ""}<ol>${all.map(col).join("")}<li class="end1"><div class="here">${chips(done, 5)}</div><h3><span class="fin"><i aria-hidden="true"></i><span>${esc(p.end)}</span></span></h3><div class="ln"><div>${done.length ? "" : NONE("No project yet")}</div></div></li></ol>
-    ${back.length ? `<div class="backs" aria-hidden="true"><b>Can go back to</b>${back.map((r) => { const last = Math.max(...r.from), w = last - r.to + 1; return `<div style="grid-column:${r.to + first + 2}/span ${w};--w:${w}"><i class="to"></i>${r.from.map((f) => `<i class="from" style="--x:${f - r.to}"></i>`).join("")}<span>to ${esc(r.name)}</span></div>`; }).join("")}</div>` : ""}</div>`;
+    return `<li class="room${i < 0 ? " lab0" : ""}${i === on ? " on" : ""}" style="--c:${k + 2}" data-col="${g}.${id}"><h3><a href="?stage=${g}.${id}" data-stage="${g}.${id}" aria-expanded="${i === on}" aria-controls="s${g}-${id}">${i < 0 ? "" : `<i aria-hidden="true">${i + 1}</i>`}<span>${esc(s.name)}</span></a></h3>${
+      rows.filter((r) => r.l.key === "work").map((r) => lane(r, k)).join("")}<div class="here">${here}</div>${back.length ? `<div class="bk">${to.length ? `<b>Can go back to</b><div>${esc(and(to))}</div>` : ""}</div>` : ""}${rows.filter((r) => r.l.key !== "work").map((r) => lane(r, k)).join("")}</li>`; };
+  const done = at(p.stops.length), lines = 2 + (form ? 1 : 0) + (back.length ? 1 : 0) + under.length;
+  return `<div class="plan n${size(p)}${form ? "" : " bare"}" style="--n:${n};--l:${lines}">
+    <div class="names" aria-hidden="true"><b></b>${form ? `<b>Works here</b>` : ""}<b class="low">Projects now</b>${back.length ? `<b>Can go back to</b>` : ""}${under.map((l) => `<b>${l.name}</b>`).join("")}</div>
+    ${rows.some((r) => r.usual) ? `<div class="all1"><p>At each stage, if nothing else stands there:</p><dl>${rows.filter((r) => r.usual).map((r) => `<div><dt>${r.l.name}</dt><dd>${r.usual}</dd></div>`).join("")}</dl></div>` : ""}<ol>${all.map(col).join("")}<li class="room end1" style="--c:${n + 1}"><h3><span class="fin">${esc(p.end)}</span></h3><div class="here">${chips(done, 5) || NONE("No project yet")}</div></li></ol>${back.length ? ways(p, first, n) : ""}</div>`;
 }
-export const HOW = (p: Plan) => p.stops.some((s) => s.known) ? `${p.stops.some((s) => s.gate) ? "" : `<p>${p.kind === "e" && twice(p.form!) ? `${TWICE} ` : ""}No gate of the core moves these projects. A command of the factory starts each stage, and the code of the team checks first what has to be there.</p>`}<p class="mut how n${size(p)}"><span class="wo">Read a column from top to bottom. </span>${p.stops.some((s) => s.gate) ? "When a check or a review says no, the stage is done again. " : ""}${returns(p.stops).length ? '<span class="wo">The arrows show when work can also go back to an earlier stage. </span>' : ""}Click a stage for its rules.</p>${LEGEND}`
+export const KEY = (p: Plan) => (p.stops.some((s) => s.known) ? LEGEND : "");
+export const HOW = (p: Plan) => p.stops.some((s) => s.known) ? `${p.stops.some((s) => s.gate) ? "" : `<p>${p.kind === "e" && twice(p.form!) ? `${TWICE} ` : ""}No gate of the core moves these projects. A command of the factory starts each stage, and the code of the team checks first what has to be there.</p>`}<p class="how">${p.stops.some((s) => s.gate) ? "When a check or a review says no, the stage is done again. " : ""}${returns(p.stops).length ? '<span class="wo">An arrow into a room shows from where work can also come back to it. </span>' : ""}Click a room for its rules.</p>`
   : `<p class="mut">Only the names of the stages are known here, because this page has no <code>team.toml</code> of this team${p.form ? " that fits its stages" : ""}. That file says who works, what is checked and when you are asked.</p>`;
 
 export const SOURCE = (p: Plan) => (p.stops.some((s) => s.known) ? `<p class="mut src1">Drawn from <code>factory/packs/${esc(p.form!.name)}/team.toml</code>, which describes the team. The work itself runs from <code>pack.py</code> in the same folder.</p>` : "");
