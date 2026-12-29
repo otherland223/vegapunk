@@ -70,6 +70,22 @@ class TwoTeams(unittest.TestCase):
         self.assertEqual(len(h.rows("projects", "SELECT 1 FROM decisions")), 1)
         self.assertIn("finished, 2.00 of 80 USD spent", h.run("status").stdout)
 
+    def test_the_web_page_reads_the_plan(self):
+        """`view` shows the turns, the costs and the questions, also when one team ledger cannot be read. @relation(SF-PRJ-006, SF-PRJ-009, scope=function)"""
+        h = home()
+        view = lambda *a: json.loads(h.run("view", *a, "--json").stdout)
+        p, = view("overview")["projects"]
+        plan = p["plan"]
+        self.assertEqual((p["id"], p["kind"], plan["goal"], plan["teams"], plan["limit"], plan["spent"]), ("p07", "mission", "Build a word counter.\n", ["scout", "maker"], 80, 1))
+        self.assertEqual([(t["team"], t["lab"], t["state"], t["spent"], [j["id"] for j in t["jobs"]]) for t in plan["steps"]], [("scout", "p07s1", "ready", 1, ["p07s1-t1"])])
+        self.assertEqual((len(plan["packages"]), [q["command"] for q in plan["questions"]]), (1, [f'factory-project answer {h.questions("projects")[0]["id"]} "..." --writer owner:cli']))
+        self.assertEqual(view("project", "p07")["project"]["plan"], plan)
+        self.assertEqual([x["project"] for x in view("points")["points"]], ["p07"])
+        answer(h, "build")
+        self.assertEqual([(t["team"], t["state"], t["spent"]) for t in view("overview")["projects"][0]["plan"]["steps"]][1:], [("maker", "working", 0)])
+        next(h.path.rglob("*scout*/ledger.sqlite")).write_bytes(b"broken")
+        self.assertEqual([(t["state"], t["spent"]) for t in view("overview")["projects"][0]["plan"]["steps"]], [("unknown", None), ("working", 0)])
+
     def test_one_team_has_no_question(self):
         """@relation(SF-PRJ-006, scope=function)"""
         h = home(teams="scout")
