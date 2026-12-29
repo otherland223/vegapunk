@@ -2,6 +2,10 @@
 
 What is new in each version, newest first. The numbers follow [Semantic Versioning](https://semver.org). Before 1.0.0 a change of the second number may break something.
 
+## 0.2.1, not released yet
+
+- **The demo tells of science.** Its invented labs study climate and genes, and build tools for research groups. Before, they counted trains and shopping lists.
+
 ## 0.2.0, 2026-12-29
 
 - **Projects with several teams.** One team hands its result to the next as a locked package, and you decide in between. A project has one spending limit for all its teams. So far this has run from start to end only in the tests. [How projects work](docs/PROJECTS.md).

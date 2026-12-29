@@ -112,7 +112,7 @@ The program raises a level that is too low for the kind of question, and never l
 <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-question-phone-dark.png">
 <source media="(max-width: 600px)" srcset="assets/page-question-phone-light.png">
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-question-dark.png">
-<img src="assets/page-question-light.png" width="760" alt="A question of the demo, about a booking page for a sports club. 63 of 65 tests pass. Two still fail: two members can book the same court in the same second, and the second one is not told. The risk level is 3 of 4, costly to undo. One more round of repairs is recommended.">
+<img src="assets/page-question-light.png" width="760" alt="A question of the demo, about a booking page for a microscope. 63 of 65 tests pass. Two still fail: two researchers can book the same hour in the same second, and the second one is not told. The risk level is 3 of 4, costly to undo. One more round of repairs is recommended.">
 </picture>
 </p>
 

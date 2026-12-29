@@ -2,7 +2,7 @@
 
 It shows what runs, what waits for you and what came out, and you can answer questions on it. It runs on your computer without internet.
 
-To see it with invented projects, start [the demo](../README.md#try-the-demo). Good places to begin there are the question of [C01](http://demo.localhost:7499/?study=C01), the finished study [T01](http://demo.localhost:7499/project/transport-01) with its report, and the [invoice app](http://demo.localhost:7499/project/web-01). Two more projects go through two teams, Discovery and then Software: one is at its second team, one waits for you between the two. `--live` moves one study every eight seconds.
+To see it with invented projects, start [the demo](../README.md#try-the-demo). Good places to begin there are the question of [C01](http://demo.localhost:7499/?study=C01), the finished study [G01](http://demo.localhost:7499/project/genomics-01) with its report, and the [sample tracker](http://demo.localhost:7499/project/web-01). Two more projects go through two teams, Discovery and then Software: one is at its second team, one waits for you between the two. `--live` moves one study every eight seconds.
 
 ## Use it with your factory
 
