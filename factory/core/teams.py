@@ -30,7 +30,7 @@ from pathlib import Path
 
 PACKS = Path(__file__).resolve().parents[1] / "packs"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,30}")   # the core loads a pack only by such a name (runner.pack_for)
-README_HEADINGS = ["What it makes", "Its steps", "What makes it special", "When it asks the owner"]
+README_HEADINGS = ["What it makes", "Its stages", "What makes it special", "When it asks the owner"]
 MODES = ("exploratory", "confirmatory")   # the core knows these two (gates.effective_mode)
 ENDS = ("reported", "released")           # and these two ends (gates.advance)
 JUDGES = ("critic", "adjudicator")        # the core reads a verdict only from these two (gates.verdict_ok)

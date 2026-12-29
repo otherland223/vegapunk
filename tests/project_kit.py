@@ -148,7 +148,7 @@ class Home:
             (f / "prompts").mkdir(parents=True)
             (f / "team.toml").write_text(TOML.format(name=n, **t))
             (f / "pack.py").write_text(PACK.format(name=n, **t))
-            (f / "README.md").write_text("# Test\n\n## What it makes\n\n## Its steps\n\n## What makes it special\n\n## When it asks the owner\n")
+            (f / "README.md").write_text("# Test\n\n## What it makes\n\n## Its stages\n\n## What makes it special\n\n## When it asks the owner\n")
             for p in ("write", "review"):
                 (f / "prompts" / f"{p}.md").write_text("Test.\n")
         version = next(x for x in (ROOT / "factory/core/runner.py").read_text().splitlines() if x.startswith("CLAUDE_VERSION")).split('"')[1]

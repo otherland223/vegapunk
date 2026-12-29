@@ -24,9 +24,9 @@ ALLOWED = {"docs/OPERATIONS.md", "tests/test_consistency.py", "tests/check_docs.
 # A page in docs/ that is not named here is a guide and has GUIDE. A higher limit needs its reason.
 GUIDE = 1000
 LIMITS = {
-    # "README.md": 1200,           # to be switched on when the page is shortened
-    # "docs/CORE.md": 2000,        # reference. To be switched on when the page is shortened
-    # "docs/HIPS.md": 1700,        # guide. To be switched on when the page is shortened
+    "README.md": 1200,
+    "docs/CORE.md": 2000,          # reference: each part of the core
+    "docs/HIPS.md": 1700,          # each question, and who may answer it
     "cp/README.md": 1000,
     "docs/RENTED-GPU.md": 1200,    # costs money and sends data out, so each limit is named
     "docs/OPERATIONS.md": 1700,    # the longest guide: daily work, what leaves the machine, known limits
@@ -34,7 +34,7 @@ LIMITS = {
     "docs/TEAMS.md": 2000,         # reference: each field of team.toml
     # "docs/COMPARISON.md": 3000,  # many systems and features. To be switched on when the new comparison is in
 }
-SWITCHED_OFF = {"docs/CORE.md", "docs/HIPS.md", "docs/COMPARISON.md"}   # remove a page here when its line above is switched on
+SWITCHED_OFF = {"docs/COMPARISON.md"}   # remove a page here when its line above is switched on
 NO_LIMIT = {"docs/COMPARISON-SOURCES.md"}   # evidence with links, for looking things up
 
 

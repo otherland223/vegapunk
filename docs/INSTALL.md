@@ -96,15 +96,18 @@ The web page of the research factory is at http://factory.localhost:7480, the on
 
 ## First steps with a software lab
 
-The software team also needs StrictDoc and a headless Chromium ([two commands](#for-the-software-team)). The third line below starts real agents:
+The software team also needs StrictDoc and a headless Chromium ([two commands](#for-the-software-team)). `factory-sw pilot` starts real agents. No real software project has a known total cost, so set a [limit](COSTS.md#cost-limits) first:
 
 ```sh
-factory-sw lab labT --title "Lab T" --charter-file labs/example-charter.md --judge-level 2
+export FACTORY_DAILY_USD=20   # this terminal starts no new task once a day has cost 20 USD
+factory-sw lab labT --title "Lab T" --charter-file labs/example-charter.md
 factory-sw view points      # the questions that wait for you
 factory-sw pilot            # works until everything is done or waits for you
 factory-sw answer RECORD "OPTION" --writer owner:cli --source terminal   # both stand in the list of questions
 cat "$(factory-sw digest)"  # what happened, what it cost, what was decided for you
 ```
+
+You answer every question yourself. With `--judge-level 2` in the second line, AI judges would answer the questions of level 1 and 2 ([risk levels](HIPS.md#risk-levels-who-may-decide-what)).
 
 The [example charter](../labs/example-charter.md) asks for Tool Shelf, the small service of the [walk through](software-lab/README.md).
 

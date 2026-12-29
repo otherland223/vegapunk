@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vegapunk: a modular factory for AI agent teams</title>
-<meta name="description" content="A modular factory for AI agent teams, on your own Linux machine. One core runs the work, the checks and your questions. Plug in a lab team for research, software or experiments, or build your own.">
+<meta name="description" content="A modular factory for AI agent teams, on your own Linux machine. One core runs the work, the checks and your questions. Plug in a team for research, software, discovery or experiments, or build your own.">
 <meta property="og:title" content="Vegapunk">
-<meta property="og:description" content="A modular factory for AI agent teams. One core runs the work, the checks and your questions. Plug in a lab team for research, software or experiments, or build your own.">
+<meta property="og:description" content="A modular factory for AI agent teams. One core runs the work, the checks and your questions. Plug in a team for research, software, discovery or experiments, or build your own.">
 <meta property="og:image" content="https://otherland223.github.io/vegapunk/img/og.png">
 <meta property="og:url" content="https://otherland223.github.io/vegapunk/">
 <meta property="og:type" content="website">
@@ -35,10 +35,10 @@ h1 em{display:block;font-style:normal;color:var(--need)}
 figure{margin:0}.shot{margin-top:2rem}.hero{display:grid;grid-template-columns:1fr 1.35fr;gap:3rem;align-items:center;padding-top:clamp(1rem,3vw,2.5rem)}figure img{display:block;width:100%;height:auto}
 figcaption{color:var(--grey);font-size:1rem;margin-top:1.4rem}
 h2{font-size:clamp(1.8rem,3.6vw,2.8rem);line-height:1.1;letter-spacing:-.03em;margin:clamp(4rem,9vw,7rem) 0 .8rem;max-width:22ch}
-h2+p{max-width:44rem}
-.teams{list-style:none;padding:0;margin:2rem 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:1.2rem}
+h2+p,h2+p+p{max-width:44rem}h2+p+p{margin-top:1rem}
+.teams{list-style:none;padding:0;margin:2rem 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem}
 .teams li{background:var(--paper);border:2px solid var(--ink);padding:0 1.2rem 1.4rem}.teams li::before{content:"";display:block;height:.8rem;margin:0 -1.2rem 1.2rem;border-bottom:2px solid var(--ink);background:var(--c)}
-.r{--c:#14d07a}.s{--c:#7da2ff}.e{--c:#ffb02e}.teams .y{--c:transparent;border-style:dashed}.teams .y::before{border-bottom-style:dashed}
+.d{--c:#cf9bf5}.r{--c:#14d07a}.s{--c:#7da2ff}.e{--c:#ffb02e}.teams .y{--c:transparent;border-style:dashed}.teams .y::before{border-bottom-style:dashed}
 .teams h3{font-size:1.5rem;letter-spacing:-.02em;margin-bottom:.4rem}.teams .now{color:var(--grey);font-size:1rem;margin-top:.8rem}
 .row{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2.1fr);gap:3.5rem;align-items:center;margin-top:clamp(4rem,9vw,7rem)}.row h2{margin-top:0}.row p+p{margin-top:1rem}.note{color:var(--grey);font-size:1rem}
 .box{background:var(--paper);border:2px solid var(--ink);padding:clamp(1.2rem,3vw,2.4rem);margin-top:clamp(4rem,9vw,7rem)}.box h2{margin-top:0}
@@ -56,7 +56,7 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:va
 <main id="main">
 <div class="hero"><div>
 <h1>A modular factory&nbsp;for <em>AI agent teams.</em></h1>
-<p class="lead">One core runs the work, the checks and your questions, on your own Linux machine. Plug in a lab team for research, software or experiments, or build your own. A team says who works, in which steps, and what has to be checked.</p>
+<p class="lead">One core runs the work, the checks and your questions, on your own Linux machine. Plug in a team for research, software, discovery or experiments, or build your own. A team says who works, in which stages, and what is checked.</p>
 <p class="go"><a class="btn main" href="#try">Try the demo</a><a class="btn" href="https://github.com/otherland223/vegapunk#readme">Read more on GitHub</a></p></div>
 <figure class="plain"><picture><source media="(max-width:600px)" srcset="img/core-and-teams-phone.svg" width="360" height="658"><img src="img/core-and-teams.svg" width="900" height="570" alt="One solid core with five sockets. Four team modules of the same shape are plugged in: discovery, research, software and experiments. A fifth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits."></picture></figure></div>
 
@@ -69,10 +69,11 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:va
 <p class="note">From the demo. All projects are invented.</p>
 </div><figure><picture><source media="(max-width:600px) and (prefers-color-scheme: dark)" srcset="img/page-house-phone-dark.png"><source media="(max-width:600px)" srcset="img/page-house-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-house-dark.png"><img src="img/page-house-light.png" width="1646" height="1322" loading="lazy" alt="The house of the demo: a drawing of the whole factory. Each of five labs has a floor, and each stage of the work is a room. Projects stand in the room of their stage. Lines lead from ten projects to the desk of the owner at the top: five wait for an answer, five are being worked on."></picture></figure></section>
 
-<h2>Three teams are included</h2>
+<h2>Four teams are included</h2>
 <ul class="teams">
-<li class="r"><h3>Research</h3><p>From a question to a checked report on open data.</p><p class="now">Six exploratory studies are <a href="https://github.com/otherland223/emerald-works">published</a>.</p></li>
-<li class="s"><h3>Software</h3><p>From a product brief to a tested release.</p><p class="now">Its whole life cycle runs in the tests. No real product is released yet.</p></li>
+<li class="r"><h3>Research</h3><p>From a question to a checked report on open data.</p><p class="now">Six exploratory studies of this team are <a href="https://github.com/otherland223/emerald-works">published</a>.</p></li>
+<li class="s"><h3>Software</h3><p>From a product brief to a tested release.</p><p class="now">It runs from start to end in the tests. No real product is released yet.</p></li>
+<li class="d"><h3>Discovery</h3><p>From an idea to a brief that says whether to build it.</p><p class="now">It runs from start to end in the tests. No real study is published yet.</p></li>
 <li class="e"><h3>Experiments</h3><p>From a design to a graded data set about AI agents.</p><p class="now">Pilots have run. No data set is exported yet.</p></li>
 <li class="y"><h3>Your team</h3><p>Copy the example folder, then change its Python file and its prompts. The core stays as it is.</p><p class="now"><a href="https://github.com/otherland223/vegapunk/blob/main/docs/TEAMS.md">Make your own team</a></p></li>
 </ul>
@@ -103,7 +104,8 @@ node cp/demo/demo.ts</code></pre>
 <p>Then open <code>http://demo.localhost:7499</code>. Real work needs the <a href="https://github.com/otherland223/vegapunk#install">full install</a> and a Claude account.</p></section>
 
 <h2>What it cannot do yet</h2>
-<p>This is an early version for one owner on one machine. It works with Claude Code only. Nobody has measured yet that the factory beats one agent with good tests. <a href="https://github.com/otherland223/vegapunk/blob/main/docs/COMPARISON.md">Compare it with other agent factories</a>, feature by feature.</p>
+<p>This is an early version for one owner on one machine. Every agent runs on Claude Code today. Other harnesses and models are planned.</p>
+<p>Six published studies cost 39 to 159 USD each, at list price. No real software project has a known total. Nobody has measured yet that the factory beats one agent with good tests, or how often the AI judges agree with the owner. <a href="https://github.com/otherland223/vegapunk/blob/main/docs/COMPARISON.md">Compare it with other agent factories</a>, feature by feature.</p>
 </main>
 <footer><span>MIT licence</span><a href="https://github.com/otherland223/vegapunk/releases">Releases</a><a href="https://github.com/otherland223/vegapunk/blob/main/SECURITY.md">Security</a><span>One person decided and tested. AI agents wrote the code and this page.</span></footer>
 </body>

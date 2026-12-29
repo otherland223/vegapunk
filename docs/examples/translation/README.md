@@ -6,7 +6,7 @@ Translates one text and has the translation reviewed. It is the example of [Lab 
 
 - The file `translation.md` with the translated text.
 
-## Its steps
+## Its stages
 
 | Step | Who works | What comes out |
 |---|---|---|

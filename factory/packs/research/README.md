@@ -10,7 +10,7 @@ Answers one question with open data and writes a report that shows where each nu
 
 A project has one of two modes. **Exploratory** looks for something interesting and ends as "reported". **Confirmatory** tests one prediction that was fixed before, on data nobody has seen, and ends as "released".
 
-## Its steps
+## Its stages
 
 | Stage | Who works | What comes out |
 |---|---|---|

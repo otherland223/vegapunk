@@ -508,7 +508,7 @@ class Mistakes(unittest.TestCase):
         self.wrong('as = "runner"', 'as = "runner"\nreviews = true', "Only an agent gives a verdict")
 
     def test_readme_headings(self):
-        self.wrong("## Its steps", "## Steps", "exactly these headings", "README.md")
+        self.wrong("## Its stages", "## Stages", "exactly these headings", "README.md")
 
     def test_hooks(self):
         self.wrong("def ingest(", "def ingests(", "pack.py does not define ingest: write the records", "pack.py")

@@ -77,7 +77,7 @@ The digest counts your actions, and separately those of other writers. Add `--mi
 ## What leaves the machine
 
 - **To Anthropic.** Agents run in Claude Code. Their prompts and every file they read go to Anthropic under your account. That includes project files, data documents, column names and results.
-- **To the web.** In the research team, the scout, the source checker and the novelty search send search requests and open web pages. The runner fetches datasets from the data hosts, and builds install packages from the package registries.
+- **To the web.** In the research team, the scout, the source checker and the novelty search send search requests and open web pages. In the discovery team, the three searchers and the checker do, with words from your idea. The runner fetches datasets from the data hosts, and builds install packages from the package registries.
 - **To a GPU provider, only if you set one up and approve the job.** One script and the open data that the question names ([Rented GPU](RENTED-GPU.md)).
 - **To your telemetry server, if you have one.** If the `env` part of `~/.claude/settings.json` sets `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, the runner sends a summary of each finished run there ([`langfuse_sync.py`](../factory/core/langfuse_sync.py)). It holds the project, lab, stage, task and role, the model, tokens and cost, the outcome with its reason, the names of changed files, the commits, and the numbers of records and decisions. It holds no prompt and no file content, but a reason may quote a check message. The agents get the telemetry settings of that file too, so Claude Code sends its own telemetry as you set it there.
 
