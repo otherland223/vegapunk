@@ -62,7 +62,7 @@ You are also asked when a team ends without a result, when the money does not co
 
 ## The spending limit
 
-One limit covers all teams. Each team gets what the others have left of it. A task starts only when the most it may cost still fits, and Claude Code ends a run at that amount. It checks between two steps, so a run can go slightly over.
+One limit covers all teams. Each team gets what the others have left of it. A task starts only when the most it may cost still fits, and Claude Code ends a run at that amount. It checks between two steps, so a run can go slightly over. While a task runs, `status` and the web page count it with this amount, so the sum they show can fall when it ends.
 
 Because of this you are asked before the limit is used up. One task of the software team may cost up to 25 USD, so with a limit of 30 USD the question comes early. It names the sum that the next task needs. Answer with a higher limit: `factory-project answer <id> resume --ceiling 80 --writer owner:cli`.
 

@@ -27,7 +27,7 @@ test("the page of a project has its goal, its teams with their state, the locked
   assert.match(text(part(h, "goal")), /We are a family of four/);
   assert.match(way, /Team 1 of 2 Discovery Done .*You Go on .*Only for our home network\. No prices\..*Team 2 of 2 Software Works now/);
   assert.match(text(part(h, "results")), /From the Discovery team Locked\. The next team gets exactly these 2 files.*brief\.md.*Smallest useful version.*sources\.md/);
-  assert.match(text(part(h, "costs")), /\$53\.60 of \$150 spent, \$96\.40 left .*Discovery \$13\.60 Software \$40\.00/);
+  assert.match(text(part(h, "costs")), /\$72\.60 of \$150 spent, \$77\.40 left .*Discovery \$13\.60 Software \$59\.00/);
   for (const j of ["mealss1-d1", "mealss2-s01"]) { assert.ok(h.includes(`href="/project/${j}"`), j); assert.ok(all.project(j)!.includes('<a href="/project/meals">A weekly shopping list</a>'), `${j} leads back`); }
   assert.ok(!h.includes('id="needs"')); assert.ok(!/mission/i.test(text(h)), "the word of the code stays in the code");
 });
@@ -39,7 +39,7 @@ test("a project that waits between two teams shows its question with all choices
 test("in the list and on the overview a project stands above its jobs, and it is no lab and no job of the drawing", () => {
   const list = all.studyList("state"), top = list.split("Projects with their teams")[1].split("</section>")[0], rest = list.split("</section>").slice(1).join("");
   for (const [p, j] of [["plants", "plantss1-d1"], ["meals", "mealss1-d1"], ["meals", "mealss2-s01"]]) { assert.ok(top.indexOf(`href="/project/${p}"`) >= 0 && top.indexOf(`href="/project/${p}"`) < top.indexOf(`href="/project/${j}"`), `${j} below ${p}`); assert.ok(!rest.includes(`/project/${j}"`), `${j} stands once`); }
-  const home = all.fragment("projects")!; assert.match(text(home), /A weekly shopping list Discovery done Software works now \$53\.60 of \$150/); assert.match(text(home), /A plant water reminder Discovery done You decide Software later/);
+  const home = all.fragment("projects")!; assert.match(text(home), /A weekly shopping list Discovery done Software works now \$72\.60 of \$150/); assert.match(text(home), /A plant water reminder Discovery done You decide Software later/);
   const labs = all.studyList("lab"); assert.ok(!labs.split("</section>").slice(1).join("").includes("mealss2-s01"));
 });
 test("when the page does not read the ledgers of the teams, the plan and the costs stay and the links to the jobs are gone", async () => {
