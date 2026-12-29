@@ -1,6 +1,6 @@
-"""The owner's reversible actions, shared by the terminal and the control plane (D-019).
+"""The owner's reversible actions, shared by the terminal and the control plane.
 
-A web pick of a confirmatory candidate is the one D-019 exception to "confirmatory spawn is terminal-only":
+A web pick of a confirmatory candidate is the one exception to "confirmatory spawn is terminal-only":
 the new project's stage 0 checkpoint is signed in the terminal.
 
 Each action checks its request id first (a second call with the same id changes nothing), then
@@ -28,7 +28,7 @@ def default_writer():
     return "claude-session" if os.environ.get("CLAUDECODE") else "owner:cli"
 
 
-# Owner minutes (Phase 8, 8.3): every owner action is counted with its channel, and the minutes the owner states
+# Owner minutes: every owner action is counted with its channel, and the minutes the owner states
 # with --minutes are kept beside it. Minutes are never derived from timestamps. An action is an owner action only
 # when its writer is an owner writer (owner:cli, owner:web, "owner, relayed by claude ..."). The same command with
 # any other writer (the builder, an operator, the pilot unit) is an operator action and never counts for the owner.
@@ -125,7 +125,7 @@ def answer(con, pack, record, choice, writer, source, note="", request=None, exp
         if opts and choice not in opts and not choice.lower().startswith("other"):
             return {"status": REFUSED, "why": f"choice must be one of {opts}"}
         from . import points
-        why = points.ended_refusal(con, r, b, choice)
+        why = points.ended_refusal(con, pack, r, b, choice)
         if not why and ceiling is not None:
             if not (str(b.get("action") or "").startswith("spend_stop:") and choice == "resume"):
                 why = "a ceiling goes only with 'resume' to a question about the spending limit"
@@ -136,6 +136,8 @@ def answer(con, pack, record, choice, writer, source, note="", request=None, exp
         why = points.refusal(con, b, choice) or (pack.refusal(con, r, b, choice) if hasattr(pack, "refusal") else "")
         if why:
             return {"status": REFUSED, "why": why}
+        if hasattr(pack, "refuse_answer") and (why := pack.refuse_answer(con, r, b, choice, note, writer)):
+            return {"status": REFUSED, "why": why}   # refused before anything is written: the question stays open
         did = _decide(con, r["project"], f"{b.get('short') or b['question'][:120]}: {choice}" + (f", ceiling {ceiling:g} USD" if ceiling is not None else "") + (f" ({note})" if note else ""),
                       "interaction point", f"record {r['id']}", writer, source, request, record=r["id"], run=r["run"])
         b.update({"status": "applied", "answer": choice, "note": note, "decision": did, "writer": writer, **({"ceiling_usd": ceiling} if ceiling is not None else {})})
@@ -167,8 +169,19 @@ def task(con, task_id, action, reason, writer, source, request=None):
                 return {"status": REFUSED, "why": f"from the web, {action} works only on tasks that are {' or '.join(ok)}"}
         ended = con.execute("SELECT status FROM projects WHERE id=? AND status IN ('stopped','dropped','reported')", (t["project"],)).fetchone()
         if action == "requeue" and ended:
-            return {"status": REFUSED, "why": f"the study is {ended['status']}: the task would never start"}
+            return {"status": REFUSED, "why": f"the project is {ended['status']}: the task would never start"}
         new = {"requeue": "queued", "cancel": "cancelled", "finish": "done"}[action]
+        panel = (t["created_by"] or "").startswith("hip:") and action == "requeue"
+        if panel:   # a judge panel that failed (an infra or policy cause): the whole panel again, the point back to the judges
+            rid = int(t["created_by"].split(":", 1)[1])
+            r = con.execute("SELECT body FROM records WHERE id=? AND kind='interaction_point'", (rid,)).fetchone()
+            b = json.loads(r["body"]) if r else {}
+            if b.get("panel") != "failed" or b.get("status") in ("applied", "answered"):
+                return {"status": REFUSED, "why": "only a failed panel of an unanswered point can be requeued"}
+            b.update({"panel": "queued", "owner_only": False})
+            con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(b), rid))
+            con.execute("UPDATE tasks SET status='queued', note=?, check_retries=0, budget_retries=0, infra_retries=0 "
+                        "WHERE created_by=? AND status IN ('cancelled','failed','quarantine','hold')", (f"requeue panel: {reason}", t["created_by"]))
         con.execute("UPDATE tasks SET status=?, note=? WHERE id=?", (new, f"{action}: {reason}", task_id))
         if action == "requeue":   # a requeue by the owner starts the retry counters again
             con.execute("UPDATE tasks SET check_retries=0, budget_retries=0, infra_retries=0 WHERE id=?", (task_id,))
@@ -180,6 +193,7 @@ def task(con, task_id, action, reason, writer, source, request=None):
 
 
 def stop(con, stop_file, reason, writer, source, request=None):
+    """@relation(SF-CORE-007, scope=function)"""
     def go():
         if (d := _seen(con, request)):
             return {"status": ALREADY, "decision": d}
@@ -212,7 +226,7 @@ def project_status(con, project, action, reason, writer, source, request=None):
         p = con.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
         if not p:
             return {"status": REFUSED, "why": "no such project"}
-        if action == "stop":   # D-048: the owner stops one project, its records stay, it frees its lab slot
+        if action == "stop":   # the owner stops one project, its records stay, it frees its lab slot
             frm, to = p["status"], "stopped"
             if frm in ("stopped", "dropped", "reported"):
                 return {"status": REFUSED, "why": f"project is {frm}, it holds no slot"}
@@ -231,11 +245,12 @@ def project_status(con, project, action, reason, writer, source, request=None):
     return _tx(con, go)
 
 
-# The confirmatory hold (8.5 FIX NOW 3): outside test mode every task of a confirmatory project is refused, and the
+# The confirmatory hold: outside test mode every task of a confirmatory project is refused, and the
 # confirmation part is never released, until the owner lifts the hold. The lift is one decision with scope HOLD_SCOPE,
 # written only by `factory lift-hold` from the owner's own terminal (`factory decide` refuses that scope).
 HOLD_SCOPE = "confirmatory hold"
-HOLD_REASON = "confirmatory hold until U1, U2, U4, U5, U6, U9, U10 are fixed"
+HOLD_REASON = ("confirmatory hold: known gaps in the protection of the confirmation part are open. docs/CONFIRMATORY.md lists them. "
+               "Only the owner lifts the hold, with `factory lift-hold`")
 HOLD_WRITER = "owner:cli"
 HOLD_PHRASE = "lift confirmatory hold"   # typed at the terminal to confirm the lift
 
@@ -253,7 +268,7 @@ def confirmatory_hold(con):
 def lift_hold(con, reason):
     """The owner lifts the confirmatory hold. Terminal only: not from the web, an agent run or a Claude session, and
     only with an interactive terminal and the typed phrase (the barrier of gates.sign). The env checks alone are
-    defeated by `env -u CLAUDECODE` (8.5 fixes, P3)."""
+    defeated by `env -u CLAUDECODE`."""
     if from_web() or os.environ.get("FACTORY_RUN_ID") or os.environ.get("CLAUDECODE"):
         return {"status": REFUSED, "why": "the confirmatory hold is lifted only from the owner's own shell"}
     try:
@@ -271,7 +286,7 @@ def lift_hold(con, reason):
 
 def _lift_hold_unchecked(con, reason):
     """The write of the lift without the terminal barrier (tests/hold_testkit.py). The decision names the factory
-    code it was lifted on (8.5 fixes, P5)."""
+    code it was lifted on."""
     from .runner import code_sha
     code = code_sha()
 

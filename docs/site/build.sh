@@ -1,0 +1,11 @@
+#!/bin/bash
+# The web page: the start page, and the requirements in the folder requirements. Usage: docs/site/build.sh FOLDER   (needs uv)
+set -euo pipefail
+cd "$(dirname "$0")/../.."; out=$(realpath -m "$1")
+docs/requirements/render.sh "$out/requirements"
+mkdir -p "$out/img"; cp docs/site/index.html "$out/"
+cp assets/{vegapunk-icon.svg,og.png,page-overview-light.png,page-overview-dark.png,page-question-light.png,page-question-dark.png,page-phone-light.png,page-phone-dark.png} cp/static/fonts/space-grotesk-{wght.woff2,OFL.txt} "$out/img/"
+for l in $(grep -oE "((src|srcset|href)=\"[^\"#]+\"|url\([^)]+\))" "$out/index.html" | sed -E 's/^url\((.*)\)$/\1/; s/^[a-z]+="(.*)"$/\1/' | grep -v "^https:"); do      # every file that it points to exists
+  [ -e "$out/$l" ] || { echo "docs/site/index.html: $l does not exist"; exit 1; }
+done
+echo "$out/index.html"

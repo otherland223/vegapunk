@@ -1,4 +1,4 @@
-"""D-048: the owner stops one project, and the exploratory cap per lab is 8.
+"""The owner stops one project, and the exploratory cap per lab is 8.
 
 Run: python3 -m unittest tests.test_project_stop  (from the repo root)
 """

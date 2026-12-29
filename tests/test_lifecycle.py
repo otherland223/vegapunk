@@ -1,4 +1,4 @@
-"""Definition of done item 1 (BUILD-PLAN-v2.1, PHASE8-PLAN P1): the full lifecycle with the fake `claude`.
+"""The full lifecycle with the fake `claude`.
 
 - One exploratory project goes from a card in a lab to stage 9 and "reported" with no owner input: the lab's
   synthesizer, critic and lab head make and approve the card, the factory spawns the project, and the runner
@@ -6,7 +6,7 @@
 - One confirmatory project stops at each owner checkpoint of its stage table (0, 3 and 10): the gate stays
   closed until the owner signs (test key), and no other stage needs the owner.
 - A relabelled confirmatory card neither spawns nor advances.
-Definition of done item 2: every role of the role table (BUILD-PLAN-v2.1, "Role table") has a task type with schema,
+Every role of the role table (below) has a task type with schema,
 tools, write scope and checks, and a fake run of that task type that passes (test_role_table).
 The fake `claude` calls the real guard on every tool call. Everything reuses the fixtures of the phase tests.
 Run: python3 -m unittest tests.test_lifecycle  (from the repo root)
@@ -36,7 +36,7 @@ EXPLORATORY = {**FULL, "novelty": "novelty_ok", "data_plan": "data_plan_ok", "da
                "write_report": "report_ok", "panel_primed": "critic_ok", "panel_unprimed": "critic_ok", "adjudicator": "critic_ok",
                "synthesize_line": "line_ok", "lab_head": "head_continue"}
 OWNER_WRITERS = ("owner", "test")   # the writers an owner action carries in these tests
-# The role table of BUILD-PLAN-v2.1 ("Role table (role, phase)"): role -> the task types that carry it.
+# The role table: role -> the task types that carry it.
 ROLE_TABLE = {"lab head": ["lab_head"], "critic": ["critic", "critic_rederive"], "reviewer (proposals only)": ["meta_audit"],
               "data engineer": ["data_plan", "data_units"], "explorer": ["explore_scan"], "analyst": ["analysis_plan", "analysis_script"],
               "interpreter": ["interpret"], "convergence": ["converge"], "synthesis": ["synthesize_line"], "documenter": ["write_report"]}
@@ -140,7 +140,7 @@ class FullLifecycle(Base):
 
         for stage in pack.stages("confirmatory"):
             self.assertEqual(self.proj(pid)["stage"], stage)
-            if stage == "2-data":   # the data fixture replaces the Phase 2 runs, as in test_phase6 (no Phase 6 change there)
+            if stage == "2-data":   # the data fixture replaces the data runs, as in test_phase6
                 c.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND status='queued'", (pid,))
                 project_data(c, pid, key)
                 self.one(pid, "critic", tasks=LATER)
@@ -204,7 +204,7 @@ class FullLifecycle(Base):
             self.relabelled()
 
     def test_role_table(self):
-        """DoD 2: each role has a task type with schema, tools, write scope and checks, and a passing fake run."""
+        """Each role has a task type with schema, tools, write scope and checks, and a passing fake run."""
         c = self.con
         self.explored_project()
         for k in [k for k in os.environ if k.startswith("FAKE_")]:

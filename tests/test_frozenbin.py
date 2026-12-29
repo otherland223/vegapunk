@@ -1,4 +1,4 @@
-"""D-045: agent runs use a frozen copy of the pinned Claude Code, so an update of the owner's own Claude Code never
+"""agent runs use a frozen copy of the pinned Claude Code, so an update of the owner's own Claude Code never
 stops the factory.
 
 Run: python3 -m unittest tests.test_frozenbin  (from the repo root)

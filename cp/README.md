@@ -9,8 +9,8 @@ owner and what came out. It runs on your own computer and needs no account and n
 node cp/demo/demo.ts
 ```
 
-Open http://demo.localhost:7499/. You need Node 26 and Python 3, and there is nothing to install or build. The demo has 18 studies in four
-labs. All of them are invented, and every page says so. You can press every button, but nothing changes and no agent starts. Ctrl+C stops the demo and
+Open http://demo.localhost:7499/. You need Node 24.8 or later and Python 3.12 or later, and there is nothing to install or build. The demo has 22 projects in five
+labs, four of them programs of a software lab. All of them are invented, and every page says so. You can press every button, but nothing changes and no agent starts. Ctrl+C stops the demo and
 removes its data. `--port=8000` takes another port, and `--live` moves one study every eight seconds.
 
 Good places to start: the question of [M01](http://demo.localhost:7499/?study=M01), the finished study
@@ -18,25 +18,37 @@ Good places to start: the question of [M01](http://demo.localhost:7499/?study=M0
 
 ## Use it with your factory
 
+Link the command once, from the folder of the repo: `ln -s "$PWD/cp/factory-cp" ~/.local/bin/`.
+
 ```
-cp/factory-cp open     # opens the site in Firefox with a login link that works once
-cp/factory-cp serve    # runs the server in this terminal
+factory-cp open     # opens the site in Firefox with a login link that works once
+factory-cp serve    # runs the server in this terminal
 ```
 
 To start it with your computer, copy `cp/factory-cp.service` to `~/.config/systemd/user/` and run
 `systemctl --user enable --now factory-cp.service`. The site is then at http://factory.localhost:7480.
 
+### More than one factory
+
+The software team keeps its ledger in a folder of its own. One page can show both. Name the second one in `~/.config/factory-cp/config.json`:
+
+```json
+{"extra": [{"name": "software", "state": "/path/to/.local/share/factory-sw", "bin": "/path/to/.local/bin/factory-sw"}]}
+```
+
+Or give the software team its own page with `systemd/factory-sw-cp.service` (http://factory-sw.localhost:7470).
+
 ## The pages
 
 | Page | What it shows |
 |---|---|
-| **Home** `/` | The whole factory as one drawing: every lab, every study at its stage, what runs (blue) and what waits for you (red). Click a study, and its question and your choices stand beside it. |
-| **Studies** `/studies` | All studies as a list, by state or by lab. Below it: the work in line, what changed since yesterday, and the cost of seven days. |
+| **Overview** `/` | The whole factory as one drawing: every lab, every project at its stage, what runs (green) and what waits for you (red). Beside it the questions, the way of the chosen project, the lab teams and the newest results. Click a project, and its question and your choices stand beside it. |
+| **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line, what changed since yesterday, and the cost of seven days. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
-| **One study** `/project/<id>` | What it asks, where it stands, how it got there, what it stands on, and its report. |
-| **All views** `/views` | The catalog of drawings. Choose which one Home starts with and which ones are tabs. |
+| **One project** `/project/<id>` | What it asks, where it stands, how it got there, what it stands on, and its report. |
+| **All views** `/views` | The catalog of drawings. Choose which one the overview starts with and which ones are tabs. |
 
-There are smaller ones too: one run (`/run/<id>`), older notes (`/notes`), the specification (`/spec`), and the drawing as a picture to keep
+There are smaller ones too: one run (`/run/<id>`), older notes (`/notes`), an HTML page of your own (`/spec`, set `"spec"` in `config.json` or `FACTORY_SPEC`), and the drawing as a picture to keep
 (`/factory.svg`, with codes and names of labs only).
 
 A new browser starts with Ground floor, and has Lifted floors, Metro map and Under one deck as tabs. This stands in one place, `START` in
@@ -61,8 +73,10 @@ A view is one drawing of the whole factory. Each one is a folder in `views/`, an
 - It only reads the records of the factory. To change something it runs a `factory` command from a fixed list, one at a time, and notes each
   request in `STATE/control/requests.jsonl`.
 - It never signs a checkpoint, starts a confirmatory study, freezes, restores or creates a lab. Those stay in your terminal.
-- It listens on your own computer only and asks for a login. It answers to one host name, takes changes only from its own pages, and runs no
-  script from a report. Agents cannot reach it.
+- By default it listens on your own computer only and asks for a login. Two settings change that: `bind` adds a network address, without
+  encryption, and `noLoginFrom` lets an address in without a login. Leave both empty unless you trust that network.
+- It answers to one host name, takes changes only from its own pages, and runs no script from a report. Worker agents have no shell, and the guard
+  refuses local addresses.
 - Every number comes from the records. A cost that is not known says so and stays out of the sum.
 
 ## For developers
@@ -70,17 +84,18 @@ A view is one drawing of the whole factory. Each one is a folder in `views/`, an
 No dependencies and no build step: `server.ts` makes the pages, and `static/` holds what the browser loads.
 
 - `lib/model.ts` reads the ledger, `lib/rows.ts` makes one row for each study, and `lib/state.ts` makes the state that the views get.
-- `lib/frame.ts` is the frame of Home, Studies and Results, and `lib/details.ts` its right side. `lib/front.ts` sets the order of the
+- `lib/frame.ts` is the frame of Overview, Projects and Results, and `lib/details.ts` its right side. `lib/front.ts` sets the order of the
   questions: first what another study waits for, then faults, then the longest wait.
+- `lib/teams.ts` makes the lists beside the drawing, from the same state as the drawing.
 - `lib/catalog.ts` finds the views and leaves out one that breaks. `lib/viewcheck.ts` is the check that every view must pass.
 - `static/tokens.css` is the only file that names a colour, a font or a size, in light and dark.
 - The buttons of a question are its `options` in the ledger, all of them and nothing else. `STATE/control/words.json` can
   hold plainer texts for studies and a plainer label for a choice; the words of the factory then stand under the button.
 - An answer carries the study and the text of the question that the page showed. If either is not the one in the ledger, the server refuses it.
-- A new spending limit goes through its own field, never through the note. A question that holds a study stays on Home however old it is.
+- A new spending limit goes through its own field, never through the note. A question that holds a study stays on the overview however old it is.
 - When the factory cannot be read, the page says so, shows the last known state with its time, and offers no answers. Only Stop works.
 - `demo/studies.py` holds the invented studies, and `demo/seed.py` writes them into a new ledger.
 
 Tests: `node --test cp/test/*.test.ts`. They use invented data and their own folders.
 
-The font is Schibsted Grotesk (`static/fonts/`, OFL). The specification page uses Mermaid 11.4.1 (`static/vendor/`, MIT).
+The font is Space Grotesk (`static/fonts/`, OFL). The page at `/spec` can use Mermaid 11.4.1 (`static/vendor/`, MIT).

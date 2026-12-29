@@ -1,4 +1,4 @@
-"""Exploratory re-derivation sees the analyst's checking files (one point, option a): run_rederive mounts the
+"""Exploratory re-derivation sees the analyst's checking files: run_rederive mounts the
 dump_* files, dump_manifest.json and result_notes.json of the main result's stored /out read-only at /data/analyst_out,
 never results.json, gates.json or figures. Their hashes key the checkpoint folder. The blind critic is told the names
 and the manifest. A confirmatory project gets none of it."""

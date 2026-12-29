@@ -1,9 +1,9 @@
-"""Experiment pack v1 (EXPERIMENT-PACK-PLAN, D-030): own agent trials for a lab, an example question.
+"""Experiment pack: own agent trials that compare settings of Claude Code on generated tasks.
 
-The pack only produces data. One experiment project holds design records (E1). A design is reviewed by the critic,
+The pack only produces data. One experiment project holds design records. A design is reviewed by the critic,
 signed by the owner and frozen before any trial. A trial task runs one `claude -p` subject in a sandbox, metered by
-a host proxy, and grades it mechanically (E2 to E4). An export task writes the trials as a dataset with a manifest
-(E4), which the research pack fetches through host `local` after the owner signed the manifest sha (E10).
+a host proxy, and grades it mechanically. An export task writes the trials as a dataset with a manifest,
+which the research pack fetches through host `local` after the owner signed the manifest sha.
 Store (never mounted for an agent, in runner.deny_paths): STATE/experiment/<project>/{tasksets,trials,work} and
 STATE/experiment/exports/<design id>.
 """
@@ -93,13 +93,13 @@ def signature(con, pid, design_id, s):
                        (pid, D.sign_item(design_id, s))).fetchone()
 
 
-SMALL_RUN_USD = 20.0        # D-053: a pilot design with a spend stop at most this may start without the owner signature
-SMALL_RUN_WEEK_USD = 60.0   # D-053: sum of the spend stops of unsigned small runs in 7 days, all projects
+SMALL_RUN_USD = 20.0        # a pilot design with a spend stop at most this may start without the owner signature
+SMALL_RUN_WEEK_USD = 60.0   # sum of the spend stops of unsigned small runs in 7 days, all projects
 SMALL_RUN_WINDOW_S = 7 * 86400
 
 
 def small_run(con, pid, design_id, s):
-    """The small_run record for this exact design sha (D-053), or None."""
+    """The small_run record for this exact design sha, or None."""
     for r in con.execute("SELECT body FROM records WHERE project=? AND kind='small_run' ORDER BY id DESC", (pid,)):
         b = json.loads(r["body"])
         if b.get("design_id") == design_id and b.get("design_sha") == s:
@@ -108,7 +108,7 @@ def small_run(con, pid, design_id, s):
 
 
 def small_run_problems(con, proj, d, now=None, week=True):
-    """Why this design may not start as an unsigned small run (D-053). Empty list: it may."""
+    """Why this design may not start as an unsigned small run. Empty list: it may."""
     from ...core import gates
     p = []
     if not d.get("pilot"):
@@ -136,7 +136,7 @@ def signature_ok(con, pid, design_id, s):
 
 def design_state(con, proj, design_id, allow_small=False):
     """(design, sha, problems): problems is empty only for a reviewed, unchanged design that is signed by the owner
-    or has a small_run record for its sha (D-053). allow_small: a missing signature is not a problem if the design
+    or has a small_run record for its sha. allow_small: a missing signature is not a problem if the design
     qualifies as a small run now (the schedule call then writes the record)."""
     d, s, p = load_design(con, proj, design_id)
     if p:
@@ -177,7 +177,7 @@ def trial_runs(con, pid, design_id, cell=None):
 
 
 def spent(con, pid, design_id):
-    """Measured subject cost of every trial run of the design, any outcome (E6)."""
+    """Measured subject cost of every trial run of the design, any outcome."""
     return sum(r["cost_usd"] or 0 for r in trial_runs(con, pid, design_id))
 
 
@@ -194,7 +194,7 @@ def ceiling(con, pid, design):
 # ---------------- pack hooks ----------------
 
 def task_refusal(con, proj, task):
-    """Pass 1: no trial for an unsigned, unreviewed or changed design, or with model ids other than the design's."""
+    """No trial for an unsigned, unreviewed or changed design, or with model ids other than the design's."""
     inp = json.loads(task["input"] or "{}")
     if task["type"] == "design_review":
         return ""
@@ -202,10 +202,10 @@ def task_refusal(con, proj, task):
     if p:
         return "; ".join(p)
     if task["type"] == "export":
-        return "a pilot design is not exported (E5)" if d.get("pilot") else ""
+        return "a pilot design is not exported" if d.get("pilot") else ""
     if task["type"] == "trial" and D.harness_sha() != d.get("harness_sha"):
         return (f"the harness code changed since the design was built ({D.harness_sha()[:12]}, design "
-                f"{str(d.get('harness_sha'))[:12]}): a new design record, review and signature are needed (E7)")
+                f"{str(d.get('harness_sha'))[:12]}): a new design record, review and signature are needed")
     if inp.get("design_sha") != s:
         return f"the design record changed since this trial was queued ({str(inp.get('design_sha'))[:12]} -> {s[:12]})"
     cell = next((c for c in d["cells"] if c["id"] == inp.get("cell_id")), None)
@@ -224,7 +224,7 @@ def task_refusal(con, proj, task):
 
 
 def pinned_claude(con, proj, task):
-    """(binary, version) of the design for a trial: the runner checks `<binary> --version` before the trial (E9)."""
+    """(binary, version) of the design for a trial: the runner checks `<binary> --version` before the trial."""
     if task["type"] != "trial":
         return None
     d, _, p = load_design(con, proj, json.loads(task["input"] or "{}").get("design_id", ""))
@@ -244,7 +244,7 @@ def read_scope(task, inp):
 
 
 def export_view(rec):
-    """A trial record as the export context gets it: without the handover prompt and report texts (Z09). The texts
+    """A trial record as the export context gets it: without the handover prompt and report texts. The texts
     stay in the store record. Counts, lengths and flags stay."""
     h = rec.get("handovers") if isinstance(rec, dict) else None
     if not isinstance(h, dict) or not isinstance(h.get("calls"), list):
@@ -326,7 +326,7 @@ STOPPED = "The waiting trials of this design are cancelled. The finished ones st
 
 
 def after_run(con, proj, task, run_id):
-    """After every trial, inside the runner's write lock: the spend stop (E6) and the infrastructure stop (E1)."""
+    """After every trial, inside the runner's write lock: the spend stop and the infrastructure stop."""
     if task["type"] != "trial":
         return
     inp = json.loads(task["input"] or "{}")
@@ -379,7 +379,7 @@ def new_ceiling(body):
 
 
 def apply_answer(con, rec, body, choice):
-    """Resume needs an owner answer (E6): a spend point resumes only with a new ceiling above the spend."""
+    """Resume needs an owner answer: a spend point resumes only with a new ceiling above the spend."""
     action = body.get("action", "")
     pid = rec["project"]
     c = choice.lower().removeprefix("other:").strip()
@@ -397,7 +397,7 @@ def apply_answer(con, rec, body, choice):
             from ...core import owner_actions
             import os
             if os.environ.get("CLAUDECODE") or os.environ.get("FACTORY_RUN_ID") or not owner_actions.is_owner(body.get("writer")):
-                raise ValueError("a new spend ceiling is set only by the owner, in the owner's own terminal or the web view (D-053)")
+                raise ValueError("a new spend ceiling is set only by the owner, in the owner's own terminal or the web view")
             usd = new_ceiling(body)
             if usd is None or not usd > spent(con, pid, design_id):
                 raise ValueError(f"resume needs a new ceiling (--ceiling <USD>) above the spend of {spent(con, pid, design_id):.2f} USD")
@@ -416,6 +416,7 @@ def trial_task(ctx, wt):
     from . import harness
     if ctx.get("error"):
         raise harness.TrialInfra("; ".join(ctx["error"]))
+    db.refuse_real_claude(ctx["claude"]["binary"])   # the sandbox starts it, out of sight of the core
     rec = harness.run(ctx, os.environ.get("FACTORY_RUN_ID") or f"local-{int(time.time())}", EXP_ROOT)
     subject = rec.pop("_subject")
     return {"handoff": f"trial {rec['task_id']} x {rec['cell_id']}: {rec['outcome']}"
@@ -433,7 +434,7 @@ CSV_COLUMNS = ["design_id", "design_sha", "cell_id", "model", "effort", "autocom
                "append_system_prompt_chars", "append_system_prompt_chars_div4", "append_system_prompt_sha256", "agent_names",
                "replicate",   # the columns before it keep their positions of the version without replicates
                "worker_access", "stratum", "worker_docs_reads", "worker_docs_lines_seen", "guard_denied",
-               "worker_docs_lines_in_work"]   # the main study, at the end
+               "worker_docs_lines_in_work"]   # the newest column, at the end
 USAGE_KEYS = (("input_tokens", "input_tokens"), ("output_tokens", "output_tokens"), ("cache_read_tokens", "cache_read_input_tokens"),
               ("cache_write_tokens", "cache_creation_input_tokens"))
 
@@ -490,9 +491,9 @@ def export_task(ctx, wt):
         "prices, and spend_usd the larger of the two (what the spend stop counts). Fill is last request input tokens including cache over "
         "the window. Trajectories stay in the experiment store, they are not exported in version 1.", "",
         "Trials per cell: " + ", ".join(f"{c} {len(v)}" for c, v in sorted(by_cell.items())), "",
-        f"Licence: {d['licence']}, declared by the owner (D-030). Task source: owner-licensed procedural tasks, "
+        f"Licence: {d['licence']}, declared by the owner. Task source: owner-licensed procedural tasks, "
         f"register row {d['register_row']}.", "",
-        "Conflict of interest (E7): the subjects and the factory's agents are Claude. Design, tasks and grading were fixed "
+        "Conflict of interest: the subjects and the factory's agents are Claude. Design, tasks and grading were fixed "
         "and signed before any trial, grading is mechanical, no cross-vendor claim.", ""])
     files = {"trials.csv": buf.getvalue(), "README.md": readme}
     manifest = {"format": "factory-experiment-export-v1", "design_id": d["id"], "design_sha": s, "licence": d["licence"],
@@ -525,10 +526,10 @@ def export_task(ctx, wt):
         f"# Hand-off of export {d['id']}", "", f"Manifest sha256: `{msha}`", "",
         "1. Owner: check the export, then sign the manifest in your own terminal:", "",
         f"   factory sign {ctx['project']} export manifest:{msha} approve", "",
-        "2. DATA-REGISTER row (studies docs/DATA-REGISTER.md), draft:", "",
-        f"| Vegapunk experiment export {d['id']} (local:{msha}) | {len(trials)} trials | Claude Code trials, example question | n/a | "
+        "2. DATA-REGISTER row (docs/DATA-REGISTER.md in your planning repo), draft:", "",
+        f"| Vegapunk experiment export {d['id']} (local:{msha}) | {len(trials)} trials | Claude Code trials, {d['question']} | n/a | "
         f"{d['licence']} (owner) | yes | none (own trials) | exported {manifest['date']}, manifest sha256 {msha} |", "",
-        "3. Lab C card, data line:", "", f"   Data: local:{msha} (factory experiment export {d['id']}, unit task_id)", ""])
+        "3. Data line for a research card:", "", f"   Data: local:{msha} (factory experiment export {d['id']}, unit task_id)", ""])
     (rd / "HANDOFF.md").write_text(handoff)
     return {"handoff": f"exported {len(trials)} trials of design {d['id']}, manifest {msha[:12]}: sign it (exports/{d['id']}/HANDOFF.md)",
             "export": {"design_id": d["id"], "design_sha": s, "manifest_sha": msha, "n_trials": len(trials), "path": str(dest)}}
@@ -584,7 +585,7 @@ def add_design(con, pid, spec, writer="cli"):
         raise SystemExit(f"design refused:\n- {e}")
     hidden = {x["name"] for t in tasks for x in grading.load_cases(ts / t["id"] / "hidden")}
     leak = D.leak_problems(spec["cells"], hidden)
-    if leak:   # the prompt names a hidden test of this task set (E3): no design, no task set left behind
+    if leak:   # the prompt names a hidden test of this task set: no design, no task set left behind
         shutil.rmtree(ts, ignore_errors=True)
         raise SystemExit("design refused:\n- " + "\n- ".join(leak))
     d = D.build(spec, tasks)
@@ -602,7 +603,7 @@ def add_design(con, pid, spec, writer="cli"):
     try:
         for rel, h in ((design_path(did), s), (f"designs/{did}/design.md", D.sha(md))):
             con.execute("INSERT INTO frozen(project, path, sha256, reason, writer, created) VALUES(?,?,?,?,?,?)",
-                        (pid, rel, h, f"design record {did} (E1)", writer, now))
+                        (pid, rel, h, f"design record {did}", writer, now))
         con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
                     (pid, "design", STAGE, json.dumps({"id": did, "sha": s, "path": design_path(did), "pilot": bool(d.get("pilot")),
                                                        "trials": len(d["order"])}), writer, now))
@@ -617,14 +618,14 @@ def add_design(con, pid, spec, writer="cli"):
 
 
 def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="operator:cli"):
-    """Queue the design's trials in its seeded order (pass 12), only for a signed design, or with small=True for an
-    unsigned small run (D-053). Returns the new task ids."""
+    """Queue the design's trials in its seeded order, only for a signed design, or with small=True for an
+    unsigned small run. Returns the new task ids."""
     _refuse_in_agent()
     proj = con.execute("SELECT * FROM projects WHERE id=? AND pack=?", (pid, NAME)).fetchone()
     d, s, p = design_state(con, proj, design_id, allow_small=small)
     if p:
         raise SystemExit("schedule refused: " + "; ".join(p))
-    if small:   # --small never queues a design that is not a small run, signed or not (D-053)
+    if small:   # --small never queues a design that is not a small run, signed or not
         why = small_run_problems(con, proj, d, week=False)
         if why:
             raise SystemExit("schedule --small refused: not a small run: " + "; ".join(why))
@@ -637,7 +638,7 @@ def schedule(con, pid, design_id, cells=None, limit=None, small=False, writer="o
             stop = d["stop"]["spend_usd"]
             con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
                         (pid, "small_run", STAGE, json.dumps({"design_id": design_id, "design_sha": s, "stop_usd": stop,
-                                                              "trials": len(d["order"]), "rule": "D-053"}), writer, time.time()))
+                                                              "trials": len(d["order"]), "rule": "small run"}), writer, time.time()))
             db.event(con, "small_run_scheduled", pid, design=design_id, sha=s, stop_usd=stop)
         new = _queue_trials(con, pid, d, s, cells, limit)
         con.execute("COMMIT")
@@ -742,14 +743,14 @@ def enqueue_export(con, pid, design_id):
     if p:
         raise SystemExit("export refused: " + "; ".join(p))
     if d.get("pilot"):
-        raise SystemExit("export refused: pilot trials are not exported (E5)")
+        raise SystemExit("export refused: pilot trials are not exported")
     cur = con.execute("INSERT INTO tasks(project, type, stage, input, created, created_by) VALUES(?,?,?,?,?,?)",
                       (pid, "export", STAGE, json.dumps({"design_id": design_id, "design_sha": s}), time.time(), "experiment"))
     return cur.lastrowid
 
 
 def status(con, pid, design_id):
-    """Spend, ceiling, trials and mean cost per cell (the pilot's repricing, E5)."""
+    """Spend, ceiling, trials and mean cost per cell (the pilot's repricing)."""
     proj = con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
     d, s, p = design_state(con, proj, design_id)
     out = {"design": design_id, "sha": s, "ready": not p, "problems": p}

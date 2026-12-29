@@ -1,7 +1,7 @@
-"""Phase 8 item 8.3 (docs/factory/PHASE8-PLAN.md): selfcheck, the pilot unit, owner minutes, the README DoD table.
+"""Selfcheck, the pilot unit, owner minutes, the facts OPERATIONS.md must name.
 
 Selfcheck is tested check by check against files in a temp folder and a temp ledger. The suite step is tested
-with a stub command, never with the real suite. Nothing here reads the live state or the studies repo.
+with a stub command, never with the real suite. Nothing here reads the live state or a real planning repo.
 Run: python3 -m unittest tests.test_consistency  (from the repo root)
 """
 import io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest
@@ -10,14 +10,16 @@ from pathlib import Path
 from unittest import mock
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p83-"))
+(TMP / "TEST_STATE").touch()   # its folders are states of tests, also those that a test fills before it opens the ledger
 os.environ["FACTORY_STATE"] = str(TMP / "state")
 FAKE = Path(__file__).resolve().parent / "fake_claude"
 os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from factory.core import db, digest, owner_actions, runner, selfcheck  # noqa: E402
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
+import needs  # noqa: E402
 
 APPENDIX = """# Plan
 
@@ -68,16 +70,17 @@ class Selfcheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.con = db.connect()
-        cls.studies = TMP / "studies"
-        cls.hcommit, _ = new_repo(cls.studies, {
+        cls.planning = TMP / "planning"
+        cls.pcommit, _ = new_repo(cls.planning, {
             "docs/factory/BUILD-PLAN-v2.1.md": APPENDIX,
             "docs/DECISIONS.md": "# Decisions\n\n## D-028\nThe charter record was inserted by hand. Accepts HASH.\n\n## D-029\nAnother decision that names no finding.\n",
-            "docs/DATA-REGISTER.md": "| Toy deposit (doi 10.7910/DVN/EXAMPLE) | ok |\n| the EEG set (zenodo 1234567) | ok |\n"})
-        cls.frepo = TMP / "factory-repo"   # stands for the factory repo with its main branch (the live one gets main at 8.5)
-        cls.commit, cls.side = new_repo(cls.frepo, {"README.md": "factory\n", "accepted-findings.json": '{"accepted": []}\n'})
+            "docs/accepted-findings.json": '{"accepted": []}\n',
+            "docs/DATA-REGISTER.md": "| Example survey (doi 10.7910/DVN/TESTAA) | ok |\n| Second set (zenodo 4421000) | ok |\n"})
+        cls.frepo = TMP / "factory-repo"   # stands for the factory repo with its main branch
+        cls.commit, cls.side = new_repo(cls.frepo, {"README.md": "factory\n"})
 
     def setUp(self):
-        self.env = mock.patch.dict(os.environ, {"FACTORY_STUDIES": str(self.studies)})
+        self.env = mock.patch.dict(os.environ, {"FACTORY_PLANNING": str(self.planning)})
         self.env.start()
         self.addCleanup(self.env.stop)
         for k in ("FACTORY_CHANNEL", "FACTORY_SPEC", "FACTORY_BUILD_PLAN", "FACTORY_DATA_REGISTER", "FACTORY_DECISIONS_MD",
@@ -92,11 +95,11 @@ class Selfcheck(unittest.TestCase):
         self.addCleanup(self.repo.stop)
 
     def accept(self, text):
-        """Write and commit the accepted-findings.json of the stand-in factory repo."""
-        f = self.frepo / "accepted-findings.json"
+        """Write and commit the accepted-findings.json of the stand-in planning repo."""
+        f = self.planning / "docs" / "accepted-findings.json"
         if not f.exists() or f.read_text() != text:
             f.write_text(text)
-            git(self.frepo, "commit", "-qam", "accepted findings")
+            git(self.planning, "commit", "-qm", "accepted findings", "--", "docs/accepted-findings.json")
 
     def parts(self, **change):
         p = [{"id": "F1", "name": "Ledger", "status": "built", "commit": self.commit},
@@ -107,14 +110,15 @@ class Selfcheck(unittest.TestCase):
         return p
 
     def write_spec(self, text):
-        (self.studies / "docs" / "factory" / "spec.html").write_text(text)
+        (self.planning / "docs" / "factory" / "spec.html").write_text(text)
 
     # ---------- spec parts ----------
     def test_parts_agree(self):
         self.write_spec(spec_html(self.parts()))
         ok, detail = selfcheck.check_parts()
         self.assertTrue(ok, detail)
-        self.assertIn("(override)", detail)   # FACTORY_STUDIES moved the paths, and the line says so
+        with mock.patch.dict(os.environ, {"FACTORY_SPEC": str(self.planning / "docs" / "factory" / "spec.html")}):
+            self.assertIn("(override)", selfcheck.check_parts()[1])   # one moved file, and the line says so
         self.assertEqual(selfcheck.appendix_parts(APPENDIX)["P5"][0], "Paper generation")
         self.assertNotIn("F9", selfcheck.appendix_parts(APPENDIX))   # rows after the appendix table do not count
 
@@ -138,7 +142,7 @@ class Selfcheck(unittest.TestCase):
                  "gives no ": '<div class="banner">nothing</div><p>2 built, 0 partial, 1 later</p>' + block(self.parts()),
                  "duplicate part ids": spec_html(self.parts() + [self.parts()[0]], "3 built, 0 partial, 1 later"),
                  "has no later part": spec_html(self.parts(F1={"status": "later"}, P5={"status": "later"}), "0 built, 0 partial, 3 later"),
-                 "is not on main ": spec_html(self.parts(P5={"commit": self.hcommit}))}   # a studies commit does not count
+                 "is not on main ": spec_html(self.parts(P5={"commit": self.pcommit}))}   # a commit of another repo does not count
         for why, html in cases.items():
             with self.subTest(why):
                 self.write_spec(html)
@@ -154,7 +158,7 @@ class Selfcheck(unittest.TestCase):
         with mock.patch.object(selfcheck, "REPO", r):
             ok, detail = selfcheck.check_parts()
         self.assertFalse(ok)
-        self.assertIn(f"no branch main in {r} (made at 8.5)", detail)
+        self.assertIn(f"no branch main in {r}", detail)
         self.assertNotIn("is not on main", detail)
 
     # ---------- ledger and audit, accepted findings ----------
@@ -170,7 +174,7 @@ class Selfcheck(unittest.TestCase):
         ok, detail = selfcheck.check_ledger_audit(con)
         self.assertFalse(ok)
         self.assertIn(h, detail)
-        md = self.studies / "docs" / "DECISIONS.md"
+        md = self.planning / "docs" / "DECISIONS.md"
         md.write_text(md.read_text().replace("HASH", h))
         owner_h = con.execute("INSERT INTO decisions(verbatim, writer, created) VALUES(?, 'owner:cli', 0)", (f"accept {h}",)).lastrowid
         # only a D-NNN section that names the hash counts: a ledger decision does not, even an owner's that names it
@@ -186,11 +190,11 @@ class Selfcheck(unittest.TestCase):
         self.assertIn("not readable", selfcheck.check_ledger_audit(con)[1])
         self.assertFalse(selfcheck.check_ledger_audit(None)[0])
 
-    def test_accepted_file_must_be_the_committed_one_in_the_repo(self):
+    def test_accepted_file_must_be_the_committed_one_in_the_planning_repo(self):
         con = db.connect(TMP / "audit2.sqlite")
         ok, detail = selfcheck.check_ledger_audit(con)
         self.assertTrue(ok, detail)
-        f = self.frepo / "accepted-findings.json"
+        f = self.planning / "docs" / "accepted-findings.json"
         f.write_text('{"accepted": []}\n\n')
         self.addCleanup(f.write_text, '{"accepted": []}\n')
         ok, detail = selfcheck.check_ledger_audit(con)
@@ -202,14 +206,24 @@ class Selfcheck(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FACTORY_ACCEPTED_FINDINGS": str(outside)}):
             ok, detail = selfcheck.check_ledger_audit(con)
         self.assertFalse(ok)
-        self.assertIn("outside the repo", detail)
+        self.assertIn("outside the planning repo", detail)
 
-    def test_shipped_accepted_findings_file_is_valid(self):
-        d = json.loads((ROOT / "accepted-findings.json").read_text())
-        self.assertIsInstance(d["accepted"], list)
-        for x in d["accepted"]:
-            self.assertRegex(x["hash"], r"^[0-9a-f]{16}$")
-            self.assertTrue(x["decision"])
+    def test_without_a_planning_repo_its_lines_are_skipped_and_no_finding_is_accepted(self):
+        con = db.connect(TMP / "no-planning.sqlite")
+        with mock.patch.dict(os.environ):
+            os.environ.pop("FACTORY_PLANNING")
+            for check in (selfcheck.check_parts, lambda: selfcheck.check_dois(con)):
+                ok, detail = check()
+                self.assertIsNone(ok)
+                self.assertIn("FACTORY_PLANNING", detail)
+            ok, detail = selfcheck.check_ledger_audit(con)
+            self.assertTrue(ok, detail)   # no finding, nothing to accept
+            self.unattributed(con)
+            ok, detail = selfcheck.check_ledger_audit(con)
+            self.assertFalse(ok)          # a finding still fails
+            self.assertIn("FACTORY_PLANNING", detail)
+            with mock.patch.object(selfcheck, "checks", lambda p, q: [("spec parts", selfcheck.check_parts)]):
+                self.assertEqual(selfcheck.run(pack)[0][:2], ("spec parts", "SKIP"))
 
     def test_no_ledger_is_a_failure_and_creates_nothing(self):
         missing = TMP / "no-state" / "ledger.sqlite"
@@ -238,18 +252,18 @@ class Selfcheck(unittest.TestCase):
     def test_every_dataset_doi_needs_a_register_row(self):
         con = db.connect(TMP / "dois.sqlite")
         ins = "INSERT INTO datasets(key, host, record, version, created) VALUES(?,?,?,?,0)"
-        con.execute(ins, ("dataverse-10-7910-dvn-example-v1.0", "dataverse", "doi:10.7910/DVN/EXAMPLE", "1.0"))
-        con.execute(ins, ("zenodo-1234567-v1", "zenodo", "1234567", "1"))
+        con.execute(ins, ("dataverse-10-7910-dvn-testaa-v1.0", "dataverse", "doi:10.7910/DVN/TESTAA", "1.0"))
+        con.execute(ins, ("zenodo-4421000-v1", "zenodo", "4421000", "1"))
         ok, detail = selfcheck.check_dois(con)
         self.assertTrue(ok, detail)
-        reg = self.studies / "docs" / "DATA-REGISTER.md"
+        reg = self.planning / "docs" / "DATA-REGISTER.md"
         for why, row, text in (("has no row", ("dataverse-10-0-new-v1", "dataverse", "doi:10.0/NEW", "1"), None),
-                               ("has no row", ("zenodo-123-v1", "zenodo", "123", "1"), None),          # a prefix of 1234567
-                               ("says banned", ("dv-soep-v1", "dataverse", "doi:10.9/SOEP", "1"), "| SOEP (doi 10.9/SOEP) | **AI use banned [V]** | banned for AI use |\n"),
+                               ("has no row", ("zenodo-442-v1", "zenodo", "442", "1"), None),          # a prefix of 4421000
+                               ("says banned", ("dv-banset-v1", "dataverse", "doi:10.9/BANSET", "1"), "| BANSET (doi 10.9/BANSET) | **AI use banned [V]** | banned for AI use |\n"),
                                ("says excluded", ("dv-mm-v1", "dataverse", "doi:10.9/MM", "1"), "| MM (doi 10.9/MM) | excluded |\n"),
                                ("has no row", ("dv-text-v1", "dataverse", "doi:10.9/TXT", "1"), "Notes: doi 10.9/TXT is named outside the table.\n"),
                                ("empty record", ("dv-empty-v1", "dataverse", "", "1"), None),
-                               ("has no row", ("dv-bare-v1", "dataverse", "EXAMPLE", "1"), None),          # no boundary before
+                               ("has no row", ("dv-bare-v1", "dataverse", "TESTAA", "1"), None),          # no boundary before
                                ("has no row", ("dv-one-v1", "dataverse", "1", "1"), "| Other (doi 10.9/X) | 1,000 | x |\n"),
                                ("says to verify", ("dv-tv-v1", "dataverse", "doi:10.9/TV", "1"), "| TV (doi 10.9/TV) | 81 | **to verify** | ok |\n"),
                                ("says do not fetch", ("dv-dnf-v1", "dataverse", "doi:10.9/DNF", "1"), "| DNF (doi 10.9/DNF) | x | not usable, do not fetch |\n"),
@@ -266,7 +280,7 @@ class Selfcheck(unittest.TestCase):
                     reg.write_text(old)
                 self.assertFalse(ok)
                 self.assertIn(why, detail)
-        for n, (doi, text) in enumerate((("10.9/NX", "| NX (doi 10.9/NX) | not excluded by D-0xx, usable |\n"),
+        for n, (doi, text) in enumerate((("10.9/NX", "| NX (doi 10.9/NX) | not excluded, usable |\n"),
                                          ("10.9/NB", "| NB (doi 10.9/NB) | AI use banned in the EU only, licence CC0 |\n"))):
             with self.subTest(doi=doi):   # words inside a cell's text do not block, only a status word at its start
                 c3 = db.connect(TMP / f"dois-ok-{n}.sqlite")
@@ -313,6 +327,7 @@ class Selfcheck(unittest.TestCase):
         self.assertNotIn("empty-outside", detail)
 
     def test_guard_units_version_and_env(self):
+        """@relation(SF-CORE-003, scope=function)"""
         with mock.patch.object(selfcheck, "REPO", ROOT):
             ok, detail = selfcheck.check_guard_and_units()
             self.assertTrue(ok, detail)
@@ -327,7 +342,7 @@ class Selfcheck(unittest.TestCase):
                     self.assertIn(v.split()[0], detail)
         stub = TMP / "stub-claude"
         stub.mkdir()
-        (stub / "claude").write_text("#!/bin/sh\necho '2.1.319 (Claude Code)'\nexit 3\n")
+        (stub / "claude").write_text("#!/bin/sh\n# factory-fake-claude\necho '2.1.319 (Claude Code)'\nexit 3\n")
         (stub / "claude").chmod(0o755)
         with mock.patch.object(selfcheck, "PILOT_PATH", str(stub)):
             ok, detail = selfcheck.check_claude_version()
@@ -346,6 +361,13 @@ class Selfcheck(unittest.TestCase):
         (root / "venv" / "bin" / "python").write_text("")
         self.assertFalse(selfcheck.check_analysis_env(p)[0])   # a venv without ready.json is half built
         (root / "ready.json").write_text("{}")
+        self.assertFalse(selfcheck.check_analysis_env(p)[0])   # an empty record is not a built environment
+        empty = TMP / "empty.lock"
+        empty.write_text("")
+        good = analysis.ensure_env(empty)   # a real build: the pinned uv-managed Python
+        (root / "ready.json").write_text(json.dumps(dict(good, python_home="/usr")))
+        self.assertFalse(selfcheck.check_analysis_env(p)[0])   # a venv on the system Python
+        (root / "ready.json").write_text(json.dumps(good))
         self.assertTrue(selfcheck.check_analysis_env(p)[0])
 
     def test_the_sandbox_line_runs_a_script(self):
@@ -357,8 +379,11 @@ class Selfcheck(unittest.TestCase):
         root = analysis.ENV_ROOT / analysis.sha_file(lock)[:16]
         root.mkdir(parents=True)
         (root / "ready.json").write_text("{}")
+        self.assertFalse(selfcheck.check_sandbox(p)[0])           # an environment that was not finished
+        (root / "ready.json").write_text(json.dumps({"venv": "/v", "python_home": "/h"}))
 
         def ran(script, mounts, out, env, timeout):
+            self.assertEqual((env["venv"], env["python_home"]), ("/v", "/h"))   # all that the sandbox mounts
             out.mkdir()
             (out / "hello.txt").write_text("3.14.8")
             return {"returncode": 0, "stderr": ""}
@@ -492,15 +517,16 @@ class PilotUnit(unittest.TestCase):
         self.assertRegex(text, r"(?m)^SuccessExitStatus=2 4$")
         self.assertRegex(text, r"(?m)^StartLimitIntervalSec=1h$")
         self.assertRegex(text, r"(?m)^StartLimitBurst=5$")
-        self.assertRegex(text, r"(?m)^Environment=FACTORY_STATE=/\S+$")
-        self.assertRegex(text, r"(?m)^ExecStart=/\S+/bin-factory pilot\b")
+        self.assertRegex(text, r"(?m)^Environment=FACTORY_STATE=(/|%h/)\S+$")
+        self.assertRegex(text, r"(?m)^ExecStart=(/|%h/)\S+/factory pilot\b")
         self.assertRegex(text, r"(?m)^Restart=on-failure$")
         self.assertRegex(text, r"(?m)^WantedBy=default.target$")
         self.assertIn("--source factory-pilot.service", text)
 
-    @unittest.skipUnless(shutil.which("systemd-analyze"), "no systemd-analyze")
+    @unittest.skipUnless(shutil.which("systemd-analyze") and Path("/run/systemd/system").exists(), "systemd does not run on this machine")
     def test_unit_verifies(self):
-        r = subprocess.run(["systemd-analyze", "--user", "verify", str(self.UNIT)], capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["systemd-analyze", "--user", "verify", str(self.UNIT)], capture_output=True, text=True, timeout=60,
+                           env=needs.installed(TMP / "home"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn(self.UNIT.name, r.stderr)   # no warning about this unit
 
@@ -675,20 +701,9 @@ class OwnerMinutes(unittest.TestCase):
         self.assertIn("## Owner time (per week)", path.read_text())
 
 
-class ReadmeDoD(unittest.TestCase):
-    README = ROOT / "README.md"
-
-    def test_readme_dod_table_names_tests_that_exist(self):
-        text = self.README.read_text()
-        dod = text.split("## Definition of done", 1)[1].split("\n## ", 1)[0]
-        rows = [l for l in dod.splitlines() if re.match(r"\|\s*\d\b", l)]
-        self.assertEqual([re.match(r"\|\s*(\d)", l).group(1) for l in rows], [str(i) for i in range(1, 8)])
-        src = "".join(p.read_text() for p in (ROOT / "tests").rglob("*.py"))
-        names = set(re.findall(r"`(test_\w+)`", dod))
-        self.assertTrue(names)
-        for n in names:
-            with self.subTest(test=n):
-                self.assertRegex(src, rf"def {n}\b")
+class OperationsPage(unittest.TestCase):
+    def test_the_page_names_the_commands_and_limits(self):
+        text = (ROOT / "docs" / "OPERATIONS.md").read_text()
         for word in ("factory selfcheck", "loginctl enable-linger", "factory-pilot.service", "accepted-findings.json", "DISABLE_AUTOUPDATER",
                      "FACTORY_DAILY_USD", "25 GB", "4 GB", "--minutes", "threat model", "does not hold against a same-user shell"):
             self.assertIn(word, text)

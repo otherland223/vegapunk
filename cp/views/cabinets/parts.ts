@@ -85,7 +85,7 @@ export function lanes(a: number[], b: number[]): { lane: number[]; most: number 
 // ---------- sheets with questions ----------
 export const HEAD = 19;
 export type Sheet = { s: Study; x: number; y: number; w: number; h: number; lines: string[]; fs: number; low: boolean };   // low: the time stands under the code
-const narrow = (s: State, x: Study, w: number) => wide(x.code, 13, 700) + wide(age(s, x), 12, 600) + 17 > w;
+const narrow = (s: State, x: Study, w: number) => wide(x.code, 13, 700) + wide(age(s, x), 12, 600) + 19 > w;
 export function sheet(s: State, x: Study, w: number, fs: number, full: boolean, under = false): Sheet | null {
   const when = age(s, x), low = !!when && (under || narrow(s, x, w)), lines = full ? wrap(ask(x), w - 14, fs, 600) : []; if (longest(lines, fs, 600) > w - 13) return null;
   return { s: x, x: 0, y: 0, w, h: HEAD + (low ? 18 : 0) + (lines.length ? lines.length * fs * 1.21 + 8 : 0), lines, fs, low };

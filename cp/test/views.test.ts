@@ -13,7 +13,7 @@ const some = (xs: string[]) => `${xs.length} complaints\n${xs.slice(0, 40).join(
 
 test("the fixed cases are what they say", () => {
   const n = (k: string) => { const s = CASES_OF[k], xs = studies(s); return [s.labs.length, xs.length - s.outside.length, s.waiting.length, s.running.length]; };
-  assert.deepEqual(n("today"), [6, 22, 4, 1]); assert.deepEqual(n("worn, five wait"), [6, 22, 5, 0]); assert.deepEqual(n("nothing waits").slice(2), [0, 5]); assert.deepEqual(n("12 wait, 5 run"), [9, 45, 12, 5]); assert.deepEqual(n("9 labs, 60 studies"), [9, 60, 6, 3]); assert.deepEqual(n("no labs"), [0, 0, 0, 0]);
+  assert.deepEqual(n("today"), [5, 18, 3, 2]); assert.deepEqual(n("worn, five wait"), [5, 19, 5, 0]); assert.deepEqual(n("nothing waits").slice(2), [0, 5]); assert.deepEqual(n("12 wait, 5 run"), [6, 45, 12, 5]); assert.deepEqual(n("9 labs, 60 studies"), [9, 60, 6, 3]); assert.deepEqual(n("no labs"), [0, 0, 0, 0]);
   for (const s of Object.values(CASES_OF)) assert.equal(new Set(studies(s).map((x) => x.id)).size, studies(s).length);
 });
 for (const f of folders()) test(`the visualization ${f.id} holds the interface`, async () => { const bad = await check(f.dir, CASES_OF); assert.equal(bad.length, 0, some(bad)); });

@@ -1,0 +1,13 @@
+[Unit]
+Description=Software factory supervisor (reap dead runs, start the pilot when work can run, push the owner)
+Documentation=https://github.com/otherland223/vegapunk/blob/main/docs/SOFTWARE.md
+
+[Service]
+Type=oneshot
+Environment=FACTORY_PACK=software
+Environment=FACTORY_STATE=%h/.local/share/factory-sw
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=DISABLE_AUTOUPDATER=1
+# FACTORY_PUSH_CMD: the owner channel (title and body are appended); notify-send when unset
+WorkingDirectory=%h
+ExecStart=%h/.local/bin/factory-sw supervise

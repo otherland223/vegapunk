@@ -1,9 +1,9 @@
-"""Owner-licensed procedural tasks (E8): a seeded generator of small stdlib Python projects with hidden tests.
+"""Owner-licensed procedural tasks: a seeded generator of small stdlib Python projects with hidden tests.
 
 One task is a package `app/` with several stage modules and a pipeline. The rules of each stage are spread over
 spec files with retired decoy sections and a changelog of amendments, so the agent has to read a lot of text and
 apply it exactly. The hidden tests and a reference solution are generated with the task and never enter a trial.
-Size knobs: stages, decoys per stage, amendments and filler parts. The pilot calibrates them (E1).
+Size knobs: stages, decoys per stage, amendments and filler parts. The pilot calibrates them.
 """
 import hashlib
 import json
@@ -11,8 +11,8 @@ import random
 from pathlib import Path
 
 GENERATOR = "factory-taskgen-v1"
-SOURCE = "factory taskgen v1, owner-licensed procedural tasks (E8)"
-GRADE_FILES = ["app/**/*.py"]   # the only files copied into grading (E3): every .py file under app/, as TASK.md says
+SOURCE = "factory taskgen v1, owner-licensed procedural tasks"
+GRADE_FILES = ["app/**/*.py"]   # the only files copied into grading: every .py file under app/, as TASK.md says
 WORDS = ["amber", "basalt", "cedar", "delta", "ember", "fjord", "garnet", "harbor", "indigo", "juniper", "kestrel", "lagoon",
          "marble", "nectar", "onyx", "pepper", "quartz", "raven", "saffron", "tundra", "umber", "violet", "willow", "yarrow",
          "zephyr", "acorn", "bramble", "cobalt", "dune", "falcon", "glacier", "hazel", "iris", "jasper", "kelp", "lumen"]

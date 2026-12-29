@@ -1,4 +1,4 @@
-"""Live check of the restricted worker guard with the real pinned binary and a scripted fake model API.
+"""Live check of the app-only worker guard with the real pinned binary and a scripted fake model API.
 
 No model call, no cost: the harness proxy forwards to a loopback fake upstream that plays a fixed script. The real
 `claude` binary runs in the real trial sandbox (harness.sandbox_cmd) with the real settings (harness.settings_for).
@@ -10,7 +10,7 @@ Pass: the worker's docs reads are denied or find nothing, app/a.py and the impor
 secret, the guard log has worker entries, worker_activity counts the attempts, access_problems is empty.
 Also runs the same script in a docs cell (no guard): the worker then reads the secret.
 
-Run: python3 tests/restricted_live.py [binary] (default: the frozen 2.1.319 copy). Scratch under
+Run: FACTORY_LIVE_TEST=1 python3 tests/worker_guard_live.py [binary] (default: the frozen 2.1.319 copy). Scratch under
 ~/.cache/factory-test-tmp, removed afterwards.
 """
 import http.server
@@ -25,8 +25,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-SCRATCH = Path(tempfile.mkdtemp(prefix="ho-live-", dir=Path("~/.cache/factory-test-tmp").expanduser()))
+SCRATCH = Path(tempfile.mkdtemp(prefix="guard-live-", dir=Path("~/.cache/factory-test-tmp").expanduser()))
 os.environ["FACTORY_STATE"] = str(SCRATCH / "state")
+from factory.core import db  # noqa: E402
 from factory.packs.experiment import harness, proxy  # noqa: E402
 
 SECRET = "SECRET-DOCS-LINE-" + os.urandom(4).hex()
@@ -154,11 +155,12 @@ def run(binary, access, srv_port):
 
 def main():
     binary = sys.argv[1] if len(sys.argv) > 1 else str(Path("~/.local/share/factory/claude/2.1.319/claude").expanduser())
+    db.refuse_real_claude(binary)   # needs FACTORY_LIVE_TEST=1
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Up)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     ok = True
     try:
-        for access in ("restricted", "docs"):
+        for access in ("app-only", "docs"):
             SEEN.clear()
             r = run(binary, access, srv.server_address[1])
             res = r["results"]
@@ -172,7 +174,7 @@ def main():
             print("   access_problems:", r["problems"])
             for k in sorted(res):
                 print("  ", k, res[k][0], res[k][1][:160].replace("\n", " | "))
-            if access == "restricted":
+            if access == "app-only":
                 good = (not w_secret) and m_secret and app_ok and r["guard_worker"] >= 5 and not r["problems"] \
                     and r["activity"]["docs_lines_seen"] == 0 and r["activity"]["docs_calls"] >= 3
             else:

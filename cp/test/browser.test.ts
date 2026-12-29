@@ -1,6 +1,6 @@
 // What only a browser shows: a late answer never puts another study's question under the marked one, buttons are locked while an
 // answer is on its way, a stop asks first, a start needs the typed name, notes and focus are kept. A real Chromium without a window,
-// driven over its own protocol, against a throwaway factory. Skipped where no Chromium is found; FACTORY_CHROME names one.
+// driven over its own protocol, against a throwaway factory. Skipped where no Chromium is found, but not on a CI machine; FACTORY_CHROME names one.
 // CP_TRIES=60 node --test cp/test/browser.test.ts tries the late answer sixty times.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", ".."), TMP = mkdtempSync(join(tmpdir(), "factory-cpbrowser-")), PORT = 19000 + Math.floor(Math.random() * 2000), BASE = `http://factory.localhost:${PORT}`;
 const ms = join(homedir(), ".cache", "ms-playwright"), found = existsSync(ms) ? readdirSync(ms).filter((d) => /^chromium-\d+$/.test(d)).flatMap((d) => ["chrome-linux64", "chrome-linux"].map((x) => join(ms, d, x, "chrome"))) : [];
-const CHROME = [process.env.FACTORY_CHROME || "", ...found, "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => p && existsSync(p)), skip = CHROME ? false : "no Chromium here";
-Object.assign(process.env, { FACTORY_STATE: join(TMP, "state"), FACTORY_CP_CONFIG: join(TMP, "conf"), FACTORY_CP_PORT: String(PORT), FACTORY_BIN: join(ROOT, "bin-factory"), FACTORY_SPEC: join(TMP, "none.html") });
+const CHROME = [process.env.FACTORY_CHROME || "", ...found, "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => p && existsSync(p)), skip = CHROME || process.env.CI ? false : "no Chromium here";
+Object.assign(process.env, { FACTORY_TEST_PROCESS: "1", FACTORY_STATE: join(TMP, "state"), FACTORY_CP_CONFIG: join(TMP, "conf"), FACTORY_CP_PORT: String(PORT), FACTORY_BIN: join(ROOT, "bin", "factory"), FACTORY_SPEC: join(TMP, "none.html") });
 const sleep = (n: number) => new Promise((r) => setTimeout(r, n));
 const py = (code: string) => execFileSync("/usr/bin/python3", ["-c", `import sys, json, time; sys.path.insert(0, ${JSON.stringify(ROOT)})\nfrom factory.core import db\nfrom factory import cli\nc = db.connect()\n` + code], { env: process.env, encoding: "utf8" }).trim();
 const ask = (project: string, options = ["yes", "no"], more = "") => Number(py(`print(c.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)", ("${project}", "interaction_point", "0-question", json.dumps({"type": "decision", "blocking": True, "short": "Question of ${project}", "question": "Question of ${project}?", "options": json.loads('${JSON.stringify(options)}')${more}}), "runner", time.time())).lastrowid)`));

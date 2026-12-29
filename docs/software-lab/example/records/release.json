@@ -1,0 +1,17 @@
+{
+  "handoff": "README, operations and changelog are written.",
+  "hips": [],
+  "not_verified": [],
+  "files": [
+    "README.md",
+    "CHANGELOG.md",
+    "docs/operations.md"
+  ],
+  "install_steps": [
+    "copy the folder",
+    "PORT=8080 node src/server/server.ts"
+  ],
+  "known_limits": [
+    "Loans are lost at a restart."
+  ]
+}

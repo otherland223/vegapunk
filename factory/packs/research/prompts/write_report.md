@@ -1,4 +1,4 @@
-<!-- Provenance: adapted from an earlier agent definition, biology parts made generic. -->
+<!-- Provenance: adapted from the author's earlier research agent definitions. -->
 ## Task: write the report draft (stage 8)
 
 Write scope: `analysis/report.md`.
@@ -71,7 +71,7 @@ Route: holdout | independent dataset | forecast event
 Design: data, comparison, minimum n, analysis
 ```
 
-Take hypothesis and route from the claims and the plan. A second implementation is not a route. New data from people is out of scope (D-018). Write predictions in words or with markers.
+Take hypothesis and route from the claims and the plan. A second implementation is not a route. New data from people is out of scope. Write predictions in words or with markers.
 
 ## Second round
 

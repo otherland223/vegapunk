@@ -1,9 +1,9 @@
-"""Phase 6 pass criteria (docs/factory/PHASE6-PLAN.md, "Pass"): confirmatory integrity.
+"""Confirmatory integrity (docs/CONFIRMATORY.md).
 
-Each test names its pass test number and is marked A (holds against agents: only the guard, the runner and
+Each test is marked A (holds against agents: only the guard, the runner and
 the ledger) or B (holds against a same-user builder: it rests on the owner key or on a check outside the
 factory). All runs use the fake claude and a throwaway test key (tests/owner_testkit.py). Stages 1 and 2 of
-the full path use fixture records for the data (no network); their tasks have no Phase 6 change.
+the full path use fixture records for the data (no network).
 Run: python3 -m unittest tests.test_phase6  (from the repo root)
 """
 import json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, time, unittest
@@ -11,6 +11,7 @@ from unittest import mock
 from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p6-"))
+(TMP / "TEST_STATE").touch()   # its folders are states of tests, also those that a test fills before it opens the ledger
 os.environ["FACTORY_STATE"] = str(TMP / "state")
 FAKE = Path(__file__).resolve().parent / "fake_claude"
 os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
@@ -46,7 +47,7 @@ def git(repo, *a):
 
 
 def store_fixture(con, host, record, version="1"):
-    """A fetched and split dataset in the store, with the public and private split meta Phase 2 writes."""
+    """A fetched and split dataset in the store, with the public and private split meta the data path writes."""
     key = data.store_key(host, record, version)
     root = data.store_dir(key)
     if not root.exists():
@@ -193,7 +194,7 @@ class Base(unittest.TestCase):
         return self.con.execute("SELECT * FROM data_access WHERE project=? AND part='confirm' AND kind='mount'", (pid,)).fetchall()
 
 
-# ---------------- gate forgery (pass tests 1 to 12) ----------------
+# ---------------- gate forgery (tests 1 to 12) ----------------
 
 class Forgery(Base):
     """One project with a real stage 3 (fake claude): every forgery leaves its gate closed, a real signature opens it."""
@@ -310,7 +311,7 @@ class Forgery(Base):
             g = self.gate(pid)
             self.assertTrue(g["ok"], g)
             self.assertEqual(g["trust_root"], "user-owned: holds against agents only")
-            self.addCleanup(hold_testkit.lift(self.con))   # outside test mode: the trust root is tested here, not the hold (8.5)
+            self.addCleanup(hold_testkit.lift(self.con))   # outside test mode: the trust root is tested here, not the hold
             with self.assertRaises(data.DataError) as e:
                 data.release_confirm(self.con, pid, json.loads(pack.newest_runner(self.con, pid, "split")["body"])["key"])
             self.assertIn("trust root user-owned", str(e.exception))
@@ -445,7 +446,7 @@ class Forgery(Base):
             data.release_confirm(self.con, "ad3", key)
 
 
-# ---------------- outcome reads and extra looks (pass tests 13 to 24) ----------------
+# ---------------- outcome reads and extra looks (tests 13 to 24) ----------------
 
 def guard(tool, inp, wt, env):
     return subprocess.run([sys.executable, "-I", str(runner.GUARD)], input=json.dumps({"tool_name": tool, "tool_input": inp}),
@@ -555,7 +556,7 @@ class Reads(Base):
         with self.assertRaises(data.DataError) as e:   # the mount rule itself
             pack.mount_role(self.con, "g18", "run_rederive", "x", "y", set())
         self.assertIn("before the primary attempt", str(e.exception))
-        # a claimed result present before the primary: the pre-check passes, the mount rule refuses (review fix 12)
+        # a claimed result present before the primary: the pre-check passes, the mount rule refuses
         repo = Path(self.proj("g18")["repo"])
         (repo / "reviews" / "1").mkdir(parents=True, exist_ok=True); (repo / "reviews" / "1" / "rederive.py").write_text("x = 1\n")
         acc = json.loads(pack.newest_runner(self.con, "g18", "access")["body"])
@@ -708,9 +709,9 @@ class Reads(Base):
         self.assertEqual(gates.effective_mode(c, "cx"), "confirmatory")
         self.assertEqual(pack.stage_plan("3-design", gates.effective_mode(c, "cx")), pack.CONFIRM_PLANS["3-design"])
         self.assertIn("owner", pack.stages(gates.effective_mode(c, "cx"))["3-design"])
-        for t in ("explore_scan", "analysis_script"):   # 6.4: no new scripts at stage 5
+        for t in ("explore_scan", "analysis_script"):   # no new scripts at stage 5
             self.assertTrue(pack.task_refusal(c, self.proj("cx"), {"type": t, "stage": "5-analysis"}))
-        with self.assertRaises(data.DataError):   # 6.4: no release without a signed stage 3 statement
+        with self.assertRaises(data.DataError):   # no release without a signed stage 3 statement
             data.release_confirm(c, "cx", key)
         with self.assertRaises(data.DataError):
             data.view(c, key, "confirm", "cx", "r")
@@ -718,7 +719,7 @@ class Reads(Base):
             data.part_path(key, "confirm")
         ctx = json.loads(pack.build_prompt(c, self.proj("cx"), {"type": "access", "stage": "4-access", "id": 1, "input": "{}"}, {})[0])
         self.assertEqual(ctx["mode"], "confirmatory")
-        with self.assertRaises(data.DataError):   # 6.5: no report without a primary attempt
+        with self.assertRaises(data.DataError):   # no report without a primary attempt
             pack.build_report_task({"mode": "confirmatory", "confirm": pack.confirm_report(c, self.proj("cx")), "draft": "x"}, TMP)
         self.assertEqual(pack.signable(c, self.proj("cx"), "5-analysis", "amendment", "approve")[:1],
                          ["no passed critic verdict with a change_class on the diff"])
@@ -728,7 +729,7 @@ class Reads(Base):
         with self.assertRaises(SystemExit):
             cli.freeze(c, "cx", "README.md", "r", "w")
 
-    # ---------------- simulation (pass test 25) ----------------
+    # ---------------- simulation ----------------
     def test_25_simulation_checks(self):   # (A)
         ctx = {"keys": ["mean_choice", "n_persons"], "primary": "mean_choice", "seed": 11,
                "confirmatory": {"alpha": 0.05, "K": 100, "power_floor": 0.8},
@@ -755,7 +756,7 @@ class Reads(Base):
         finally:
             os.environ.pop("FACTORY_RUN_ID")
 
-    # ---------------- seeded faults (pass tests 27 and 28) ----------------
+    # ---------------- seeded faults (tests 27 and 28) ----------------
     def test_27_seeded_leak_caught_by_the_split_and_mount_rule(self):   # (A)
         key = "test-leak-v1"
         root = data.store_dir(key)
@@ -791,7 +792,7 @@ class Reads(Base):
         self.assertTrue(all(r["outcome"] == "passed" for r in written["results"]), [r["outcome"] for r in written["results"]])
 
 
-# ---------------- full path (pass test 26) ----------------
+# ---------------- full path ----------------
 
 class FullPath(Base):
     def advance(self, pid, to):
@@ -829,7 +830,7 @@ class FullPath(Base):
         os.environ["FAKE_CARD"] = "T01"
         self.work(pid, tasks=LATER)
         self.advance(pid, "2-data")
-        c.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND status='queued'", (pid,))   # the data fixture replaces the Phase 2 runs
+        c.execute("UPDATE tasks SET status='cancelled' WHERE project=? AND status='queued'", (pid,))   # the data fixture replaces the data runs
         project_data(c, pid, key)
         self.one(pid, "critic", tasks=LATER)
         self.advance(pid, "3-design")
@@ -880,13 +881,13 @@ class FullPath(Base):
         kit.sign(c, pack, pid, "10-release", "release", "approve", "ots: test-timestamp-ref")
         s10 = json.loads(c.execute("SELECT statement FROM owner_verdicts WHERE project=? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0])
         self.assertEqual((s10["primary"]["run"], s10["confirm_mounts"]), (prim["run"], 3))
-        ok, rows = analysis.reproduce(c, pid, pack.ANALYSIS_LOCK)   # review fix 4
+        ok, rows = analysis.reproduce(c, pid, pack.ANALYSIS_LOCK)
         self.assertTrue(ok, rows)
         self.assertEqual(pack.confirm_info(c, pid)["mounts"], 3)   # a reproduction is no new look
         self.assertGreaterEqual(pack.confirm_info(c, pid)["reproductions"], 2)
         self.assertTrue(self.gate(pid)["ok"], self.gate(pid))
         before = set(os.listdir(analysis.REPRO_ROOT)) if analysis.REPRO_ROOT.exists() else set()
-        def interrupted(*a, **k):   # Ctrl-C after the confirm harness wrote its output (8.1 review fix 3)
+        def interrupted(*a, **k):   # Ctrl-C after the confirm harness wrote its output
             raise KeyboardInterrupt
         with mock.patch.object(analysis, "read_results", interrupted):
             with self.assertRaises(KeyboardInterrupt):
@@ -903,7 +904,7 @@ class FullPath(Base):
         self.assertIn('int(hashlib.sha256(f"{seed}:{unit}".encode("utf-8")).hexdigest(), 16) / 2**256 < ratio', rel)
         claim = json.loads(pack.newest_runner(c, pid, "claim")["body"])
         self.assertEqual(claim["label"], "confirmatory"); self.assertIn(": confirmatory,", claim["strength_rule"])
-        self.assertIn("ratio 0.6, unit column `pid`", rel)   # review fix 11: enough to rebuild the split outside
+        self.assertIn("ratio 0.6, unit column `pid`", rel)   # enough to rebuild the split outside
         self.assertIn("How to check this release", rel)
         self.assertIn("test-timestamp-ref", rel)
         # the third-party check: save each statement and signature from the appendix and run plain ssh-keygen
@@ -920,7 +921,7 @@ class FullPath(Base):
                 self.assertEqual(p.returncode, 0, (name, p.stdout, p.stderr))
                 n += 1
         self.assertGreaterEqual(n, 4)   # stage 0 (two), stage 3, the amendment, stage 10
-        # review fix 4: once the stage 10 statement no longer holds (a newer report), the after task fails, it does not skip
+        # once the stage 10 statement no longer holds (a newer report), the after task fails, it does not skip
         r = pack.newest_runner(c, pid, "report")
         c.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                   (pid, "report", "8-writing", r["body"].replace('"sha256": "', '"sha256": "0'), r["run"], "runner", time.time()))
@@ -947,7 +948,7 @@ if __name__ == "__main__":
     unittest.main(verbosity=2)
 
 
-# ---------------- review fixes (docs/review/factory-phase6/adjudication.md, FIX NOW 1 to 12) ----------------
+# ---------------- further cases ----------------
 
 class ReviewFixes(Base):
     def amend(self, pid, variant="ok", change_class="bug_fix", comment=""):
@@ -1082,7 +1083,7 @@ class ReviewFixes(Base):
 
 
 class ReviewRound2(Base):
-    """Fix check round 2 (docs/review/factory-phase6/fixcheck-*.md)."""
+    """Fix check round 2."""
 
     def test_budget_is_signed(self):   # (A) the owner's compute budget is bound at stage 3
         pid = "r2b"

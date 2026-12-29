@@ -1,4 +1,4 @@
-// The control plane listens on loopback only unless the config names more addresses (owner, 2026-11-17).
+// The control plane listens on loopback only unless the config names more addresses.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../lib/config.ts";

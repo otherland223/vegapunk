@@ -5,7 +5,7 @@ a storey and each stage a room. A line goes from the plate down to the box of th
 
 **What to see first.** The red plates and their questions, the lines, the lit storeys at work. Grey storeys have nothing that waits or runs.
 
-**Reading it.** White box: finished. Grey: nothing happens now. Dashed: ended early or replaced. The spring under a box grows each time
+**Reading it.** White box: finished. Grey: idle. Dashed: ended early or replaced. The spring under a box grows each time
 reviewers send the study back. Beside a box: topic, returns and cost, or the answer. The lever at the right is down when the factory is stopped.
 
 **How it grows.** `draw.ts` plans from rich to plain and takes the first plan that fits: words in the owner's room, a high or a low cellar,

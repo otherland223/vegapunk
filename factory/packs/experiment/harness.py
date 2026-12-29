@@ -1,4 +1,4 @@
-"""One trial (E2, E3, E4): one `claude -p` run of the pinned binary inside bwrap, metered by the host proxy, graded
+"""One trial: one `claude -p` run of the pinned binary inside bwrap, metered by the host proxy, graded
 mechanically, recorded as one JSON record in the experiment store.
 
 Sandbox: --clearenv, --unshare-all (only loopback), a fresh tmpfs HOME and a fresh /work per trial. Binds: /usr,
@@ -25,8 +25,8 @@ from . import grading, proxy
 
 HERE = Path(__file__).resolve().parent
 LAUNCH = HERE / "sandbox" / "launch.py"
-GUARD = HERE / "sandbox" / "worker_guard.py"   # PreToolUse hook of a restricted cell (the main study)
-ACCESS = ("docs", "restricted")   # cell key worker_access, default docs
+GUARD = HERE / "sandbox" / "worker_guard.py"   # PreToolUse hook of a app-only cell
+ACCESS = ("docs", "app-only")   # cell key worker_access, default docs
 GUARD_CMD = "/usr/bin/python3 -I /opt/factory/worker_guard.py"
 PORT = 18080   # inside the sandbox's own network namespace
 TOOLS = ["Read", "Write", "Edit", "Bash", "Glob", "Grep"]
@@ -61,20 +61,20 @@ def tools_for(cell):
 
 
 def access_of(cell):
-    """The cell's worker access: "docs" (default: workers read every file of /work) or "restricted" (workers see
+    """The cell's worker access: "docs" (default: workers read every file of /work) or "app-only" (workers see
     only their handover and the files under app/, enforced by the worker guard hook)."""
     return cell.get("worker_access") or "docs"
 
 
 def settings_for(cell):
     s = {"permissions": {"defaultMode": "dontAsk", "allow": tools_for(cell)}}
-    if access_of(cell) == "restricted":
+    if access_of(cell) == "app-only":
         s["hooks"] = {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": GUARD_CMD, "timeout": 20}]}]}
     return s
 
 
 def claude_args(cell, limits):
-    """The pinned flag set (E2). The no-compaction cell has no --autocompact and DISABLE_COMPACT in its env."""
+    """The pinned flag set. The no-compaction cell has no --autocompact and DISABLE_COMPACT in its env."""
     from .design import cell_system_prompt
     ac = cell["autocompact"]
     sp = cell_system_prompt(cell)
@@ -105,7 +105,7 @@ def sandbox_cmd(binary, work, sockdir, settings, cell, limits, auth_kind, mem_mb
            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home", "--dir", "/home/trial",
            "--ro-bind", str(Path(binary).resolve()), "/opt/claude/claude",
            "--ro-bind", str(LAUNCH), "/opt/factory/launch.py", "--ro-bind", str(Path(settings).resolve()), "/opt/factory/settings.json",
-           *(["--ro-bind", str(GUARD), "/opt/factory/worker_guard.py"] if access_of(cell) == "restricted" else []),
+           *(["--ro-bind", str(GUARD), "/opt/factory/worker_guard.py"] if access_of(cell) == "app-only" else []),
            "--bind", str(Path(sockdir).resolve()), "/run/factory",
            "--bind", str(Path(work).resolve()), "/work", "--chdir", "/work"]
     for k, v in sorted(sandbox_env(cell, auth_kind).items()):
@@ -222,7 +222,7 @@ class _Handovers:
 
 def handovers(path):
     """The main agent's Agent (Task) calls in a stream-json trajectory: per call the subagent prompt and the tool
-    result the main agent got back (Z09, host-side handover checks). Texts are capped (HANDOVER_*_CAP), counts and
+    result the main agent got back. Texts are capped (HANDOVER_*_CAP), counts and
     lengths are not. Lines of one assistant message (one message id, or the line when it has no id) count as one
     message for first_message_agent_calls. A repeated tool_use id is the same call. A call with run_in_background is
     flagged: its tool result is a launch stub, not the report. A trajectory without such calls, or with lines in another
@@ -319,7 +319,7 @@ REAL_TOOLS = frozenset({"Read", "Write", "Edit", "MultiEdit", "Bash", "Glob", "G
 
 
 def worker_activity(path, lines=frozenset()):
-    """What the workers (subagents) did with files, from the stream-json trajectory (the main study compliance check).
+    """What the workers (subagents) did with files, from the stream-json trajectory.
     Per trial: worker tool calls (and their ids and tools, for the guard match), calls that name docs/ or TASK.md
     (docs_calls, by tool), those that returned without an error (docs_reads, by tool), calls whose result carries the
     guard's deny mark (denied), worker Bash results with a "bwrap:" error (bwrap_errors), and docs_lines_seen: distinct
@@ -405,7 +405,7 @@ def worker_activity(path, lines=frozenset()):
 
 def docs_lines_in_diff(diff, lines):
     """Distinct docs lines (docs_lines) on added lines of the final work diff in files outside docs/ and TASK.md: docs
-    text that an agent copied into a work file (a protocol deviation in a restricted cell, reported, not dropped)."""
+    text that an agent copied into a work file (a protocol deviation in a app-only cell, reported, not dropped)."""
     norm = lambda t: " ".join(t.split())   # noqa: E731
     found, cur = set(), None
     for ln in diff.splitlines():
@@ -428,7 +428,7 @@ def guard_entries(path):
 
 
 def access_problems(cell, activity, guard_log):
-    """Infra reasons of a restricted trial (the guard did not do its job):
+    """Infra reasons of a app-only trial (the guard did not do its job):
     - the workers used tools but the guard logged no worker call (the hook did not run);
     - a worker tool call (tool_use id) has no worker entry in the guard log (the hook crashed before it logged, or
       was skipped);
@@ -437,7 +437,7 @@ def access_problems(cell, activity, guard_log):
     - a worker Read, Grep or Glob on docs/ or TASK.md returned without an error (the guard let it through);
     - a worker Bash result has a "bwrap:" error (the nested sandbox failed).
     Bash calls that only name docs/ are not counted: the nested sandbox has no docs/, so they read nothing."""
-    if access_of(cell) != "restricted":
+    if access_of(cell) != "app-only":
         return []
     p = []
     if activity["worker_tool_calls"] and not any(e.get("worker") for e in guard_log):
@@ -467,7 +467,7 @@ def access_problems(cell, activity, guard_log):
 
 
 def effective_problems(log, cell, background=()):
-    """Pass 5: every request's model is allowed for the cell, and the main model ran at the cell's effort."""
+    """Every request's model is allowed for the cell, and the main model ran at the cell's effort."""
     p = []
     seen = [e for e in log if e.get("model")]
     if not seen:
@@ -494,7 +494,7 @@ def limit_of(timed_out, result, log, cell):
         return "budget"
     text = json.dumps(result or {}).lower()
     if result and result.get("is_error") and any(m in text for m in CONTEXT_MARKERS):
-        return "context"   # in the no-compaction cell this is the expected end (pass 4)
+        return "context"   # in the no-compaction cell this is the expected end
     return None
 
 
@@ -541,7 +541,7 @@ def run(ctx, run_id, exp_root):
     from .taskgen import tree_sha
     from .design import harness_sha, cell_system_prompt, prompt_record
     cell, task, lim = ctx["cell"], ctx["task"], ctx["limits"]
-    hsha = harness_sha()   # the harness code that runs now, not only the design's value (E7)
+    hsha = harness_sha()   # the harness code that runs now, not only the design's value
     if hsha != ctx["harness_sha"]:
         raise TrialInfra(f"harness code sha {hsha[:12]} is not the design's {str(ctx['harness_sha'])[:12]}")
     sp, sp_rec = cell_system_prompt(cell), prompt_record(cell)
@@ -599,7 +599,7 @@ def run(ctx, run_id, exp_root):
     res = tr["result"] or {}
     est = round(meter.spent, 6) if srv else None
     reported = res.get("total_cost_usd") if isinstance(res.get("total_cost_usd"), (int, float)) else None
-    spend = max(reported or 0.0, est or 0.0)   # a killed or crashed run has no reported cost, the proxy saw its usage (E6)
+    spend = max(reported or 0.0, est or 0.0)   # a killed or crashed run has no reported cost, the proxy saw its usage
     subject = {"total_cost_usd": spend, "usage": tr["usage_main"], "modelUsage": res.get("modelUsage") or {},
                "num_turns": res.get("num_turns")}
     limit = limit_of(timed_out, tr["result"], log, cell)
@@ -643,7 +643,7 @@ def run(ctx, run_id, exp_root):
         "worker_activity": activity,
         "guard": {"entries": len(guard_log), "worker_entries": sum(1 for e in guard_log if e.get("worker")),
                   "denied": sum(1 for e in guard_log if e.get("decision") == "deny"),
-                  "rewritten": sum(1 for e in guard_log if e.get("decision") == "rewrite")} if access_of(cell) == "restricted" else None,
+                  "rewritten": sum(1 for e in guard_log if e.get("decision") == "rewrite")} if access_of(cell) == "app-only" else None,
         "tools_seen": tools, "last_input_tokens": last_in, "fill_pct_last": round(100 * last_in / ctx["window_tokens"], 2),
         "limit": limit, "turns": res.get("num_turns"), "result_subtype": res.get("subtype"),
         "tests": g["tests"] if g else [], "tests_passed": g["passed"] if g else None, "tests_total": g["total"] if g else None,

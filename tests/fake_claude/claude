@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Fake `claude` for end-to-end tests. Behaviour comes from FAKE_SCENARIO.
+"""factory-fake-claude (the core lets tests start only a file with this mark).
+
+Fake `claude` for end-to-end tests. Behaviour comes from FAKE_SCENARIO.
 
 Like Claude Code, it runs the PreToolUse hook from the --settings file before
 every tool call (the real factory guard) and skips a call the hook blocks
@@ -87,7 +89,7 @@ else:
     factoryplot.results(nums)
 """
 
-# Phase 6: a confirmatory analysis/main.py (analyse) and analysis/simulate.py (generate), with seeded faults
+# a confirmatory analysis/main.py (analyse) and analysis/simulate.py (generate), with seeded faults
 CONF_MAIN = """import atexit, csv, json, os, random, sys
 VARIANT = "{variant}"
 
@@ -393,7 +395,7 @@ elif sc == "head_project":
     out["structured_output"] = {"handoff": "plan", "shortlist": [], "exploratory_approved": [],
                                 "next_tasks": [{"type": "scout", "reason": "r"}, {"type": "analysis_script", "reason": "not allowed"},
                                                {"type": "critic", "reason": "r"}], "status": "continue"}
-elif sc == "review_env":   # a reviewer whose verdict and findings come from FAKE_VERDICT and FAKE_FINDINGS (seeded suite, 8.4)
+elif sc == "review_env":   # a reviewer whose verdict and findings come from FAKE_VERDICT and FAKE_FINDINGS (seeded suite)
     out["structured_output"] = {"handoff": "reviewed", "verdict": os.environ.get("FAKE_VERDICT", "ACCEPT"),
                                 "findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]")), **REV}
 elif sc in ("judge", "judge_broken", "judge_hang"):   # the seeded suite's judge: a finding that holds MATCH names the problem

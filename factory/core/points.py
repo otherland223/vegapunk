@@ -69,13 +69,14 @@ DECIDES = STAGE_BOUND + ("confirm_release:", "confirm_mismatch:", "carried_prima
 def deciding(con, pack, project):
     """The open questions that hold a project now, newest first, as (record id, body). The control plane shows each of them,
     however old it is (model.ts, isCard): a question of another stage, or one that a newer run has overtaken, is none."""
+    mine = tuple(getattr(pack, "DECIDES", ()))   # the pack's own questions of this kind
     stage, out = con.execute("SELECT stage FROM projects WHERE id=?", (project,)).fetchone()["stage"], []
     for r in con.execute("SELECT * FROM records WHERE project=? AND kind='interaction_point' ORDER BY id DESC", (project,)):
         b = json.loads(r["body"])
         action = str(b.get("action") or "")
-        if b.get("status") == "applied" or (action.startswith(STAGE_BOUND) and r["stage"] != stage):
+        if b.get("status") == "applied" or (action.startswith(STAGE_BOUND) and r["stage"] != stage and b.get("reopen_from") != stage):
             continue
-        if not (action.startswith(DECIDES) or (not action and b.get("blocking") and (b.get("options") or b.get("default")))):
+        if not (action.startswith(DECIDES) or action in mine or (action in ("", "hip") and b.get("blocking") and (b.get("options") or b.get("default")))):
             continue   # a note, a pick for another project, or a held task, whose task says itself whether it still waits
         if hasattr(pack, "overtaken") and pack.overtaken(con, r, b):
             continue
@@ -88,14 +89,14 @@ def round_limit_open(con, pack, project):
     return next((i for i, b in deciding(con, pack, project) if b.get("action") == "round_limit"), None)
 
 
-def ended_refusal(con, rec, body, choice):
+def ended_refusal(con, pack, rec, body, choice):
     """A question about how a study goes on has no answer once the study has ended: a queued task would never start, and a stop
     would turn a reported study into a stopped one. (The question about a number that cannot be estimated closes itself as outdated.)"""
     s = con.execute("SELECT status FROM projects WHERE id=?", (rec["project"],)).fetchone()
     action = str(body.get("action") or "")
     closes = action.startswith("not_estimable_primary:") and not choice.lower().removeprefix("other:").strip().startswith("stop")
-    if s and s["status"] in ENDED and action.startswith(DECIDES) and not closes:
-        return f"the study is {s['status']}: this question is settled, and no answer changes anything"
+    if s and s["status"] in ENDED and (action.startswith(DECIDES) or action in (*getattr(pack, "DECIDES", ()), "hip")) and not closes:
+        return f"the project is {s['status']}: this question is settled, and no answer changes anything"
     return ""
 
 

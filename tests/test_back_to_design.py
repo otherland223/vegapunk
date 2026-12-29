@@ -1,8 +1,8 @@
-"""Send back to design (Z12): on a lab head wait point at stage 5 of an exploratory project the owner may send the
+"""Send back to design: on a lab head wait point at stage 5 of an exploratory project the owner may send the
 project back to stage 3 for one plan amendment round (analysis_plan, then critic) with the owner's note. The normal
 gates then move it through stages 4 and 5 again, and the old analysis runs never open stage 5 on their own. Only an
 owner writer may do it, a confirmatory project refuses it, and checkpoint folders stay. The lab head sees the newest
-script result (the explore scan of Z12) in an exploratory project.
+script result (an explore scan) in an exploratory project.
 
 Run: python3 -m unittest tests.test_back_to_design  (from the repo root)
 """
@@ -122,7 +122,7 @@ class BackToDesign(unittest.TestCase):
         self.assertEqual(pack.revise_state(self.con, pid, "5-analysis")[0], 0)   # the stage 5 REVISE count starts again
         self.assertTrue((folder / "unit.json").exists())                     # checkpoints are not touched
         self.assertEqual(pack.design_reentry_point(self.con, pid), ip["id"])
-        self.assertIsNone(pack.send_back_event(self.con, pid))               # not a D-047 send back
+        self.assertIsNone(pack.send_back_event(self.con, pid))               # not a send back to analysis
 
         repo = Path(self.proj(pid)["repo"])   # the fake plan author writes "# Plan" again: make that a change on main
         (repo / "analysis" / "plan.md").write_text("# Plan before the amendment\n")

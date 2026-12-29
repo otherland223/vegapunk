@@ -27,6 +27,9 @@ def ensure_project(con):
 def trigger(con, kind, project, stage, run=None, **scope):
     """Queue one meta-audit for an event, unless one for the same event and scope is still waiting."""
     assert kind in TRIGGERS, kind
+    from .. import cli
+    if "meta_audit" not in cli.PACK.TASK_TYPES:   # a pack without an auditor role (software pack, iteration 1)
+        return None
     ensure_project(con)
     inp = {"event": kind, "project": project, "stage": stage, "run": run, **scope}
     key = json.dumps([kind, project, stage], sort_keys=True)

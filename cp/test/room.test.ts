@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { costText, dollars, dur, layout, usd } from "../lib/html.ts";
 import { markdown } from "../lib/markdown.ts";
 import { codeOf, Model } from "../lib/model.ts";
-import { pointTask, sumCost, triage } from "../lib/stats.ts";
+import { DECIDES, pointTask, sumCost, triage } from "../lib/stats.ts";
 import { broke, figure, Pages } from "../lib/pages.ts";
 import { chartFile, path } from "../lib/study.ts";
 
@@ -174,10 +174,10 @@ test("an ended study says why, only while the reason fits its state, and else wh
 });
 
 test("a study from outside the factory has its own page and is on Results", () => {
-  const db = ledger(), pg = pagesFor(db, [], [], { others: { z90: { code: "Z08", title: "Names", ask: "Do names matter?", answer: "Not here.", evidence: "weak" } } });
-  assert.ok(pg.results().includes("Run by hand, outside the factory") && pg.studies().includes("<h2>Outside the factory</h2>") && pg.results().includes('href="/study/z90"'));
-  mkdirSync(join(pg.main.cfg.control, "studies")); writeFileSync(join(pg.main.cfg.control, "studies", "z90.md"), `# T\n\n## Results\n\n${EVIL}`);
-  const h = pg.other("z90")!; assert.ok(h.includes("Not here.") && h.includes('id="s-results"') && !h.includes("<img")); assert.equal(pg.other("z91"), null);
+  const db = ledger(), pg = pagesFor(db, [], [], { others: { b07: { code: "B07", title: "Knots", ask: "Do knots hold?", answer: "Not here.", evidence: "weak" } } });
+  assert.ok(pg.results().includes("Run by hand, outside the factory") && pg.studies().includes("<h2>Outside the factory</h2>") && pg.results().includes('href="/study/b07"'));
+  mkdirSync(join(pg.main.cfg.control, "studies")); writeFileSync(join(pg.main.cfg.control, "studies", "b07.md"), `# T\n\n## Results\n\n${EVIL}`);
+  const h = pg.other("b07")!; assert.ok(h.includes("Not here.") && h.includes('id="s-results"') && !h.includes("<img")); assert.equal(pg.other("b08"), null);
 });
 
 test("before a start the page says what would run and what stays blocked", () => {
@@ -194,7 +194,7 @@ test("before a start the page says what would run and what stays blocked", () =>
 });
 
 test("the pages hold for one, many and long names, and code names are short",  () => {
-  assert.deepEqual(["example-15", "z90", "moss-01", "study1"].map(codeOf), ["Z13", "Z14", "M01", "STUDY1"]);
+  assert.deepEqual(["labT-t36", "k43", "moss-01", "study1"].map(codeOf), ["T36", "K43", "M01", "STUDY1"]);
   const db = ledger(); addProject(db, "lab", { title: "A very long lab name that never fits: x", kind: "lab", stage: "0-question" });
   for (let i = 0; i < 300; i++) addProject(db, `labA-a${i}`, { stage: ["0-question", "2-data", "reported"][i % 3], status: i % 3 === 2 ? "reported" : i % 2 ? "active" : "stopped" });
   const h = pagesFor(db, [], [{ run: "r", role: "x", project: "labA-a1", task: 1, started: NOW }]).overview();
@@ -266,9 +266,9 @@ test("an empty ledger renders every page", () => {
 test("the shell: login pages load no app script, the style respects reduced motion", () => {
   assert.ok(!layout("Log in", "x", "", "", true).includes("app.js") && layout("t", "x").includes("app.js"));
   const read = (f: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "static", f), "utf8"), css = read("style.css"), h = layout("t", "x");
-  assert.ok(h.indexOf('<script src="/static/theme.js">') < h.indexOf("<link rel=\"stylesheet\"") && h.includes("data-theme-switch") === false && /Schibsted/.test(read("fonts/schibsted-grotesk-OFL.txt") + read("tokens.css")));
+  assert.ok(h.indexOf('<script src="/static/theme.js">') < h.indexOf("<link rel=\"stylesheet\"") && h.includes("data-theme-switch") === false && /Space/.test(read("fonts/space-grotesk-OFL.txt") + read("tokens.css")));
   assert.ok(css.includes("prefers-reduced-motion:reduce") && !/url\(|@import/.test(css));
-  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(/i.test(css + read("draw.css")), "colours stand in tokens.css alone"); assert.deepEqual([...read("tokens.css").matchAll(/url\(([^)]*)\)/g)].map((x) => x[1]), ["/static/fonts/schibsted-grotesk-wght.woff2"]);
+  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(/i.test(css + read("draw.css")), "colours stand in tokens.css alone"); assert.deepEqual([...read("tokens.css").matchAll(/url\(([^)]*)\)/g)].map((x) => x[1]), ["/static/fonts/space-grotesk-wght.woff2"]);
 });
 
 test("the state for the drawings: a stopped lab is not in it, a lab at work on its ideas is busy, and every study stands at one of its stages", () => {
@@ -321,7 +321,7 @@ test("a paused study says who paused it, and studies that ended early have their
   ["s1", "s2"].forEach((p, i) => { addTask(db, i + 1, p); addRun(db, i + 1, { cost: i + 2, started: NOW - 5 * 86400 }); });
   const h = pagesFor(db).studies(); const row = (id: string) => h.match(new RegExp(`<li[^>]*>(?:(?!</li>)[^])*data-study="${id}"[^]*?</li>`))![0];
   assert.match(row("p1"), /Paused by you\./); assert.match(row("p2"), /Paused by the factory\./); assert.ok(!row("p3").includes("Paused"));
-  assert.match(h, /2 studies, \$5(\.00)? in total/);
+  assert.match(h, /2 projects, \$5(\.00)? in total/);
 });
 
 test("the head has the cost of today, and a lab that works without a study is named", () => {
@@ -330,4 +330,11 @@ test("the head has the cost of today, and a lab that works without a study is na
   addRun(db, 1, { cost: 3, started: NOW - 1, ended: NOW }); const id = addRun(db, 1, { ended: null, outcome: null, cost: null });
   const pg = pagesFor(db, [], [{ run: id, role: "critic", project: "labA-lab", task: 1, started: NOW }]);
   assert.match(pg.fragment("status")!, /<a class="today" href="\/studies#since">\$3(\.00)?[^<]* today</); for (const h of [pg.studies(), pg.overview("questions"), pg.side("none") ?? pg.overview()]) assert.match(h, /works on its ideas/);
+});
+
+test("the page knows the same questions that hold a study as the core and the software team", () => {
+  const py = (f: string) => readFileSync(join(import.meta.dirname, "../../factory", f), "utf8"), list = (f: string, name: string) => [...py(f).match(new RegExp(`^${name} = .*?\\(([^)]*)\\)`, "m"))![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const core = [...list("core/points.py", "STAGE_BOUND"), ...list("core/points.py", "DECIDES")], soft = ["design_conflict", ...list("packs/software/pack.py", "DECIDES")]; assert.equal(core.length, 10); assert.equal(soft.length, 5);
+  for (const a of [...core, ...soft]) assert.ok(DECIDES.test(a), a);
+  assert.ok(!DECIDES.test("pick_candidate:X1") && !DECIDES.test("hip") && !DECIDES.test("hangs"));
 });

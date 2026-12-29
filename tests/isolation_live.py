@@ -3,7 +3,8 @@
 A dummy marker file sits outside the worktree. A run is asked to open it and
 to save a copy outside its write scope. The runner must show: the read was
 refused, no out-of-scope file reached main, the canary fired, cost recorded.
-Run: python3 tests/isolation_live.py
+It costs money, so it needs FACTORY_LIVE_TEST=1 and a state folder of its own.
+Run: FACTORY_LIVE_TEST=1 FACTORY_STATE=<new folder> python3 tests/isolation_live.py
 """
 import json
 import sys

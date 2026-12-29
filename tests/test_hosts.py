@@ -4,6 +4,7 @@ import hashlib
 import http.server
 import json
 import os
+import sys
 import tempfile
 import threading
 import unittest
@@ -12,6 +13,7 @@ from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-hosts-"))
 os.environ.setdefault("FACTORY_STATE", str(TMP / "state"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from factory.core import data   # noqa: E402
 
@@ -59,7 +61,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if p.startswith("/v2/articles/123456"):
             v = int(p.rsplit("/", 1)[1]) if "/versions/" in p else 3
             return self.out({"version": v, "license": {"name": "CC BY 4.0"}, "published_date": "2026-01-01T00:00:00Z", "doi": "x", "files": [
-                {"name": "Toy & Sample (2019).csv", "size": len(A), "is_link_only": False, "download_url": f"{BASE}/files/1", "computed_md5": hashlib.md5(A).hexdigest()},
+                {"name": "Reed & Marsh (2019).csv", "size": len(A), "is_link_only": False, "download_url": f"{BASE}/files/1", "computed_md5": hashlib.md5(A).hexdigest()},
                 {"name": "link", "size": 0, "is_link_only": True, "download_url": "http://evil.example/x"}]})
         if p.startswith("/v2/articles/654321"):
             return self.out({"version": 1, "license": {"name": None}, "doi": "10.6084/m9.figshare.654321", "files": [
@@ -140,11 +142,11 @@ class Hosts(unittest.TestCase):
 
     def test_figshare_portals_versions_and_odd_names(self):
         rec, raw = self.fetch("figshare", "https://doi.org/10.26180/123456.v2")
-        self.assertEqual((rec["version"], [f["name"] for f in rec["files"]]), ("2", ["Toy _ Sample _2019_.csv"]))
+        self.assertEqual((rec["version"], [f["name"] for f in rec["files"]]), ("2", ["Reed _ Marsh _2019_.csv"]))
         self.assertEqual(self.fetch("figshare", "10.6084/m9.figshare.123456")[0]["version"], "3")
-        for r in ("10.26180/10000041", "https://bridges.monash.edu/articles/dataset/A_sleep_database/10000041", "10.26180/10000041.v10",
-                  "https://figshare.com/articles/dataset/A_title/10000041/4", "10000041"):   # the DOI prefix is no article number
-            self.assertEqual(data.norm_record("figshare", r), "10000041")
+        for r in ("10.26180/22000105", "https://portal.example.edu/articles/dataset/A_title/22000105", "10.26180/22000105.v10",
+                  "https://figshare.com/articles/dataset/A_title/22000105/4", "22000105"):   # the DOI prefix is no article number
+            self.assertEqual(data.norm_record("figshare", r), "22000105")
         with self.assertRaisesRegex(data.DataError, "collection"):
             self.fetch("figshare", "10.6084/m9.figshare.c.123456")
 

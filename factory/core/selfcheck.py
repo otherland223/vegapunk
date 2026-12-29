@@ -1,13 +1,14 @@
-"""`factory selfcheck`: one consistency check of the factory on this machine (Phase 8, 8.3).
+"""`factory selfcheck`: one consistency check of the factory on this machine.
 
 Exit 0 only when every check passes. Each check prints one line: PASS, FAIL or SKIP with its detail.
 The ledger is opened read only (mode=ro). Nothing here writes the ledger, the state folder or the spec.
 With --quick, the suite and the service lines are skipped.
 
-Paths outside the factory repo come from the environment, so a test or another machine can point them elsewhere:
-FACTORY_STUDIES (the strategy repo, default ~/work/studies), FACTORY_BUILD_PLAN, FACTORY_SPEC, FACTORY_DATA_REGISTER,
-FACTORY_DECISIONS_MD, FACTORY_ACCEPTED_FINDINGS. Every line that reads a path prints it, marked "(override)" when an
-environment variable moved it, so a PASS on a copy is visible.
+Some lines compare the factory with the owner's own records: a decision log, a data register, a build plan and a spec.
+They live in a git repo of the owner, FACTORY_PLANNING. Without it these lines are skipped with that reason, and no
+audit finding can be accepted. Single files can be moved with FACTORY_BUILD_PLAN, FACTORY_SPEC, FACTORY_DATA_REGISTER,
+FACTORY_DECISIONS_MD and FACTORY_ACCEPTED_FINDINGS. Every line that reads a path prints it, marked "(override)" when
+one of these moved it, so a PASS on a copy is visible.
 """
 import hashlib
 import json
@@ -24,7 +25,7 @@ from . import db
 
 REPO = Path(__file__).resolve().parents[2]   # the factory repo
 TMP_FLOOR = 4 << 30      # free bytes on /tmp
-STATE_FLOOR = 25 << 30   # free bytes on the state disk (the same floor the worker uses, 8.1; 25 GB by D-028)
+STATE_FLOOR = 25 << 30   # free bytes on the state disk (the same floor the worker uses)
 UNIT_FILES = ("systemd/factory-oversight.service", "systemd/factory-oversight.timer", "systemd/factory-pilot.service",
               "cp/factory-cp.service")
 SERVICES = ("factory-oversight.timer", "factory-cp.service", "factory-pilot.service")
@@ -38,12 +39,17 @@ PART_BLOCK = re.compile(r'<script\s+type="application/json"\s+id="factory-parts"
 PROVENANCE = "<!-- Provenance:"
 
 
-def studies():
-    return Path(os.environ.get("FACTORY_STUDIES") or Path.home() / "work" / "studies")
+def planning():
+    """The owner's planning repo, or None when FACTORY_PLANNING is not set."""
+    p = os.environ.get("FACTORY_PLANNING")
+    return Path(p).expanduser() if p else None
 
 
 def path_of(env, rel):
-    return Path(os.environ.get(env) or studies() / rel)
+    """The file an environment variable names, else its place in the planning repo, else None."""
+    if os.environ.get(env):
+        return Path(os.environ[env]).expanduser()
+    return planning() / rel if planning() else None
 
 
 def build_plan():
@@ -63,7 +69,7 @@ def decisions_md():
 
 
 def accepted_path():
-    return Path(os.environ.get("FACTORY_ACCEPTED_FINDINGS") or REPO / "accepted-findings.json")
+    return path_of("FACTORY_ACCEPTED_FINDINGS", "docs/accepted-findings.json")
 
 
 def shown(path, *envs):
@@ -71,8 +77,8 @@ def shown(path, *envs):
     return f"{path} (override)" if any(os.environ.get(e) for e in envs) else str(path)
 
 
-STUDIES_ENV = {"build plan": ("FACTORY_BUILD_PLAN", "FACTORY_STUDIES"), "spec": ("FACTORY_SPEC", "FACTORY_STUDIES"),
-              "register": ("FACTORY_DATA_REGISTER", "FACTORY_STUDIES"), "decisions": ("FACTORY_DECISIONS_MD", "FACTORY_STUDIES")}
+def unset(env):
+    return f"no {env} and no FACTORY_PLANNING (docs/OPERATIONS.md)"
 
 
 def ledger_shown():
@@ -80,7 +86,7 @@ def ledger_shown():
 
 
 def md_section(md, did):
-    """The text of section `## D-NNN` of DECISIONS.md, from its heading to the next heading of the same or a higher level."""
+    """The text of section `## D-NNN` of the decision log, from its heading to the next heading of the same or a higher level."""
     m = re.search(rf"^(#+)\s*{re.escape(did)}\b.*$", md, re.M)
     if not m:
         return ""
@@ -89,14 +95,17 @@ def md_section(md, did):
 
 
 def accepted_dirty(path):
-    """Why the accepted file is not the committed one in this repo, or "" when it is. A file outside the repo fails."""
+    """Why the accepted file is not the committed one of the planning repo, or "" when it is. A file elsewhere fails."""
+    root = planning()
     try:
-        rel = path.resolve().relative_to(REPO.resolve())
+        rel = path.resolve().relative_to(root.resolve()) if root else None
     except ValueError:
-        return f"{path} lies outside the repo {REPO}: only the committed accepted-findings.json counts"
-    if subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", "--", str(rel)], capture_output=True).returncode != 0:
+        rel = None
+    if rel is None:
+        return f"{path} lies outside the planning repo {root}: only its committed copy counts"
+    if subprocess.run(["git", "-C", str(root), "ls-files", "--error-unmatch", "--", str(rel)], capture_output=True).returncode != 0:
         return f"{rel} is not tracked"
-    if subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--", str(rel)], capture_output=True).returncode != 0:
+    if subprocess.run(["git", "-C", str(root), "diff", "--quiet", "HEAD", "--", str(rel)], capture_output=True).returncode != 0:
         return f"{rel} differs from the committed copy"
     return ""
 
@@ -115,26 +124,27 @@ def open_ledger():
     return con
 
 
-# ---------------- the checks: each returns (ok, detail) ----------------
+# ---------------- the checks: each returns (ok, detail), ok None when it does not apply ----------------
 
 def check_ledger_audit(con):
-    """Every audit finding needs a line in the committed accepted-findings.json whose decision is a D-NNN section of
-    studies DECISIONS.md (heading to next heading) that names the finding's hash. This holds against agents, which
-    cannot write either file. A same-user shell can write both (threat model 6.0)."""
+    """Every audit finding needs a line in the committed accepted-findings.json of the planning repo whose decision is a
+    D-NNN section of the decision log (heading to next heading) that names the finding's hash. This holds against
+    agents, which cannot write either file. A same-user shell can write both (docs/OPERATIONS.md, Known limits)."""
     if con is None:
         return False, f"no ledger at {ledger_shown()}"
     from . import audit
     findings, _ = audit.run(con)
     ap = accepted_path()
-    where = f"ledger {ledger_shown()}, accepted {shown(ap, 'FACTORY_ACCEPTED_FINDINGS')}"
+    where = f"ledger {ledger_shown()}, accepted {shown(ap, 'FACTORY_ACCEPTED_FINDINGS') if ap else 'none: ' + unset('FACTORY_ACCEPTED_FINDINGS')}"
     try:
-        acc = json.loads(ap.read_text()) if ap.exists() else {"accepted": []}
+        acc = json.loads(ap.read_text()) if ap and ap.exists() else {"accepted": []}
         rows = acc["accepted"] if isinstance(acc, dict) else acc
     except (ValueError, KeyError, TypeError) as e:
         return False, f"{ap.name} is not readable: {e} ({where})"
-    md = decisions_md().read_text() if decisions_md().exists() else ""
+    log = decisions_md()
+    md = log.read_text() if log and log.exists() else ""
     bad, ok = [], {}
-    dirty = accepted_dirty(ap)
+    dirty = accepted_dirty(ap) if ap and ap.exists() else ""
     if dirty:
         bad.append(dirty)
     for x in rows:
@@ -144,7 +154,7 @@ def check_ledger_audit(con):
             continue
         known = isinstance(d, str) and bool(re.fullmatch(r"D-\d{3}", d)) and h in md_section(md, d)
         if not known:
-            bad.append(f"accepted finding {h} names decision {d!r}, which is no D-NNN section of DECISIONS.md naming that hash")
+            bad.append(f"accepted finding {h} names decision {d!r}, which is no D-NNN section of the decision log naming that hash")
         else:
             ok[h] = d
     open_ = [f"{finding_hash(k, m)} {k}: {m}" for k, m in findings if finding_hash(k, m) not in ok]
@@ -154,9 +164,12 @@ def check_ledger_audit(con):
 
 
 def check_claude_version():
-    """The `claude` the pilot unit finds (its PATH, ~/.local/bin first) reports exactly the pinned version."""
+    """The `claude` the pilot unit finds (its PATH, ~/.local/bin first) reports exactly the pinned version.
+
+    @relation(SF-CORE-003, scope=function)
+    """
     from .runner import CLAUDE_VERSION, claude_bin
-    frozen = claude_bin()   # D-045: the frozen copy agent runs use, if it exists
+    frozen = claude_bin()   # the frozen copy agent runs use, if it exists
     exe = frozen if frozen != "claude" else shutil.which("claude", path=PILOT_PATH)
     if not exe:
         return False, f"no `claude` on the pilot PATH {PILOT_PATH}"
@@ -175,8 +188,12 @@ def check_analysis_env(pack):
     if not lock.is_file():
         return False, f"no lock file {lock}"
     root = analysis.ENV_ROOT / analysis.sha_file(lock)[:16]
-    ok = (root / "ready.json").is_file() and (root / "venv" / "bin" / "python").exists()
-    return ok, f"env {root} for {shown(lock, 'FACTORY_ANALYSIS_LOCK')}" + ("" if ok else " is missing (run `factory env`)")
+    info = analysis.read_ready(root / "ready.json")
+    if not info:
+        return False, f"env {root} for {shown(lock, 'FACTORY_ANALYSIS_LOCK')} is missing (run `factory env`)"
+    pin = analysis.lock_python(lock)
+    why = analysis.env_valid(info, pin)
+    return not why, f"env {root} for {shown(lock, 'FACTORY_ANALYSIS_LOCK')}" + (f": {why} (run `factory env`; {analysis.no_pin(pin)} if it fails)" if why else "")
 
 
 def check_sandbox(pack):
@@ -184,12 +201,13 @@ def check_sandbox(pack):
     import tempfile
     from . import analysis
     root = analysis.ENV_ROOT / analysis.sha_file(Path(pack.ANALYSIS_LOCK))[:16]
-    if not (root / "ready.json").is_file():
+    info = analysis.read_ready(root / "ready.json")
+    if not info.get("python_home"):
         return False, "no analysis environment (run `factory env`)"
     with tempfile.TemporaryDirectory(prefix="factory-selfcheck-") as d:
         script = Path(d) / "hello.py"
         script.write_text("import sys, numpy\nopen('/out/hello.txt', 'w').write(sys.version.split()[0])\n")
-        rep = analysis.run(script, {}, Path(d) / "out", {"venv": str(root / "venv")}, timeout=60)
+        rep = analysis.run(script, {}, Path(d) / "out", info, timeout=60)
         f = Path(d) / "out" / "hello.txt"
         if rep["returncode"] != 0 or not f.is_file():
             return False, f"a script does not run in the sandbox (exit {rep['returncode']}): {rep['stderr'][-300:].strip()}"
@@ -233,7 +251,7 @@ def has_main(repo):
 
 
 def on_main(commit, repo):
-    """The commit is an ancestor of `main` in the factory repo (a studies commit does not count)."""
+    """The commit is an ancestor of `main` in the factory repo (a commit of another repo does not count)."""
     if not re.fullmatch(r"[0-9a-f]{7,40}", str(commit or "")):
         return False
     return subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", commit, "main"], capture_output=True).returncode == 0
@@ -245,7 +263,9 @@ COUNTS = re.compile(r"(\d+) built, (\d+) partial, (\d+) (?:not built|later)")
 
 def check_parts():
     bp, sp = build_plan(), spec()
-    where = f"appendix {shown(bp, *STUDIES_ENV['build plan'])}, spec {shown(sp, *STUDIES_ENV['spec'])}"
+    if bp is None or sp is None:
+        return None, unset("FACTORY_BUILD_PLAN and FACTORY_SPEC")
+    where = f"appendix {shown(bp, 'FACTORY_BUILD_PLAN')}, spec {shown(sp, 'FACTORY_SPEC')}"
     if not bp.is_file() or not sp.is_file():
         return False, f"missing {bp if not bp.is_file() else sp} ({where})"
     app = appendix_parts(bp.read_text())
@@ -267,7 +287,7 @@ def check_parts():
         p_.append(f"ids differ: only in appendix A {sorted(set(app) - set(got))}, only in the spec {sorted(set(got) - set(app))}")
     main = has_main(REPO)
     if not main:
-        p_.append(f"no branch main in {REPO} (made at 8.5)")
+        p_.append(f"no branch main in {REPO}")
     for pid in sorted(set(got) & set(app)):
         p, (name, target) = got[pid], app[pid]
         t = target.strip().lower()
@@ -300,7 +320,7 @@ def check_prompts(pack):
 
 
 def check_experiment_pack():
-    """The experiment pack imports, its prompts carry provenance, its harness files compile (pass 13)."""
+    """The experiment pack imports, its prompts carry provenance, its harness files compile."""
     import importlib
     x = importlib.import_module("factory.packs.experiment.pack")
     from factory.packs.experiment import design
@@ -363,7 +383,9 @@ def check_dois(con):
     if con is None:
         return False, f"no ledger at {ledger_shown()}"
     reg = data_register()
-    where = f"register {shown(reg, *STUDIES_ENV['register'])}"
+    if reg is None:
+        return None, unset("FACTORY_DATA_REGISTER")
+    where = f"register {shown(reg, 'FACTORY_DATA_REGISTER')}"
     if not reg.is_file():
         return False, f"no data register at {where}"
     text = reg.read_text()
@@ -523,7 +545,7 @@ def run(pack, quick=False):
             ok, detail = fn()
         except Exception as e:   # a broken check is a failed check, never a pass
             ok, detail = False, f"{type(e).__name__}: {e}"
-        out.append((name, "PASS" if ok else "FAIL", detail))
+        out.append((name, "SKIP" if ok is None else "PASS" if ok else "FAIL", detail))
     return out
 
 

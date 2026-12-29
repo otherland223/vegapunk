@@ -16,3 +16,6 @@ a board. If that is not enough, the exchange is drawn on a larger sheet and made
 **Phone** (`phone.ts`): the desk above, below it one line from left to right for each open study, closed ones as a file.
 
 **Weak.** Studies in the file no longer show their way. It does not say that a lab looks for ideas. It uses no signs of stages.
+
+**The limit.** About nine labs with 60 studies, many of them open: in a window of about 820 x 560 pixels the sheet is then made so small that text
+falls below 12 pixels and marks come too close. Use a larger window.

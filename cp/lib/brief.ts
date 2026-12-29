@@ -47,6 +47,11 @@ export function brief(m: Model, p: Proj, f: Pace | undefined, state: string, now
     stage: p.state === "done" ? `All ${all.length} stages passed` : `${all[p.at].name}, stage ${p.at + 1} of ${all.length}${since && p.state !== "stop" ? `, since ${longDay(since)}` : ""}` };
 }
 
+// the way of a project: a line with a stop for each stage. What is behind is solid, what is ahead is dotted, and the large stop is where it stands
+export function route(ss: Step[], tone: string, says: string /* HTML */): string {
+  const at = ss.findIndex((s) => s.at === "now"), end = at < 0 ? ss.length - 1 : at, place = (i: number) => ((i + 0.5) / ss.length) * 100;
+  return `<div class="route ${tone}"><p class="here" style="--x:${place(end).toFixed(1)}"><b>${esc(ss[end].name)}</b> ${says}</p><ol style="--n:${ss.length}">${ss.map((s, i) => `<li class="${s.at}"${s.at === "now" ? ' aria-current="step"' : ""} title="${esc(s.name)}${s.back ? `: sent back ${plural(s.back, "time")}` : ""}"><i></i><span class="vh">${esc(s.name)}, ${s.at === "past" ? "passed" : s.at === "now" ? "now" : "not yet"}</span>${s.back ? `<small>${s.back}×<span class="vh"> sent back</span></small>` : ""}</li>`).join("")}</ol><p class="ends1" aria-hidden="true"><span>${esc(ss[0].name)}</span><span>${esc(ss[ss.length - 1].name)}</span></p></div>`;
+}
 // the stages as one line: full = passed, outlined = now, and a number where reviewers sent it back
 export function line(ss: Step[]): string {
   const n = ss.reduce((a, s) => a + s.back, 0);

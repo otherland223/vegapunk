@@ -1,0 +1,38 @@
+{
+  "all_pass": true,
+  "problems": [],
+  "product_failed": false,
+  "cases": 5,
+  "failed": 0,
+  "skipped": [],
+  "matrix": {
+    "REQ-001": {
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "skipped": 0,
+      "ok": true
+    },
+    "REQ-002": {
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "skipped": 0,
+      "ok": true
+    }
+  },
+  "wp_matrix": {
+    "WP-01": {
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "ok": true
+    },
+    "WP-02": {
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "ok": true
+    }
+  }
+}

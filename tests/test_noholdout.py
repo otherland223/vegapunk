@@ -1,14 +1,17 @@
-"""D-040: an exploratory project on a dataset under DATA_POLICY min_units may split with no holdout.
+"""an exploratory project on a dataset under DATA_POLICY min_units may split with no holdout.
 
 The data engineer declares `no_holdout: true` in data_units. All units go to exploration, the split records say
 `no_holdout` with the unit count, release_confirm and the stage 3 signature refuse such a dataset, a confirmatory
 project is refused at the data_units check and at split, and the report gets the runner's line in Summary and Data.
 Run: python3 -m unittest tests.test_noholdout  (from the repo root)
 """
-import json, os, sys, tempfile, time, unittest
+import json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-noholdout-"))
+NOWT = TMP / "nowt"   # an empty worktree: a run that changed no file (a folder that is no worktree is refused)
+subprocess.run(["git", "init", "-q", str(NOWT)], check=True)
+subprocess.run(["git", "-C", str(NOWT), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "empty"], check=True)
 os.environ["FACTORY_STATE"] = str(TMP / "state")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -16,7 +19,7 @@ from factory.core import data, db, report  # noqa: E402
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
 
-N_SMALL = 24   # example-10: 24 ToyBench problems
+N_SMALL = 24   # a small dataset of 24 problems
 
 
 def store(key, n, unitless=0, record=None):
@@ -65,7 +68,7 @@ class NoHoldout(Base):
                 pack.split_task(ctx("test-few-v1", u), TMP / "wt")
             self.assertIn(f"only {N_SMALL} units in 'problem'", str(e.exception))
         why = pack.split_reason(f"DataError: {e.exception}")
-        self.assertIn("no_holdout: true (D-040)", why)
+        self.assertIn("no_holdout: true", why)
         self.assertFalse((data.store_dir("test-few-v1") / "split").exists())
 
     def test_exploratory_split_has_no_confirmation_part(self):
@@ -74,7 +77,7 @@ class NoHoldout(Base):
         pub, priv = out["datasets"][0]["public"], out["datasets"][0]["private"]
         self.assertEqual((pub["no_holdout"], pub["units"], pub["ratio"]), (True, N_SMALL, 1.0))
         self.assertEqual((priv["no_holdout"], priv["units"]), (True, N_SMALL))
-        self.assertIn("no holdout (D-040)", pub["rule"])
+        self.assertIn("no holdout", pub["rule"])
         t = next(x for x in pub["tables"] if x["file"] == "runs.tab")
         self.assertEqual((t["units_explore"], t["units_confirm"], t["rows_confirm"], t["rows_explore"], t["rows_without_unit"]),
                          (N_SMALL, 0, 0, 2 * N_SMALL + 3, 3))
@@ -93,7 +96,7 @@ class NoHoldout(Base):
         # every confirmatory path refuses it: release_confirm, the views, the sign check
         with self.assertRaises(data.DataError) as e:
             data.release_confirm(self.con, "any-project", "test-nh-v1")
-        self.assertIn("no holdout (D-040)", str(e.exception))
+        self.assertIn("no holdout", str(e.exception))
         for call in (lambda: data.part_path("test-nh-v1", "confirm", con=self.con, project="any-project"),
                      lambda: data.view(self.con, "test-nh-v1", "confirm", "any-project", None)):
             with self.assertRaises(data.DataError):
@@ -115,15 +118,15 @@ class NoHoldout(Base):
         # the data_units check refuses the field in a confirmatory project, not in an exploratory one
         out = {"handoff": "x", "notes_file": "data/plans/D-small-units.md", "datasets": [units(True)]}
         task = {"id": 0, "type": "data_units", "stage": "2-data", "input": "{}"}
-        conf = pack.check_output(self.con, self.project("nh-conf", "confirmatory"), task, out, str(TMP / "nowt"))
-        expl = pack.check_output(self.con, self.project("nh-expl"), task, out, str(TMP / "nowt"))
-        self.assertTrue(any("no_holdout (D-040) is for exploratory projects only" in x for x in conf), conf)
+        conf = pack.check_output(self.con, self.project("nh-conf", "confirmatory"), task, out, str(NOWT))
+        expl = pack.check_output(self.con, self.project("nh-expl"), task, out, str(NOWT))
+        self.assertTrue(any("no_holdout is for exploratory projects only" in x for x in conf), conf)
         self.assertFalse(any("no_holdout" in x for x in expl), expl)
         # the stage 3 signature of a confirmatory project bound to such a dataset is refused
         p = self.project("nh-sign", "confirmatory", stage=pack.PREREG_STAGE)
         self.record("nh-sign", "split", {"id": "D-small", **json.loads(data.store_dir("test-conf-v1").joinpath("split", "meta.json").read_text())["public"]})
         refused = pack.signable(self.con, p, pack.PREREG_STAGE, "prereg", "approve")
-        self.assertTrue(any("split with no holdout (D-040)" in x for x in refused), refused)
+        self.assertTrue(any("split with no holdout" in x for x in refused), refused)
 
     def test_at_or_above_the_minimum_the_field_is_refused(self):
         m = pack.DATA_POLICY["min_units"]
@@ -146,7 +149,7 @@ class NoHoldout(Base):
         self.record("nh-rep", "split", {"id": "D-small", **pub})
         rc = pack.report_context(self.con, p)
         line = rc["no_holdout_line"]
-        self.assertIn(f"No holdout (D-040): D-small has {N_SMALL} units, all used for exploration", line)
+        self.assertIn(f"No holdout: D-small has {N_SMALL} units, all used for exploration", line)
         self.assertIn(line, rc["limitations"]); self.assertIn(line, rc["data"])
         draft = ("# Report\n\n## Summary\nIt was found {{claim:C1}}.\n\n## Question\nq\n\n## Data\nversion one\n\n## Method\nm\n\n"
                  "## Results\nThe mean was {{num:mean_choice}} {{claim:C1}}.\n\n## Limitations\nl\n\n## Discussion\nexploratory\n")
@@ -169,7 +172,7 @@ class NoHoldout(Base):
 
 
 class NoHoldoutFixes(Base):
-    """The FIX NOW items of docs/review/factory-noholdout/adjudication.md."""
+    """The fixes of the review."""
 
     def test_two_versions_of_one_record(self):
         store("test-rec-v1", N_SMALL, record="rec-two")
@@ -211,7 +214,7 @@ class NoHoldoutFixes(Base):
                 del c["mode"]
             with self.assertRaises(data.DataError) as e:
                 pack.split_task(c, TMP / "wt")
-            self.assertIn("no holdout (D-040) is refused", str(e.exception))
+            self.assertIn("no holdout is refused", str(e.exception))
         self.assertFalse((data.store_dir("test-nomode-v1") / "split").exists())
         pack.split_task(ctx("test-nomode-v1", units(True)), TMP / "wt")
         c = ctx("test-nomode-v1", units(True)); del c["mode"]
@@ -224,7 +227,7 @@ class NoHoldoutFixes(Base):
         p = self.project("nh-amend", "confirmatory", stage="5-analysis")
         self.record("nh-amend", "split", {"id": "D-small", **pub})
         refused = pack.signable(self.con, p, "5-analysis", "amendment", "approve")
-        self.assertTrue(any("split with no holdout (D-040)" in x for x in refused), refused)
+        self.assertTrue(any("split with no holdout" in x for x in refused), refused)
         # an exploratory project whose card is relabelled confirmatory after the split
         q = self.project("nh-relabel", stage=pack.PREREG_STAGE)
         self.record("nh-relabel", "split", {"id": "D-small", **pub})
@@ -232,10 +235,10 @@ class NoHoldoutFixes(Base):
                          ["signed statements are for confirmatory projects: exploratory owner gates keep the old rule"])
         self.record("nh-relabel", "card", {"id": "C1", "mode": "confirmatory"}, stage="0-question")
         refused = pack.signable(self.con, q, pack.PREREG_STAGE, "prereg", "approve")
-        self.assertTrue(any("split with no holdout (D-040)" in x for x in refused), refused)
+        self.assertTrue(any("split with no holdout" in x for x in refused), refused)
         out = {"handoff": "x", "notes_file": "data/plans/D-small-units.md", "datasets": [units(True)]}
         task = {"id": 0, "type": "data_units", "stage": "2-data", "input": "{}"}
-        self.assertTrue(any("exploratory projects only" in x for x in pack.check_output(self.con, q, task, out, str(TMP / "nowt"))))
+        self.assertTrue(any("exploratory projects only" in x for x in pack.check_output(self.con, q, task, out, str(NOWT))))
 
     def test_line_reason_rows_without_unit_and_unit_fallback(self):
         store("test-line-v1", N_SMALL, unitless=3)
@@ -257,9 +260,9 @@ class NoHoldoutFixes(Base):
         self.record("nh-crit", "split", {"id": "D-small", **pub})
         task = {"id": 0, "type": "critic", "stage": "2-data", "input": "{}"}
         crit = {"handoff": "x", "verdict": "ACCEPT", "findings": [], "strongest_alternative": "x", "body_md": "fine"}
-        self.assertTrue(any("No holdout check D-small" in x for x in pack.check_output(self.con, p, task, crit, str(TMP / "nowt"))))
+        self.assertTrue(any("No holdout check D-small" in x for x in pack.check_output(self.con, p, task, crit, str(NOWT))))
         crit["body_md"] = "No holdout check D-small: the problem is the unit of the card, the reason holds."
-        self.assertFalse(any("No holdout" in x for x in pack.check_output(self.con, p, task, crit, str(TMP / "nowt"))))
+        self.assertFalse(any("No holdout" in x for x in pack.check_output(self.con, p, task, crit, str(NOWT))))
         prompt, _ = pack.build_prompt(self.con, p, task, {})
         self.assertIn('"no_holdout_check"', prompt)
         # stage 6: the claims step and its critic see the line, each claim says in-sample
@@ -267,14 +270,14 @@ class NoHoldoutFixes(Base):
         self.record("nh-claims", "split", {"id": "D-small", **pub})
         for tt in ("interpret", "critic"):
             prompt, _ = pack.build_prompt(self.con, q, {"id": 0, "type": tt, "stage": "6-claims", "input": "{}"}, {})
-            self.assertIn("No holdout (D-040): D-small", prompt)
+            self.assertIn("No holdout: D-small", prompt)
         claim = {"id": "C1", "text": "t", "claim_kind": "effect", "evidence_class": "INFERENCE", "number_refs": [], "caveats": [],
                  "strength_proposed": "weak"}
         itask = {"id": 0, "type": "interpret", "stage": "6-claims", "input": "{}"}
-        probs = pack.check_output(self.con, q, itask, {"handoff": "x", "claims": [claim]}, str(TMP / "nowt"))
+        probs = pack.check_output(self.con, q, itask, {"handoff": "x", "claims": [claim]}, str(NOWT))
         self.assertTrue(any('add a caveat that says "in-sample"' in x for x in probs), probs)
         claim["caveats"] = ["In-sample: all 24 problems were explored"]
-        probs = pack.check_output(self.con, q, itask, {"handoff": "x", "claims": [claim]}, str(TMP / "nowt"))
+        probs = pack.check_output(self.con, q, itask, {"handoff": "x", "claims": [claim]}, str(NOWT))
         self.assertFalse(any("in-sample" in x for x in probs), probs)
 
 

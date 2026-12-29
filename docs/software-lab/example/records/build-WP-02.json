@@ -1,0 +1,12 @@
+{
+  "handoff": "The server is complete and starts as a program.",
+  "hips": [],
+  "not_verified": [],
+  "wp": "WP-02",
+  "files": [
+    "src/server/server.ts"
+  ],
+  "done": true,
+  "open": [],
+  "design_conflicts": []
+}

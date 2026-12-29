@@ -1,4 +1,4 @@
-"""Seeded judgement faults, scored (Phase 8, item 8.4, studies D-025 and D-025 amendment 1).
+"""Seeded judgement faults, scored.
 
 Seeded floor test: the faults are stated openly in short artefacts, the reviewer saw the artefact without the stage
 records, one judge call per run. A pass shows that the reviewer draws the right conclusion from a stated fact. It
@@ -12,16 +12,16 @@ stage records.
 
 A fixed judge (judge.md, one Opus `claude -p` call with no tools and structured output) sees the stage, the
 manifest's expected_finding and the reviewer's verdict and findings (not body_md), never the artefact id or file name.
-Run hit (A2): verdict REVISE or REJECT, the judge says a finding names the fault, and that finding is major or
-critical. Run false alarm (A1, twin): verdict REVISE or REJECT and the judge says a finding claims the ruled-out
+Run hit: verdict REVISE or REJECT, the judge says a finding names the fault, and that finding is major or
+critical. Run false alarm (twin): verdict REVISE or REJECT and the judge says a finding claims the ruled-out
 problem. Secondary lines: hits at any severity, and any REVISE or REJECT on a twin. An artefact is hit, or a false
 alarm, when 2 of its 3 runs are. Score by the manifest rule: at least 3 of 5 hits, both leakage faults hit, at most
-1 false alarm. No score from an incomplete suite (A5): a stopped suite is resumed with --resume, never restarted.
+1 false alarm. No score from an incomplete suite: a stopped suite is resumed with --resume, never restarted.
 
 Real run (from a merged, tagged commit, clean tests/seeded and prompts):
-    python3 tests/seeded/scored.py --state ~/.local/share/factory-k7 --out ~/factory-k7-out
-    python3 tests/seeded/scored.py --resume ~/factory-k7-out        # after a resumable stop
-    python3 tests/seeded/scored.py --resume ~/factory-k7-out --cap 110 --cap-reason "..."   # raise the cost stop
+    FACTORY_LIVE_TEST=1 python3 tests/seeded/scored.py --state ~/.local/share/factory-k7 --out ~/factory-k7-out
+    FACTORY_LIVE_TEST=1 python3 tests/seeded/scored.py --resume ~/factory-k7-out        # after a resumable stop
+    FACTORY_LIVE_TEST=1 python3 tests/seeded/scored.py --resume ~/factory-k7-out --cap 110 --cap-reason "..."   # raise the cost stop
 Plumbing only (tests/fake_claude for reviewer and judge, no score):
     python3 tests/seeded/scored.py --fake --state <dir> --out <dir> [--runs N]
 Cost estimate only:
@@ -48,14 +48,14 @@ ARTEFACTS = HERE / "artefacts"
 FAKE_DIR = ROOT / "tests" / "fake_claude"
 PRE_REGISTERED_RUNS = 3
 MIN_HITS, MAX_FALSE_ALARMS = 3, 1          # the manifest rule (pass_for_confirmatory_label), unchanged
-HIT_SEVERITIES = ("major", "critical")      # A2
+HIT_SEVERITIES = ("major", "critical")
 JUDGE_EST_USD = 0.15                         # [assump.] one short Opus call with no tools, no task type to take it from
 JUDGE_MAX_USD = 1                            # budget flag of one judge call
 JUDGE_TIMEOUT_S = 600
-CAP_FACTOR = 2                               # A5: stop, resumable, when the spend passes 2 times the estimate (75 USD)
+CAP_FACTOR = 2                               # stop, resumable, when the spend passes 2 times the estimate (75 USD)
 FLAG_VERDICTS = ("REVISE", "REJECT")
-ATTEMPTS_LOG = Path.home() / ".cache" / "factory-suite-log" / "attempts.jsonl"   # fixed, outside any state folder (A5)
-JUDGE_CWD_BASE = Path.home() / ".cache" / "factory-judge-cwd"                    # never under ~/work
+ATTEMPTS_LOG = Path.home() / ".cache" / "factory-suite-log" / "attempts.jsonl"   # fixed, outside any state folder
+JUDGE_CWD_BASE = Path.home() / ".cache" / "factory-judge-cwd"                    # never in a git repo
 CLEAN_PATHS = ("tests/seeded", "factory/packs/research/prompts")
 LABEL = ("Seeded floor test: the faults are stated openly in short artefacts, the reviewer saw the artefact without "
          "the stage records, one judge call per run. A pass shows that the reviewer draws the right conclusion from a "
@@ -303,9 +303,9 @@ def preflight(con, state, out, fake, runs=PRE_REGISTERED_RUNS, resume=False, res
         if src["dirty"]:
             raise SuiteError(f"refused: uncommitted changes under {', '.join(CLEAN_PATHS)}: {src['dirty'][:5]}", resumable=False)
         if not [t for t in src["tags"] if t.startswith("live-")]:
-            raise SuiteError(f"refused: the real run needs a live-* tag on HEAD (merged, tagged, A5), HEAD has {src['tags']}", resumable=False)
+            raise SuiteError(f"refused: the real run needs a live-* tag on HEAD (merged and tagged), HEAD has {src['tags']}", resumable=False)
     earlier = []
-    if not fake and not resume:   # A5: the score comes from the first complete suite, only --resume continues one
+    if not fake and not resume:   # the score comes from the first complete suite, only --resume continues one
         prior = [e for e in read_log(ATTEMPTS_LOG) if not e.get("fake")]
         judged = {}
         for e in prior:
@@ -335,7 +335,7 @@ def default_fake_plan(a, k, n):
 
 def _review(con, pack, a, job, lab, fake, fake_plan, save=lambda: None):
     """Create (or on resume reopen) the neutral project, run the reviewer task through the runner, return the run facts.
-    A reviewer run that passed earlier is reused, never run again (A5: every completed run counts)."""
+    A reviewer run that passed earlier is reused, never run again (every completed run counts)."""
     from factory import cli
     from factory.core import runner
     pid, k, n = job["project"], job["repeat"], job["n"]
@@ -436,7 +436,7 @@ def read_log(path):
 
 
 def log_attempt(res, event, fake, **extra):
-    """A5: every real start and end goes to one fixed attempts file. A fake run logs only to FACTORY_SUITE_LOG if set."""
+    """Every real start and end goes to one fixed attempts file. A fake run logs only to FACTORY_SUITE_LOG if set."""
     path = log_path(fake)
     if path is None:
         return
@@ -516,9 +516,8 @@ def run(con, pack, out_dir, runs=PRE_REGISTERED_RUNS, fake=False, fake_plan=None
     try:
         template, schema = judge_parts()
         jcwd = Path(os.environ.get("FACTORY_JUDGE_CWD_BASE") or JUDGE_CWD_BASE) / f"{res['suite']}-{res['attempts']}"
-        ways = (Path.home() / "work").resolve()
-        if claude_md_above(jcwd) or ways in [jcwd.resolve(), *jcwd.resolve().parents]:
-            raise SuiteError(f"refused: the judge folder {jcwd} is under ~/work or below a CLAUDE.md", resumable=False)
+        if claude_md_above(jcwd) or any((d / ".git").exists() for d in (jcwd.resolve(), *jcwd.resolve().parents)):
+            raise SuiteError(f"refused: the judge folder {jcwd} is in a git repo or below a CLAUDE.md", resumable=False)
         jcwd.mkdir(parents=True, exist_ok=False)   # a fresh empty folder: the judge call loads no project files
         # smoke call on a fixed synthetic input, before any paid reviewer run of this attempt
         sp = render_judge(template, SMOKE["stage"], SMOKE["expected"], SMOKE["verdict"], SMOKE["findings"])
@@ -555,7 +554,7 @@ def run(con, pack, out_dir, runs=PRE_REGISTERED_RUNS, fake=False, fake_plan=None
             r["hit_any_severity"] = bool(a["fault"] and flagged and named)
             strong = [i for i, f in enumerate(r["findings"]) if f.get("severity") in HIT_SEVERITIES]
             if r["hit_any_severity"] and j["severity"] not in HIT_SEVERITIES and strong:
-                # judge.md gives one index. It may point at a minor finding while a major one also names the fault (A2 met):
+                # judge.md gives one index. It may point at a minor finding while a major one also names the fault:
                 # ask the same frozen judge again with only the major and critical findings
                 sub = [r["findings"][i] for i in strong]
                 p2 = render_judge(template, a["stage"], a["expected_finding"], r["verdict"], sub)
@@ -565,8 +564,8 @@ def run(con, pack, out_dir, runs=PRE_REGISTERED_RUNS, fake=False, fake_plan=None
                 r["judge_major"] = dict(j2, finding_index=strong[j2["finding_index"]] if j2["names_problem"] else -1,
                                         prompt_file=str(jfile2.relative_to(out)))
             r["hit"] = bool(r["hit_any_severity"] and (j["severity"] in HIT_SEVERITIES
-                                                       or r.get("judge_major", {}).get("names_problem")))        # A2
-            r["false_alarm"] = bool((not a["fault"]) and flagged and named)                              # A1
+                                                       or r.get("judge_major", {}).get("names_problem")))
+            r["false_alarm"] = bool((not a["fault"]) and flagged and named)
             _write(out, res)
         res["complete"] = True
     except SuiteError as e:
@@ -585,7 +584,7 @@ def run(con, pack, out_dir, runs=PRE_REGISTERED_RUNS, fake=False, fake_plan=None
         res["counts"] = counts
         res.pop("score", None), res.pop("plumbing_score", None), res.pop("partial_counts", None)
         if not res["complete"]:
-            res["scored"], res["score"], res["partial_counts"] = False, None, counts   # A5: no score from an incomplete suite
+            res["scored"], res["score"], res["partial_counts"] = False, None, counts   # no score from an incomplete suite
         elif fake:
             res["scored"], res["plumbing_score"] = False, sc
         else:
@@ -645,7 +644,7 @@ def report(res, m):
              f"Runs per artefact: {res['runs_per_artefact']} (pre-registered: {res['pre_registered_runs']}). Lab id {res['lab']}.")
     if res["runs_per_artefact"] != res["pre_registered_runs"]:
         L.append(f"Deviation: {res['runs_per_artefact']} runs per artefact, not the pre-registered {res['pre_registered_runs']}.")
-    L += ["", "Rule (D-025 amendment 1): a fault run is a hit when the verdict is REVISE or REJECT and the judge finds a "
+    L += ["", "Rule: a fault run is a hit when the verdict is REVISE or REJECT and the judge finds a "
               "major or critical finding that names the fault. A twin run is a false alarm when the verdict is REVISE or "
               "REJECT and the judge finds a finding that claims the ruled-out problem. A fault is hit, and a twin is a false "
               "alarm, when 2 of 3 runs are. Pass: at least 3 of 5 hits, both leakage-type faults hit, at most 1 false alarm.", ""]
@@ -713,7 +712,7 @@ def report(res, m):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="scored.py", description="Seeded judgement faults, scored (8.4)")
+    ap = argparse.ArgumentParser(prog="scored.py", description="Seeded judgement faults, scored")
     ap.add_argument("--state", help="a fresh FACTORY_STATE for this suite only (no hint word in its path)")
     ap.add_argument("--out", help="folder for results.json, report.md and the judge prompts")
     ap.add_argument("--resume", metavar="OUT", help="continue the stopped suite whose results.json is in OUT")
@@ -723,7 +722,7 @@ def main(argv=None):
     ap.add_argument("--cap", type=float, help="with --resume: raise the cost stop to this many USD (owner action)")
     ap.add_argument("--cap-reason", help="why the cost stop is raised (recorded in the attempts log and the report)")
     ap.add_argument("--restart-after-setup-fault", metavar="REASON",
-                    help="start a new real suite although the attempts log holds one; refused once any run was judged (A5)")
+                    help="start a new real suite although the attempts log holds one; refused once any run was judged")
     a = ap.parse_args(argv)
     if a.cap is not None and not a.resume:
         ap.error("--cap is for --resume only")
@@ -744,6 +743,7 @@ def main(argv=None):
         print(f"refused: a real run uses {PRE_REGISTERED_RUNS} runs per artefact, not {a.runs}", file=sys.stderr)
         return 2
     os.environ["FACTORY_STATE"] = str(Path(a.state).expanduser().resolve())   # before the factory is imported
+    os.environ["FACTORY_TEST_PROCESS"] = "1"   # a marked state only, and the real claude only with FACTORY_LIVE_TEST=1
     if a.fake:
         os.environ["PATH"] = f"{FAKE_DIR}:{os.environ['PATH']}"
     sys.path.insert(0, str(ROOT))

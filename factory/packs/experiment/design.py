@@ -1,43 +1,29 @@
-"""Design records (E1): one per experiment, written before any trial, reviewed, signed by the owner, frozen.
+"""Design records: one per experiment, written before any trial, reviewed, signed by the owner, frozen.
 
 A design spec (the owner's choices) becomes `designs/<id>/design.json` plus `design.md` in the experiment project
 repo once its task set is generated: the task list with every hash, the harness code hash and the seeded trial
 order are added. The sha256 of design.json is the design sha. Trials check it, the critic reviews it, the owner
 signs it with `factory sign <project> design design:<id>:<sha> approve`, and the files are frozen in the ledger.
 
-Appended system prompts (Lab C cards Z08 agent names, Z09 handover format): a cell may set `append_system_prompt`
-(text the pinned binary gets as --append-system-prompt) and `agent_names` ({role: name}, filled into every
-`{{name:<role>}}` of the text). The design may set `prompt_length_match` ({unit: chars or chars_div4,
-max_rel_diff, groups: [[cell ids]]}, default one group of the cells with agent_names, no check below 2): a design
-whose name conditions differ in prompt length by more than max_rel_diff of the longest is refused. chars_div4 is
-ceil(chars / 4), not a tokenizer count: real token counts come from the pilot. build() records `prompt_lengths`
-(chars, chars_div4, sha256) per cell, and every trial record carries the text, its length and sha. A prompt that
-names a grade file or a hidden test is refused. design.py is part of the harness sha, so the prompt code is pinned.
+What a spec may hold beyond the cells:
 
-Task families (Z09): `taskgen.family` names the generator, "v1" (default, taskgen.py), "q" (taskgen_seq.py, the
-sequential family Q, alias "z91-q-v1") or "q2" (taskgen_seq2.py, the hard variant of Q, alias "z91-q2-v1"). All are in
-HARNESS_FILES. A spec may give `taskgen.generator_sha256`, which must
-match the pack's file. Replicates: `replicates` (1 to 5, default 1) runs every (task, cell) pair that many times. Each
-replicate r has its own seeded order block (replicate 1 keeps the seed of a design without replicates), and every order
-entry and trial carries its replicate. A spec without `replicates` gives the same design record as before (every trial
-record now carries `replicate`, 1 by default). The spend stop (stop.spend_usd, E6) is one ceiling for the whole design,
-not one per replicate: trials run in the design order, replicate by replicate, so a stop can cut the later replicates
-(replicate is confounded with time). design_warnings() names a stop below the trial count times a given
-cost_per_cell_usd estimate. `taskgen.size` keys and bounds are checked per family (SIZE_BOUNDS).
-
-Task strata (the main study): `taskgen.strata` is an optional list of {id, seed, n, size, cells}. Each stratum is generated
-with its own seed and size by the family's generator, its tasks carry `stratum`, and `taskgen.n` must be the sum of
-the strata's n (seed and size at the top are then not used and may be left out). A stratum may name `cells`: only
-those cells run on its tasks (a between-task factor, for example worker access). The trial order is one seeded
-shuffle of all allowed (task, cell) pairs, so the strata interleave in time. A stratum may set `block` (1, 2, ...):
-then the trials of block 1 come first in the order (in their own seeded shuffle), then block 2, and so on, and every
-order entry carries its block. A staged study is then one design: `schedule --limit <trials of block 1>` queues
-exactly block 1. Design key `order_unit` "task" orders whole tasks (the cells of a task together, in their own
-seeded order), so a spend stop or a --limit cuts at most one task. Without strata nothing changes.
-
-Worker access (the main study): a subagent cell may set `worker_access` to "docs" (the default, as before) or
-"restricted": the harness then adds a PreToolUse hook (sandbox/worker_guard.py, in HARNESS_FILES) that limits
-the workers, never the main agent, to app/ (harness.py, worker_activity and access_problems).
+- `append_system_prompt` of a cell: text the pinned binary gets as --append-system-prompt. `agent_names` ({role: name})
+  fills every `{{name:<role>}}` of that text. `prompt_length_match` ({unit: chars or chars_div4, max_rel_diff, groups:
+  [[cell ids]]}) refuses a design whose cells differ in prompt length by more than max_rel_diff of the longest, so that
+  length cannot explain a difference. chars_div4 is ceil(chars / 4), not a tokenizer count. A prompt that names a grade
+  file or a hidden test is refused.
+- `taskgen.family`: the generator of the task set. "v1" (taskgen.py) is the one that comes with the pack. Another family
+  is a module with the same `write_taskset()` and `GRADE_FILES`, one line in FAMILIES, FAMILY_ALIASES and SIZE_BOUNDS,
+  and its file in HARNESS_FILES. `taskgen.generator_sha256`, when given, must match the file.
+- `replicates` (1 to 5, default 1): every (task, cell) pair runs that many times. Each replicate has its own seeded
+  order block. The spend stop is one ceiling for the whole design, so a stop can cut the later replicates (replicate is
+  confounded with time). design_warnings() names a stop below the planned cost.
+- `taskgen.strata`: a list of {id, seed, n, size, cells, block}. Each stratum has its own seed and size, and
+  `taskgen.n` is the sum. With `cells` only those cells run on its tasks. With `block` all trials of block 1 come first,
+  then block 2. Without strata nothing changes.
+- `order_unit` "task": the cells of a task run together, so a stop cuts at most one task.
+- `worker_access` of a subagent cell: "docs" (default, a worker reads every file of the task) or "app-only": a
+  PreToolUse hook (sandbox/worker_guard.py) limits the workers, never the main agent, to app/.
 """
 import hashlib
 import json
@@ -45,19 +31,19 @@ import random
 import re
 from pathlib import Path
 
-from . import taskgen, taskgen_seq, taskgen_seq2
+from . import taskgen
 
 GRADE_FILES = taskgen.GRADE_FILES
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
-SONNET = "claude-sonnet-5-5"   # the current Sonnet (claude-api skill, models table cached 2026-10-06)
+SONNET = "claude-sonnet-5-5"
 PRICES_SONNET = {"input": 2.0, "output": 10.0, "cache_read": 0.2, "cache_write": 2.5,
                  "date": "2026-10-06", "note": "per million tokens; cache_write assumed 1.25 x input [unverified]"}
-HARNESS_FILES = ("harness.py", "grading.py", "proxy.py", "sandbox/launch.py", "sandbox/grade.py", "taskgen.py", "taskgen_seq.py", "taskgen_seq2.py", "design.py",
+HARNESS_FILES = ("harness.py", "grading.py", "proxy.py", "sandbox/launch.py", "sandbox/grade.py", "taskgen.py", "design.py",
                  "sandbox/worker_guard.py")
 CELL_KEYS = {"id", "model", "effort", "autocompact", "subagents", "subagent_model", "env", "append_system_prompt", "agent_names",
              "worker_access"}
-ACCESS = ("docs", "restricted")
+ACCESS = ("docs", "app-only")
 STRATUM_KEYS = {"id", "seed", "n", "size", "cells", "block"}
 PLACEHOLDER = re.compile(r"\{\{name:([a-z][a-z0-9_-]{0,30})\}\}")
 ROLE = re.compile(r"[a-z][a-z0-9_-]{0,30}")
@@ -65,25 +51,19 @@ APPEND_MAX_CHARS = 20000
 PROMPT_MAX_BYTES = 100000   # the substituted prompt as the binary gets it, UTF-8
 NAME_FORBIDDEN = set(";={}\n")
 UNITS = ("chars", "chars_div4")
-FAMILIES = {"v1": ("taskgen.py", taskgen), "q": ("taskgen_seq.py", taskgen_seq), "q2": ("taskgen_seq2.py", taskgen_seq2)}
-FAMILY_ALIASES = {"v1": "v1", "factory-taskgen-v1": "v1", "q": "q", "z91-q-v1": "q", "q2": "q2", "z91-q2-v1": "q2"}
+FAMILIES = {"v1": ("taskgen.py", taskgen)}   # name: (file, module)
+FAMILY_ALIASES = {"v1": "v1", "factory-taskgen-v1": "v1"}
 MAX_REPLICATES = 5
-assert taskgen_seq.GRADE_FILES == taskgen_seq2.GRADE_FILES == taskgen.GRADE_FILES   # one grade allowlist for all families (E3)
+assert all(m.GRADE_FILES == GRADE_FILES for _, m in FAMILIES.values())   # one grade allowlist for all families
 
 
-# taskgen.size per family: {key: (lowest, highest)}, whole numbers. 36 = len(WORDS) of both generators: every stage
-# needs its own name (q draws names[i] for stage i, v1 samples stages + stages * decoys names and drops the rest).
-SIZE_BOUNDS = {"v1": {"stages": (1, 36), "decoys": (0, 10), "amendments": (0, 20), "filler": (1, 20), "notes": (0, 20)},
-               "q": {"stages": (2, 36), "decoys": (0, 10), "amendments": (0, 20), "filler": (1, 20), "notes": (0, 20)},
-               # q2: stages + decoys <= 36 names (checked in size_problems); every key is optional (DEFAULT_SIZE)
-               "q2": {"stages": (2, 30), "steps": (1, 2), "decoys": (0, 20), "superseded": (0, 30), "amendments": (0, 40),
-                      "withdrawals": (0, 20), "reinstated": (0, 10), "planned": (0, 10), "errata": (0, 20), "indirect": (0, 20),
-                      "decoy_amendments": (0, 20), "filler": (1, 20), "notes": (0, 20), "conv_c": (0, 30), "conv_h": (0, 30),
-                      "conv_z": (0, 30)}}
+# taskgen.size per family: {key: (lowest, highest)}, whole numbers. 36 = len(WORDS) of the generator: every stage needs
+# its own name (it samples stages + stages * decoys names and drops the rest).
+SIZE_BOUNDS = {"v1": {"stages": (1, 36), "decoys": (0, 10), "amendments": (0, 20), "filler": (1, 20), "notes": (0, 20)}}
 
 
 def family_of(tg):
-    """The family key ('v1' or 'q') a taskgen block names, or None for an unknown family or a taskgen that is not an
+    """The family key (such as 'v1') a taskgen block names, or None for an unknown family or a taskgen that is not an
     object. No taskgen or no family: 'v1'."""
     if tg is None:
         return "v1"
@@ -111,10 +91,6 @@ def size_problems(family, size):
         v = size.get(k)
         if k in size and (isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi):
             p.append(f"taskgen.size.{k}: a whole number from {lo} to {hi} for family {family}, not {v!r}")
-    if family == "q2" and not p:
-        full = {**taskgen_seq2.DEFAULT_SIZE, **size}
-        if full["stages"] + full["decoys"] > len(taskgen_seq2.WORDS):
-            p.append(f"taskgen.size: stages + decoys at most {len(taskgen_seq2.WORDS)} for family q2 (one name each)")
     return p
 
 
@@ -262,7 +238,7 @@ def planned_trials(spec):
     if not st:
         return tg["n"] * len(cells)
     return sum(x["n"] * len(x.get("cells") or cells) for x in st)
-# grader leak (E3): a prompt must not name the grade files or the hidden tests. The names of the stage tests depend on
+# grader leak: a prompt must not name the grade files or the hidden tests. The names of the stage tests depend on
 # the generated task set and are checked in pack.add_design (leak_problems); these are fixed for every task set.
 GRADE_PATH = re.compile(r"app/[\w./*-]*\.py")
 LEAK_FIXED = ("cases.json", "test_pipeline_")
@@ -313,7 +289,7 @@ def prompt_lengths(cells):
 
 
 def leak_problems(cells, hidden_names=()):
-    """A cell prompt that names a grade file path, the hidden test cases file or a hidden test is refused (E3)."""
+    """A cell prompt that names a grade file path, the hidden test cases file or a hidden test is refused."""
     p = []
     for c in cells:
         t = cell_system_prompt(c)
@@ -390,25 +366,18 @@ def prompt_problems(spec):
     return p
 
 
-def c1_template(design_id="c1-v1", pilot=False, binary="", version=""):
-    """A template of a design with six cells."""
-    cells = []
-    for ac in (50000, 150000, "off"):
-        for sub in (False, True):
-            env = {"CLAUDE_CODE_SUBAGENT_MODEL": SONNET} if sub else {}
-            if ac == "off":
-                env["DISABLE_COMPACT"] = "1"
-            cells.append({"id": f"ac-{ac if ac == 'off' else str(ac // 1000) + 'k'}-sub-{'on' if sub else 'off'}",
-                          "model": SONNET, "effort": "high", "autocompact": ac, "subagents": sub,
-                          "subagent_model": SONNET if sub else None, "env": env})
+def example_template(design_id="example-v1", pilot=False, binary="", version=""):
+    """An example design to copy and change: the same model at two effort settings, no subagents."""
+    cells = [{"id": f"effort-{e}", "model": SONNET, "effort": e, "autocompact": "off", "subagents": False,
+              "subagent_model": None, "env": {"DISABLE_COMPACT": "1"}} for e in ("medium", "high")]
     return {
-        "id": design_id, "question": "example question", "pilot": pilot,
+        "id": design_id, "question": "OQ-EXAMPLE", "pilot": pilot,
         "claude": {"version": version, "binary": binary},
         "window_tokens": 200000,
         "cells": cells,
         "background_models": [],
-        "primary_contrast": {"example question": "pass rate of one setting against another, paired by task"},
-        "mediators": ["compactions"],
+        "primary_contrast": {"OQ-EXAMPLE": "pass rate at medium against high effort, paired by task"},
+        "mediators": ["turns"],
         "outcomes": {"primary": "all_pass: every hidden test passed (0 or 1), from grading.tests",
                      "secondary": {"share_passed": "grading.passed / grading.total",
                                    "total_tokens": "usage.main + usage.subagents, from the trajectory",
@@ -439,7 +408,7 @@ def problems(spec):
     c = spec.get("claude") or {}
     if not c.get("version") or not c.get("binary"):
         p.append("claude.version and claude.binary (the pinned, versioned binary) are required")
-    elif "/.local/share/claude/" in str(c.get("binary")):   # D-045: the installer deletes old versions there
+    elif "/.local/share/claude/" in str(c.get("binary")):   # the installer deletes old versions there
         p.append("claude.binary must be the frozen copy `factory freeze-claude` makes in the factory state, "
                  "not a file of the owner's Claude Code install")
     if not isinstance(spec.get("window_tokens"), int) or spec["window_tokens"] <= 0:
@@ -468,8 +437,8 @@ def problems(spec):
             p.append(f"cell {x['id']}: a subagent cell fixes the subagent model")
         if "worker_access" in x and x["worker_access"] not in ACCESS:
             p.append(f"cell {x['id']}: worker_access is one of {list(ACCESS)}, not {x['worker_access']!r}")
-        elif x.get("worker_access") == "restricted" and not x["subagents"]:
-            p.append(f"cell {x['id']}: worker_access restricted needs a subagent cell (it limits the workers)")
+        elif x.get("worker_access") == "app-only" and not x["subagents"]:
+            p.append(f"cell {x['id']}: worker_access app-only needs a subagent cell (it limits the workers)")
         if not all(isinstance(k, str) and isinstance(v, str) for k, v in (x.get("env") or {}).items()):
             p.append(f"cell {x['id']}: env values are strings")
         else:
@@ -502,7 +471,7 @@ def problems(spec):
     if (tg.get("strata") is None and not isinstance(tg.get("seed"), int)) or not isinstance(tg.get("n"), int):
         p.append("taskgen.seed and taskgen.n are whole numbers")
     elif not spec.get("pilot") and tg["n"] < 50:
-        p.append("taskgen.n: at least 50 tasks (D-030, min_units)")
+        p.append("taskgen.n: at least 50 tasks (min_units)")
     if not isinstance(spec.get("order_seed"), int):
         p.append("order_seed: a whole number")
     if spec.get("order_unit", "trial") not in ("trial", "task"):
@@ -518,11 +487,11 @@ def problems(spec):
         p.append("prices: input, output, cache_read, cache_write per million tokens and a date")
     st = spec.get("stop") or {}
     if not isinstance(st.get("spend_usd"), (int, float)) or st["spend_usd"] <= 0:
-        p.append("stop.spend_usd: the owner's spend stop for the design (E6)")
+        p.append("stop.spend_usd: the owner's spend stop for the design")
     if not isinstance(st.get("infra_rate"), (int, float)):
         p.append("stop.infra_rate: the infrastructure stop (0.10)")
     if spec.get("licence") != "CC-BY-4.0":
-        p.append("licence: CC-BY-4.0 (D-030)")
+        p.append("licence: CC-BY-4.0")
     if not spec.get("register_row") or str(spec["register_row"]).startswith("OWNER-ADDS"):
         p.append("register_row: the DATA-REGISTER row of the task set (owner)")
     return p
@@ -537,7 +506,7 @@ def harness_sha():
 
 
 def trial_order(cells, tasks, seed, replicates=1, allowed=None, blocks=None, by_task=False):
-    """The seeded order of all (task, cell) trials: the same seed gives the same order (pass 12). With replicates > 1,
+    """The seeded order of all (task, cell) trials: the same seed gives the same order. With replicates > 1,
     replicate r is its own block in its own seeded order (block 1 has the order of a design without replicates), and
     each entry carries its replicate (1 to replicates). With replicates 1 the entries are as before, without the key.
     allowed ({task: cell ids}) drops the other pairs. blocks ({task: block}) puts block 1 first, then block 2, each in its
@@ -633,7 +602,7 @@ def render_md(d, s):
           f"Trial order: seeded ({d['order_seed']}), {len(d['order'])} trials"
           + (", whole tasks (the cells of a task together)." if d.get("order_unit") == "task" else "."), "",
           "## Limits and stops", "", f"Limits: {json.dumps(d['limits'], sort_keys=True)}. A trial that hits a limit ends with "
-          "outcome `limit` and is not retried.", f"Stops: spend {d['stop']['spend_usd']} USD (E6), infrastructure failures above "
+          "outcome `limit` and is not retried.", f"Stops: spend {d['stop']['spend_usd']} USD, infrastructure failures above "
           f"{d['stop']['infra_rate']:.0%} in any cell (owner point). No stop on observed outcomes." +
           (" The spend stop is one ceiling for the whole design, not one per replicate. Trials run replicate by replicate, "
            "so the stop can cut the later replicates: replicate is confounded with time." if replicates_of(d) > 1 else ""),

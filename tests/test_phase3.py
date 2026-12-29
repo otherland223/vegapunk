@@ -1,4 +1,4 @@
-"""Phase 3 pass criteria (BUILD-PLAN-v2.1): the analysis path.
+"""The analysis path.
 
 A fake script runs in the sandbox, its numbers become claims, the critic's blind re-derivation matches,
 a mismatch keeps the gate closed, `factory reproduce` gives the same numbers, and a script that writes
@@ -31,7 +31,7 @@ FULL = {"analysis_plan": "plan_ok", "critic": "critic_ok", "analysis_script": "s
 
 
 def make_split(con, pid, key):
-    """A split dataset in the store and its runner records, as Phase 2 leaves them."""
+    """A split dataset in the store and its runner records, as the data path leaves them."""
     root = data.store_dir(key)
     if not root.exists():
         for part, rng in (("explore", range(0, 60)), ("confirm", range(60, 100))):
@@ -49,6 +49,12 @@ def make_split(con, pid, key):
     con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
                 (pid, "split", "2-data", json.dumps({"id": "toy", "key": key, "unit_column": "pid", "units": 100}), rid, "runner", time.time()))
     return root
+
+
+def _pin_available():
+    r = subprocess.run(["uv", "--no-config", "python", "find", "--python-preference", "only-managed",
+                        analysis.PYTHON_PIN], capture_output=True)
+    return r.returncode == 0
 
 
 class P3(unittest.TestCase):
@@ -169,9 +175,9 @@ class P3(unittest.TestCase):
         return owner_actions.answer(self.con, pack, pt[0]["id"], choice, "test", "test")
 
     def test_rederivation_mismatch_is_carried_in_an_exploratory_project(self):
-        """D-037: an exploratory project with a failing re-derivation and a critic ACCEPT leaves stage 5, and every
+        """an exploratory project with a failing re-derivation and a critic ACCEPT leaves stage 5, and every
         key number that did not match is a tag taken from the runner's comparison. The plan's declared primary number
-        (mean_choice) differs, so the owner must answer first (D-037 adjudication)."""
+        (mean_choice) differs, so the owner must answer first."""
         red = self.mismatch("a-miss")
         g = gates.gate_status(self.con, pack, "a-miss")
         self.assertFalse(g["ok"])
@@ -196,7 +202,7 @@ class P3(unittest.TestCase):
         self.assertIn("cites the primary number mean_choice, which is tagged", r["reason"])
         first = r
         self.assertNotIn("previous_check_failure", self.ctx_of(r))   # a first run has none
-        os.environ["FAKE_REFS"] = '["n_persons", "mean_choice"]'   # a count first never carries a claim (fix check)
+        os.environ["FAKE_REFS"] = '["n_persons", "mean_choice"]'   # a count first never carries a claim
         r = self.one("a-miss", "interpret")
         self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))
         self.assertIn("first number n_persons is a count", r["reason"])
@@ -204,7 +210,7 @@ class P3(unittest.TestCase):
         prompt = (runner.RUNS_ROOT / r["id"] / "prompt.md").read_text()
         self.assertIn('"carried_tags"', prompt)                    # stage 6 by stage_index, the full list with its count
         self.assertIn('"count": 1', prompt)
-        # the retry sees why the last run failed and which key numbers the re-derivation confirmed (one task)
+        # the retry sees why the last run failed and which key numbers the re-derivation confirmed
         ctx = self.ctx_of(r)
         self.assertEqual(ctx["previous_check_failure"]["run"], first["id"])
         self.assertIn("cites the primary number mean_choice, which is tagged", ctx["previous_check_failure"]["reason"])
@@ -221,7 +227,7 @@ class P3(unittest.TestCase):
         self.assertFalse(self.con.execute("SELECT 1 FROM records WHERE project='a-miss' AND kind='claim'").fetchone())
 
     def test_tags_are_a_union_over_attempts(self):
-        """D-037 adjudication: a newer re-derivation that matches does not remove an earlier mismatch (no shopping), the
+        """a newer re-derivation that matches does not remove an earlier mismatch (no shopping), the
         report context keeps the tag, and every attempt is listed."""
         self.mismatch("a-union")
         red = self.con.execute("SELECT * FROM records WHERE project='a-union' AND kind='rederivation'").fetchone()
@@ -243,7 +249,7 @@ class P3(unittest.TestCase):
         self.assertEqual(len(ctx["rederivations"]), 2)
 
     def test_a_later_match_clears_not_rederived_only(self):
-        """D-054: a "not re-derived" tag of an earlier attempt goes when a later attempt derives and matches the number.
+        """A "not re-derived" tag of an earlier attempt goes when a later attempt derives and matches the number.
         A mismatch tag stays."""
         self.mismatch("a-clear")
         red = self.con.execute("SELECT * FROM records WHERE project='a-clear' AND kind='rederivation'").fetchone()
@@ -265,7 +271,7 @@ class P3(unittest.TestCase):
         self.assertNotIn(f"{run}:extra_mean", pack.confirmed_keys(self.con, "a-clear"))
 
     def test_plan_primary_is_declared(self):
-        """D-037 fix check, items 1 and 3: the plan check needs a declared primary that is a key number and no count, and
+        """the plan check needs a declared primary that is a key number and no count, and
         primary_key reads the declared one, never the first key number."""
         cli.cmd_project(self.con, "a-prim", "a-prim", "labA", "3-design", "exploratory", "charter")
         self.con.execute("UPDATE projects SET kind='project' WHERE id='a-prim'")
@@ -284,7 +290,7 @@ class P3(unittest.TestCase):
         self.assertIsNone(pack.primary_key(self.con, "a-prim"))                   # no fallback to the first number
 
     def test_plan_primary_command(self):
-        """D-037 fix check, item 6: `factory plan-primary` for a plan stored without a primary, with its refusals. Until then
+        """`factory plan-primary` for a plan stored without a primary, with its refusals. Until then
         the carried gate stays closed."""
         self.mismatch("a-pp")
         def pp(*a, env=None):
@@ -299,7 +305,7 @@ class P3(unittest.TestCase):
                     os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
         self.assertIn("already declares the primary 'mean_choice'", pp("mean_choice"))
         plan = pack.newest_runner(self.con, "a-pp", "plan")
-        body = {k: v for k, v in json.loads(plan["body"]).items() if k != "primary"}   # a plan stored before the fix (example-2)
+        body = {k: v for k, v in json.loads(plan["body"]).items() if k != "primary"}   # a plan stored before a primary was declared
         self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
                          ("a-pp", "plan", plan["stage"], json.dumps(body), "runner", time.time()))
         new_plan = pack.newest_runner(self.con, "a-pp", "plan")["id"]
@@ -321,11 +327,11 @@ class P3(unittest.TestCase):
         self.assertEqual(pack.primary_key(self.con, "a-pp"), "mean_choice")
         g = gates.gate_status(self.con, pack, "a-pp")                     # the mismatched primary now waits on the owner
         self.assertTrue(any("carry it as a tag" in m for m in g["missing"]), g["missing"])
-        self.assertIs(pack.primary_point(self.con, "a-pp", pack.main_result(self.con, "a-pp")["run"])[1]["blocking"], True)   # fixcheck nit
-        self.assertIn("chosen once", pp("other_estimate"))   # fix check 2, nit B: no second pick after results are known
+        self.assertIs(pack.primary_point(self.con, "a-pp", pack.main_result(self.con, "a-pp")["run"])[1]["blocking"], True)
+        self.assertIn("chosen once", pp("other_estimate"))   # no second pick after results are known
         from factory.core import report as _r
         for k in ("n", "N", "N_persons", "sample_size", "trials_count"):
-            self.assertTrue(_r.is_count(k), k)   # fix check 2, nit A: case-insensitive backstop
+            self.assertTrue(_r.is_count(k), k)   # case-insensitive backstop
         self.assertFalse(_r.is_count("mean_choice"))
 
     def test_primary_point_stop_and_free_note(self):
@@ -384,7 +390,7 @@ class P3(unittest.TestCase):
         self.script_fault("a-label", "badlabel", "not in the vocabulary")
 
     def test_quoted_vocabulary_label_with_a_comma(self):
-        # PHASE4-LOG 26: example-2 failed at its last figure because "corr(F+, F-)" was split at its comma
+        # an early project failed at its last figure because "corr(F+, F-)" was split at its comma
         out = Path(tempfile.mkdtemp(dir=TMP)) / "out"
         (out / "figures").mkdir(parents=True)
         (out / "results.json").write_text(json.dumps({"numbers": {"n": 5}}))
@@ -428,7 +434,7 @@ class P3(unittest.TestCase):
         res = json.loads(self.con.execute("SELECT body FROM records WHERE project='a-expl' AND kind='result'").fetchone()["body"])
         self.assertEqual(res["script"], "analysis/explore/scan.py")
 
-    # ---------- adjudication fixes (docs/review/factory-phase3/ADJUDICATION.md) ----------
+    # ---------- edge cases ----------
     def test_symlink_in_out_fails_and_stores_nothing(self):
         host = TMP / "host-numbers.json"
         host.write_text(json.dumps({"numbers": {"mean_choice": 7, "n_persons": 7}}))
@@ -510,7 +516,7 @@ class P3(unittest.TestCase):
         with mock.patch.object(pack, "same_error_before", return_value=False):   # errors that differ: the round limit counts
             runner.work(self.con, pack, 20, "a-hold")
         st = [t["status"] for t in self.con.execute("SELECT status FROM tasks WHERE project='a-hold' AND type='run_script' AND status!='cancelled' ORDER BY id")]
-        self.assertEqual(st, ["failed"] * pack.LIMITS["exploratory"]["fix_rounds"] + ["hold"])   # D-044: 4 fix rounds when exploratory
+        self.assertEqual(st, ["failed"] * pack.LIMITS["exploratory"]["fix_rounds"] + ["hold"])   # 4 fix rounds when exploratory
 
     def test_the_same_error_twice_reaches_the_lab_head(self):
         self.project("a-same")
@@ -571,18 +577,74 @@ class P3(unittest.TestCase):
         with self.assertRaises(analysis.AnalysisError):
             analysis.read_results(out)
 
+    def test_env_must_run_the_pinned_python_from_its_own_home(self):
+        if not _pin_available():
+            self.skipTest(f"no uv-managed Python {analysis.PYTHON_PIN} on this host (uv python install {analysis.PYTHON_PIN})")
+        good = analysis.ensure_env(EMPTY_LOCK)
+        self.assertEqual(analysis.env_valid(good), "")
+        self.assertEqual(good["python"], analysis.PYTHON_PIN)
+        self.assertFalse(Path(good["python_home"]).resolve().is_relative_to("/usr"))
+        # a venv on the system Python, or an old record without the home, is refused and rebuilt
+        self.assertIn("not a uv-managed Python", analysis.env_valid(dict(good, python_home="/usr")))
+        self.assertIn("no interpreter home", analysis.env_valid({k: v for k, v in good.items() if k != "python_home"}))
+        self.assertIn("pinned", analysis.env_valid(dict(good, python="3.14.10")))
+        self.assertTrue(good["python_build"].startswith(analysis.PYTHON_PIN))
+        root = Path(good["venv"]).parent
+        rec = json.loads((root / "ready.json").read_text())
+        (root / "ready.json").write_text(json.dumps(dict(rec, python_home="/usr")))
+        again = analysis.ensure_env(EMPTY_LOCK)
+        self.assertEqual(analysis.env_valid(again), "")
+        self.assertNotEqual(again["built"], rec["built"])
+
+    def test_the_sandbox_runs_the_pinned_python_from_the_recorded_home(self):
+        if not _pin_available():
+            self.skipTest(f"no uv-managed Python {analysis.PYTHON_PIN} on this host (uv python install {analysis.PYTHON_PIN})")
+        env = analysis.ensure_env(EMPTY_LOCK)
+        s = TMP / "version.py"
+        s.write_text("import json, sys\njson.dump({'v': sys.version.split()[0], 'home': sys.base_prefix}, "
+                     "open('/out/v.json', 'w'))\n")
+        out = TMP / "version-out"
+        analysis.run(s, {}, out, env)
+        got = json.loads((out / "v.json").read_text())
+        self.assertEqual(got, {"v": analysis.PYTHON_PIN, "home": env["python_home"]})
+
+    def test_a_failed_rebuild_keeps_the_old_environment(self):
+        if not _pin_available():
+            self.skipTest(f"no uv-managed Python {analysis.PYTHON_PIN} on this host (uv python install {analysis.PYTHON_PIN})")
+        good = analysis.ensure_env(EMPTY_LOCK)
+        root = Path(good["venv"]).parent
+        bad = dict(good, python="3.14.7")   # an invalid record forces a rebuild
+        (root / "ready.json").write_text(json.dumps(bad))
+        real = analysis.subprocess.run
+        def failing(cmd, *a, **k):
+            if cmd[:3] == ["uv", "--no-config", "venv"]:
+                return subprocess.CompletedProcess(cmd, 2, "", "no download")
+            return real(cmd, *a, **k)
+        analysis.subprocess.run = failing
+        try:
+            with self.assertRaises(analysis.EnvError) as e:
+                analysis.ensure_env(EMPTY_LOCK)
+        finally:
+            analysis.subprocess.run = real
+        self.assertIn("uv python install", str(e.exception))
+        self.assertEqual(json.loads((root / "ready.json").read_text()), bad)   # the record is unchanged
+        self.assertTrue(Path(good["venv"], "bin", "python").exists())        # and the old venv is still there
+        (root / "ready.json").write_text(json.dumps(good))
+
     def test_sandbox_limits_are_set(self):
         seen = {}
         real = analysis.subprocess.Popen
-        def spy(cmd, **k):   # the sandbox runs under Popen since the checkpoint cap (D-024) is watched during the run
+        def spy(cmd, **k):   # the sandbox runs under Popen since the checkpoint cap is watched during the run
             seen["cmd"] = cmd
             return real(["true"], **k)
         analysis.subprocess.Popen = spy
         try:
             s = TMP / "noop.py"; s.write_text("pass\n")
-            analysis.run(s, {}, TMP / "noop-out", {"venv": "/usr"})
+            analysis.run(s, {}, TMP / "noop-out", {"venv": "/usr", "python_home": "/opt/py-home"})
         finally:
             analysis.subprocess.Popen = real
+        i = seen["cmd"].index("/opt/py-home")   # the interpreter home is mounted read-only at its own path
+        self.assertEqual(seen["cmd"][i - 1:i + 2], ["--ro-bind", "/opt/py-home", "/opt/py-home"])
         joined = " ".join(seen["cmd"])
         for part in ("--size 1073741824 --tmpfs /tmp", "--nproc=", "--fsize=1073741824", "--as="):
             self.assertIn(part, joined)

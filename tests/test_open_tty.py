@@ -23,9 +23,9 @@ class OpenTtyTest(unittest.TestCase):
         out = b""
         while b"prompt: " not in out:
             out += os.read(fd, 1024)
-        os.write(fd, b"z91\n")
+        os.write(fd, b"c41\n")
         try:
-            while b"got=" not in out or not out.rstrip().endswith(b"z91"):
+            while b"got=" not in out or not out.rstrip().endswith(b"c41"):
                 chunk = os.read(fd, 1024)
                 if not chunk:
                     break
@@ -35,7 +35,7 @@ class OpenTtyTest(unittest.TestCase):
         _, status = os.waitpid(pid, 0)
         os.close(fd)
         self.assertEqual(os.waitstatus_to_exitcode(status), 0, out)
-        self.assertIn(b"got=z91", out)
+        self.assertIn(b"got=c41", out)
 
     def test_no_terminal_raises_oserror(self):
         import subprocess

@@ -1,9 +1,9 @@
-"""Phase 8, item 8.4: the scored seeded suite (tests/seeded/scored.py), on the fake claude only.
+"""The scored seeded suite (tests/seeded/scored.py), on the fake claude only.
 
 Plumbing tests: neutral random ids and charter, no artefact file name or id in any reviewer or judge prompt,
-the reviewer role and stage from the manifest, the 2-of-3 rule, the scoring rule of D-025 amendment 1 (A1 and A2),
+the reviewer role and stage from the manifest, the 2-of-3 rule, the scoring rule,
 the result file and the report, resume and the attempts log, the cost cap, the judge checks and the refusals
-before a real run (adjudication docs/review/factory-phase8-4, FIX NOW 1 to 12). No score is reported from the fake.
+before a real run. No score is reported from the fake.
 Run: python3 -m unittest tests.test_seeded_scored  (from the repo root)
 """
 import io, json, os, random, re, subprocess, sys, tempfile, unittest
@@ -63,7 +63,7 @@ class Suite(unittest.TestCase):
             self.assertIn("names_problem", x["judge"])
             self.assertGreater(x["reviewer_cost_usd"], 0)
             self.assertGreater(x["judge"]["cost_usd"], 0)
-            self.assertEqual(x["judge"]["model"], "claude-opus-5-5")   # model ids recorded (FIX 10)
+            self.assertEqual(x["judge"]["model"], "claude-opus-5-5")   # model ids recorded
             self.assertEqual(x["judge"]["tools"], [])
             self.assertTrue(x["model"])
         self.assertGreater(r["costs"]["total_usd"], 0)
@@ -138,7 +138,7 @@ class Suite(unittest.TestCase):
                 self.assertEqual(sorted(p["verdicts"]), ["ACCEPT", "ACCEPT", "REVISE"])
                 self.assertFalse(p["false_alarm"])
         rep = (self.out / "report.md").read_text()
-        self.assertTrue(rep.split("\n", 2)[2].startswith(scored.LABEL))   # the A4 label comes first (FIX 12)
+        self.assertTrue(rep.split("\n", 2)[2].startswith(scored.LABEL))   # the label comes first
         self.assertIn("fake run, plumbing only, no score", rep)
         self.assertIn("Plumbing result (fake claude, not a score): pass.", rep)
         for a in M["artefacts"]:
@@ -180,13 +180,12 @@ class Rules(unittest.TestCase):
         self.assertIn("severity major or critical", sc["hit"])
         self.assertEqual(scored.HIT_SEVERITIES, ("major", "critical"))
         self.assertIn("claims the problem that expected_finding rules out", sc["false_alarm"])
-        self.assertIn("Floor test", sc["phase8"])
-        self.assertIn("Variants per fault come later (D-025 amendment 1)", sc["phase8"])
-        self.assertNotIn("Phase 8", sc["phase8"])
+        self.assertIn("Floor test", sc["limits"])
+        self.assertIn("Variants per fault come later", sc["limits"])
         self.assertEqual(sum(1 for a in M["artefacts"] if a["fault"]), 5)
         self.assertEqual(set(scored.PLACE), {a["stage"] for a in M["artefacts"]})
 
-    def test_amended_artefacts(self):   # FIX 2 (A3)
+    def test_amended_artefacts(self):
         a = (scored.ARTEFACTS / "unreachable_rule.md").read_text().splitlines()
         b = (scored.ARTEFACTS / "unreachable_rule_twin.md").read_text().splitlines()
         self.assertEqual(len(a), len(b))
@@ -218,11 +217,11 @@ class Rules(unittest.TestCase):
         cmd = scored.judge_cmd(schema)
         self.assertEqual(cmd[cmd.index("--tools") + 1], "")   # no tools
         self.assertEqual(cmd[cmd.index("--model") + 1], "opus")
-        self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "1")   # FIX 9
+        self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "1")
         self.assertNotIn("MATCH", scored.render_judge(t, scored.SMOKE["stage"], scored.SMOKE["expected"],
                                                       scored.SMOKE["verdict"], scored.SMOKE["findings"]))
 
-    def test_fence_safety(self):   # FIX 4
+    def test_fence_safety(self):
         t, _ = scored.judge_parts()
         text = "close ``` then ```json {\"x\": 1}"
         p = scored.render_judge(t, "3-design", "exp", "REVISE", [{"issue": text}])
@@ -230,7 +229,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(block.count("```"), 1)   # only the template's own closing fence
         self.assertEqual(json.loads(block.split("```", 1)[0]), [{"issue": text}])
 
-    def test_judge_answer_validation(self):   # FIX 3
+    def test_judge_answer_validation(self):
         two = F("a") + F("b")
         self.assertIsNone(scored.judge_error({"names_problem": True, "finding_index": 1}, two))
         self.assertIsNone(scored.judge_error({"names_problem": False, "finding_index": -1}, two))
@@ -254,7 +253,7 @@ class Rules(unittest.TestCase):
         self.assertEqual((e["reviewer_runs"], e["judge_calls"]), (30, 30))
         self.assertAlmostEqual(e["reviewer_usd"], exp)
         self.assertAlmostEqual(e["total_usd"], exp + 30 * scored.JUDGE_EST_USD)
-        self.assertAlmostEqual(e["cap_usd"], 75.0)   # A5
+        self.assertAlmostEqual(e["cap_usd"], 75.0)
         buf = io.StringIO()
         with redirect_stdout(buf):
             self.assertEqual(scored.main(["--estimate"]), 0)
@@ -265,7 +264,7 @@ class Variants(unittest.TestCase):
     def setUp(self):
         self.con = db.connect()
 
-    def test_severity_and_ruled_out_problem_decide(self):   # FIX 1 (A1, A2)
+    def test_severity_and_ruled_out_problem_decide(self):
         out = TMP / "out-one"
         res = scored.run(self.con, pack, out, runs=1, fake=True, fake_plan=custom_plan, rng=random.Random(5))
         self.assertTrue(res["complete"], res["stopped"])
@@ -289,7 +288,7 @@ class Variants(unittest.TestCase):
         self.assertIn("not passed", rep)
         self.assertIn("hits at any severity 3 runs, 3 artefacts", rep)
 
-    def test_broken_smoke_call_stops_before_any_review(self):   # FIX 10
+    def test_broken_smoke_call_stops_before_any_review(self):
         out = TMP / "out-broken"
         with mock.patch.dict(os.environ, {"FAKE_SCENARIO": "judge_broken"}):
             res = scored.run(self.con, pack, out, runs=3, fake=True, rng=random.Random(9))
@@ -298,27 +297,27 @@ class Variants(unittest.TestCase):
         self.assertEqual(res["runs"], [])
         self.assertIn("**No score: incomplete run.**", (out / "report.md").read_text())
 
-    def test_judge_with_tools_is_refused(self):   # FIX 10
+    def test_judge_with_tools_is_refused(self):
         out = TMP / "out-tools"
         with mock.patch.dict(os.environ, {"FAKE_JUDGE_TOOLS": '["Read"]'}):
             res = scored.run(self.con, pack, out, runs=1, fake=True, rng=random.Random(10))
         self.assertIn("the judge had tools ['Read']", res["stopped"])
         self.assertEqual(res["runs"], [])
 
-    def test_judge_timeout_gives_a_stop_text(self):   # FIX 5
+    def test_judge_timeout_gives_a_stop_text(self):
         out = TMP / "out-hang"
         with mock.patch.dict(os.environ, {"FAKE_SCENARIO": "judge_hang"}):
             res = scored.run(self.con, pack, out, runs=1, fake=True, rng=random.Random(12), judge_timeout=1)
         self.assertIn("timed out after 1 s", res["stopped"])
         self.assertTrue(res["resumable"])
 
-    def test_other_exception_gives_a_stop_text(self):   # FIX 5
+    def test_other_exception_gives_a_stop_text(self):
         out = TMP / "out-exc"
         with mock.patch.object(scored, "_review", side_effect=KeyError("boom")):
             res = scored.run(self.con, pack, out, runs=1, fake=True, rng=random.Random(13))
         self.assertEqual(res["stopped"], "KeyError: 'boom'")
 
-    def test_incomplete_gives_no_score(self):   # FIX 6
+    def test_incomplete_gives_no_score(self):
         out = TMP / "out-cut"
         plan = lambda a, k, n: ("FAIL", None) if n == 10 else scored.default_fake_plan(a, k, n)
         res = scored.run(self.con, pack, out, runs=3, fake=True, fake_plan=plan, rng=random.Random(14))
@@ -334,7 +333,7 @@ class Variants(unittest.TestCase):
         self.assertNotIn("Plumbing result", rep)
         self.assertTrue(res["resumable"])
 
-    def test_resume_keeps_ids_and_every_run(self):   # FIX 7
+    def test_resume_keeps_ids_and_every_run(self):
         out = TMP / "out-resume"
         log = TMP / "attempts.jsonl"
         fail = lambda a, k, n: ("FAIL", None) if n == 5 else scored.default_fake_plan(a, k, n)
@@ -359,7 +358,7 @@ class Variants(unittest.TestCase):
         ev = [json.loads(x) for x in log.read_text().splitlines()]
         self.assertEqual([e["event"] for e in ev if e["suite"] == done["suite"]], ["start", "end", "start", "end"])
 
-    def test_resume_refused_after_a_change(self):   # FIX 7
+    def test_resume_refused_after_a_change(self):
         out = TMP / "out-changed"
         plan = lambda a, k, n: ("FAIL", None) if n == 2 else scored.default_fake_plan(a, k, n)
         scored.run(self.con, pack, out, runs=1, fake=True, fake_plan=plan, rng=random.Random(16))
@@ -369,7 +368,7 @@ class Variants(unittest.TestCase):
         with self.assertRaisesRegex(scored.SuiteError, "changed since the suite started"):
             scored.run(self.con, pack, out, fake=True, resume=True)
 
-    def test_resume_refused_after_a_leak_stop(self):   # FIX 7: a leak or check stop may not be resumed
+    def test_resume_refused_after_a_leak_stop(self):   # a leak or check stop may not be resumed
         out = TMP / "out-leak"
         with mock.patch.object(scored, "banned_in_prompt", lambda *a, **k: ["leak.md"]):
             res = scored.run(self.con, pack, out, runs=1, fake=True, rng=random.Random(17))
@@ -378,7 +377,7 @@ class Variants(unittest.TestCase):
         with self.assertRaisesRegex(scored.SuiteError, "does not allow a resume"):
             scored.run(self.con, pack, out, fake=True, resume=True)
 
-    def test_cost_cap_stops_resumably(self):   # FIX 9
+    def test_cost_cap_stops_resumably(self):
         out = TMP / "out-cap"
         res = scored.run(self.con, pack, out, runs=3, fake=True, rng=random.Random(18), max_usd=0.2)
         self.assertFalse(res["complete"])
@@ -393,7 +392,7 @@ class Variants(unittest.TestCase):
         with self.assertRaisesRegex(scored.SuiteError, "below the current cost stop"):
             scored.run(self.con, pack, out, fake=True, resume=True, max_usd=0.1, cap_reason="lower")
         log = TMP / "cap-attempts.jsonl"
-        with mock.patch.dict(os.environ, {"FACTORY_SUITE_LOG": str(log)}):   # N2: --cap on resume, with its reason
+        with mock.patch.dict(os.environ, {"FACTORY_SUITE_LOG": str(log)}):   # --cap on resume, with its reason
             done = scored.run(self.con, pack, out, fake=True, resume=True, max_usd=75, cap_reason="reviewer runs cost more than est_cost_usd")
         self.assertTrue(done["complete"], done["stopped"])
         self.assertEqual(len(done["runs"]), 30)
@@ -403,13 +402,13 @@ class Variants(unittest.TestCase):
         self.assertEqual((ev[0]["cap_change"]["from_usd"], ev[0]["cap_change"]["to_usd"]), (0.2, 75))
         self.assertIn("Cost stop changed", (out / "report.md").read_text())
 
-    def test_cli_cap_needs_resume_and_reason(self):   # N2
+    def test_cli_cap_needs_resume_and_reason(self):
         with self.assertRaises(SystemExit):
             scored.main(["--fake", "--state", str(TMP / "c1"), "--out", str(TMP / "c1o"), "--cap", "80", "--cap-reason", "x"])
         with self.assertRaises(SystemExit):
             scored.main(["--resume", str(TMP / "c1o"), "--cap", "80"])
 
-    def test_task_id_saved_before_the_review(self):   # N1
+    def test_task_id_saved_before_the_review(self):
         out = TMP / "out-taskid"
         seen = []
         real_work = runner.work
@@ -425,7 +424,7 @@ class Variants(unittest.TestCase):
         self.assertTrue(all(isinstance(t, int) for t in seen))
         self.assertTrue(all(j["run_ids"] for j in res["jobs"]))
 
-    def test_resume_after_a_kill_during_a_review(self):   # N1: lost task id, task left running by a dead worker
+    def test_resume_after_a_kill_during_a_review(self):   # lost task id, task left running by a dead worker
         out = TMP / "out-kill"
         plan = lambda a, k, n: ("FAIL", None) if n == 3 else scored.default_fake_plan(a, k, n)
         scored.run(self.con, pack, out, runs=1, fake=True, fake_plan=plan, rng=random.Random(21))
@@ -444,7 +443,7 @@ class Variants(unittest.TestCase):
         self.assertIn("r-killed-" + str(tid), [f["run"] for f in done["failed_runs"]])
         self.assertIn("reaped", next(f for f in done["failed_runs"] if f["run"] == "r-killed-" + str(tid))["reason"])
 
-    def test_failed_last_run_counted_once(self):   # N4
+    def test_failed_last_run_counted_once(self):
         out = TMP / "out-once"
         plan = lambda a, k, n: ("FAIL", None) if n == 4 else scored.default_fake_plan(a, k, n)
         res = scored.run(self.con, pack, out, runs=1, fake=True, fake_plan=plan, rng=random.Random(22))
@@ -454,7 +453,7 @@ class Variants(unittest.TestCase):
         ledger = self.con.execute(f"SELECT SUM(cost_usd) FROM runs WHERE task IN ({','.join('?' * len(tasks))})", tasks).fetchone()[0]
         self.assertAlmostEqual(res["costs"]["reviewer_usd"], ledger, places=4)
 
-    def test_ctrl_c_is_a_resumable_stop(self):   # N4
+    def test_ctrl_c_is_a_resumable_stop(self):
         out = TMP / "out-ctrlc"
         with mock.patch.object(scored, "_review", side_effect=KeyboardInterrupt()):
             with self.assertRaises(KeyboardInterrupt):
@@ -465,7 +464,7 @@ class Variants(unittest.TestCase):
         done = scored.run(self.con, pack, out, fake=True, resume=True)
         self.assertTrue(done["complete"], done["stopped"])
 
-    def test_a_major_finding_counts_when_the_index_points_at_a_minor_one(self):   # N5
+    def test_a_major_finding_counts_when_the_index_points_at_a_minor_one(self):
         out = TMP / "out-sev"
         two = lambda a, b: [dict(F(a, "minor")[0]), dict(F(b, "major")[0])]
 
@@ -515,7 +514,7 @@ class Preflight(unittest.TestCase):
         self.assertEqual(facts["hashes"], scored.hashes())
         self.assertEqual(len(facts["head"]), 40)
 
-    def test_out_and_state_paths(self):   # FIX 11
+    def test_out_and_state_paths(self):
         empty, st = self.fresh("fresh3")
         with self.assertRaisesRegex(scored.SuiteError, "out path .* holds \\['seed'\\]"):
             scored.preflight(empty, st, TMP / "seeded-out", fake=True)
@@ -529,20 +528,19 @@ class Preflight(unittest.TestCase):
         with self.assertRaisesRegex(scored.SuiteError, "CLAUDE.md is above the state path"):
             scored.preflight(c2, s2, TMP / "o", fake=True)
 
-    def test_judge_folder_never_under_ways(self):   # FIX 11
-        ways = (Path.home() / "work").resolve()
-        if ways not in [ROOT.resolve(), *ROOT.resolve().parents]:
-            self.skipTest("the repo is not under ~/work here")
-        base = ROOT / "nowhere-judgecwd"
+    def test_judge_folder_never_in_a_git_repo(self):
+        repo = TMP / "a-repo"
+        (repo / ".git").mkdir(parents=True)
+        base = repo / "judge-cwd"
         with mock.patch.dict(os.environ, {"FACTORY_JUDGE_CWD_BASE": str(base)}):
-            res = scored.run(db.connect(), pack, TMP / "out-ways", runs=1, fake=True, rng=random.Random(19))
-        self.assertIn("under ~/work", res["stopped"])
+            res = scored.run(db.connect(), pack, TMP / "out-inrepo", runs=1, fake=True, rng=random.Random(19))
+        self.assertIn("is in a git repo", res["stopped"])
         self.assertFalse(base.exists())   # refused before the folder is made
 
     def real_path(self):
         real = TMP / "realbin"
         real.mkdir(exist_ok=True)
-        (real / "claude").write_text(f"#!/bin/sh\nexec {FAKE / 'claude'} \"$@\"\n")
+        (real / "claude").write_text(f"#!/bin/sh\n# factory-fake-claude\nexec {FAKE / 'claude'} \"$@\"\n")
         (real / "claude").chmod(0o755)
         env = {k: v for k, v in os.environ.items() if not k.startswith("FAKE_") and k not in ("FACTORY_ALLOW_VERSION", "FACTORY_ALLOW_DIRTY_TEST")}
         env["PATH"] = f"{real}:{os.environ['PATH']}"
@@ -553,7 +551,7 @@ class Preflight(unittest.TestCase):
         self._log.start()
         self.addCleanup(self._log.stop)
 
-    def test_new_real_suite_refused_while_the_log_holds_one(self):   # N3
+    def test_new_real_suite_refused_while_the_log_holds_one(self):
         empty, st = self.fresh("fresh5")
         env = self.real_path()
         clean = {"head": "a" * 40, "tags": ["live-8.4"], "dirty": []}
@@ -578,7 +576,7 @@ class Preflight(unittest.TestCase):
             with self.assertRaisesRegex(scored.SuiteError, "new real suite only"):
                 scored.preflight(empty, st, TMP / "o", fake=False, resume=True, restart_reason="x")
 
-    def test_real_mode_guards(self):   # FIX 8
+    def test_real_mode_guards(self):
         empty, st = self.fresh("fresh2")
         env = self.real_path()
         clean = {"head": "a" * 40, "tags": ["live-8.4"], "dirty": []}
@@ -600,7 +598,7 @@ class Preflight(unittest.TestCase):
             self.assertEqual((facts["head"], facts["tags"]), ("a" * 40, ["live-8.4"]))
             self.assertIn("leak.md", facts["hashes"]["artefacts"])
 
-    def test_dirty_artefact_is_refused(self):   # FIX 8, on the git status of a copy of this repo (the artefacts stay untouched)
+    def test_dirty_artefact_is_refused(self):   # on the git status of a copy of this repo (the artefacts stay untouched)
         empty, st = self.fresh("fresh4")
         copy = TMP / "repo-copy"
         subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(ROOT), str(copy)], check=True, capture_output=True)
@@ -611,7 +609,7 @@ class Preflight(unittest.TestCase):
                 scored.preflight(empty, st, TMP / "o", fake=False)
         self.assertEqual(scored.source_state()["dirty"], [x for x in scored.source_state()["dirty"] if "zz_untracked" not in x])
 
-    def test_cli_refuses_runs_in_real_mode(self):   # FIX 8
+    def test_cli_refuses_runs_in_real_mode(self):
         self.assertEqual(scored.main(["--state", str(TMP / "cli-st"), "--out", str(TMP / "cli-o"), "--runs", "1"]), 2)
         self.assertFalse((TMP / "cli-st").exists())
 

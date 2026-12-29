@@ -44,8 +44,8 @@ export const lever = (x: number, y: number, off: boolean) => rect(x - 8, y, 16, 
 export function wheel(x: number, y: number, r: number, on: boolean): string { let d = ""; for (let j = 0; j < 6; j++) { const a = (j * Math.PI) / 3; d += `M${n(x)} ${n(y)}L${n(x + r * Math.cos(a))} ${n(y + r * Math.sin(a))}`; } return `<g${on ? ' class="turns"' : ""}><circle cx="${n(x)}" cy="${n(y)}" r="${r}" class="ink"/>${path(d, "ink")}</g>`; }
 export const works = (s: State) => !s.stopped && s.running.length > 0;
 
-// the key: only what stands in the drawing. Red and blue explain themselves in the headline.
-const KEY: [string, string, (x: Study) => boolean][] = [["done", "finished", (x) => x.state === "done"], ["rest", "nothing happens now", (x) => x.state === "rest"], ["ended", "ended early", (x) => x.state === "ended"], ["", "sent back by reviewers", (x) => back(x) > 0 && (live(x) || x.state === "rest")]];
+// the key: only what stands in the drawing
+const KEY: [string, string, (x: Study) => boolean][] = [["need", "waits", (x) => x.state === "wait"], ["run", "working", (x) => x.state === "run"], ["done", "finished", (x) => x.state === "done"], ["rest", "idle", (x) => x.state === "rest"], ["ended", "ended early", (x) => x.state === "ended"], ["", "sent back", (x) => back(x) > 0 && (live(x) || x.state === "rest")]];
 const keys = (s: State) => KEY.filter((k) => [...s.labs.flatMap((l) => l.studies), ...s.outside].some(k[2]));
 export const keyW = (s: State) => keys(s).reduce((a, k) => a + 20 + wide(k[1], 12) + 16, -16);
 export function key(s: State, x: number, y: number, max = 9999): string {

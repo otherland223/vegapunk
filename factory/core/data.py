@@ -8,7 +8,7 @@ Two runner steps around one agent step:
 3. `split`: assign every unit once for the whole dataset, exploration if sha256(seed:id) < ratio.
    The seed belongs to host plus record, so a new version keeps old units in their parts.
    The seed and the confirmation hashes stay with the runner, never in agent context.
-The confirmation part is released only by `release_confirm` (Phase 6): a confirmatory project whose
+The confirmation part is released only by `release_confirm`: a confirmatory project whose
 stage 3 statement verifies now and which holds the holdout lock. Every fetch, split, mount and agent
 read of data docs is logged in data_access.
 """
@@ -35,7 +35,7 @@ from pathlib import Path
 
 from . import analysis, db
 
-csv.field_size_limit(1 << 30)   # converted tables can hold long fields, such as raw arrays from .mat files (PHASE4-LOG 33)
+csv.field_size_limit(1 << 30)   # converted tables can hold long fields, such as raw arrays from .mat files
 
 DATA_ROOT = db.STATE / "data"
 USER_AGENT = "research-factory/0.2 (data fetch by the runner)"
@@ -51,7 +51,7 @@ class DataError(Exception):
 
 class ReaderError(DataError):
     """A sandbox reader failed. Its text is a fixed code and a match share bucket only, never an exception message:
-    handoffs and fix rounds carry it, the sandbox stderr stays in the run log (DATA-READERS-PLAN)."""
+    handoffs and fix rounds carry it, the sandbox stderr stays in the run log."""
     CODES = ("member_too_large", "mat_v73_unsupported", "mat_v4_unsupported", "mat_object_unsupported", "pdf_no_text", "pdf_broken",
              "bad_utf8_lines", "spec_no_match", "cap_rows", "cap_bytes", "timeout", "disk_low", "reader_error",
              "regex_trial_timeout")
@@ -248,7 +248,7 @@ class Zenodo:
 
 
 class Local:
-    """Host `local` (E10): an experiment pack export in the factory's own store, named by its manifest sha256.
+    """Host `local`: an experiment pack export in the factory's own store, named by its manifest sha256.
     Fetched only if the owner signed that manifest sha (policy["signed_local"], from the ledger, never from an agent)
     and every file matches its manifest hash. No network."""
     name = "local"
@@ -329,7 +329,7 @@ class OpenNeuro:
 
 
 class Figshare:
-    """Figshare and the university portals that run on it (Monash Bridges and others): one article per record."""
+    """Figshare and the university portals that run on it (for example of a university): one article per record."""
     name = "figshare"
     default = "https://api.figshare.com"
 
@@ -444,12 +444,12 @@ LICENCE_ALIASES = {"cc0": "CC0-1.0", "cc0 1.0 universal": "CC0-1.0", "https://sp
                    "cc-by attribution 4.0 international": "CC-BY-4.0", "https://spdx.org/licenses/cc-by-4.0.html": "CC-BY-4.0",
                    "cc-by attribution-noncommercial 4.0 international": "CC-BY-NC-4.0",
                    "cc-by attribution-noncommercial-sharealike 4.0 international": "CC-BY-NC-SA-4.0", "cc0 1.0": "CC0-1.0", "cc0-1.0": "CC0-1.0", "cc-zero": "CC0-1.0",
-                   "cc-by-4.0": "CC-BY-4.0", "cc by 4.0": "CC-BY-4.0",   # no bare "cc-by": it names no version (D-031 adjudication)
-                   "apache-2.0": "Apache-2.0", "apache 2.0": "Apache-2.0", "apache license 2.0": "Apache-2.0",   # Apache-2.0 by D-031
+                   "cc-by-4.0": "CC-BY-4.0", "cc by 4.0": "CC-BY-4.0",   # no bare "cc-by": it names no version
+                   "apache-2.0": "Apache-2.0", "apache 2.0": "Apache-2.0", "apache license 2.0": "Apache-2.0",
                    "apache license, version 2.0": "Apache-2.0", "apache license version 2.0": "Apache-2.0",
-                   "cc-by-nc-4.0": "CC-BY-NC-4.0", "cc by-nc 4.0": "CC-BY-NC-4.0", "cc by nc 4.0": "CC-BY-NC-4.0",   # research only (D-032)
+                   "cc-by-nc-4.0": "CC-BY-NC-4.0", "cc by-nc 4.0": "CC-BY-NC-4.0", "cc by nc 4.0": "CC-BY-NC-4.0",   # research only
                    "cc-by-nc-sa-4.0": "CC-BY-NC-SA-4.0", "cc by-nc-sa 4.0": "CC-BY-NC-SA-4.0", "cc by nc sa 4.0": "CC-BY-NC-SA-4.0"}
-RESEARCH_ONLY = ("CC-BY-NC-4.0", "CC-BY-NC-SA-4.0")   # non-commercial: research and papers only, never product, training, evals or exports (D-032)
+RESEARCH_ONLY = ("CC-BY-NC-4.0", "CC-BY-NC-SA-4.0")   # non-commercial: research and papers only, never product, training, evals or exports
 
 
 def norm_licence(s):
@@ -626,7 +626,7 @@ def strip_ddi_stats(xml_bytes):
 # Document types allowed into a worktree. Everything else stays in the store: binary data (.dta, .sav, .rds, .xlsx),
 # generated outputs (.tex tables, .eps and image figures, .log, rendered .html), which carry full-sample statistics,
 # and uploaded .xml codebooks, which can carry them too (the runner writes its own DDI codebook without statistics).
-DOC_EXT = (".txt", ".md", ".do", ".ado", ".r", ".py", ".sas", ".sps", ".m", ".jl")   # a PDF only as checked text (owner decision 1)
+DOC_EXT = (".txt", ".md", ".do", ".ado", ".r", ".py", ".sas", ".sps", ".m", ".jl")   # a PDF only as checked text
 LOG_MARKS = ("Number of obs", "Coef.", "Std. Err.", "Residual standard error", "log type:", "Prob > ")
 NUM = re.compile(r"^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?%?$")
 
@@ -705,7 +705,7 @@ def page_withheld(text, ids):
 
 def pdf_texts(root, ids):
     """[(text name, text, pages, withheld, source pdf)] of the stored page texts, a failed page replaced by a marker,
-    and [(pdf, code)] of the PDFs that gave no text. A PDF inside an archive shows by its masked name only (D-042)."""
+    and [(pdf, code)] of the PDFs that gave no text. A PDF inside an archive shows by its masked name only."""
     out, codes = [], []
     tdir = Path(root) / "text"
     shown = pdf_names(root)
@@ -817,7 +817,7 @@ def columns_of(path):
     return {"columns": header, "types": types, "rows": n}
 
 
-# ---------------- readers in the sandbox (DATA-READERS-PLAN) ----------------
+# ---------------- readers in the sandbox ----------------
 
 READERS = analysis.HELPER_DIR / "readers.py"
 READER_FORMATS = (".json", ".jsonl", ".ndjson", ".log", ".mat", ".pdf")
@@ -872,7 +872,7 @@ def run_reader(job, root, out_dir, timeout, where, run_caps=None, out_caps=None)
     try:
         env = analysis.ensure_env(reader_lock())
     except (analysis.AnalysisError, OSError, subprocess.SubprocessError) as e:
-        print(f"[reader {job['mode']} {where}] environment: {type(e).__name__}", file=sys.stderr)
+        print(f"[reader {job['mode']} {where}] environment: {type(e).__name__}: {e}", file=sys.stderr)
         raise ReaderError("reader_error", where=where)
     out_dir = Path(out_dir)
     cfg = out_dir.with_name(out_dir.name + ".job.json")
@@ -909,7 +909,7 @@ def top_pdfs(root):
 
 
 def archive_pdfs(root):
-    """PDFs inside a fetched archive (<archive>.d/<member>, D-042), without macOS resource files."""
+    """PDFs inside a fetched archive (<archive>.d/<member>), without macOS resource files."""
     raw = Path(root) / "raw"
     return [f for f in reader_inputs(root) if "/" in f and f.lower().endswith(".pdf") and f.split("/")[0].endswith(".d")
             and (raw / f.split("/")[0][:-2]).is_file()]
@@ -943,7 +943,7 @@ def pdf_names(root):
 
 
 def texts_missing(root):
-    """True when a PDF has no stored page texts: a survey from before PDFs inside archives (D-042) or before the text step."""
+    """True when a PDF has no stored page texts: a survey from before PDFs inside archives or before the text step."""
     return any(not text_file(root, f).is_file() for f in pdf_inputs(root))
 
 
@@ -956,7 +956,7 @@ def keys_ok(v):
 
 
 def checked_line_shapes(view):
-    """The line shapes of one log group as the shape file may hold them (D-041). A shape is dropped when it fails
+    """The line shapes of one log group as the shape file may hold them. A shape is dropped when it fails
     shape_ok or the value check alone, or reads as a numeric row (holds_values counts five such lines, so the shape is
     checked five times over). `withheld_shapes` counts these: `other_lines` is the survey's share and does not count
     their lines. The whole view then passes the value check and the key rule, else it is withheld."""
@@ -1028,7 +1028,7 @@ def survey(root, dest, where, text_dest=None):
 
 
 def shapes_missing(root):
-    """True when the shape file has a log group without line shapes: a survey from before D-041."""
+    """True when the shape file has a log group without line shapes: a survey from before line shapes were kept."""
     try:
         files = json.loads((Path(root) / "schema" / "schema.json").read_text()).get("files") or []
     except (OSError, ValueError, AttributeError):
@@ -1038,7 +1038,7 @@ def shapes_missing(root):
 
 def ensure_survey(root, where):
     """The reuse path: a dataset fetched before this reader gets its shape file now, a shape file from before
-    the line shapes (D-041) is replaced, and so is a text folder without the PDFs inside archives (D-042). The store
+    the line shapes is replaced, and so is a text folder without the PDFs inside archives. The store
     opens for the renames (as in `split`), catalogue.json stays unchanged. Returns the reader's sha256 if a survey ran."""
     root = Path(root)
     done = lambda: (root / "schema").exists() and not texts_missing(root) and not shapes_missing(root)
@@ -1075,7 +1075,7 @@ def ensure_survey(root, where):
 
 READER_MODES = ("records",)   # the unit manifest's extension point: a later "file" mode maps units to whole files or folders
 READER_SPEC_FORMATS = {"json": ("json",), "jsonl": ("jsonl", "log"), "mat": ("mat",), "table": ("table",), "regex": ("log",)}
-SPEC_ATTEMPTS = 2   # reader specs per dataset and project (owner decision 6): a third is refused, a change is the owner's
+SPEC_ATTEMPTS = 2   # reader specs per dataset and project (set by the owner): a third is refused, a change is the owner's
 
 
 def spec_sha(reader, unit):
@@ -1237,7 +1237,7 @@ def spec_problems(key, reader, unit):
 # ---------------- convert (runner, at the start of split) ----------------
 
 CONVERT_TIMEOUT = 2 * 3600
-CONVERT_CAPS = {"rows": 50_000_000, "bytes": 4 << 30}           # per table, per dataset (D-033)
+CONVERT_CAPS = {"rows": 50_000_000, "bytes": 4 << 30}           # per table, per dataset
 CONVERT_RUN = {"fsize": 4 << 30, "tmp_bytes": 2 << 30}
 CONVERT_OUT = {"max_files": 10_000, "max_bytes": 4 << 30}
 
@@ -1499,7 +1499,7 @@ def fetch(spec, policy, wt):
                 entry["checksum_note"] = "the host gives no checksum"
         entry["sha256"] = sha256(p)
         if n.lower().endswith(ARCHIVE_EXT):
-            # all archives of one dataset share the cap (D-033 adjudication)
+            # all archives of one dataset share the cap
             d = safe_extract(p, tmp / "raw" / (n + ".d"), max_total=policy["size_cap"] - unpacked)
             unpacked += sum(x.stat().st_size for x in d.rglob("*") if x.is_file())
             entry["archive_members"] = sorted(str(x.relative_to(d)) for x in d.rglob("*") if x.is_file())[:200]
@@ -1534,7 +1534,7 @@ def fetch(spec, policy, wt):
     return rec
 
 
-# ---------------- documents from owner-listed URLs (Lab A, D-036 item 4) ----------------
+# ---------------- documents from owner-listed URLs (Lab A) ----------------
 
 DOC_URL_USE = "agent reading only, never training, eval or export"
 
@@ -1663,9 +1663,9 @@ def write_worktree_files(rec, root, wt):
         f"| Source | {rec['landing']} |\n| Record | {rec['record']} version {rec['version']} |\n"
         f"| Licence (as seen at fetch) | {rec['licence_as_seen']} ({rec['licence']}) |\n"
         f"| Commercial use (licence) | {'yes' if rec['licence'] in ('CC0-1.0', 'CC-BY-4.0', 'Apache-2.0') else 'no' if rec['licence'] in RESEARCH_ONLY else 'check'} |\n"
-        + (f"| Licence conditions (D-031) | redistribution keeps the licence text and any NOTICE file and states changes |\n"
+        + (f"| Licence conditions | redistribution keeps the licence text and any NOTICE file and states changes |\n"
            if rec['licence'] == 'Apache-2.0' else "")
-        + (f"| Research only (D-032) | yes: papers may report results with attribution. Never product, training, evals or exports |\n"
+        + (f"| Research only | yes: papers may report results with attribution. Never product, training, evals or exports |\n"
            if rec.get('research_only') else "")
         + (f"| Commercial use and terms (data plan's reading) | {rec['commercial_use']} |\n" if rec.get("commercial_use") else "")
         + (f"| Licence quote (data plan) | {rec['licence_quote']} |\n" if rec.get("licence_quote") else "") +
@@ -1719,7 +1719,7 @@ def split(key, units, policy):
     signals {files, file_regex}: raw files that go to the scripts as they are, per unit, exploration units only.
     part_only: true, with no_holdout: only some persons of the record were fetched. They are explored in full and kept
     as seen for this record, the persons not fetched stay unseen.
-    `no_holdout: true` (D-040) is the data engineer's declaration for a dataset under policy min_units: every unit goes
+    `no_holdout: true` is the data engineer's declaration for a dataset under policy min_units: every unit goes
     to the exploration part, there is no confirmation part, and both records say `no_holdout` with the unit count.
     It is refused at or above the minimum. The caller refuses it for a confirmatory project."""
     with key_lock(key):
@@ -1741,7 +1741,7 @@ def split_locked(key, units, policy):
             raise DataError(f"dataset {key} is already split by {meta['unit_column']!r}, not {ucol!r}")
         if sorted(refs) != meta["public"]["reference_tables"]:
             raise DataError(f"dataset {key} is already split with reference tables {meta['public']['reference_tables']}")
-        if bool(meta["public"].get("no_holdout")) != nh:   # never silent (D-040): the reuse names the same declaration
+        if bool(meta["public"].get("no_holdout")) != nh:   # never silent: the reuse names the same declaration
             was = "true" if meta["public"].get("no_holdout") else "false"
             raise DataError(f"dataset {key} is already split with no_holdout {was}: declare no_holdout {was} to reuse it")
         if bool(meta["public"].get("part_only")) != part_only:
@@ -1780,7 +1780,7 @@ def split_locked(key, units, policy):
         delim, head, rows = iter_table(src[t])   # a stream: a converted table can be large
         header = [h.strip().strip('"') for h in head]
         ex_p = work / "explore" / t
-        co_p = (work / "confirm" / t) if not nh else Path(os.devnull)   # no holdout (D-040): no confirmation part on disk
+        co_p = (work / "confirm" / t) if not nh else Path(os.devnull)   # no holdout: no confirmation part on disk
         ex_p.parent.mkdir(parents=True, exist_ok=True)
         if not nh:
             co_p.parent.mkdir(parents=True, exist_ok=True)
@@ -1852,7 +1852,7 @@ def split_locked(key, units, policy):
               "rule": "every unit once for the whole dataset: exploration if sha256(seed:unit) < ratio"}
     if nh:
         public.update(no_holdout=True, ratio=1.0, min_units=min_units,
-                      rule=f"no holdout (D-040): all {len(all_units)} units in exploration, under the minimum of {min_units}, no confirmation part")
+                      rule=f"no holdout: all {len(all_units)} units in exploration, under the minimum of {min_units}, no confirmation part")
     if part_only:
         public.update(part_only=True, rule=f"part of the record: all {len(all_units)} units that were fetched are explored in full, "
                                            "the others were not fetched and stay unseen, no confirmation part")
@@ -1986,14 +1986,14 @@ def release_confirm(con, project, key):
     (test mode excepted)."""
     import importlib
     from . import gates, owner, owner_actions
-    if holdout_burned(key):   # D-040: this key, or another version of the same record, was explored in full
-        raise DataError(f"dataset {key} was split with no holdout (D-040), or another version of its record was: "
+    if holdout_burned(key):   # this key, or another version of the same record, was explored in full
+        raise DataError(f"dataset {key} was split with no holdout, or another version of its record was: "
                         "it has no unseen confirmation part, a confirmatory test needs new data")
     proj = con.execute("SELECT * FROM projects WHERE id=?", (project,)).fetchone()
     if not proj or gates.effective_mode(con, project) != "confirmatory":
         raise DataError("the confirmation part is released only to a confirmatory project")
     hold = owner_actions.confirmatory_hold(con)
-    if hold:   # 8.5 FIX NOW 3
+    if hold:
         raise DataError(f"the confirmation part is not released: {hold}")
     pack = importlib.import_module(f"factory.packs.{proj['pack']}.pack")
     st3 = getattr(pack, "PREREG_STAGE", "3-design")
@@ -2017,7 +2017,7 @@ def release_confirm(con, project, key):
 
 
 def is_no_holdout(key):
-    """True when the stored split of this key says no_holdout (D-040), public or private."""
+    """True when the stored split of this key says no_holdout, public or private."""
     m = store_dir(key) / "split" / "meta.json"
     if not m.exists():
         return False
@@ -2026,7 +2026,7 @@ def is_no_holdout(key):
 
 
 def no_holdout_mark(sk):
-    """The no holdout mark of a seed key (host plus record, D-040 adjudication): kept next to the seed, outside every worktree."""
+    """The no holdout mark of a seed key (host plus record): kept next to the seed, outside every worktree."""
     return DATA_ROOT / "seeds" / f"{sk}.noholdout"
 
 
@@ -2061,7 +2061,7 @@ def store_seed_key(key):
 
 
 def holdout_burned(key):
-    """True when this key was split with no holdout, or any key of the same host and record was (D-040 adjudication 1):
+    """True when this key was split with no holdout, or any key of the same host and record was:
     a confirmation part of another version would hold units a no holdout project has seen in full."""
     if is_no_holdout(key):
         return True
@@ -2225,7 +2225,7 @@ def log_agent_reads(con, project, run, canary_path):
             ds = parts[2] if len(parts) > 2 and parts[1] in ("docs", "catalogue") else None
             if ds and parts[1] == "catalogue":
                 ds = re.sub(r"(\.columns)?\.(json|md)$", "", ds)
-            if ds:   # logged by store key, so a later project on the same data sees the read (6.7)
+            if ds:   # logged by store key, so a later project on the same data sees the read
                 k = con.execute("SELECT key FROM dataset_names WHERE project=? AND slug=?", (project, ds)).fetchone()
                 ds = k[0] if k else ds
             log_access(con, ds, project, run, "agent_read_blocked" if blocked else "agent_read", "docs", t)

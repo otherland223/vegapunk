@@ -1,11 +1,11 @@
-<!-- Provenance: written for this factory. studies docs/factory/PROVENANCE.md names no adopted source definition for this file. See studies docs/factory/PROVENANCE.md. -->
+<!-- Provenance: written for this factory. -->
 ## Task: verify the data and source gates of the shortlisted cards
 
 Write scope: `notes/verify/*.md`.
 
 Read the cards in `cards/`, the latest critic verdict in the context and the shortlist in the handoffs. For each data or source claim that the critic marked as unverified or as a gate (dataset exists, licence and commercial use, number of people and sessions, which measures and timestamps exist, how subjects are linked across sessions, prior work that may already answer the question), go to the primary source (repository page, README, dataset paper, journal page) and check it.
 
-Do not download data files. Read only metadata, READMEs, file listings and papers. The guard blocks the hosts' download paths. The runner has already put the documents of each dataset a card names in `data/docs/<card>-<host>-<record>/` (for example `data/docs/Q01-dvn-example/`) (README, codebook without statistics, other text files) and the column names in `data/catalogue/<id>.columns.json` with the same id. Read those files first. For a check from such a file, give the landing page from `data/catalogue/<id>.json` as the url, name the file in the item, and quote the file.
+Do not download data files. Read only metadata, READMEs, file listings and papers. The guard blocks the hosts' download paths. The runner has already put the documents of each dataset a card names in `data/docs/<card>-<host>-<record>/` (for example `data/docs/Q01-dvn-abc123/`) (README, codebook without statistics, other text files) and the column names in `data/catalogue/<id>.columns.json` with the same id. Read those files first. For a check from such a file, give the landing page from `data/catalogue/<id>.json` as the url, name the file in the item, and quote the file.
 
 Write `notes/verify/<topic>.md` with every check, and return `checks`: each with the card, the item, the result (confirmed, refuted, could not verify), the tag (V only with a fetched quote), the url and the quote.
 

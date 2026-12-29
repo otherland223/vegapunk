@@ -1,4 +1,4 @@
-<!-- Provenance: adapted from an earlier agent definition, biology parts made generic. -->
+<!-- Provenance: adapted from the author's earlier research agent definitions. -->
 ## Task: analysis script (stage 5)
 
 If the context says `"mode": "confirmatory"`, go to the section "Confirmatory project (stage 3)" at the end. It replaces the stage 5 parts of this text: the mount note, the call to `factoryplot.results`, the column facts, the fix round and the sandbox time note.

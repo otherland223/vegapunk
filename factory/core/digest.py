@@ -1,4 +1,4 @@
-"""Owner digest: what needs the owner, what ran, what it cost, and what oversight found (Phase 7.2).
+"""Owner digest: what needs the owner, what ran, what it cost, and what oversight found.
 
 The window runs from the newest `digest` event to now (7 days on the first run). Nothing here closes
 a point or marks anything checked: the digest lists, the owner looks.
@@ -113,7 +113,7 @@ OWNER_WEEKS = 8
 
 def owner_time_lines(con, now, weeks=OWNER_WEEKS):
     """Owner actions per ISO week with their channel, the minutes the owner stated, and the operator actions (the same
-    commands by any other writer, never counted for the owner) (8.3). Minutes come only from --minutes: they are
+    commands by any other writer, never counted for the owner). Minutes come only from --minutes: they are
     never derived from the times between events."""
     from .owner_actions import CHANNELS
     by_week = {}

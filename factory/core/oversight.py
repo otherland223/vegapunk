@@ -1,4 +1,4 @@
-"""Daily oversight (Phase 7.1): `factory oversee`, started by the user timer factory-oversight.timer.
+"""Daily oversight: `factory oversee`, started by the user timer factory-oversight.timer.
 
 Steps in order: backup, audit, re-verify sweep, forecasts, digest. Each step writes one `oversee_step` event
 (step, outcome ok, skipped or failed, reason). A failing step does not stop the later ones. The only
@@ -22,7 +22,7 @@ def _size(path):
 
 
 def backup_step(con):
-    """Also while tasks run (8.1): the ledger is copied in steps and no lock is held between them. On a low disk the
+    """Also while tasks run: the ledger is copied in steps and no lock is held between them. On a low disk the
     copy of the data store is left out, the ledger, results, signatures and repos are still kept."""
     out = db.STATE / "backups"
     out.mkdir(exist_ok=True)

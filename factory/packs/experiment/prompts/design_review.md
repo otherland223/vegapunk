@@ -1,4 +1,4 @@
-<!-- Provenance: written for the experiment pack v1 (studies docs/factory/EXPERIMENT-PACK-PLAN.md, E1), adapted from the research pack critic role. See studies docs/factory/PROVENANCE.md. -->
+<!-- Provenance: written for the experiment pack v1, adapted from the research pack critic role. -->
 ## Task: design review (critic)
 
 You review one design record of an agent trial experiment before any trial runs. You have no write scope. Read

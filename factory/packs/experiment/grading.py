@@ -1,4 +1,4 @@
-"""Grading of one trial (E3, pass 7): no agent grades.
+"""Grading of one trial: no agent grades.
 
 The runner copies an allowlist of regular files from the trial's /work into a separate root (no link is followed,
 no path outside /work is read). Each hidden test is a list of calls with expected values, kept in the experiment

@@ -1,4 +1,4 @@
-"""Data readers (DATA-READERS-PLAN, pass tests 1 to 17): survey, reader spec, convert, .mat, PDF text, Lab A URLs.
+"""Data readers: survey, reader spec, convert, .mat, PDF text, Lab A URLs.
 
 A local fake Zenodo serves fake deposits, so the tests need no network. The readers run in the real sandbox. JSON,
 JSONL and PDF tests use a venv from an empty lock (the reader uses the standard library for them). The .mat tests
@@ -143,7 +143,7 @@ def text_of(folder):
 
 
 class Survey(unittest.TestCase):
-    """Pass tests 1, 2, 3 and 14."""
+    """Tests 1, 2, 3 and 14."""
 
     @classmethod
     def setUpClass(cls):
@@ -250,7 +250,7 @@ RECORDS_SPEC = {"format": "json", "files": "data.json", "records": "records", "c
 
 
 class Spec(unittest.TestCase):
-    """Pass test 9 (with Convert.test_9_failed_attempt) and the unit check of step 2."""
+    """Test 9 (with Convert.test_9_failed_attempt) and the unit check of step 2."""
 
     @classmethod
     def setUpClass(cls):
@@ -344,7 +344,7 @@ def split_ctx(key, reader, unit="pid", ds="D-conv"):
 
 
 class Convert(unittest.TestCase):
-    """Pass tests 4, 5, 6, 8, 9 (failed attempt), 12, 13 and 15."""
+    """Tests 4, 5, 6, 8, 9 (failed attempt), 12, 13 and 15."""
 
     @classmethod
     def setUpClass(cls):
@@ -521,7 +521,7 @@ for i in range(60):
     t[0]["rt"], t[1]["rt"] = 0.5 + i, 0.25
     info = np.zeros((1,), dtype=[("site", "O")]); info[0]["site"] = "lab"
     s[i]["pid"], s[i]["choice"], s[i]["trials"], s[i]["info"] = f"s{i:02d}", np.array([1.0, 0.0, 1.0]), t, info
-sio.savemat(out + "/choice.mat", {"subjects": s})
+sio.savemat(out + "/hops.mat", {"subjects": s})
 sio.savemat(out + "/old.mat", {"m": np.eye(2)}, format="4")
 sio.savemat(out + "/obj.mat", {"o": MatlabObject(np.array([(1.0,)], dtype=[("f", "O")]), "myclass")})
 head = b"MATLAB 7.3 MAT-file, Platform: GLNXA64, Created on: x HDF5 schema 1.00 .".ljust(116, b" ") + bytes(8) + b"\\x00\\x02IM"
@@ -530,7 +530,7 @@ open(out + "/new.mat", "wb").write(head + b"\\x89HDF\\r\\n" + bytes(512))
 
 
 class Mat(unittest.TestCase):
-    """Pass test 7. The pinned lock (scipy 1.18.1) is built from the local uv cache only."""
+    """Test 7. The pinned lock (scipy 1.18.1) is built from the local uv cache only."""
 
     @classmethod
     def setUpClass(cls):
@@ -549,8 +549,8 @@ class Mat(unittest.TestCase):
         p = subprocess.run([cls.env["venv"] + "/bin/python", "-I", "-c", MAKE_MAT, str(src)], capture_output=True, text=True)
         assert p.returncode == 0, p.stderr
         cls.src = src
-        cls.root = make_store("zenodo-mat-v1", {"toy.zip": zipped({"toy/choice.mat": (src / "choice.mat").read_bytes()}),
-                                                "toy.zip.d/toy/choice.mat": (src / "choice.mat").read_bytes()})
+        cls.root = make_store("zenodo-mat-v1", {"app.zip": zipped({"app/hops.mat": (src / "hops.mat").read_bytes()}),
+                                                "app.zip.d/app/hops.mat": (src / "hops.mat").read_bytes()})
 
     @classmethod
     def tearDownClass(cls):
@@ -559,20 +559,20 @@ class Mat(unittest.TestCase):
     def test_7_struct_array_tables_codes_and_no_scipy_on_the_host(self):
         sch = json.loads((self.root / "schema" / "schema.json").read_text())
         g = {f["pattern"]: f for f in sch["files"]}
-        risk = g["toy.zip.d/toy/choice.mat"]
-        self.assertEqual(risk["version"], "5 to 7")
-        self.assertEqual(risk["variables"], [{"name": "subjects", "class": "struct", "shape": ["under 10", "under 1k"]}])
-        paths = {data.dotted(r["path"]) for r in risk["paths"]}
+        hops = g["app.zip.d/app/hops.mat"]
+        self.assertEqual(hops["version"], "5 to 7")
+        self.assertEqual(hops["variables"], [{"name": "subjects", "class": "struct", "shape": ["under 10", "under 1k"]}])
+        paths = {data.dotted(r["path"]) for r in hops["paths"]}
         self.assertTrue({"subjects.pid", "subjects.trials.rt", "subjects.choice"} <= paths, paths)
         self.assertNotIn("s07", json.dumps(sch))
-        spec_ = {"format": "mat", "files": "*choice.mat", "records": "subjects", "children": ["trials", "choice"], "fields": ["pid", "info"]}
+        spec_ = {"format": "mat", "files": "*hops.mat", "records": "subjects", "children": ["trials", "choice"], "fields": ["pid", "info"]}
         self.assertEqual(data.spec_problems("zenodo-mat-v1", spec_, "pid"), [])
         man = data.convert("zenodo-mat-v1", spec_, "pid", "D-m")
         self.assertEqual(sorted(man["tables"]), ["subjects.choice.tsv", "subjects.trials.tsv", "subjects.tsv"])
         _, rows = data.read_table(self.root / "tables" / "subjects.tsv")
         h = rows[0]
         self.assertEqual(len(rows) - 1, 60)                                          # one row per struct element
-        self.assertEqual({r[h.index("_file")] for r in rows[1:]}, {"toy.zip.d/toy/choice.mat"})
+        self.assertEqual({r[h.index("_file")] for r in rows[1:]}, {"app.zip.d/app/hops.mat"})
         self.assertEqual(rows[1][h.index("info.site")], "lab")
         _, kids = data.read_table(self.root / "tables" / "subjects.choice.tsv")      # a declared vector: a long table
         self.assertEqual((kids[0], len(kids) - 1), (["_file", "pid", "_record", "_index", "value"], 180))
@@ -580,7 +580,7 @@ class Mat(unittest.TestCase):
         self.assertEqual(tr[0], ["_file", "pid", "_record", "_index", "rt"])
         for name, code in (("new.mat", "mat_v73_unsupported"), ("old.mat", "mat_v4_unsupported"), ("obj.mat", "mat_object_unsupported")):
             key = f"zenodo-mat-{name[:3]}-v1"
-            r = make_store(key, {f"toy.zip.d/toy/{name}": (self.src / name).read_bytes()})
+            r = make_store(key, {f"app.zip.d/app/{name}": (self.src / name).read_bytes()})
             self.assertEqual(json.loads((r / "schema" / "schema.json").read_text())["files"][0]["codes"], {code: "under 10"})
             with self.assertRaises(data.ReaderError) as e:
                 data.convert(key, dict(spec_, files="*.mat", records="m", children=[], fields=[]), "pid", "D-m")
@@ -589,22 +589,22 @@ class Mat(unittest.TestCase):
 
     def test_fix3_a_mat_id_on_a_pdf_page_is_withheld_after_convert(self):
         key = "zenodo-matpdf-v1"
-        mat = (self.src / "choice.mat").read_bytes()
+        mat = (self.src / "hops.mat").read_bytes()
         page = ["Example rows come from " + ", ".join(f"s{i:02d}" for i in range(6)) + " and others."]
-        root = make_store(key, {"toy.zip": zipped({"toy/choice.mat": mat}), "toy.zip.d/toy/choice.mat": mat, "guide.pdf": pdf([PROSE, page])},
+        root = make_store(key, {"app.zip": zipped({"app/hops.mat": mat}), "app.zip.d/app/hops.mat": mat, "guide.pdf": pdf([PROSE, page])},
                           text=True, catalogue={"licence": "CC0-1.0", "licence_as_seen": "cc0-1.0", "landing": "x", "fetched": "x"})
         wt = TMP / "wt-matpdf"
         data.write_worktree_files(dict(json.loads((root / "catalogue.json").read_text()), id="D-mp"), root, wt)
         doc = wt / "data" / "docs" / "D-mp" / "guide.pdf.txt"
         self.assertIn("s03", doc.read_text())                                        # the .mat ids are unknown at fetch
-        spec_ = {"format": "mat", "files": "*choice.mat", "records": "subjects", "children": [], "fields": ["pid"]}
+        spec_ = {"format": "mat", "files": "*hops.mat", "records": "subjects", "children": [], "fields": ["pid"]}
         pack.split_task(split_ctx(key, spec_, ds="D-mp"), wt)
         self.assertEqual(doc.read_text().split("\f")[1].strip(), "[page 2 withheld: numbers or ids]")
         self.assertNotIn("s03", doc.read_text())
 
 
 class PdfText(unittest.TestCase):
-    """Pass test 10."""
+    """Test 10."""
 
     def test_10_only_prose_passes_scans_get_a_code_and_no_pdf_reaches_a_worktree(self):
         wt = TMP / "wt-pdf"
@@ -642,27 +642,27 @@ class PdfText(unittest.TestCase):
 
 
 class ArchivePdfText(unittest.TestCase):
-    """D-042 item 2: a PDF inside an archive gets the same page check, a masked name, and an old key gets it on reuse."""
+    """a PDF inside an archive gets the same page check, a masked name, and an old key gets it on reuse."""
 
-    MEMBERS = {"toy/sub-017_fields.pdf": pdf([PROSE, TABLE_PAGE, IDS_PAGE]), "toy/sub-018_fields.pdf": pdf([PROSE]),
-               "toy/names.tab": NAME_TABLE}
+    MEMBERS = {"app/sub-017_fields.pdf": pdf([PROSE, TABLE_PAGE, IDS_PAGE]), "app/sub-018_fields.pdf": pdf([PROSE]),
+               "app/names.tab": NAME_TABLE}
     CAT = {"licence": "CC0-1.0", "licence_as_seen": "cc0-1.0", "landing": "x", "fetched": "x", "release_date": ""}
 
     def store(self, key):
-        return make_store(key, {"toy.zip": zipped(self.MEMBERS), **{f"toy.zip.d/{n}": b for n, b in self.MEMBERS.items()},
+        return make_store(key, {"app.zip": zipped(self.MEMBERS), **{f"app.zip.d/{n}": b for n, b in self.MEMBERS.items()},
                                 "guide.pdf": pdf([PROSE])}, text=True, catalogue=self.CAT)
 
     def check_worktree(self, wt, ds):
         docs = wt / "data" / "docs" / ds
         self.assertEqual(sorted(str(p.relative_to(docs)) for p in docs.rglob("*") if p.is_file()),
-                         ["toy.zip.d/toy/sub-<n>_fields.pdf.txt", "toy.zip.d/toy/sub-<n>_fields~2.pdf.txt", "guide.pdf.txt"])
-        pages = (docs / "toy.zip.d" / "toy" / "sub-<n>_fields.pdf.txt").read_text().split("\f")
+                         ["app.zip.d/app/sub-<n>_fields.pdf.txt", "app.zip.d/app/sub-<n>_fields~2.pdf.txt", "guide.pdf.txt"])
+        pages = (docs / "app.zip.d" / "app" / "sub-<n>_fields.pdf.txt").read_text().split("\f")
         self.assertIn("picked one", pages[0])                                       # the prose page arrives
         self.assertEqual([p.strip() for p in pages[1:]], ["[page 2 withheld: numbers or ids]",   # numbers
                                                           "[page 3 withheld: numbers or ids]"])  # ids of the archive table
-        entry = [d for d in json.loads((wt / "data" / "catalogue" / f"{ds}.json").read_text())["docs"] if d["name"].startswith("toy")]
+        entry = [d for d in json.loads((wt / "data" / "catalogue" / f"{ds}.json").read_text())["docs"] if d["name"].startswith("app")]
         self.assertEqual([(d["from"], d["pages"], d["pages_withheld"]) for d in entry],
-                         [("toy.zip.d/toy/sub-<n>_fields.pdf", 3, 2), ("toy.zip.d/toy/sub-<n>_fields~2.pdf", 1, 0)])
+                         [("app.zip.d/app/sub-<n>_fields.pdf", 3, 2), ("app.zip.d/app/sub-<n>_fields~2.pdf", 1, 0)])
         self.assertFalse(list(wt.rglob("*.pdf")))                                   # no raw PDF
         for name, body in tree(wt).items():                                         # no member name, no id
             self.assertNotIn("017", name + body.decode("utf-8", "replace"), name)
@@ -680,11 +680,11 @@ class ArchivePdfText(unittest.TestCase):
         root = self.store("zenodo-997-v1")
         os.chmod(root, 0o755)
         (root / "text").chmod(0o755)
-        for f in (root / "text").glob("member-*.pages.json"):   # as a survey before D-042 left it: top-level texts only
+        for f in (root / "text").glob("member-*.pages.json"):   # as a survey before texts from archives left it: top-level texts only
             f.unlink()
         data.make_read_only(root)
         self.assertTrue(data.texts_missing(root))
-        rec = reuse("997", ["toy.zip", "guide.pdf"], TMP / "wt-arcold")
+        rec = reuse("997", ["app.zip", "guide.pdf"], TMP / "wt-arcold")
         self.assertEqual(rec["survey"], {"reader_sha256": data.sha256(data.READERS)})
         self.assertFalse(data.texts_missing(root))
         self.check_worktree(TMP / "wt-arcold", "D-997")
@@ -702,7 +702,7 @@ class _Resp(io.BytesIO):
 
 
 class LabAUrls(unittest.TestCase):
-    """Pass test 11."""
+    """Test 11."""
 
     @classmethod
     def setUpClass(cls):
@@ -743,7 +743,7 @@ class LabAUrls(unittest.TestCase):
             out = io.StringIO()
             with mock.patch("sys.stdout", out):
                 self.assertEqual(cli.main(["doc-url", "labA-docs", url, "--licence", "CC-BY-4.0 as seen"]), 0)
-            self.assertIn("DATA-REGISTER.md", out.getvalue())
+            self.assertIn("data register", out.getvalue())
         # an agent's record of a URL never enters the list
         self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
                          ("labA-docs", "doc_url", "0-question", json.dumps({"url": "https://evil.example/x.pdf"}), "runner", time.time()))
@@ -782,7 +782,7 @@ class LabAUrls(unittest.TestCase):
         self.assertTrue({"fetch", "doc_url", "survey"} <= kinds, kinds)
 
 
-# ---------------- build review fixes (docs/review/factory-data-readers-build/adjudication.md) ----------------
+# ---------------- further cases ----------------
 
 def old_store(key, files, tables=None, docs=()):
     """A key fetched before the readers: raw files and a catalogue, no schema/ and no text/ folder."""
@@ -814,7 +814,7 @@ ECON = "pid\tage\tscore\n" + "".join(f"q{i:03d}\t{20 + i % 30}\t{i % 7}\n" for i
 
 
 class BuildFixes(unittest.TestCase):
-    """FIX NOW items 1 to 10 of the build review (item 1 extends test 2, item 11 is the Mat class, item 12 is RegexReader)."""
+    """Cases that once went wrong: the fix numbers in the names are only labels."""
 
     @classmethod
     def setUpClass(cls):
@@ -860,7 +860,7 @@ class BuildFixes(unittest.TestCase):
     def test_fix4_a_tables_only_reuse_is_as_before_and_a_failed_survey_never_fails_it(self):
         key = "zenodo-930-v1"
         cols = None
-        root = old_store(key, {"econ.tab": ECON, "README.txt": "Toy deposit-like deposit. pid is the person.\n"},
+        root = old_store(key, {"econ.tab": ECON, "README.txt": "Survey-like deposit. pid is the person.\n"},
                          docs=["README.txt"])
         cols = {"econ.tab": data.columns_of(root / "raw" / "econ.tab")}
         os.chmod(root, 0o755); os.chmod(root / "catalogue.json", 0o644)
@@ -969,9 +969,9 @@ class BuildFixes(unittest.TestCase):
         [t.start() for t in ts]; [t.join() for t in ts]
         self.assertEqual(sorted(map(bool, got)), [False, True])
 
-    def test_shared_key_c36_c37_the_second_project_reuses_the_spec_and_its_tables(self):
-        """example-10 and example-11 both need a spec for zenodo-10000005-v4: one spec per key must not refuse the second."""
-        key = "zenodo-shared-v1"   # zenodo-10000005-v4 in the labs
+    def test_shared_key_the_second_project_reuses_the_spec_and_its_tables(self):
+        """Two projects both need a spec for one dataset: one spec per key must not refuse the second."""
+        key = "zenodo-shared-v1"
         make_store(key, {"s.json": SESSIONS}, catalogue={"licence": "CC0-1.0", "licence_as_seen": "cc0-1.0", "landing": "x", "fetched": "x"})
         a = project(self.con, "readers-a", {"id": "D-a", "key": key})
         b = project(self.con, "readers-b", {"id": "D-b", "key": key})
@@ -1045,7 +1045,7 @@ REGEX_SPEC = {"format": "regex", "files": "*.log", "records": "", "children": []
 
 
 class RegexReader(unittest.TestCase):
-    """Pass test 16 (Z07: llm_agent.log has a JSON share of none)."""
+    """Test 16 (a log with no JSON line at all)."""
 
     @classmethod
     def setUpClass(cls):
@@ -1097,7 +1097,7 @@ SHAPED_LOG = ("".join(shaped_line(i) + "\n" for i in range(600))
 
 def shape_regex(shape):
     """The pattern a data engineer writes from a shape, mechanically: a class run is a named group, punctuation a
-    literal separator, whitespace \s+."""
+    literal separator, whitespace \\s+."""
     import re
     out, names = [], iter("abcdefghijklmnopqrstuvwxyz")
     for tok in re.findall(r"[a9]+(?:\{[^}]*\})?|\s(?:\{[^}]*\})?|[^\sa9](?:\{[^}]*\})?", shape.replace("{more}", "")):
@@ -1113,7 +1113,7 @@ def shape_regex(shape):
 
 
 class LineShapes(unittest.TestCase):
-    """D-041: the masked line shapes of a log that is not JSON lines (Z07)."""
+    """the masked line shapes of a log that is not JSON lines."""
 
     @classmethod
     def setUpClass(cls):
@@ -1126,7 +1126,7 @@ class LineShapes(unittest.TestCase):
         v = self.view
         shown = [s["shape"] for s in v["shapes"]]
         self.assertEqual((shown[0], shown[-1]), (MAIN, "a{20+}{more}"))
-        self.assertIn("a{2-4} a{5-9} a{2-4} 9{2-4}", shown)   # the combining-marks line is masked now (review F1)
+        self.assertIn("a{2-4} a{5-9} a{2-4} 9{2-4}", shown)   # the combining-marks line is masked now
         self.assertEqual(v["shapes"][0]["share"], "50 percent or more")
         self.assertEqual((v["prefix"], v["distinct"], v["other_lines"]), (80, "under 10", "1 to under 10 percent"))   # the marks and rare lines; the numeric row is listed, then withheld
         for s in shown:
@@ -1187,7 +1187,7 @@ if __name__ == "__main__":
 
 class LongFieldTest(unittest.TestCase):
     def test_tsv_with_a_field_over_the_csv_default_limit(self):
-        # PHASE4-LOG 33: a converted .mat table had a field over 131072 characters, so split could not read it
+        # a converted .mat table had a field over 131072 characters, so split could not read it
         from factory.core import data as _d
         p = Path(tempfile.mkdtemp(dir=os.environ.get("TMPDIR"))) / "t.tsv"
         p.write_text("id\tdata\n1\t" + "x" * 300000 + "\n2\tshort\n")
@@ -1197,7 +1197,7 @@ class LongFieldTest(unittest.TestCase):
 
 class ShapeMaskTest(unittest.TestCase):
     def test_marks_and_symbols_are_masked(self):
-        # D-041 review F1: combining marks and symbols must not pass the shape mask literally
+        # combining marks and symbols must not pass the shape mask literally
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "factory" / "core" / "sandbox_lib"))
         import readers as _rd
         shape = _rd.line_shape("caf\u0065\u0301 \u0915\u093e \u2605 \u20ac 12 \U0001F600 x,y")

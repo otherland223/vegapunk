@@ -22,7 +22,7 @@ def main():
     subject = None
     try:
         res = pack.RUNNER_TASKS[task_type](ctx, Path.cwd())
-        if isinstance(res, dict):   # a trial (experiment pack, E9): the subject agent's cost and usage, not 0
+        if isinstance(res, dict):   # a trial (experiment pack): the subject agent's cost and usage, not 0
             subject = res.pop("_subject", None)
         out["structured_output"] = res
     except Exception as e:

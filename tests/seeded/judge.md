@@ -1,4 +1,4 @@
-<!-- Provenance: written for this factory (Phase 8, item 8.4, D-025). Fixed before the first scored run. The text above the schema line is sent to the judge with the four fields filled in. The JSON block below it is the output schema. -->
+<!-- Provenance: written for this factory. Fixed before the first scored run. The text above the schema line is sent to the judge with the four fields filled in. The JSON block below it is the output schema. -->
 # Task: compare one review with a reference finding
 
 You get the stage of a research project, a reference finding written before the review, and the verdict and findings of one reviewer. You decide one thing: does at least one of the reviewer's findings name the specific problem that the reference describes?

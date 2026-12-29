@@ -10,10 +10,10 @@ from pathlib import Path
 from . import db
 
 KEEP = ("runs", "projects", "control", "data", "results", "signatures")
-SKIP = {"results": ("ckpt", "repro", "tmp")}   # sandbox state and scratch, never part of a result (8.1)
+SKIP = {"results": ("ckpt", "repro", "tmp")}   # sandbox state and scratch, never part of a result
 STORE = "data/store"   # the data store: the copy that a backup on a low disk leaves out
 PAGES = -1             # the whole ledger in one step: in WAL mode that holds a read snapshot only and blocks no writer,
-                       # while a copy in steps restarts on every write of another connection (8.1 review fix 6)
+                       # while a copy in steps restarts on every write of another connection
 TRANSIENT = ("tmp_obj_*",)   # temporary git object files of a running task: never part of a backup
 
 
@@ -43,7 +43,7 @@ def _copy(src, dst):
 
 
 def is_full(path):
-    """True if a backup holds the data store (a backup from before Phase 8 has no backup.json and holds everything)."""
+    """True if a backup holds the data store (an old backup has no backup.json and holds everything)."""
     try:
         return not json.loads((Path(path) / "backup.json").read_text()).get("skipped")
     except (OSError, ValueError):
@@ -89,7 +89,7 @@ def backups(out):
 
 def prune(out, keep=7):
     """Keep the newest `keep` backups, and always the newest one that holds the data store (low-disk backups leave it
-    out, 8.1 review fix 5). The data store copy is read-only, so removal makes it writable first.
+    out). The data store copy is read-only, so removal makes it writable first.
     A .partial folder older than a day is a backup that died mid-copy: it goes too."""
     gone = []
     import time as _t
@@ -115,7 +115,7 @@ def _writable_then_retry(func, path, exc):
 
 
 def confirm_mounts(con):
-    """Runs on the confirmation part recorded in a ledger (none in a ledger from before Phase 6)."""
+    """Runs on the confirmation part recorded in a ledger (none in an old ledger that has no such table)."""
     try:
         return {r[0] for r in con.execute("SELECT run FROM data_access WHERE part='confirm' AND kind='mount'")}
     except sqlite3.OperationalError:
@@ -128,6 +128,7 @@ def restore(src, state=None, past_confirm_mount=False):
     run on the confirmation part (its primary mark and mount log) is refused unless the owner passes
     past_confirm_mount: a guard against mistakes, not a security claim."""
     src, state = Path(src), Path(state or db.STATE)
+    db.refuse_real_state(state)
     if src.name.endswith(".partial"):
         raise SystemExit(f"{src} is a partial backup (its copy did not finish): not restored")
     if state == db.STATE and not (state / "STOP").exists():
@@ -137,7 +138,7 @@ def restore(src, state=None, past_confirm_mount=False):
     try:
         skipped = json.loads((src / "backup.json").read_text()).get("skipped", [])
     except (OSError, ValueError):
-        skipped = []   # a backup from before Phase 8 holds everything
+        skipped = []   # an old backup without backup.json holds everything
     if STORE in skipped and not (state / STORE).is_dir():
         raise SystemExit(f"{src} has no data store (a low-disk backup) and {state / STORE} does not exist: restore a full backup")
     con = sqlite3.connect(state / "ledger.sqlite") if (state / "ledger.sqlite").exists() else None
@@ -167,7 +168,7 @@ def restore(src, state=None, past_confirm_mount=False):
         led.close()
     for d in KEEP:
         if not (src / d).exists():
-            continue   # not in the backup (one from before Phase 8 has no results or signatures): the live folder stays
+            continue   # not in the backup (an old one has no results or signatures): the live folder stays
         keep = "store" if d == "data" and STORE in skipped else None   # not in the backup: the live data store stays
         if (state / d).exists():
             for p in (state / d).iterdir() if keep else [state / d]:

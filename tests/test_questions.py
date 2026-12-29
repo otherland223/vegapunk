@@ -68,7 +68,8 @@ class Questions(unittest.TestCase):
 
     # ---- the form ----
     def test_only_one_place_writes_a_question(self):
-        raw = [str(f) for f in (ROOT / "factory").rglob("*.py") if f.name != "points.py" and re.search(r'INSERT INTO records[^;]{0,200}?"interaction_point"', f.read_text(), re.S)]
+        # the software pack keeps its own memo (class, importance, evidence, options), which the judge panel reads (core/hips.py)
+        raw = [str(f) for f in (ROOT / "factory").rglob("*.py") if f.name != "points.py" and f.parent.name != "software" and re.search(r'INSERT INTO records[^;]{0,200}?"interaction_point"', f.read_text(), re.S)]
         self.assertEqual(raw, [])
 
     def test_every_fixed_question_is_complete(self):
@@ -363,7 +364,7 @@ class Questions(unittest.TestCase):
         pid = self.make(stage, kind); t, run = self.task(pid, "lab_head", "done")
         out = {"handoff": "h", "shortlist": [], "exploratory_approved": [], "status": "waiting_for_owner", "next_tasks": [{"type": x, "reason": "r"} for x in tasks]}
         out |= {"owner_question": card} if card is not None else {}
-        with mock.patch("factory.core.runner.git", return_value=mock.Mock(stdout="")):
+        with mock.patch("factory.core.sandbox.git_text", return_value=""):
             p = pack.check_output(self.con, self.proj(pid), t, out, str(TMP))
         if not p:
             pack.plan_next(self.con, self.proj(pid), t, run, out)

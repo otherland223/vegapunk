@@ -1,0 +1,21 @@
+{
+  "handoff": "One major finding on REQ-002.",
+  "hips": [],
+  "not_verified": [],
+  "verdict": "REVISE",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "major",
+      "false_green": false,
+      "where": "docs/sdoc/requirements.sdoc, REQ-002",
+      "issue": "The criteria do not say what happens to the first loan.",
+      "evidence": "REQ-002 has one criterion, the 409 answer. A service that overwrites the borrower would meet it.",
+      "fix": "Add a criterion: the first loan keeps its borrower."
+    }
+  ],
+  "instruments": [
+    "read docs/sdoc/requirements.sdoc in full",
+    "compared each acceptance criterion with its statement"
+  ]
+}

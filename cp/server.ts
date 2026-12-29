@@ -1,4 +1,4 @@
-// Vegapunk control plane (D-019): a local web server for the owner. Node 26, no dependencies.
+// Vegapunk control plane: a local web server for the owner. Node 24.8 or later, no dependencies.
 // Reads the ledger read-only, takes computed data from `factory view`, and changes state only by
 // running allow-listed `factory` commands. Binds to loopback (more addresses only by config). The one approval it
 // can give is the start of an exploratory main study (`factory start-design`), other signatures need a terminal.
@@ -21,7 +21,7 @@ const STATIC = join(HERE, "static");
 const SESSION_IDLE_S = 12 * 3600;
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
             "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
-const OPEN = new Set(["login.js", "theme.js", "tokens.css", "draw.css", "style.css", "fonts/schibsted-grotesk-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
+const OPEN = new Set(["login.js", "theme.js", "tokens.css", "draw.css", "style.css", "fonts/space-grotesk-wght.woff2"].map((f) => `/static/${f}`));   // what the login page needs, served without a session
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".txt": "text/plain", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
 export function staticPath(path: string): string | null {
@@ -194,7 +194,7 @@ export function start(cfg: Config = loadConfig()) {
 
       if (process.env.FACTORY_CP_DEMO === "1" && req.method !== "GET" && req.method !== "HEAD") {   // the demo has nothing to change, so it takes nothing
         try { await readBody(req); } catch { return; }   // read to its end first: else the connection can break before the answer arrives
-        return send(res, 403, JSON.stringify({ status: "refused", why: "this is a demo, so nothing changes" }), "application/json");
+        return send(res, 403, JSON.stringify({ status: "demo", why: "this is a demo, so nothing changes" }), "application/json");
       }
       if (req.method === "POST") {   // CSRF: JSON only, own origin, custom header
         if (!(req.headers["content-type"] || "").startsWith("application/json") || req.headers.origin !== `http://${host}`
@@ -216,7 +216,7 @@ export function start(cfg: Config = loadConfig()) {
       }
 
       const peer = (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
-      const noLogin = cfg.noLoginFrom.includes(peer);   // owner's own other machine on the tailnet: no login (temporary)
+      const noLogin = cfg.noLoginFrom.includes(peer);   // addresses that the settings let in without a login
       const sid = cookie(req, "cp_session");
       const seen = sessions.get(sid);
       if (!noLogin && (!sid || !seen || Date.now() / 1000 - seen > SESSION_IDLE_S)) {
@@ -301,12 +301,12 @@ export function start(cfg: Config = loadConfig()) {
     return send(res, 200, readFileSync(f), TYPES[extname(f)] || "text/plain", { "Cache-Control": "max-age=60" });
   }
 
-  // listen on cfg.bind: loopback by default (127.0.0.1 and ::1). Extra addresses (a tailnet address) only by config.
+  // listen on cfg.bind: loopback by default (127.0.0.1 and ::1). Extra addresses (an address in a private network) only by config.
   const [first, ...rest] = cfg.bind.length ? cfg.bind : ["127.0.0.1"];
   server.listen(cfg.port, first);
   const extra = rest.map((addr) => {
     const s = createServer((req, res) => server.emit("request", req, res));
-    s.on("error", () => undefined);   // a missing address (no IPv6, tailnet down) keeps the other listeners
+    s.on("error", () => undefined);   // a missing address (no IPv6, network down) keeps the other listeners
     s.listen(cfg.port, addr);
     return s;
   });
@@ -317,7 +317,7 @@ export function start(cfg: Config = loadConfig()) {
   };
 }
 
-if (import.meta.main) {   // also true when started through a symlinked path (~/work -> /srv/work)
+if (import.meta.main) {   // also true when started through a symlinked path
   const cfg = loadConfig();
   start(cfg);
   console.log(`factory control plane on http://${cfg.host}:${cfg.port} (bound to 127.0.0.1 and ::1, state ${cfg.state})`);

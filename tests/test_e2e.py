@@ -186,6 +186,7 @@ class E2E(unittest.TestCase):
         self.assertEqual(r["reason"], "lease lost during the run")
 
     def test_daily_spend_cap(self):
+        """@relation(SF-CORE-009, scope=function)"""
         self.project("e-cap")
         old = runner.DAILY_USD
         try:

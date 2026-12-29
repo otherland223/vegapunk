@@ -1,15 +1,15 @@
 #!/bin/sh
 # Runs the whole suite with its temporary folders on disk, not in the RAM-backed /tmp, and removes them afterwards.
-# The tests make many temporary state folders; under /tmp they once filled 16 GB of RAM (PHASE4-LOG item 20).
+# The tests make many temporary state folders; under /tmp they once filled 16 GB of RAM.
 # Exits non-zero when a test fails or when fewer than FACTORY_MIN_TESTS tests ran (default 360), so an empty run never passes.
 set -u
 base="${XDG_CACHE_HOME:-$HOME/.cache}/factory-test-tmp"
 run="$base/run-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$run"
 cd "$(dirname "$0")/.." || exit 1
-# The disk floor (8.1) is 30 GB for the live factory. The tests write little, so the suite runs with no floor unless
+# The disk floor is 25 GB for the live factory. The tests write little, so the suite runs with no floor unless
 # FACTORY_DISK_FLOOR is set (bytes). test_hardening sets its own floors.
-# FACTORY_STATE points at a fresh folder in the run folder, so nothing can reach the live ledger (8.3). Each test module
+# FACTORY_STATE points at a fresh folder in the run folder, so nothing can reach the live ledger. Each test module
 # sets its own state before it imports the factory.
 TMPDIR="$run" FACTORY_STATE="$run/state" FACTORY_DISK_FLOOR="${FACTORY_DISK_FLOOR:-0}" python3 -W ignore -m unittest discover -s tests "$@" 2> "$run.log"
 rc=$?

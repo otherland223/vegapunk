@@ -29,7 +29,7 @@ export const SIGNS = ["desk", "shelf", "cabinets", "board", "door", "screen", "c
 export type Sign = (typeof SIGNS)[number] | "";
 export type Study = {
   id: string;             // the name of the study for marks and data-for; never shown
-  code: string;           // "Z16", at most 6 letters
+  code: string;           // "M30", at most 6 letters
   short: string;          // its topic, at most 24 letters, or ""
   title: string;
   state: "wait" | "run" | "rest" | "done" | "ended";   // waits for the owner, an agent works, nothing happens, finished, ended early or replaced
@@ -67,6 +67,9 @@ export type Weight = 500 | 600 | 700;
 export type Type = { size?: number; weight?: Weight; anchor?: "start" | "middle" | "end"; cls?: string };
 // all text goes through here: the test measures it by the numbers that stand on it
 export const text = (x: number, y: number, s: string, o: Type = {}) => `<text x="${n(x)}" y="${n(y)}" font-size="${o.size || 13}" font-weight="${o.weight || 500}"${o.anchor && o.anchor !== "start" ? ` text-anchor="${o.anchor}"` : ""}${o.cls ? ` class="${o.cls}"` : ""}>${esc(s)}</text>`;
+// The colour of a lab, the same in every drawing and on the page: a class that sets --t. A lab that also runs experiments keeps its colour.
+const TONES = ["laba", "labb", "labc", "labd", "labe", "labf"];
+export const tone = (labs: { name: string }[], name: string) => TONES[Math.max(0, [...new Set(labs.map((l) => l.name))].indexOf(name)) % TONES.length];
 export function wrap(s: string, max: number, size = 13, weight: Weight = 500): string[] {   // whole words only; a word that is wider than max stands alone
   const out: string[] = []; for (const w of s.split(/\s+/).filter(Boolean)) { const i = out.length - 1; if (i >= 0 && wide(`${out[i]} ${w}`, size, weight) <= max) out[i] += ` ${w}`; else out.push(w); }
   return out;

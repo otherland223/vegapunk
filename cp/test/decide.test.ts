@@ -53,7 +53,7 @@ test("a round limit: the last objection, the rounds, the proposed fix and the pa
   assert.equal(rounds(m, p).length, 3);
   assert.match(e.lead.join(" "), /asked for changes 3 times.*same part each time: the second calculation.*“The second calculation went backwards\.”/);
   assert.match(e.effect["allow 6 more rounds"], /last 2 rounds cost \$2 each\. Nobody has estimated/);
-  assert.match(e.effect["stop the project"], /^Ends the study without a result\. All records stay\.$/);
+  assert.match(e.effect["stop the project"], /^Ends the project without a result\. All records stay\.$/);
   const h = asked(new Pages([m]));
   assert.ok(h.includes("Proposed fix") && !h.includes("<b>200</b>") && !h.includes(EVIL) && !/Recommended/.test(h) && !/class="go" data-action="answer"/.test(h));
   assert.ok(h.includes(">Allow 6 more rounds</button>") && h.includes(">Stop the project</button>"), "a choice is written as the ledger has it");
@@ -66,7 +66,7 @@ test("a study without planned work: what happened and what is asked in plain wor
   assert.equal(old.e.lead.join(" "), "To pass this stage it still needs your answer about a main number that did not match and the approval of the AI reviewer. No task is planned to get there.");
   assert.ok(!/no work planned/.test(old.h) && old.h.includes('data-choice="queue a lab head round"') && old.h.includes('data-choice="stop the project"') && old.h.includes("The question as the factory wrote it")); assert.match(old.e.effect["stop the project"], /All records stay/);
   const own = one({ question: `${gate} Queue one more?`, happened: gate, blocks: "All of project A1.", effects: { "stop the project": "It ends here." }, recommendation: options[0], reason: "Cheap.", if_nothing: "It stands still." });
-  assert.equal(own.e.title, old.e.title); assert.match(own.e.lead.join(" "), /No task is planned to get there\. It holds up: All of project A1\.$/); assert.equal(own.e.effect["stop the project"], "It ends here."); assert.equal(own.e.nothing, "It stands still.");
+  assert.equal(own.e.title, old.e.title); assert.match(own.e.lead.join(" "), /No task is planned to get there\. Waiting for your answer: All of project A1\.$/); assert.equal(own.e.effect["stop the project"], "It ends here."); assert.equal(own.e.nothing, "It stands still.");
   assert.match(one({ question: "The gate is closed (a new condition; reviewer verdict ACCEPT (x)) and no task is queued. Go on?" }).e.lead[0], /needs the approval of the AI reviewer, and more that is listed below\./); assert.match(one({ question: "Something else" }).e.lead[0], /^It has not passed this stage yet\./);
 });
 test("a study that has used its rounds: the next steps in plain words, the choices stay as the ledger has them", () => {
@@ -76,7 +76,7 @@ test("a study that has used its rounds: the next steps in plain words, the choic
   assert.equal(old.e.title, "A1 has used all 15 rounds of work. Allow more?"); assert.match(lead, /^The lab head wants to go on\. The next round has \d steps: /); assert.ok(!/_|\[|'/.test(lead), lead);
   assert.match(old.e.effect[options[0]], /After 15 more rounds you are asked again/); assert.ok(old.h.includes('data-choice="allow 15 more rounds"') && old.h.includes('data-choice="stop here"') && old.h.includes("The question as the factory wrote it"));
   const own = one({ question: "The owner allowed the held round ['critic'], but the lab head round limit is reached. Allow more rounds?", happened: "The owner allowed the held round ['critic'], but the lab head round limit is reached.", blocks: "The next planned round of A1.", effects: { "stop here": "It stops." } });
-  assert.equal(own.e.title, old.e.title); assert.match(own.e.lead.join(" "), /^You allowed the next round, but the limit is reached\..*It holds up: The next planned round of A1\.$/); assert.equal(own.e.effect["stop here"], "It stops.");
+  assert.equal(own.e.title, old.e.title); assert.match(own.e.lead.join(" "), /^You allowed the next round, but the limit is reached\..*Waiting for your answer: The next planned round of A1\.$/); assert.equal(own.e.effect["stop here"], "It stops.");
 });
 test("a number that was never checked is not one that differs", () => {
   const x = setup(); x.project("labA-a1");
@@ -210,5 +210,5 @@ test("only plain text files inside the folder of a study can be read", () => {
 });
 
 test("a short quote is a sentence that stands alone, without decision codes", () => {
-  assert.equal(gist("D-048: the main number cannot be estimated"), "the main number cannot be estimated"); assert.equal(gist("`x_y` is 3. So it fails in the end here. The report names the wrong data set."), "The report names the wrong data set.");
+  assert.equal(gist("D-123: the main number cannot be estimated"), "the main number cannot be estimated"); assert.equal(gist("`x_y` is 3. So it fails in the end here. The report names the wrong data set."), "The report names the wrong data set.");
 });

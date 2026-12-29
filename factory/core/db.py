@@ -6,13 +6,112 @@ tables through PACK_SCHEMA.
 """
 import json
 import os
+import shutil
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
 DEFAULT_STATE = Path.home() / ".local/share/factory"
 STATE = Path(os.environ.get("FACTORY_STATE", DEFAULT_STATE))
 DB_PATH = STATE / "ledger.sqlite"
+
+
+def in_test_process(main=None):
+    """A test runner or a file in a tests folder is the program. An imported unittest alone does not count."""
+    main = main or sys.modules.get("__main__")
+    name = getattr(getattr(main, "__spec__", None), "name", None) or ""
+    file = getattr(main, "__file__", None) or ""
+    return name.split(".")[0] in ("unittest", "pytest", "tests") or bool(file) and (
+        Path(file).name in ("pytest", "py.test") or Path(file).resolve().parent.name == "tests")
+
+
+def below_test_process():
+    """A program that started this one, at any distance, is a test runner or a test file. For children that were given an
+    environment without the mark; a parent that has ended is not seen."""
+    pid = os.getppid()
+    for _ in range(64):
+        try:
+            argv = [os.fsdecode(a) for a in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")]
+            if "python" in os.path.basename(argv[0]) or os.path.basename(argv[0]) in ("pytest", "py.test"):
+                k = 1
+                while argv[k].startswith("-") and argv[k] not in ("-m", "-c"):   # the interpreter's own options
+                    k += 2 if argv[k] in ("-W", "-X", "--check-hash-based-pycs") else 1
+                name = argv[k + 1] if argv[k] == "-m" else argv[k]
+                if argv[k] == "-m" and name.split(".")[0] in ("unittest", "pytest", "tests") or os.path.basename(name) in ("pytest", "py.test") or (
+                        name.endswith(".py") and Path(os.readlink(f"/proc/{pid}/cwd"), name).resolve().parent.name == "tests"):
+                    return True
+            pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        if pid < 2:
+            return False
+    return False
+
+
+TEST_MARK = "FACTORY_TEST_PROCESS"   # inherited by every child of a test process: it is held to the same rules, whatever program it is
+TEST_STATE = "TEST_STATE"            # a file with this name marks a folder as the state of tests
+FAKE_CLAUDE = b"factory-fake-claude"  # a fake `claude` holds this text in its first 4 kB
+LIVE_TEST = "FACTORY_LIVE_TEST"      # set to 1 by hand: this test may start the real `claude`, which can cost money
+
+
+def is_test(main=None):
+    return bool(os.environ.get(TEST_MARK)) or in_test_process(main) or below_test_process()
+
+
+def refuse_real_state(state, main=None):
+    """The one gate in front of every state folder. A test opens only a folder marked as a test folder, itself or one above it.
+    A new or empty folder gets the mark here; one that holds anything else is somebody's factory. The default folders never count.
+    The incident behind it: a test module without its own FACTORY_STATE imported the factory first, so all later modules wrote
+    into the real ledger and used the real `claude` that is kept there.
+    @relation(SF-CORE-011, scope=function)
+    """
+    if not is_test(main):
+        return
+    s = Path(state).resolve()
+    if s in {(DEFAULT_STATE.parent / n).resolve() for n in ("factory", "factory-sw")}:
+        raise RuntimeError(f"a test process must not use the real state {state}: set FACTORY_STATE to a temporary folder before the first factory import")
+    if any((d / TEST_STATE).is_file() for d in (s, *s.parents)):
+        return
+    if s.exists() and (not s.is_dir() or any(s.iterdir())):
+        raise RuntimeError(f"a test process must not use the state {state}: it is not empty and has no {TEST_STATE} file, so it may be a real factory. "
+                           "Set FACTORY_STATE to a new folder before the first factory import")
+    s.mkdir(parents=True, exist_ok=True)
+    (s / TEST_STATE).write_text("The state of tests. Never put a real factory here.\n")
+
+
+def refuse_real_claude(binary, path=None):
+    """A test starts only a fake `claude`, unless FACTORY_LIVE_TEST=1. `binary` is looked up on `path` like Popen does.
+    @relation(SF-CORE-011, scope=function)
+    """
+    if not is_test() or os.environ.get(LIVE_TEST) == "1":
+        return
+    found = shutil.which(binary, path=path)
+    if not found:
+        return   # nothing can start
+    with open(found, "rb") as f:
+        if FAKE_CLAUDE in f.read(4096):
+            return
+    raise RuntimeError(f"a test process must not start the real claude {found}: put tests/fake_claude first on PATH. "
+                       f"A test that needs a real model runs only with {LIVE_TEST}=1")
+
+
+def _watch_starts(event, args):
+    """Sees every program this test process starts, from the core, a pack or the test itself."""
+    if event != "subprocess.Popen":
+        return
+    exe, argv, _cwd, env = args
+    name = os.fsdecode(exe or (argv if isinstance(argv, (str, bytes, os.PathLike)) else argv[0]))
+    if name == os.environ.get("FACTORY_CLAUDE_BIN") or "claude" in (os.path.basename(name), os.path.basename(os.path.realpath(name))) \
+            or Path(os.path.realpath(name)).parts[-3:-1] == ("claude", "versions"):
+        path = (env if env is not None else os.environ).get("PATH")
+        refuse_real_claude(name, path)
+
+
+refuse_real_state(STATE)
+if is_test():
+    os.environ[TEST_MARK] = "1"
+    sys.addaudithook(_watch_starts)
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -69,8 +168,11 @@ CREATE TRIGGER IF NOT EXISTS verdicts_no_delete BEFORE DELETE ON owner_verdicts
 
 def connect(path=None, readonly=False):
     """A ledger connection. readonly=True opens the file with mode=ro and runs no schema statement,
-    for readers such as `factory view` and the control plane."""
+    for readers such as `factory view` and the control plane.
+    @relation(SF-CORE-008, scope=function)
+    """
     p = Path(path or DB_PATH)
+    refuse_real_state(p.parent)
     if readonly:
         con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=30, isolation_level=None)
         con.row_factory = sqlite3.Row
@@ -91,7 +193,7 @@ def connect(path=None, readonly=False):
                         ("records", (("writer", "TEXT"),)),
                         ("decisions", (("writer", "TEXT"), ("task", "INTEGER"), ("record", "INTEGER"),
                                        ("run", "TEXT"), ("source", "TEXT"), ("request", "TEXT"))),
-                        # Phase 6: the signed statement behind an owner verdict
+                        # the signed statement behind an owner verdict
                         ("owner_verdicts", (("statement", "TEXT"), ("signature", "TEXT"), ("signer", "TEXT"), ("statement_sha", "TEXT"),
                                             ("test_key", "INTEGER"), ("trust_root", "TEXT"), ("key_type", "TEXT")))):
         have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
@@ -101,7 +203,7 @@ def connect(path=None, readonly=False):
     con.executescript(INTEGRITY)
     numbers_value_nullable(con)
     have = {r[1] for r in con.execute("PRAGMA table_info(data_access)")}
-    for col in ("script_sha", "task_type"):   # Phase 6: which script and task a confirm mount was for
+    for col in ("script_sha", "task_type"):   # which script and task a confirm mount was for
         if col not in have:
             con.execute(f"ALTER TABLE data_access ADD COLUMN {col} TEXT")
     con.executescript(CONFIRM)
@@ -110,7 +212,7 @@ def connect(path=None, readonly=False):
         con.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('ledger_id', ?)", (secrets.token_hex(16),))
     if not con.execute("SELECT 1 FROM meta WHERE key='paused_outcome_since'").fetchone():   # written once: older pauses are stored as failed
         con.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('paused_outcome_since', ?)", (repr(time.time()),))
-    if "split_final_at" not in {r[1] for r in con.execute("PRAGMA table_info(datasets)")}:   # ledgers from before Phase 3
+    if "split_final_at" not in {r[1] for r in con.execute("PRAGMA table_info(datasets)")}:   # older ledgers
         con.execute("ALTER TABLE datasets ADD COLUMN split_final_at REAL")
     return con
 
@@ -196,7 +298,7 @@ CREATE TRIGGER IF NOT EXISTS resolutions_no_delete BEFORE DELETE ON forecast_res
 """
 
 
-# Phase 6, confirmatory integrity: ledger identity, freeze history, holdout locks, signed owner verdicts.
+# Confirmatory integrity: ledger identity, freeze history, holdout locks, signed owner verdicts.
 CONFIRM = """
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS meta_no_update BEFORE UPDATE ON meta BEGIN SELECT RAISE(ABORT, 'ledger meta is written once'); END;

@@ -1,0 +1,21 @@
+[Unit]
+Description=Software factory pilot (factory core + software pack, one worker per project while work is queued)
+Documentation=https://github.com/otherland223/vegapunk/blob/main/docs/SOFTWARE.md
+StartLimitIntervalSec=1h
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# absolute paths: the software factory has its own ledger, never the research one
+Environment=FACTORY_PACK=software
+Environment=FACTORY_STATE=%h/.local/share/factory-sw
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=DISABLE_AUTOUPDATER=1
+WorkingDirectory=%h
+ExecStart=%h/.local/bin/factory-sw pilot --writer factory-sw-pilot.service --source factory-sw-pilot.service
+SuccessExitStatus=2 4
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target

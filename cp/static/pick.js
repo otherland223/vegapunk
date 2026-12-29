@@ -4,7 +4,7 @@
 (() => {
   const frame = document.querySelector("[data-frame]"); if (!frame) return;
   const side = frame.querySelector("[data-side]"), body = side.querySelector("[data-side-body]"), first = frame.dataset.first;
-  const phone = matchMedia("(max-width:1000px)"), drafts = new Map(); let chosen = side.dataset.id, turn = 0, timer = 0, coming = null;
+  const phone = matchMedia("(max-width:1000px)"), drafts = new Map(); let chosen = side.dataset.id, turn = 0, timer = 0, coming = null, from = null;
   const views = [...frame.querySelectorAll("[data-view]")], view = () => views.find((v) => !v.hidden);
   const seen = (a) => a.getClientRects().length > 0 && a.tabIndex >= 0, all = () => [...view().querySelectorAll("a[data-study]")].filter(seen), at = (id) => all().find((a) => a.dataset.study === id);
   const code = (id) => [...document.querySelectorAll("a[data-study]")].find((a) => a.dataset.study === id)?.dataset.code || id.replace(/^level:/, "");
@@ -42,26 +42,38 @@
   }
   // from the choice until its text is there, the side still shows the study before: nothing in it can be pressed, and no older reading may land in it
   function hold(on) { body.inert = on; side.classList.toggle("wait", on); body.turn = (body.turn || 0) + 1; }
+  // on a phone the side comes up as a dialog: the page behind it takes no key and no click until it is closed
+  function sheet(on) {
+    side.classList.toggle("up", on); side.toggleAttribute("aria-modal", on); if (on) { side.setAttribute("role", "dialog"); side.setAttribute("aria-modal", "true"); } else side.removeAttribute("role");
+    for (let e = side; e !== document.body; e = e.parentElement) for (const x of e.parentElement.children) if (x !== e && x.id !== "toast") x.inert = on;
+  }
+  phone.addEventListener("change", () => sheet(false));
   function choose(id, how, wait = 0) {
-    if (phone.matches && how !== "back") side.classList.add("up");
+    if (phone.matches && how !== "back") sheet(true);
     if (id === chosen) { if (how !== "back") address("replace"); return coming || Promise.resolve(true); }
     chosen = id; side.dataset.id = id; turn++; hold(true); mark(); if (how !== "back") address(how); clearTimeout(timer);
     return (coming = new Promise((ok) => { timer = setTimeout(() => fill(id).then((x) => { if (x) coming = null; ok(x); }), wait); }));
   }
   const into = () => (body.querySelector(".ask[tabindex]") || side).focus({ preventScroll: true });
-  const down = () => { side.classList.remove("up"); at(chosen)?.focus({ preventScroll: true }); };
+  const down = () => { sheet(false); const a = from?.isConnected && from.dataset.study === chosen ? from : at(chosen); a?.focus({ preventScroll: true }); };
+
+  // the pointer on a project, or on a lab, lights the same project up in the drawing and in every list
+  document.addEventListener("pointerover", (e) => {
+    const a = e.target.closest?.("a[data-study]"), lab = e.target.closest?.("[data-lab]"), ids = a ? [a.dataset.study] : lab ? lab.dataset.lab.split(" ") : [];
+    for (const x of document.querySelectorAll("a[data-study]")) x.classList.toggle("hov", ids.includes(x.dataset.study));
+  });
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-shut]")) return down();
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
     const v = e.target.closest("a[data-v]"), a = e.target.closest("a[data-study]");
-    if (v) { e.preventDefault(); side.classList.remove("up"); if (v.dataset.v !== view().dataset.view) { show(v.dataset.v); address("push"); } return; }
-    if (!a) return;
+    if (v) { e.preventDefault(); sheet(false); if (v.dataset.v !== view().dataset.view) { show(v.dataset.v); address("push"); } return; }
+    if (!a || a.hasAttribute("data-open")) return;   // a result opens its own page
     e.preventDefault();
     const same = a.dataset.study === chosen, inside = side.contains(a), key = e.detail === 0;   // a click by Enter has no detail
     if (same && key && !inside) return into();
-    if (!inside) at(a.dataset.study)?.focus({ preventScroll: true });
-    choose(a.dataset.study, "push").then((ok) => { if (ok && inside) into(); });
+    if (!inside) { from = a; a.focus({ preventScroll: true }); }
+    choose(a.dataset.study, "push").then((ok) => { if (ok && (inside || phone.matches)) into(); });
   });
   document.addEventListener("keydown", (e) => {
     const t = document.activeElement; if (e.key === "Enter" && e.repeat && t?.closest("[data-frame]")) return e.preventDefault();   // a key held down gives no answer
@@ -76,7 +88,7 @@
     const xs = all(), i = xs.indexOf(t), a = xs[(i + step + xs.length) % xs.length]; if (!a || i < 0) return;
     e.preventDefault(); a.focus({ preventScroll: !a.closest("[data-long]") }); if (!phone.matches) choose(a.dataset.study, "replace", 120);
   });
-  addEventListener("popstate", (e) => { const q = new URLSearchParams(location.search), s = e.state; show(s?.view || q.get("view") || first); side.classList.remove("up"); if (s?.id !== undefined) choose(s.id, "back"); });
+  addEventListener("popstate", (e) => { const q = new URLSearchParams(location.search), s = e.state; show(s?.view || q.get("view") || first); sheet(false); if (s?.id !== undefined) choose(s.id, "back"); });
   document.addEventListener("cp:swapped", mark);   // app.js put a new drawing in the place of the old one
   const old = location.hash.slice(1), a = old && [...document.querySelectorAll("a[data-study]")].find((x) => x.dataset.code === old);   // links from before had the study behind the #
   mark(); history.replaceState({ id: chosen, view: view().dataset.view }, ""); if (a) choose(a.dataset.study, "replace");

@@ -1,0 +1,30 @@
+{
+  "handoff": "One card.",
+  "hips": [],
+  "not_verified": [],
+  "cards": [
+    {
+      "id": "S42",
+      "title": "Tool Shelf",
+      "summary": "A small web service that lends the tools of a neighbourhood workshop.",
+      "users": [
+        "the person at the workshop desk"
+      ],
+      "goals": [
+        "Lend a tool and see which tools are lent",
+        "Never lend the same tool twice"
+      ],
+      "non_goals": [
+        "user accounts",
+        "reminders",
+        "a web page"
+      ],
+      "constraints": [
+        "No borrower data in the log",
+        "No dependencies outside Node"
+      ],
+      "share": "full",
+      "file": "cards/S42.md"
+    }
+  ]
+}

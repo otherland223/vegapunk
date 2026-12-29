@@ -1,4 +1,4 @@
-"""Read-only views for the control plane (D-019): `factory view overview|points|project <id> --json`.
+"""Read-only views for the control plane: `factory view overview|points|project <id> --json`.
 
 The control plane reads plain tables itself and takes computed data (gates, states, owner points,
 pack sections) from here. CONTRACT changes when a field changes its meaning. Nothing here writes:

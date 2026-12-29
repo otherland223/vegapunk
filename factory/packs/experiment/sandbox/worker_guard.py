@@ -1,4 +1,4 @@
-"""Inside the trial sandbox: the PreToolUse hook of a restricted cell (the main study, worker access factor).
+"""Inside the trial sandbox: the PreToolUse hook of a app-only cell (worker_access of a design).
 
 Claude Code runs it before every tool call, with the hook input as JSON on stdin. The input has `agent_id` only when
 the call comes from a subagent (a worker); the main agent (the orchestrator) is never limited.
@@ -16,7 +16,7 @@ For a worker:
 - Any error while checking a worker call: denied (fail closed).
 
 Every call is logged as one JSON line to /run/factory/guard.jsonl (best effort). The harness copies the log into the
-trial folder and checks it: a restricted trial whose workers used file tools but whose log has no worker entry is
+trial folder and checks it: a app-only trial whose workers used file tools but whose log has no worker entry is
 an infra trial (the hook did not run).
 """
 import json
@@ -31,7 +31,7 @@ LOG = "/run/factory/guard.jsonl"
 PATH_TOOLS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path",
               "NotebookEdit": "notebook_path"}
 SEARCH_TOOLS = ("Grep", "Glob")
-MARK = "factory guard (restricted cell)"
+MARK = "factory guard (app-only cell)"
 NESTED = ["/usr/bin/bwrap", "--die-with-parent", "--unshare-pid", "--ro-bind", "/usr", "/usr",
           "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin",
           "--ro-bind-try", "/etc/ssl", "/etc/ssl", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",

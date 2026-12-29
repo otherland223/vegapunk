@@ -1,4 +1,4 @@
-"""Owner signatures (Phase 6): signed statements behind the confirmatory owner checkpoints.
+"""Owner signatures: signed statements behind the confirmatory owner checkpoints.
 
 `factory sign` builds one statement (canonical JSON with fixed fields), shows it, asks the owner to type
 the first 8 hex of its sha256, writes it to STATE/signatures/<project>/<n>.json and signs that file with
@@ -7,7 +7,7 @@ signature verifies against the trust root with plain `ssh-keygen -Y verify`, and
 own fields: the newest verified statement by its signed time decides. Its bound hashes must equal the
 values recomputed now. The ledger columns next to it (verdict, created) count for nothing.
 
-What this holds against (docs/factory/PHASE6-PLAN.md, 6.0): agents and sandbox scripts cannot sign. A
+What this holds against (threat model: docs/OPERATIONS.md, Known limits): agents and sandbox scripts cannot sign. A
 same-user builder cannot make a signature that verifies against the owner's public key, but can edit this
 code and a user-owned trust root. Third parties check the statements in the report appendix themselves.
 """

@@ -1,4 +1,4 @@
-// Control plane steps 3 and 4 (D-019 pass criteria and the server adjudication): login, own host name, CSRF,
+// Control plane steps 3 and 4 (pass criteria and review fixes): login, own host name, CSRF,
 // read path, live updates without lost changes, inert agent text, the spec page without actions, writes through
 // the CLI with request ids, second clicks, refusals in the journal, task buttons, stop during a view error,
 // terminal-only refusals, the pilot. Run: node --test cp/test/server.test.ts (factory repo root). Fake claude, no cost.
@@ -17,9 +17,10 @@ const PORT = 17000 + Math.floor(Math.random() * 2000);
 const HOST = `factory.localhost:${PORT}`;
 const ORIGIN = `http://${HOST}`;
 process.env.FACTORY_STATE = join(TMP, "state");
+process.env.FACTORY_TEST_PROCESS = "1";   // the core refuses a real state folder and a real claude
 process.env.FACTORY_CP_CONFIG = join(TMP, "cpconf");
 process.env.FACTORY_CP_PORT = String(PORT);
-process.env.FACTORY_BIN = join(ROOT, "bin-factory");
+process.env.FACTORY_BIN = join(ROOT, "bin", "factory");
 process.env.FACTORY_SPEC = join(TMP, "spec.html");
 process.env.FACTORY_CP_VIEWS = join(ROOT, "cp", "test");   // the example views, a good one and a bad one
 process.env.PATH = `${join(ROOT, "tests", "fake_claude")}:${process.env.PATH}`;
@@ -136,7 +137,7 @@ test("the drawing and its picture need a session, and the picture has no title a
   assert.ok(x.headers["content-security-policy"]!.includes("font-src 'self' data:") && x.body.includes("url(data:font/woff2;base64,") && !x.body.includes("/static/")); assert.ok(!String(r.headers["content-security-policy"]).includes("font-src"));
   const night = (await raw("GET", "/factory.svg?theme=dark&view=plain-view", H())).body; assert.ok(night.includes('data-theme="dark"') && !x.body.includes('data-theme="dark"'));
   for (const p of ["tokens.css", "draw.css", "style.css", "theme.js"]) assert.equal((await raw("GET", `/static/${p}`, { Host: HOST })).status, 200, p);   // the login page needs them
-  const font = await raw("GET", "/static/fonts/schibsted-grotesk-wght.woff2", { Host: HOST }); assert.equal(font.headers["content-type"], "font/woff2");
+  const font = await raw("GET", "/static/fonts/space-grotesk-wght.woff2", { Host: HOST }); assert.equal(font.headers["content-type"], "font/woff2");
   const other = (path: string, c: string) => raw("GET", path, { ...H(), Cookie: `${H().Cookie || ""}; ${c}` }), kept = await other("/", "cp_view=plain-view; cp_tabs=plain-view.bad-view"), odd = await other("/", "cp_view=%3Cscript%3E; cp_tabs=%3Cscript%3E");
   assert.match(kept.body, /data-first="plain-view"/); assert.match(kept.body, /Bad example is left out/); assert.ok(!/data-v="bad-view"/.test(kept.body) && kept.body.includes('data-v="questions"')); assert.ok(odd.status === 200 && !odd.body.includes("cript%3E"), "a choice that is no view falls back");
   const cat = (await other("/views", "cp_view=plain-view")).body; assert.match(cat, /data-use="plain-view" aria-pressed="true"/); assert.ok(cat.includes('data-shot="/frag/shot/plain-view"') && !cat.includes("<svg viewBox") && /Left out[^]*Bad example/.test(cat), "the page draws no preview itself and names what is left out");
@@ -310,7 +311,7 @@ test("stop works while the view is broken, other writes wait", async () => {
 test("a fake run appears on the page without a reload of the server", async () => {
   py(`from factory.core import db\nc = db.connect()\nc.execute("UPDATE tasks SET status='cancelled' WHERE project='w-proj' AND status IN ('queued','ready','failed','hold','quarantine')")
 c.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('w-proj','critic','0-question','{}',?)", (time.time(),))`);
-  spawn(join(ROOT, "bin-factory"), ["work", "--max", "1", "--project", "w-proj"], { env: { ...process.env, FAKE_SCENARIO: "critic_ok" }, stdio: "ignore" });
+  spawn(join(ROOT, "bin", "factory"), ["work", "--max", "1", "--project", "w-proj"], { env: { ...process.env, FAKE_SCENARIO: "critic_ok" }, stdio: "ignore" });
   let id = ""; const written = () => (id = py(`from factory.core import db\nr = db.connect().execute("SELECT u.id FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project='w-proj' ORDER BY u.started DESC LIMIT 1").fetchone()\nprint(r[0] if r else "")`).trim());
   await when(written, "the run starts"); await when(async () => (await raw("GET", "/frag/project/w-proj/more", H())).body.includes(id), "the run on the page");
   // the run page shows agent-written tool targets as inert text
@@ -320,6 +321,20 @@ c.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('w-pro
   writeFileSync(canary, readFileSync(canary, "utf8") + JSON.stringify({ tool: "Read", target: "<script>alert(2)</script>", decision: "allow" }) + "\n");
   const page = (await raw("GET", `/run/${runId}`, H())).body;
   assert.ok(!page.includes("<script>alert(2)</script>") && page.includes("&lt;script&gt;alert(2)"));
+});
+
+test("without settings the command is the one of this repository, and no specification is no error", () => {
+  const keep = { bin: process.env.FACTORY_BIN, spec: process.env.FACTORY_SPEC };
+  delete process.env.FACTORY_BIN;
+  delete process.env.FACTORY_SPEC;
+  const c = loadConfig();
+  Object.assign(process.env, { FACTORY_BIN: keep.bin, FACTORY_SPEC: keep.spec });
+  assert.equal(c.factoryBin, join(ROOT, "bin", "factory"));
+  assert.equal(c.spec, "");
+  const before = srv.pages.main.cfg.spec;
+  srv.pages.main.cfg.spec = "";
+  assert.match(srv.pages.spec(), /No specification is set/);
+  srv.pages.main.cfg.spec = before;
 });
 
 test("pilot: a second one is refused, a broken binary is an error and the server lives", async () => {
@@ -426,7 +441,7 @@ test("the server starts through a symlinked path", async () => {
   assert.match(out, /control plane on http:\/\/factory\.localhost/);
 });
 
-test("the page script uses nothing that plain http on the tailnet lacks", async () => {
+test("the page script uses nothing that plain http in a private network lacks", async () => {
   // crypto.randomUUID, crypto.subtle and navigator.clipboard exist only on https and localhost
   const { readFileSync: read } = await import("node:fs");
   for (const f of ["app.js", "pick.js", "theme.js"]) {

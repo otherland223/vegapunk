@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-ne-"))
+(TMP / "TEST_STATE").touch()   # its folders are states of tests, also those that a test fills before it opens the ledger
 os.environ["FACTORY_STATE"] = str(TMP / "state")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -118,7 +119,7 @@ class Compare(unittest.TestCase):
         self.assertEqual(tags, {"a": "mismatch", "b": "not re-derived"})
 
 
-# ---------- review fixes M1 to M8 ----------
+# ---------- run check, claims and send back ----------
 ENV = {"lock_sha": "l", "python": "p", "bwrap": "b"}
 REP = {"returncode": 0, "stdout": "", "stderr": "", "seconds": 1.0, "ckpt_files_at_start": 0}
 
@@ -263,8 +264,7 @@ class Project(unittest.TestCase):
     def interpret_problems(self, pid, refs):
         task = {"type": "interpret", "input": "{}", "id": 0, "stage": "6-claims"}
         out = {"claims": [{"id": "C1", "number_refs": refs, "evidence_class": "DATA"}]}
-        fake = mock.Mock(stdout="")
-        with mock.patch("factory.core.runner.git", return_value=fake):
+        with mock.patch("factory.core.sandbox.git_text", return_value=""):
             p = pack.check_output(self.con, self.proj(pid), task, out, str(TMP))
         return [x for x in p if "not estimable" in x]
 
@@ -295,7 +295,7 @@ class Project(unittest.TestCase):
         ev = [json.loads(r[0]) for r in self.con.execute("SELECT body FROM events WHERE project=? AND kind='confirm_run_failed'", (pid,))]
         self.assertEqual([(e["run"], e["error_class"]) for e in ev], [("rc1", "NotEstimablePrimary")])
         with mock.patch.dict(os.environ, {"FACTORY_RUN_ID": "rc2"}), self.assertRaisesRegex(Exception, "older runner"):
-            pack._confirm_run({k: v for k, v in ctx.items() if k != "primary"}, str(TMP), "run_script")   # M1, before any mount
+            pack._confirm_run({k: v for k, v in ctx.items() if k != "primary"}, str(TMP), "run_script")   # fail closed, before any mount
 
 
 class Report(unittest.TestCase):

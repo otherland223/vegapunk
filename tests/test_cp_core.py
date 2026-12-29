@@ -1,4 +1,4 @@
-"""Phase 2b steps 1 and 2 (D-019): Python safety, traceability and the view contract for the control plane.
+"""Python safety, traceability and the view contract for the control plane.
 
 Run: python3 -m unittest tests.test_cp_core  (from the repo root)
 """
@@ -146,7 +146,7 @@ class CPCore(unittest.TestCase):
             r = self.asked("c-end", action, options)
             for choice in options + ["other: go on"]:
                 res = owner_actions.answer(self.con, pack, r, choice, "owner:web", "test")
-                self.assertEqual(res["status"], "refused", (action, choice)); self.assertIn("the study is reported", res["why"])
+                self.assertEqual(res["status"], "refused", (action, choice)); self.assertIn("the project is reported", res["why"])
         t = self.con.execute("SELECT id FROM tasks WHERE project='c-end' LIMIT 1").fetchone()[0]
         self.assertEqual(owner_actions.task(self.con, t, "requeue", "r", "owner:web", "test")["status"], "refused")
         self.assertEqual(self.open_tasks("c-end"), 0)
@@ -287,7 +287,7 @@ class CPCore(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             ro.execute("INSERT INTO events(kind, created) VALUES('x', 0)")
 
-    # ---------- adjudication fixes (docs/review/factory-cp-core/ADJUDICATION.md) ----------
+    # ---------- names, answers and statuses ----------
     def web(self, argv):
         os.environ["FACTORY_CHANNEL"] = "web"
         try:

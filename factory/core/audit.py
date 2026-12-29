@@ -85,7 +85,7 @@ def trigger_meta(con, findings):
 
 
 def control_plane_findings(con):
-    """Control-plane writes (D-019): each one has its line in the request journal, no web request names a
+    """Control-plane writes: each one has its line in the request journal, no web request names a
     terminal-only action, and each answered point has a decision with its record id."""
     from . import db
     out = []

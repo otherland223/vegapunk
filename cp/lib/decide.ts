@@ -46,7 +46,7 @@ export function clean(s: unknown): string {   // the first sentence without name
   return "";
 }
 
-// ---------- reviews that asked for changes, since the study came to this stage or was last accepted there ----------
+// ---------- reviews that asked for changes, since the project came to this stage or was last accepted there ----------
 export type Round = { run: string; created: number; finding: any; findings: any[]; handoff: string };
 export function rounds(m: Model, p: Pick<Proj, "id" | "stage">): Round[] {
   const from = m.one("SELECT COALESCE(MAX(created), 0) AS t FROM events WHERE project=? AND kind='advanced' AND json_valid(body) AND json_extract(body,'$.to')=?", p.id, p.stage).t;
@@ -96,7 +96,7 @@ export const figureText = (v: number) => (Number.isInteger(v) ? num(v) : String(
 export const CHECKED = { matched: "Matched by a second calculation", differed: "A second calculation gave another value", mixed: "A second calculation gave another value first, a later one matched", unchecked: "Not checked by a second calculation" };
 
 // ---------- the case ----------
-const STOPS = "Ends the study without a result. All records stay.";
+const STOPS = "Ends the project without a result. All records stay.";
 // what a closed gate still needs (gate_status in the factory's gates.py), in plain words; "" for what is not known here
 function lacks(s: string): string {
   if (/^reviewer verdict ACCEPT/.test(s)) return "the approval of the AI reviewer"; if (/^a passing green_check/.test(s)) return "a check in which every key number matches";
@@ -130,27 +130,27 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
     const k = check(m, p.id, action.slice(16)), none = k && k.state === "unchecked";
     out.title = none ? `The main number of ${code} was never checked. Go on without that?` : `The main number of ${code} did not pass its second calculation. Go on?`;
     out.lead.push(!k ? "The ledger does not say what the second calculation gave." : k.state !== "unchecked" ? `The analysis says ${k.value === null ? "nothing" : figureText(k.value)}, the second calculation ${figureText(k.second!)}.${k.state === "mixed" ? " An earlier second calculation gave another value." : ""}` : "The second calculation gave no value for it, so nothing was compared. The factory calls this “differs”.");
-    set(/^carry/, "The study goes on. The report marks the number, and no claim may rest on it."); set(/^stop/, STOPS); whole();
+    set(/^carry/, "The project goes on. The report marks the number, and no claim may rest on it."); set(/^stop/, STOPS); whole();
   } else if (action.startsWith("infra_stop:")) {
     const seen = m.all("SELECT body FROM records WHERE project=? AND kind='interaction_point' AND json_valid(body) AND json_extract(body,'$.action')=? AND json_extract(body,'$.answer')='resume'", c.project, action).length;
     const wait = m.all("SELECT u.cost_usd FROM tasks t JOIN runs u ON u.task=t.id WHERE t.project=? AND t.type='trial' AND u.outcome='passed' AND u.cost_usd IS NOT NULL AND json_valid(t.input) AND json_extract(t.input,'$.design_id')=?", c.project, b.design_id || ""), left = p?.design?.id === b.design_id ? p?.design?.open || 0 : 0;
     const mean = wait.length ? wait.reduce((a, r) => a + r.cost_usd, 0) / wait.length : 0, runs = listed(m, c), rate = q.match(/in (\d+) trial runs \((\d+)%, stop above (\d+)%\)/);
     out.title = `Test runs of ${code} failed for technical reasons. Go on?`;
-    out.lead.push(rate ? `${num(Number(b.infra_failures) || 0)} of ${rate[1]} runs in one group failed. The study pauses above ${rate[3]}%.` : `${plural(Number(b.infra_failures) || 0, "run")} in one group failed.`);
+    out.lead.push(rate ? `${num(Number(b.infra_failures) || 0)} of ${rate[1]} runs in one group failed. The project pauses above ${rate[3]}%.` : `${plural(Number(b.infra_failures) || 0, "run")} in one group failed.`);
     out.lead.push(`${seen ? `You resumed it ${seen === 1 ? "once" : `${num(seen)} times`} before, and it failed again. ` : ""}The ledger does not say whether the cause is fixed.`);
     out.folds.push(...runs);
-    set(/^resume/, `${left ? `The ${plural(left, "waiting run")} go on` : "The study goes on"}, without a check that the cause is gone. ${left && mean ? `About ${dollars(left * mean)}, guessed from ${plural(wait.length, "past run")}.` : NO_PRICE}`);
+    set(/^resume/, `${left ? `The ${plural(left, "waiting run")} go on` : "The project goes on"}, without a check that the cause is gone. ${left && mean ? `About ${dollars(left * mean)}, guessed from ${plural(wait.length, "past run")}.` : NO_PRICE}`);
     set(/^stop/, `Cancels ${left ? `the ${plural(left, "waiting run")}` : "the waiting runs"} of this plan. Finished results stay.`); whole();
   } else if (action.startsWith("spend_stop:")) {
     out.title = `${code} has reached its spending limit. Raise it?`;
     const x = q.match(/has spent ([\d.]+) USD, at or over its ceiling of ([\d.]+) USD/); if (x) out.lead.push(`It has spent $${x[1]} of $${x[2]}.`);
-    set(/^resume/, "The study goes on until it has spent the new ceiling. Then you are asked again."); set(/^stop/, "Cancels the waiting runs of this plan. Finished results stay."); whole();
+    set(/^resume/, "The project goes on until it has spent the new ceiling. Then you are asked again."); set(/^stop/, "Cancels the waiting runs of this plan. Finished results stay."); whole();
   } else if (action === "lab_head_wait") {
     const plan: string[] = Array.isArray(b.planned_tasks) ? b.planned_tasks.filter((x: unknown) => typeof x === "string") : [];
     out.title = `The lab head of ${code} asks how to go on${at ? ` at ${at}` : ""}`; out.full = true; out.lead = [q];
     set(/^continue/, `${plan.length ? `Queues: ${plan.map(taskWord).join(", ")}.` : "The lab head plans the next step again and reads your note."} ${NO_PRICE}`);
     set(/^send back to design/i, `One change of the plan with your note, then analysis again. ${NO_PRICE}`);
-    set(/^stop/, "Nothing more is planned. The study stays where it is, and nothing is deleted.");
+    set(/^stop/, "Nothing more is planned. The project stays where it is, and nothing is deleted.");
     const go = opts.find((o) => o.startsWith("continue"));
     out.hint = go ? `The text can name more choices than the buttons. To pick one, write it in the note and press “${cap(go)}”.` : "";
   } else if (action.startsWith("idle:")) {   // lifecycle.py: the work of the stage is done, its gate is closed and nothing is queued
@@ -162,9 +162,9 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
     const used = raw.match(/\((\d+) lab head/)![1], plan: string[] = (Array.isArray(b.planned_tasks) ? b.planned_tasks : []).filter((x: unknown) => typeof x === "string"), more = opts.map((o) => o.match(/^allow (\d+)/)?.[1]).find(Boolean), steps = [...new Set(plan.map(taskWord))];
     out.title = `${code} has used all ${used} rounds of work. Allow more?`;
     out.lead.push(`${/owner allowed/.test(text(b.happened)) ? "You allowed the next round, but the limit is reached." : "The lab head wants to go on."}${steps.length ? ` The next round has ${plural(steps.length, "step")}: ${steps.join("; ")}.` : ""}`);
-    set(/^allow/, `The next round runs now.${more ? ` After ${more} more rounds you are asked again.` : ""} ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "The next round does not run, and you are then asked whether to plan another one or to end the study. All records stay."); whole();
+    set(/^allow/, `The next round runs now.${more ? ` After ${more} more rounds you are asked again.` : ""} ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "The next round does not run, and you are then asked whether to plan another one or to end the project. All records stay."); whole();
   } else if (action === "round_limit") {
-    out.lead.push(q); set(/^allow/, `The work goes on. ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "Nothing more is queued. The study stays where it is."); out.full = true;
+    out.lead.push(q); set(/^allow/, `The work goes on. ${NO_PRICE}`); set(/^stop the project/, STOPS); set(/^stop here/, "Nothing more is queued. The project stays where it is."); out.full = true;
   } else if (/^Task \d+ \(/.test(q)) {
     const w = q.match(/^Task \d+ \((\w+)\) is (?:on )?(\w+): ([^]*)$/);
     out.title = `${code} is stuck: ${w ? taskWord(w[1]) : "a task"}`; out.lead.push(w ? broke({ reason: w[3], failure_class: "" }) : ""); whole();
@@ -174,7 +174,7 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   }
   // a question that carries its own explanation (core/points.py in the factory) speaks for itself; an older one is explained from the rules above
   const own = b.effects && typeof b.effects === "object" ? b.effects : {}, happened = text(b.happened);
-  if (happened && (action.startsWith("idle:") || out.title.endsWith("rounds of work. Allow more?"))) { if (text(b.blocks)) out.lead.push(`It holds up: ${text(b.blocks)}`); } else if (happened) { const rest = q.startsWith(happened) ? q.slice(happened.length).trim() : ""; out.title = rest || out.title; out.lead = [happened, text(b.blocks) && `It holds up: ${text(b.blocks)}`]; out.full = false; out.folds = out.folds.filter((x) => x.key !== "q"); }
+  if (happened && (action.startsWith("idle:") || out.title.endsWith("rounds of work. Allow more?"))) { if (text(b.blocks)) out.lead.push(`Waiting for your answer: ${text(b.blocks)}`); } else if (happened) { const rest = q.startsWith(happened) ? q.slice(happened.length).trim() : ""; out.title = rest || out.title; out.lead = [happened, text(b.blocks) && `Waiting for your answer: ${text(b.blocks)}`]; out.full = false; out.folds = out.folds.filter((x) => x.key !== "q"); }
   for (const o of opts) out.effect[o] = (action.startsWith("spend_stop:") && /^resume/.test(o) ? "" : text(own[o])) || out.effect[o] || "";   // an older spending question still says "write it in the note": the field took its place
   out.lead = out.lead.filter(Boolean);
   return out;

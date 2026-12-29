@@ -1,5 +1,7 @@
 #!/usr/bin/python3 -I
-"""Fake pinned `claude` for experiment pack trials (no model calls, no cost).
+"""factory-fake-claude (the core lets tests start only a file with this mark).
+
+Fake pinned `claude` for experiment pack trials (no model calls, no cost).
 
 It runs inside the trial sandbox like the real binary: it reads the prompt on stdin, makes Messages requests to
 ANTHROPIC_BASE_URL (the in-sandbox forwarder to the host proxy, which talks to the tests' fake upstream), and prints
@@ -134,7 +136,7 @@ if sc in ("subagent",):
     st, su = request(m=sub_model, eff=None)
     assistant(su, parent="tu1")
     assistant({"input_tokens": 5, "output_tokens": 5}, parent="tu1")
-if sc == "handover":   # two parallel Agent calls with prompts, subagent turns, and their tool results (Z09)
+if sc == "handover":   # two parallel Agent calls with prompts, subagent turns, and their tool results
     assistant({"input_tokens": 3, "output_tokens": 2}, content=[
         {"type": "tool_use", "id": "tuA", "name": "Agent", "input": {"description": "stage 1", "subagent_type": "general-purpose",
                                                                       "prompt": '{"goal": "write app/stage1.py"}'}},

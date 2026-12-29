@@ -1,4 +1,4 @@
-"""Test owner key for the Phase 6 tests (a helper, not a test module).
+"""Test owner key for the confirmatory tests (a helper, not a test module).
 
 A throwaway ed25519 key made with `ssh-keygen -q -N "" -f <tmpdir>/key`, the test trust root inside the
 state dir, FACTORY_TEST=1 and the test ledger marker. The trust root constants point at temp files here,

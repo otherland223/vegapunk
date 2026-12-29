@@ -15,9 +15,17 @@ UNFINISHED = ("queued", "ready", "running", "hold", "quarantine")
 
 
 def tick(con, pack):
+    """@relation(SF-CORE-002, scope=function)"""
     from .runner import STOP
     if STOP.exists():
         return
+    if hasattr(pack, "sweep"):   # pack housekeeping before spawn and advance (software pack: the HIP judge panel)
+        try:
+            pack.sweep(con)
+        except Exception as e:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            db.event(con, "tick_error", None, error=f"sweep: {type(e).__name__}: {e}"[:300])
     for lab in con.execute("SELECT * FROM projects WHERE kind='lab' AND status='active'").fetchall():
         try:
             spawn_ready(con, pack, lab)
@@ -76,8 +84,9 @@ def spawn(con, pack, lab, card, mode, reason, writer="runner", source=None):
     new_repo(repo, {f"cards/{card}.md": str(card_file)} if card_file.exists() else None)
     now = time.time()
     body = json.loads(src["body"])
+    first = getattr(pack, "FIRST_STAGE", "0-question")
     con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, kind, card, created) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (pid, lab["pack"], lab["lab"], f"{card}: {body.get('question', '')[:80]}", "0-question", mode, str(repo),
+                (pid, lab["pack"], lab["lab"], f"{card}: {body.get('question') or body.get('title', '')}"[:90], first, mode, str(repo),
                  "project", card, now))
     lab_charter = con.execute("SELECT body FROM records WHERE project=? AND kind='charter' ORDER BY id DESC LIMIT 1", (lab["id"],)).fetchone()
     charter = (json.loads(lab_charter["body"])["text"] if lab_charter else "") + f"\n\n## Project card {card}\n" + json.dumps(body, indent=2)
@@ -85,20 +94,25 @@ def spawn(con, pack, lab, card, mode, reason, writer="runner", source=None):
     if conds:   # design questions the stage 0 review left for later: the stage 3 critic must see them closed
         charter += "\n\n## Conditions carried from the lab (the analysis plan must close each)\n" + "\n".join(f"- {c}" for c in conds)
     con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
-                (pid, "charter", "0-question", json.dumps({"text": charter, "from_lab": lab["id"], "card": card}), "runner", now))
+                (pid, "charter", first, json.dumps({"text": charter, "from_lab": lab["id"], "card": card}), "runner", now))
     cur = con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES(?,?,?,?,?,?,?)",
-                      (pid, "card", "0-question", src["body"], src["run"], "runner", now))
+                      (pid, "card", first, src["body"], src["run"], "runner", now))
     con.execute("INSERT INTO edges(src, dst, kind) VALUES(?,?,?)", (src["id"], cur.lastrowid, "spawned_from"))
     db.event(con, "spawned", pid, lab=lab["id"], card=card, mode=mode, reason=reason, source_record=src["id"], writer=writer,
              shortlist_record=source, card_file_missing=not card_file.exists())
-    if hasattr(pack, "on_spawn"):   # Phase 6: a confirmatory project lists the lab's reads on its data (stage 0 checkpoint)
+    if hasattr(pack, "on_spawn"):   # a confirmatory project lists the lab's reads on its data (stage 0 checkpoint)
         pack.on_spawn(con, lab, pid, card, mode)
-    queue_plan(con, pack, pid, "0-question", mode, now + 0.001)
+    queue_plan(con, pack, pid, first, mode, now + 0.001)
     return pid
 
 
 def queue_plan(con, pack, pid, stage, mode, created=None):
-    plan = pack.stage_plan(stage, mode)
+    if hasattr(pack, "stage_plan_for"):   # a pack may plan from the ledger (and queue the tasks itself: None)
+        plan = pack.stage_plan_for(con, pid, stage, mode)
+        if plan is None:
+            return []
+    else:
+        plan = pack.stage_plan(stage, mode)
     for i, t in enumerate(plan):
         inp = pack.stage_input(stage, t) if hasattr(pack, "stage_input") else {}
         con.execute("INSERT INTO tasks(project, type, stage, input, created_by, created) VALUES(?,?,?,?,?,?)",
@@ -137,10 +151,13 @@ def step(con, pack, pid):
         elif not points.deciding(con, pack, pid) and not signature_asked(con, pid, g):
             # Nothing queued, the gate is closed and no open question decides how it goes on: ask, whatever was asked before. A study
             # never stands still in silence, and it never has a second question that would buy the same round again.
+            # Asked again at the same stage: the first answer did not open the gate, so now only the owner decides, never the judge panel.
+            again = con.execute("SELECT 1 FROM events WHERE project=? AND kind='idle' AND body LIKE ? AND created>=?",
+                                (pid, f'%"stage": "{p["stage"]}"%', gates.stage_entered(con, pid, p["stage"]))).fetchone()
             db.event(con, "idle", pid, stage=p["stage"], missing=g["missing"])
             if pack.stage_plan(p["stage"], p["mode"]):
                 points.add(con, pid, p["stage"], {
-                    "type": "decision", "blocking": False, "raised_by": "runner", "action": f"idle:{p['stage']}",
+                    "type": "decision", "blocking": False, "raised_by": "runner", "action": f"idle:{p['stage']}", **({"owner_only": True} if again else {}),
                     "short": f"{p['title']}: no work planned at {p['stage']}", "default": "queue a lab head round",
                     **points.memo(f"The gate is closed ({'; '.join(g['missing'])}) and no task is queued.",
                                   "Queue one more lab head round, or stop the project?", f"All of project {pid}: it has no work left to do.",

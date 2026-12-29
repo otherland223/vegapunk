@@ -122,7 +122,7 @@
   }
 
   // ---------- owner actions ----------
-  // crypto.randomUUID exists only on https and localhost; the page is also used over plain http on the tailnet
+  // crypto.randomUUID exists only on https and localhost; the page is also used over plain http in a private network
   function uuid() {
     const b = crypto.getRandomValues(new Uint8Array(16));
     b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
@@ -189,7 +189,8 @@
       const r = await fetch("/api/action", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Factory-CP": "1" }, body });
       const d = await r.json(), ok = done = d.status === "applied", why = d.why || (d.out && (d.out.why || (d.status === "no effect" ? d.out.effect.replace(/^REFUSED: /, "") : ""))) || "";
       if (ok) { answers++; if (note) note.value = ""; await part(host); }   // first the next question, then the word "Saved"
-      if (ok && action === "start") say(d.out.queued + " runs are queued. " + (d.out.running ? "The study runs now." : d.out.busy ? "The factory is already running and takes them next." : "But it did not start: " + d.out.why + "."), d.out.running || d.out.busy ? "ok" : "bad");
+      if (d.status === "demo") say("This is the demo. Your answer is not saved.", "ok");
+      else if (ok && action === "start") say(d.out.queued + " runs are queued. " + (d.out.running ? "The study runs now." : d.out.busy ? "The factory is already running and takes them next." : "But it did not start: " + d.out.why + "."), d.out.running || d.out.busy ? "ok" : "bad");
       else if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? (b.hasAttribute("data-auto") ? " It goes on by itself within ten minutes." : " It goes on when you start the factory.") : "")), "ok");
       else say((WORD[d.status] || "Not accepted").replace(/[.]$/, why ? "" : ".") + (why ? ": " + why : d.status === "already" ? "" : ": the factory gave no reason. The request is in requests.jsonl"), "bad");
       if (ok && action === "stop") document.querySelector(".stopbox")?.closest("details")?.removeAttribute("open");
@@ -210,7 +211,7 @@
     const b = ev.target.closest("button[data-use],button[data-fav]"); if (!b) return;
     const all = (k) => [...document.querySelectorAll("button[data-" + k + "]")], on = (x) => x.getAttribute("aria-pressed") === "true", keep = (k, v) => (document.cookie = k + "=" + v + "; Path=/; SameSite=Strict; Max-Age=31536000");
     if (b.dataset.use) for (const x of all("use")) x.setAttribute("aria-pressed", x === b);
-    else if (!on(b) && all("fav").filter(on).length >= 5) return say("Home has room for 5 tabs. Take one away first.", "bad");
+    else if (!on(b) && all("fav").filter(on).length >= 5) return say("The overview has room for 5 tabs. Take one away first.", "bad");
     else b.setAttribute("aria-pressed", !on(b));
     const first = all("use").find(on)?.dataset.use || "";
     for (const x of all("fav")) { x.disabled = x.dataset.fav === first; if (x.disabled) x.setAttribute("aria-pressed", true); }

@@ -13,7 +13,7 @@ const own = (x: Study, pitch: number) => Math.max(pitch, wide(x.code, 12, 700) +
 const cell = (x: Study, pitch: number) => own(x, pitch) + (isLive(x) ? MAST : 0);
 function plot(lab: Lab, xs: Study[], more: boolean, pitch: number, broad: number): Plot {
   const w = xs.reduce((a, x) => a + cell(x, pitch), 0), word = longest(lab.name.split(" "), 13, 700), note = more ? "goes on" : [lab.note, xs.length ? "" : "no study", lab.busy ? "looks for ideas" : ""].filter(Boolean).join(", "), name = wrap(lab.name, Math.max(w + 6, word, broad), 13, 700);
-  return { lab, xs, more, name, note, w: Math.max(w, longest(name, 13, 700), wide(note, 12)) };
+  return { lab, xs, more, name, note, w: Math.max(w, longest(name, 13, 700) + 3, wide(note, 12) + 3) };
 }
 const gutterOf = (stages: Lab["stages"]) => longest(stages.flatMap((q) => wrap(q.name, 92, ONE)), ONE, 600) + 12;
 // fill streets from left to right; null: more streets than allowed

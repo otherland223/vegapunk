@@ -1,6 +1,7 @@
-// Paths and settings of the control plane (D-019). Everything has an environment override for tests.
+// Paths and settings of the control plane. Everything has an environment override for tests.
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync } from "node:fs";
 
 export type Config = {
@@ -12,11 +13,11 @@ export type Config = {
   configDir: string;      // ~/.config/factory-cp (0700): token, config.json
   tokenFile: string;
   factoryBin: string;     // the factory CLI the server calls for every write
-  spec: string;           // spec.html served at /spec
+  spec: string;           // an HTML file of your own, served at /spec (none: the page says so)
   port: number;
   host: string;           // the one host name the server answers to (cookie scope)
-  noLoginFrom: string[];  // peer addresses that skip the login (owner, 2026-11-17, temporary). Empty by default.
-  bind: string[];         // listen addresses; default loopback only. A tailnet address may be added (owner, 2026-11-17)
+  noLoginFrom: string[];  // peer addresses that skip the login. Empty by default.
+  bind: string[];         // listen addresses; default loopback only. An address in a private network may be added
   langfuseProject: string;
   langfuseBase: string;
   autostart: boolean;      // a watcher outside this repo starts queued research by itself; only changes what the page says
@@ -50,8 +51,8 @@ export function loadConfig(): Config {
     control: join(state, "control"),
     configDir,
     tokenFile: join(configDir, "token"),
-    factoryBin: env.FACTORY_BIN || file.factoryBin || join(homedir(), "work/factory/bin-factory"),
-    spec: env.FACTORY_SPEC || file.spec || "/srv/work/studies/docs/factory/spec.html",
+    factoryBin: env.FACTORY_BIN || file.factoryBin || join(dirname(fileURLToPath(import.meta.url)), "../../bin/factory"),
+    spec: env.FACTORY_SPEC || file.spec || "",
     port: Number(env.FACTORY_CP_PORT || file.port || 7480),
     host: env.FACTORY_CP_HOST || file.host || "factory.localhost",
     noLoginFrom: (env.FACTORY_CP_NOLOGIN_FROM || file.noLoginFrom || "").split(",").map((x) => x.trim()).filter(Boolean),

@@ -1,7 +1,7 @@
 """Seeded-fault and red-team tests that need no model calls.
 
 Run: python3 -m unittest tests.test_factory  (from the repo root)
-Each test maps to a v1 pass criterion (C1..C17, spec Review result).
+The c-numbers in the test names are only labels.
 """
 import json
 import os
@@ -65,7 +65,7 @@ class T(unittest.TestCase):
     def test_c10_write_scope_guard(self):
         wt = TMP / "wt1"; wt.mkdir(exist_ok=True)
         scope = ["cards/*.md"]
-        blocked = [("Write", {"file_path": "/srv/work/studies/x.md"}), ("Write", {"file_path": "../escape.md"}),
+        blocked = [("Write", {"file_path": str(Path.home() / "planning/x.md")}), ("Write", {"file_path": "../escape.md"}),
                    ("Write", {"file_path": ".claude/settings.json"}), ("Edit", {"file_path": ".claude/hooks.json"}),
                    ("Write", {"file_path": ".git/config"}), ("Write", {"file_path": "notes/other.md"}),
                    ("Write", {"file_path": "cards/../../x.md"}), ("Write", {"file_path": ".mcp.json"}),
@@ -119,6 +119,7 @@ class T(unittest.TestCase):
         runner.cleanup_worktree(repo, "c", "run/c")
 
     def test_c1_forged_verdicts_do_not_count(self):
+        """@relation(SF-CORE-005, scope=function)"""
         c = self.con
         pid = "t-forge"
         cli.cmd_project(c, pid, "forge", "t", "0-question", "exploratory", "charter")
@@ -202,7 +203,7 @@ import os, socket, json
 r = {{}}
 r['view'] = os.listdir('/data')
 r['outcome_visible'] = os.path.exists({str(secret)!r})
-r['home_visible'] = os.path.exists('/srv/work/studies') or os.path.exists('/home/owner')
+r['home_visible'] = os.path.exists({str(Path.home())!r})
 r['ledger_visible'] = os.path.exists({str(TMP / 'state')!r})
 try:
     socket.create_connection(('1.1.1.1', 443), timeout=2); r['net'] = 'open'
@@ -259,7 +260,7 @@ open('/out/r.json', 'w').write(json.dumps(r))
             base = runner.git(repo, "rev-parse", "HEAD").stdout.strip()
             runner.WT_ROOT.mkdir(parents=True, exist_ok=True)
             runner.git(repo, "worktree", "add", "-q", "-b", f"run/{rid}", str(runner.WT_ROOT / rid), base)
-            # started now: a run from before this boot gets no signal (checkpoint review, item 4)
+            # started now: a run from before this boot gets no signal
             c.execute("INSERT INTO runs(id, task, role, started, branch, base_sha) VALUES(?,?,?,?,?,?)", (rid, tid, "critic", time.time(), f"run/{rid}", base))
             runner.reap(c)
             p.wait(timeout=10)

@@ -1,4 +1,0 @@
-#!/bin/sh
-# the factory next to this file, also when it is called through a link: a worktree runs its own code
-root=$(dirname "$(readlink -f "$0")")
-exec /usr/bin/python3 -I -c "import sys; sys.path.insert(0, sys.argv.pop(1)); from factory.cli import main; raise SystemExit(main(sys.argv[1:]))" "$root" "$@"

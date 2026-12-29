@@ -1,4 +1,4 @@
-"""Factory harness for confirmatory scripts. It runs inside the sandbox as /job/script.py (Phase 6, 6.3).
+"""Factory harness for confirmatory scripts. It runs inside the sandbox as /job/script.py.
 
 The analyst's analysis/main.py has `analyse(data_dir) -> dict` with every key number and a boolean
 `decision`. analysis/simulate.py has `generate(out_dir, seed, scenario)` for the scenarios "planned" and

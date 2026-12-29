@@ -22,6 +22,9 @@ On a phone the lines run down, as on the map inside a train, and the red trunk g
 - With many studies the questions shrink to code and waiting time.
 - On a phone, 60 studies make a long page.
 - Labs with many different lists of stages each need their own small map. More than about four such lists do not fit well.
+- The limit: when a lab with six or seven stages, such as a software lab, needs a small map beside the others, the names of its stations can touch or be cut
+  from about 25 studies on, first in windows below about 1,200 pixels. With 45 studies and more, codes can also lie on each other.
+  Labs that share their stages are not affected. Take another view for such a factory, for example the exchange.
 - Cost, data sets and spending are not shown.
 
 ## Files

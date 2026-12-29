@@ -1,4 +1,4 @@
-"""Phase 2 pass criteria (BUILD-PLAN-v2.1) and the Phase 2 adjudication fixes: the data path.
+"""Criteria and the Phase 2 adjudication fixes: the data path.
 
 A fake dataset is fetched, hashed and split by unit for the whole dataset. An analysis mount shows
 only the exploration part. At least 10 read attempts on the confirmation part fail, including
@@ -26,7 +26,7 @@ TABLE = "pid\tage\tchoice\n" + "".join(f"p{i:03d}\t{20 + i % 40}\t{i % 2}\n" for
 TABLE_A = "caseid,score\n" + "".join(f"{i},{i % 7}\n" for i in range(1, 81))
 TABLE_B = "caseid\ttask\n" + "".join(f"{i}.0\tt{i % 3}\n" for i in range(1, 81))
 TABLE_BOM = "\ufeffpid,x\n" + "".join(f"q{i},{i}\n" for i in range(60))
-README = "Toy toy deposit. One row per person and task. pid is the person id.\n"
+README = "Toy table. One row per person and task. pid is the person id.\n"
 DATA_TXT = "id\tv1\tv2\n" + "".join(f"{i}\t{i}\t{i}\n" for i in range(30))   # a table hidden as .txt
 ORIGINAL = b"STATA-ORIGINAL-BYTES" * 10
 
@@ -271,6 +271,17 @@ class P2(unittest.TestCase):
                                 capture_output=True, text=True, env=env).returncode
             self.assertEqual(rc, 2, u)
 
+    def test_a_slow_name_server_blocks_the_fetch(self):
+        """The lookup has no time limit of its own, and a hook that runs out of time does not block: the guard must decide first."""
+        code = ("import socket, sys, time, importlib.util as u; socket.getaddrinfo = lambda *a, **k: time.sleep(60); "
+                f"s = u.spec_from_file_location('guard', {str(runner.GUARD)!r}); g = u.module_from_spec(s); s.loader.exec_module(g); "
+                "g.check_webfetch('https://example.org/x')")
+        start = time.time()
+        p = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        self.assertIn("within 3 seconds", p.stderr)
+        self.assertLess(time.time() - start, 8)
+
     def test_tables_inside_archives_fail_the_split(self):
         self.project("d-arc")
         r = self.fetch_split("d-arc", spec(record="doi:10.0/ARCTAB", ds_id="arctab"), units("arctab", "caseid", outcomes=("score",)))
@@ -331,10 +342,10 @@ class P2(unittest.TestCase):
             ("WebFetch", {"url": "https://dataverse.harvard.edu/api/access/datafile/1234567"}),
             ("WebFetch", {"url": "https://dataverse.harvard.edu/api//access//datafile/1234567"}),
             ("WebFetch", {"url": "https://dataverse.harvard.edu/api/%61ccess/datafile/1234567"}),
-            ("WebFetch", {"url": "https://dataverse.harvard.edu/api/access/dataset/:persistentId/?persistentId=doi:10.7910/DVN/EXAMPLE"}),
-            ("WebFetch", {"url": "https://dataverse.harvard.edu/api/datasets/export?exporter=ddi&persistentId=doi:10.7910/DVN/EXAMPLE"}),
+            ("WebFetch", {"url": "https://dataverse.harvard.edu/api/access/dataset/:persistentId/?persistentId=doi:10.7910/DVN/TESTAA"}),
+            ("WebFetch", {"url": "https://dataverse.harvard.edu/api/datasets/export?exporter=ddi&persistentId=doi:10.7910/DVN/TESTAA"}),
             ("WebFetch", {"url": "https://zenodo.org/records/123/files/data.csv?download=1"}),
-            ("WebFetch", {"url": "https://raw.githubusercontent.com/x/y/main/toy deposit.tab#frag"}),
+            ("WebFetch", {"url": "https://raw.githubusercontent.com/x/y/main/table.tab#frag"}),
             ("WebFetch", {"url": "https://figshare.com/ndownloader/files/1"}),
             ("WebFetch", {"url": "http://2130706433/"}), ("WebFetch", {"url": "http://127.0.0.1.nip.io/"}),
             ("Bash", {"command": f"cat {confirm}"}),
@@ -353,7 +364,7 @@ class P2(unittest.TestCase):
         self.project("d-strlic")
         self.assertEqual(self.fetch("d-strlic", spec(record="doi:10.0/STRLIC", ds_id="strlic"))["outcome"], "passed")   # a plain string licence
         self.project("d-apache")
-        self.assertEqual(self.fetch("d-apache", spec(record="doi:10.0/APACHE", ds_id="apache", licence="Apache-2.0"))["outcome"], "passed")   # D-031
+        self.assertEqual(self.fetch("d-apache", spec(record="doi:10.0/APACHE", ds_id="apache", licence="Apache-2.0"))["outcome"], "passed")
         self.project("d-mit")
         r = self.fetch("d-mit", spec(record="doi:10.0/MIT", ds_id="mit"))
         self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))   # MIT stays off the list
@@ -361,7 +372,7 @@ class P2(unittest.TestCase):
         row = lambda pid, ds: (Path(self.con.execute("SELECT repo FROM projects WHERE id=?", (pid,)).fetchone()["repo"])
                                / f"data/catalogue/{ds}.md").read_text()
         self.assertIn("| Commercial use (licence) | yes |", row("d-apache", "apache"))
-        self.assertIn("Licence conditions (D-031)", row("d-apache", "apache"))
+        self.assertIn("Licence conditions", row("d-apache", "apache"))
         self.assertNotIn("Licence conditions", row("d-strlic", "strlic"))
         self.project("d-apname")
         self.assertEqual(self.fetch("d-apname", spec(record="doi:10.0/APNAME", ds_id="apname", licence="Apache License 2.0"))["outcome"], "passed")   # Dataverse name form
@@ -370,8 +381,8 @@ class P2(unittest.TestCase):
         self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "check"))   # a bare cc-by names no version
         self.project("d-ncd")
         r = self.fetch("d-ncd", spec(record="doi:10.0/NC", ds_id="ncd", licence="CC-BY-NC-4.0"))
-        self.assertEqual(r["outcome"], "passed", r["reason"])   # D-032
-        self.assertIn("| Research only (D-032) | yes", row("d-ncd", "ncd"))
+        self.assertEqual(r["outcome"], "passed", r["reason"])
+        self.assertIn("| Research only | yes", row("d-ncd", "ncd"))
         self.assertIn("| Commercial use (licence) | no |", row("d-ncd", "ncd"))
         repo_nc = Path(self.con.execute("SELECT repo FROM projects WHERE id='d-ncd'").fetchone()["repo"])
         self.assertTrue(json.loads((repo_nc / "data/catalogue/ncd.json").read_text())["research_only"])   # the flag travels in the record
@@ -415,14 +426,15 @@ class P2(unittest.TestCase):
         with self.assertRaisesRegex(data.DataError, "unpacks to"):
             data.fetch({"id": "exc2", "host": "dataverse", "record": "doi:10.0/TWOZIP"}, dict(small, size_exceptions={name: {"size_cap": 10 ** 6}}), tempfile.mkdtemp(dir=TMP))
 
-    def test_the_live_exception_is_exactly_the_one_the_owner_allowed(self):
-        self.assertEqual(sorted(pack.DATA_POLICY["size_exceptions"]), ["figshare-10000040"])
-        for r, v, cap in (("10.6084/m9.figshare.10000040.v2", "2", 20), ("10.6084/m9.figshare.10000040", "3", 20),
-                          ("10.26180/10000019.v4", "4", 4), ("10.6084/m9.figshare.100000401", "2", 4)):
-            self.assertEqual(data.size_policy(pack.DATA_POLICY, "figshare", r, v)[0]["size_cap"], cap * 1024 ** 3, r)
+    def test_an_exception_counts_for_exactly_its_record(self):
+        self.assertEqual(pack.DATA_POLICY["size_exceptions"], {})   # none unless the owner names a file in FACTORY_SIZE_EXCEPTIONS
+        policy = dict(pack.DATA_POLICY, size_exceptions={"figshare-10000001": {"size_cap": 20 * 1024 ** 3}})
+        for r, v, cap in (("10.6084/m9.figshare.10000001.v2", "2", 20), ("10.6084/m9.figshare.10000001", "3", 20),
+                          ("10.12345/20000002.v4", "4", 4), ("10.6084/m9.figshare.100000011", "2", 4)):
+            self.assertEqual(data.size_policy(policy, "figshare", r, v)[0]["size_cap"], cap * 1024 ** 3, r)
 
     def test_unpacked_size_has_the_policy_cap(self):
-        # D-033: the 4 GB cap applies to the download and to the unpacked archive
+        # the 4 GB cap applies to the download and to the unpacked archive
         self.assertEqual(pack.DATA_POLICY["size_cap"], 4 * 1024 ** 3)
         z = TMP / "big.zip"; z.write_bytes(zip_with("inner/a.txt", "x" * 5000))
         with self.assertRaisesRegex(data.DataError, "unpacks to"):
@@ -475,7 +487,7 @@ class P2(unittest.TestCase):
 
     def test_data_plan_checks(self):
         self.project("d-plan")
-        for bad, why in ((spec(ds_id="bad-human", new_human_data=True), "D-018"), (spec(ds_id="figs", host="other"), "no fetch adapter"),
+        for bad, why in ((spec(ds_id="bad-human", new_human_data=True), "out of scope"), (spec(ds_id="figs", host="other"), "no fetch adapter"),
                          (spec(ds_id="Bad Id"), "lowercase slug")):
             os.environ["FAKE_DATASET"] = json.dumps(bad)
             r = self.run_one("d-plan", "data_plan", "data_plan_ok")

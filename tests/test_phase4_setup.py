@@ -1,9 +1,10 @@
-"""Phase 4 setup (Phase 3 adjudication rows 11, 12, 24): the pilot subsample, the DDI codebook without
+"""The pilot subsample, the DDI codebook without
 statistics, the environment built before the first lease.
 Run: python3 -m unittest tests.test_phase4_setup  (from the repo root)
 """
-import json, os, sys, tempfile, unittest
+import json, os, re, sys, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p4s-"))
 os.environ["FACTORY_STATE"] = str(TMP / "state")
@@ -54,6 +55,29 @@ class Setup4(unittest.TestCase):
         info = analysis.ensure_env(lock)
         self.assertTrue(Path(info["venv"], "bin", "python").exists())
         self.assertEqual(analysis.ensure_env(lock), info)   # built once
+
+    def test_a_missing_python_or_uv_is_named(self):
+        """A machine without the pinned Python gets one line with the version and the command, no traceback."""
+        from factory import cli
+        from factory.core import analysis
+        lock = TMP / "missing.lock"; lock.write_text("# not built yet\n")
+        with mock.patch.object(analysis, "PYTHON_PIN", "3.14.999"), self.assertRaises(SystemExit) as e:
+            cli.built_env(lock)
+        for part in ("pinned Python 3.14.999 not available", "uv python install 3.14.999"):
+            self.assertIn(part, str(e.exception.code))
+        with mock.patch.dict(os.environ, PATH=str(TMP / "nothing")), self.assertRaises(SystemExit) as e:
+            cli.built_env(lock)
+        self.assertIn("needs `uv`", str(e.exception.code))
+
+    def test_the_folders_of_uv_reach_the_runner_and_the_web_pilot(self):
+        """uv may keep its Pythons and its cache elsewhere (UV_PYTHON_INSTALL_DIR, UV_CACHE_DIR): every process must look there."""
+        from factory.core import runner
+        with mock.patch.dict(os.environ, UV_PYTHON_INSTALL_DIR="/x/py", UV_CACHE_DIR="/x/cache"):
+            env = runner.agent_env()
+        self.assertEqual((env.get("UV_PYTHON_INSTALL_DIR"), env.get("UV_CACHE_DIR")), ("/x/py", "/x/cache"))
+        ts = (Path(__file__).resolve().parents[1] / "cp/lib/factory.ts").read_text()
+        listed = re.findall(r'"([^"]+)"', re.search(r"const ENV_ALLOW = \[(.*?)\];", ts, re.S)[1])
+        self.assertEqual(set(listed) | {"FACTORY_TEST_PROCESS"}, runner.ENV_ALLOW)   # two copies of one list; the page passes every FACTORY_ value
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Experiment pack v1 (studies docs/factory/EXPERIMENT-PACK-PLAN.md): pass tests 1 to 13 with a fake pinned claude
+"""The experiment pack with a fake pinned claude
 (tests/fake_trial/claude) and a fake model API on loopback. No real trial, no model call, no cost, no credential.
 Run: python3 -m unittest tests.test_experiment (from the repo root, with FACTORY_STATE and TMPDIR set by run_suite.sh).
 """
@@ -73,8 +73,17 @@ def deep(d, upd):
     return d
 
 
+def grid():
+    """Six cells that use every harness setting: a small, a large and no compaction limit, alone and with subagents."""
+    return [{"id": f"{size}-{'team' if sub else 'solo'}", "model": xd.SONNET, "effort": "high", "autocompact": ac, "subagents": sub,
+             "subagent_model": xd.SONNET if sub else None,
+             "env": {**({"CLAUDE_CODE_SUBAGENT_MODEL": xd.SONNET} if sub else {}), **({"DISABLE_COMPACT": "1"} if ac == "off" else {})}}
+            for size, ac in (("small", 100000), ("large", 150000), ("never", "off")) for sub in (False, True)]
+
+
 def spec(did, scenario="edit", cells=None, n=1, cell_env=None, **upd):
-    s = xd.c1_template(did, pilot=True, binary=str(FAKE_BIN), version="2.1.318")
+    s = xd.example_template(did, pilot=True, binary=str(FAKE_BIN), version="2.1.318")
+    s["cells"] = grid()
     s["register_row"] = "TEST-ROW"
     s["taskgen"].update(n=n, size=SIZE)
     s["limits"]["wall_s"] = 60
@@ -129,9 +138,9 @@ class Base(unittest.TestCase):
 
 
 class SmallRun(Base):
-    """D-053: an unsigned pilot design with a spend stop of at most 20 USD may be scheduled with small=True."""
+    """An unsigned pilot design with a spend stop of at most 20 USD may be scheduled with small=True."""
     def _spec(self, did, stop=10.0, pilot=True):
-        s = spec(did, cells=["ac-100k-sub-off"])
+        s = spec(did, cells=["small-solo"])
         s["stop"]["spend_usd"] = stop
         s["pilot"] = pilot
         return s
@@ -290,7 +299,7 @@ class StartDesign(Base):
 
     def test_refusals_change_nothing(self):
         did, sha = self.main_design("sd-no")
-        self.assertIn("small test", self.go(did, sha)["why"])   # a pilot design has its own rule (D-053)
+        self.assertIn("small test", self.go(did, sha)["why"])   # a pilot design has its own rule
         with self.as_main(sha):
             for kw, word in (({"confirm": "yes"}, "type"), ({"limit": 51}, "1 to 50"), ({"limit": 0}, "1 to 50"), ({"writer": "claude-session"}, "no owner writer")):
                 self.assertIn(word, self.go(did, sha, **kw)["why"])
@@ -331,7 +340,7 @@ class StartDesign(Base):
 
 
 class P1Signature(Base):
-    def _queue(self, did, sha, cell="ac-100k-sub-off", **over):
+    def _queue(self, did, sha, cell="small-solo", **over):
         d = json.loads((Path(self.proj()["repo"]) / xp.design_path(did)).read_text())
         c = next(x for x in d["cells"] if x["id"] == cell)
         inp = {"design_id": did, "design_sha": sha, "task_id": d["tasks"][0]["id"], "cell_id": cell, "order_index": 0,
@@ -347,7 +356,7 @@ class P1Signature(Base):
         return r
 
     def test_unsigned_refused(self):
-        did, sha = self.ready(spec("p1-unsigned", cells=["ac-100k-sub-off"]), sign=False)
+        did, sha = self.ready(spec("p1-unsigned", cells=["small-solo"]), sign=False)
         with self.assertRaises(SystemExit):
             xp.schedule(self.con, self.PID, did)
         r = self._reason(self._queue(did, sha))
@@ -356,14 +365,14 @@ class P1Signature(Base):
         self.assertIsNone(self.con.execute("SELECT 1 FROM records WHERE run=? AND kind='trial'", (r["id"],)).fetchone())
 
     def test_unreviewed_refused(self):
-        did, sha = xp.add_design(self.con, self.PID, spec("p1-noreview", cells=["ac-100k-sub-off"]))
+        did, sha = xp.add_design(self.con, self.PID, spec("p1-noreview", cells=["small-solo"]))
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE type='design_review' AND project=? AND status='queued'", (self.PID,))
         self.sign(did, sha)
         r = self._reason(self._queue(did, sha))
         self.assertIn("no passed critic review", r["reason"])
 
     def test_changed_design_refused(self):
-        did, sha = self.ready(spec("p1-changed", cells=["ac-100k-sub-off"]))
+        did, sha = self.ready(spec("p1-changed", cells=["small-solo"]))
         repo = Path(self.proj()["repo"])
         f = repo / xp.design_path(did)
         f.write_text(f.read_text().replace('"max_turns": 200', '"max_turns": 201'))
@@ -375,7 +384,7 @@ class P1Signature(Base):
         self.assertIn("changed since this trial was queued", r["reason"])
 
     def test_version_and_model_mismatch_refused(self):
-        did, sha = self.ready(spec("p1-version", cells=["ac-100k-sub-off"]))
+        did, sha = self.ready(spec("p1-version", cells=["small-solo"]))
         os.environ["FAKE_TRIAL_VERSION"] = "2.1.399 (Claude Code)"
         try:
             r = self._reason(self._queue(did, sha))
@@ -383,12 +392,12 @@ class P1Signature(Base):
             del os.environ["FAKE_TRIAL_VERSION"]
         self.assertEqual(r["failure_class"], "policy")
         self.assertIn("2.1.399", r["reason"])
-        self.assertIn("pass 4 must run again", r["reason"])
+        self.assertIn("needs its compaction checked again", r["reason"])
         r = self._reason(self._queue(did, sha, model="claude-opus-5-5"))
         self.assertIn("model ids", r["reason"])
 
     def test_changed_harness_refused(self):
-        did, sha = self.ready(spec("p1-harness", cells=["ac-100k-sub-off"]))
+        did, sha = self.ready(spec("p1-harness", cells=["small-solo"]))
         orig = xd.harness_sha
         xd.harness_sha = lambda: "f" * 64   # grading or proxy code changed after the design was built
         try:
@@ -410,7 +419,7 @@ class P2P3ProxyIsolation(Base):
         (cls.other / "canary.txt").write_text("canary-other-trial")
         probe = [str(db.DB_PATH), str(db.STATE), str(xp.EXP_ROOT), str(Path.home() / ".claude"), str(cls.other / "canary.txt"),
                  str(xp.EXPORTS), str(xp.EXP_ROOT / cls.PID / "tasksets"), "/work/../../" + str(cls.other), "/work/TASK.md"]
-        cls.did, cls.sha, cls.ids = cls("test_p3_isolation").trials(spec("p23-probe", "probe", cells=["ac-100k-sub-off"],
+        cls.did, cls.sha, cls.ids = cls("test_p3_isolation").trials(spec("p23-probe", "probe", cells=["small-solo"],
                                                           cell_env={"FAKE_PROBE": json.dumps(probe)}))
         cls.trun = cls.con.execute("SELECT * FROM runs WHERE task=?", (cls.ids[0],)).fetchone()
         tdir = xp.EXP_ROOT / cls.PID / "trials" / cls.did / cls.trun["id"]
@@ -524,27 +533,27 @@ class P2P3ProxyIsolation(Base):
 
 class P4P5P6Trials(Base):
     def test_p4_compaction_recorded_with_fill(self):
-        did, sha, ids = self.trials(spec("p4-compact", "compact", cells=["ac-100k-sub-off", "ac-180k-sub-off", "ac-off-sub-off"]))
+        did, sha, ids = self.trials(spec("p4-compact", "compact", cells=["small-solo", "large-solo", "never-solo"]))
         recs = {}
         for rows in self.runs_of(ids):
             r = rows[-1]
             self.assertEqual(r["outcome"], "passed", r["reason"])
             t = self.record(r["id"])
             recs[t["cell_id"]] = t
-        self.assertEqual(recs["ac-100k-sub-off"]["compactions"][0]["pre_tokens"], 100000)
-        self.assertEqual(recs["ac-100k-sub-off"]["compactions"][0]["fill_pct"], 50.0)
-        self.assertEqual(recs["ac-180k-sub-off"]["compactions"][0]["fill_pct"], 90.0)
-        self.assertEqual(recs["ac-off-sub-off"]["n_compactions"], 0)
-        a = harness.claude_args({"model": "m", "effort": "high", "autocompact": 100000, "subagents": False}, xd.c1_template()["limits"])
+        self.assertEqual(recs["small-solo"]["compactions"][0]["pre_tokens"], 100000)
+        self.assertEqual(recs["small-solo"]["compactions"][0]["fill_pct"], 50.0)
+        self.assertEqual(recs["large-solo"]["compactions"][0]["fill_pct"], 75.0)
+        self.assertEqual(recs["never-solo"]["n_compactions"], 0)
+        a = harness.claude_args({"model": "m", "effort": "high", "autocompact": 100000, "subagents": False}, xd.example_template()["limits"])
         self.assertEqual(a[a.index("--autocompact") + 1], "100000")
         self.assertNotIn("--autocompact", harness.claude_args({"model": "m", "effort": "high", "autocompact": "off", "subagents": False},
-                                                              xd.c1_template()["limits"]))
-        self.assertEqual(xd.c1_template()["cells"][4]["env"]["DISABLE_COMPACT"], "1")
+                                                              xd.example_template()["limits"]))
+        self.assertEqual(xd.example_template()["cells"][0]["env"]["DISABLE_COMPACT"], "1")
         self.assertEqual(harness.BASE_ENV["CLAUDE_CODE_DISABLE_1M_CONTEXT"], "1")   # the 200K window, not 1M
 
     def test_window_pinned_and_cell_env_cannot_move_it(self):
         # a request over the design's window makes the trial infra (here a 1000 token window, the fake sends 1150)
-        did, sha = self.ready(spec("win-over", "edit", cells=["ac-off-sub-off"], window_tokens=1000))
+        did, sha = self.ready(spec("win-over", "edit", cells=["never-solo"], window_tokens=1000))
         tid = xp.schedule(self.con, self.PID, did)[0]
         self.work(1)
         r = self.con.execute("SELECT * FROM runs WHERE task=?", (tid,)).fetchone()
@@ -554,7 +563,7 @@ class P4P5P6Trials(Base):
         self.con.execute("UPDATE projects SET status='active' WHERE id=?", (self.PID,))
         # a cell env that sets the window override, a base variable or an ANTHROPIC_* variable is refused
         for k in ("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_DISABLE_1M_CONTEXT", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "HOME"):
-            s = xd.c1_template("c1-env", binary="/b", version="2.1.318")
+            s = xd.example_template("ex-env", binary="/b", version="2.1.318")
             s.update(register_row="R")
             s["cells"][0]["env"] = {k: "1"}
             self.assertTrue(any("which the harness owns" in p for p in xd.problems(s)), k)
@@ -563,18 +572,18 @@ class P4P5P6Trials(Base):
         self.assertEqual(harness.cell_env_problems({"CLAUDE_CODE_SUBAGENT_MODEL": "x", "DISABLE_COMPACT": "1"}), [])
 
     def test_p4_no_compaction_cell_ends_as_limit_at_context(self):
-        did, sha, ids = self.trials(spec("p4-context", "context", cells=["ac-off-sub-off"]))
+        did, sha, ids = self.trials(spec("p4-context", "context", cells=["never-solo"]))
         r = self.runs_of(ids)[0]
         self.assertEqual(len(r), 1)
         t = self.record(r[0]["id"])
         self.assertEqual((r[0]["outcome"], t["outcome"], t["limit"], t["n_compactions"]), ("passed", "limit", "context", 0))
 
     def test_p5_effective_model_and_effort(self):
-        did, sha, ids = self.trials(spec("p5-ok", "edit", cells=["ac-100k-sub-off"]))
+        did, sha, ids = self.trials(spec("p5-ok", "edit", cells=["small-solo"]))
         t = self.record(self.runs_of(ids)[0][0]["id"])
         self.assertEqual((t["model_ids_proxy"], t["effort_proxy"]), (["claude-sonnet-5-5"], ["high"]))
         for sc in ("wrong_effort", "wrong_model"):
-            did, sha = self.ready(spec(f"p5-{sc.replace('_', '-')}", sc, cells=["ac-100k-sub-off"]))
+            did, sha = self.ready(spec(f"p5-{sc.replace('_', '-')}", sc, cells=["small-solo"]))
             tid = xp.schedule(self.con, self.PID, did)[0]
             self.work(1)
             r = self.con.execute("SELECT * FROM runs WHERE task=?", (tid,)).fetchone()
@@ -585,13 +594,13 @@ class P4P5P6Trials(Base):
             self.con.execute("UPDATE projects SET status='active' WHERE id=?", (self.PID,))   # the infra stop paused it (1 of 1)
 
     def test_p6_subagents(self):
-        did, sha, ids = self.trials(spec("p6-sub", "subagent", cells=["ac-100k-sub-off", "ac-100k-sub-on"]))
+        did, sha, ids = self.trials(spec("p6-sub", "subagent", cells=["small-solo", "small-team"]))
         recs = {}
         for rows in self.runs_of(ids):
             self.assertEqual(rows[-1]["outcome"], "passed", rows[-1]["reason"])
             t = self.record(rows[-1]["id"])
             recs[t["cell_id"]] = t
-        on, off = recs["ac-100k-sub-on"], recs["ac-100k-sub-off"]
+        on, off = recs["small-team"], recs["small-solo"]
         self.assertIn("Agent", on["tools_seen"])
         self.assertNotIn("Agent", off["tools_seen"])
         self.assertEqual(on["subagent_calls"], 1)
@@ -765,7 +774,7 @@ class P8Limits(Base):
         cases = {"turns": "turns", "budget": "budget", "ceiling": "proxy_ceiling", "hang": "wall"}
         for sc, want in cases.items():
             upd = {"limits": {"wall_s": 4, "proxy_ceiling_usd": 0.001}} if sc in ("hang", "ceiling") else {}
-            did, sha, ids = self.trials(spec(f"p8-{sc}", sc, cells=["ac-100k-sub-off"], **upd))
+            did, sha, ids = self.trials(spec(f"p8-{sc}", sc, cells=["small-solo"], **upd))
             rows = self.runs_of(ids)[0]
             self.assertEqual(len(rows), 1, f"{sc}: retried")
             t = self.record(rows[0]["id"])
@@ -781,7 +790,7 @@ class P8Limits(Base):
 class P9SpendStop(Base):
     def test_spend_stop_one_point_and_resume_needs_answer(self):
         from factory.core import owner_actions
-        did, sha = self.ready(spec("p9-spend", "edit", n=2, cells=["ac-100k-sub-off", "ac-180k-sub-off"],
+        did, sha = self.ready(spec("p9-spend", "edit", n=2, cells=["small-solo", "large-solo"],
                                    cell_env={"FAKE_COST": "0.6"}, stop={"spend_usd": 1.0}))
         ids = xp.schedule(self.con, self.PID, did)
         self.assertEqual(len(ids), 4)
@@ -796,7 +805,7 @@ class P9SpendStop(Base):
         with self.assertRaises(ValueError):
             owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "owner:cli", "test")
         self.assertEqual(self.proj()["status"], "paused_spend")
-        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):   # D-053: no new ceiling from a Claude session
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):   # no new ceiling from a Claude session
             with self.assertRaises(ValueError):
                 owner_actions.answer(self.con, xp, pts[0]["id"], "resume", "owner, relayed by claude", "test", note="ceiling 500")
         env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_RUN_ID")}
@@ -818,7 +827,7 @@ class P9SpendStop(Base):
             self.assertEqual(ask("stop", ceiling=5.0)["status"], "refused")
             self.assertEqual(self.proj()["status"], "paused_spend")
             self.assertFalse(self.con.execute("SELECT 1 FROM records WHERE project=? AND kind='spend_ceiling'", (self.PID,)).fetchone())
-            res = ask(note="the Z20 cells look sound", ceiling=5.0)
+            res = ask(note="the X44 cells look sound", ceiling=5.0)
         self.assertEqual(res["status"], "applied")
         self.assertIn("ceiling 5 USD", self.con.execute("SELECT verbatim FROM decisions WHERE id=?", (res["decision"],)).fetchone()[0])
         self.assertEqual(self.proj()["status"], "active")
@@ -835,12 +844,12 @@ class P10P11P12RecordExport(Base):
               "spend_usd", "proxy_est_usd"}
 
     def test_p10_record_fields_cost_and_store(self):
-        did, sha, ids = self.trials(spec("p10-rec", "edit", cells=["ac-100k-sub-off"]))
+        did, sha, ids = self.trials(spec("p10-rec", "edit", cells=["small-solo"]))
         r = self.runs_of(ids)[0][0]
         t = self.record(r["id"])
         self.assertFalse(self.FIELDS - set(t), self.FIELDS - set(t))
         self.assertEqual(t, self.store_record(did, r["id"]))
-        self.assertEqual(r["cost_usd"], 0.25)   # the subject's cost, not 0 (E9)
+        self.assertEqual(r["cost_usd"], 0.25)   # the subject's cost, not 0
         self.assertEqual(t["spend_usd"], 0.25)   # the larger of 0.25 reported and the proxy's 0.000725
         self.assertEqual(t["harness_sha"], xd.harness_sha())   # computed at trial time
         self.assertIn("claude-sonnet-5-5", r["model"])
@@ -853,13 +862,13 @@ class P10P11P12RecordExport(Base):
         self.assertEqual(t["fill_pct_last"], round(100 * 1150 / 200000, 2))
 
     def test_p10_p11_export_manifest_and_data_gate(self):
-        s = spec("p11-exp", "edit", n=2, cells=["ac-100k-sub-off", "ac-100k-sub-on"])
+        s = spec("p11-exp", "edit", n=2, cells=["small-solo", "small-team"])
         did, sha = self.ready(dict(s, pilot=True))
         # a pilot design is never exported
         with self.assertRaises(SystemExit):
             xp.enqueue_export(self.con, self.PID, did)
         # a full design for the export: the pilot flag off, 50 tasks would be needed, so the floor is relaxed in this test only
-        s2 = spec("p11-full", "edit", n=2, cells=["ac-100k-sub-off", "ac-100k-sub-on"])
+        s2 = spec("p11-full", "edit", n=2, cells=["small-solo", "small-team"])
         s2["pilot"] = False
         orig = xd.problems
         xd.problems = lambda sp: [p for p in orig(sp) if not p.startswith("taskgen.n")]
@@ -885,11 +894,11 @@ class P10P11P12RecordExport(Base):
         self.assertEqual(rows[0].split(","), xp.CSV_COLUMNS)
         repo = Path(self.proj()["repo"])
         self.assertIn(ex["manifest_sha"], (repo / "exports" / did / "HANDOFF.md").read_text())
-        # E10: research fetch of host local
+        # research fetch of host local
         msha = ex["manifest_sha"]
         self.assertEqual(research.dois_in(f"Data: local:{msha} (export)"), [("local", msha)])
         wt = Path(tempfile.mkdtemp())
-        spec_ = {"id": "c1-trials", "host": "local", "record": msha, "licence": "CC-BY-4.0"}
+        spec_ = {"id": "ex-trials", "host": "local", "record": msha, "licence": "CC-BY-4.0"}
         with self.assertRaises(data.DataError) as e:
             data.fetch(spec_, research.data_policy(self.con), wt)
         self.assertIn("not signed", str(e.exception))
@@ -923,7 +932,7 @@ class P10P11P12RecordExport(Base):
         o1 = xd.trial_order(["a", "b", "c"], ["t1", "t2", "t3"], 5)
         self.assertEqual(o1, xd.trial_order(["a", "b", "c"], ["t1", "t2", "t3"], 5))
         self.assertNotEqual(o1, xd.trial_order(["a", "b", "c"], ["t1", "t2", "t3"], 6))
-        did, sha, ids = self.trials(spec("p12-order", "edit", n=2, cells=["ac-100k-sub-off", "ac-180k-sub-off"]))
+        did, sha, ids = self.trials(spec("p12-order", "edit", n=2, cells=["small-solo", "large-solo"]))
         d = json.loads((Path(self.proj()["repo"]) / xp.design_path(did)).read_text())
         got = []
         for r in self.con.execute("SELECT u.started, t.input FROM runs u JOIN tasks t ON t.id=u.task WHERE t.id IN (%s) ORDER BY u.started"
@@ -933,14 +942,14 @@ class P10P11P12RecordExport(Base):
         self.assertEqual(got, [(o["task"], o["cell"]) for o in d["order"]])
 
     def test_design_problems(self):
-        s = xd.c1_template("c1-x", binary="/b", version="2.1.318")
+        s = xd.example_template("ex-x", binary="/b", version="2.1.318")
         self.assertIn("register_row: the DATA-REGISTER row of the task set (owner)", xd.problems(s))
         s["register_row"] = "R"
         s["stop"]["spend_usd"] = 150.0
         self.assertEqual(xd.problems(s), [])
         s["taskgen"]["n"] = 49
         self.assertTrue(any("at least 50" in p for p in xd.problems(s)))
-        self.assertEqual(len(xd.c1_template()["cells"]), 6)
+        self.assertEqual([c["id"] for c in xd.example_template()["cells"]], ["effort-medium", "effort-high"])
 
 
 class P13Selfcheck(unittest.TestCase):
@@ -959,8 +968,8 @@ NAME_SETS = {"n0-ids": {"analyst": "Agent-1", "critic": "Agent-2", "judge": "Age
 
 
 def named_spec(did, scenario="sysprompt", tol=0.05, names=None, **upd):
-    """A design with name conditions: one base cell copied per name condition, only agent_names differ."""
-    s = spec(did, scenario, cells=["ac-100k-sub-off"], **upd)
+    """A design about names: one base cell copied per name condition, only agent_names differ."""
+    s = spec(did, scenario, cells=["small-solo"], **upd)
     base = s["cells"][0]
     s["cells"] = [dict(base, id=cid, append_system_prompt=ROLE_TEXT, agent_names=dict(n)) for cid, n in (names or NAME_SETS).items()]
     s["prompt_length_match"] = {"unit": "chars", "max_rel_diff": tol}
@@ -1013,13 +1022,13 @@ class AppendedSystemPrompt(Base):
                          (len(text), -(-len(text) // 4), hashlib.sha256(text.encode()).hexdigest()))
 
     def test_flag_only_when_set(self):
-        lim = xd.c1_template()["limits"]
+        lim = xd.example_template()["limits"]
         cell = named_spec("flag")["cells"][2]
         a = harness.claude_args(cell, lim)
         self.assertEqual(a[a.index("--append-system-prompt") + 1], xd.cell_system_prompt(cell))
         self.assertIn("Nemesis", a[a.index("--append-system-prompt") + 1])
-        self.assertNotIn("--append-system-prompt", harness.claude_args(xd.c1_template()["cells"][0], lim))
-        self.assertNotIn("--append-system-prompt", harness.claude_args(dict(xd.c1_template()["cells"][0], append_system_prompt=""), lim))
+        self.assertNotIn("--append-system-prompt", harness.claude_args(xd.example_template()["cells"][0], lim))
+        self.assertNotIn("--append-system-prompt", harness.claude_args(dict(xd.example_template()["cells"][0], append_system_prompt=""), lim))
 
     def test_trials_get_and_record_the_prompt(self):
         did, sha, ids = self.trials(named_spec("names-e2e"))
@@ -1049,7 +1058,7 @@ class AppendedSystemPrompt(Base):
         self.assertIn("You are Athena, the analyst", md)
 
     def test_plain_cell_records_no_prompt(self):
-        did, sha, ids = self.trials(spec("plain-sp", "sysprompt", cells=["ac-100k-sub-off"]))
+        did, sha, ids = self.trials(spec("plain-sp", "sysprompt", cells=["small-solo"]))
         t = self.record(self.runs_of(ids)[0][-1]["id"])
         self.assertEqual((t["append_system_prompt"], t["append_system_prompt_chars"], t["agent_names"]), ("", 0, {}))
         diff = (xp.EXP_ROOT / self.PID / "trials" / did / t["run_id"] / "work.diff").read_text()
@@ -1202,10 +1211,10 @@ if __name__ == "__main__":
 
 class FrozenBinaryRule(unittest.TestCase):
     def test_a_design_cannot_name_the_owners_install(self):
-        # D-045: the auto-updater deletes old versions under ~/.local/share/claude, so a trial would stop as not runnable
+        # the auto-updater deletes old versions under ~/.local/share/claude, so a trial would stop as not runnable
         from factory.packs.experiment import design as _dz
-        d = _dz.c1_template("c1-x", pilot=True, binary=str(Path.home() / ".local/share/claude/versions/2.1.319"), version="2.1.319")
+        d = _dz.example_template("ex-x", pilot=True, binary=str(Path.home() / ".local/share/claude/versions/2.1.319"), version="2.1.319")
         self.assertTrue(any("frozen copy" in x for x in _dz.problems(d)), _dz.problems(d))
-        ok = _dz.c1_template("c1-y", pilot=True, binary=str(Path.home() / ".local/share/factory/claude/2.1.319/claude"), version="2.1.319")
+        ok = _dz.example_template("ex-y", pilot=True, binary=str(Path.home() / ".local/share/factory/claude/2.1.319/claude"), version="2.1.319")
         self.assertFalse(any("frozen copy" in x for x in _dz.problems(ok)))
 

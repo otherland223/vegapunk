@@ -1,0 +1,20 @@
+[Unit]
+Description=Software factory control plane (http://factory-sw.localhost:7470, bound to 127.0.0.1)
+Documentation=https://github.com/otherland223/vegapunk/blob/main/cp/README.md
+
+[Service]
+# the link from the install step, and the node on this PATH
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/factory-cp serve
+Restart=on-failure
+# the pilot and its agents must survive a restart of the control plane
+KillMode=process
+Environment=FACTORY_PACK=software
+Environment=FACTORY_STATE=%h/.local/share/factory-sw
+Environment=FACTORY_BIN=%h/.local/bin/factory-sw
+Environment=FACTORY_CP_CONFIG=%h/.config/factory-sw-cp
+Environment=FACTORY_CP_PORT=7470
+Environment=FACTORY_CP_HOST=factory-sw.localhost
+
+[Install]
+WantedBy=default.target

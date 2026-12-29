@@ -1,7 +1,7 @@
-"""Checkpointed sandbox runs (studies docs/factory/GPU-PLAN.md, revised plan, owner decision D-024): pass tests 1 to 8.
+"""Checkpointed sandbox runs (docs/CHECKPOINTS.md), tests 1 to 8 first.
 
 1 kill and resume, 2 no stale state, 3 separation, 4 caps, 5 atomic units, 6 restart of the supervisor,
-7 reproduce with an empty /ckpt and the project budget, 8 the default comparison rule D-a.
+7 reproduce with an empty /ckpt and a timeout from the recorded run time, 8 the default comparison rule.
 The sandbox venv is built from an empty lock (the unit scripts use the standard library only). Test 8 builds the
 real analysis lock offline from the uv cache (UV_OFFLINE=1) for statsmodels, and is skipped if the cache lacks it.
 Run: python3 -m unittest tests.test_checkpoints  (from the repo root)
@@ -55,7 +55,7 @@ def table(rng):
 
 
 def make_split(con, pid, key, rows=range(0, 60), pilot=False):
-    """A split dataset in the store and its runner records, as Phase 2 leaves them (as in test_phase3). pilot: with the
+    """A split dataset in the store and its runner records, as the data path leaves them (as in test_phase3). pilot: with the
     split's meta file, so a pilot view can be drawn from it."""
     root = data.store_dir(key)
     if not root.exists():
@@ -232,7 +232,7 @@ class Checkpoints(unittest.TestCase):
             self.assertIn("files at start 0", r["stdout_tail"])
         self.assertEqual(len({x["ckpt"] for x in (a, script, inputs, lock)}), 4)
         self.assertEqual(sorted(n for n in os.listdir(analysis.CKPT_ROOT / a["ckpt"] / "ckpt") if not n.startswith(".")),
-                         ["u0.json"])   # untouched by the others (.units holds the unit name markers, 8.1)
+                         ["u0.json"])   # untouched by the others (.units holds the unit name markers)
 
     # ---------- 3 separation ----------
     def test_3_analyst_and_critic_folders_differ_nothing_reaches_the_store_and_success_deletes(self):
@@ -342,7 +342,10 @@ class Checkpoints(unittest.TestCase):
         return fp
 
     def test_5b_unit_values_numbers_arrays_lists_no_pickle(self):
-        import numpy
+        try:
+            import numpy
+        except ImportError:
+            self.skipTest("numpy missing")
         fp = self.helper()
         ck = TMP / "ck5b"; ck.mkdir()
         os.environ["FACTORY_CKPT"] = str(ck)
@@ -479,7 +482,7 @@ class Checkpoints(unittest.TestCase):
             self.assertEqual(reap_once()["infra_retries"], 0)
         self.assertEqual(reap_once()["infra_retries"], 1)               # past the limit a reap counts again
         self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id=?", (pid,))
-        self.assertEqual(reap_once()["infra_retries"], 2)               # Phase 6: no resume rule in a confirmatory project
+        self.assertEqual(reap_once()["infra_retries"], 2)               # no resume rule in a confirmatory project
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE id=?", (tid,))
 
     def test_6c_no_signal_to_process_groups_from_before_the_boot(self):
@@ -531,14 +534,14 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(rc, 0, printed.getvalue())
         self.assertIn("all numbers reproduced", printed.getvalue())
         self.assertEqual(len(seen), 1)
-        # 8.1: the timeout is the wall time of the runs of the key times 1.5 plus 15 minutes, not the project budget
+        # the timeout is the wall time of the runs of the key times 1.5 plus 15 minutes, not the project budget
         self.assertGreaterEqual(res["ckpt_seconds"], res["seconds"])
         self.assertEqual((seen[0]["timeout"], seen[0]["files"]), (math.ceil(res["ckpt_seconds"] * 1.5 + 900), []))
         self.assertNotEqual(Path(seen[0]["ckpt"]).resolve(), stale.resolve())
         self.assertFalse(Path(seen[0]["ckpt"]).exists())                  # gone with the reproduction
         ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
         self.assertTrue(ok and all(r["match"] for r in rows), rows)
-        self.assertTrue(rows and all(r["rule"] in ("default rel 1e-09", "default exact (counts)", "plan") for r in rows), rows)   # D-024 does not loosen it
+        self.assertTrue(rows and all(r["rule"] in ("default rel 1e-09", "default exact (counts)", "plan") for r in rows), rows)   # the looser default does not apply
         real_read = analysis.read_results
         def shifted(*a, **k):   # the same script again, one number off by 1e-7 relative
             nums, figs, files = real_read(*a, **k)
@@ -554,7 +557,7 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(os.listdir(stale), ["boot_00.json"])             # reproduce never used or changed it
         analysis.drop_ckpt(res["ckpt"])
 
-    # ---------- 8 comparison rule D-a ----------
+    # ---------- 8 comparison rule ----------
     def test_8_default_rule_matches_two_routes_and_still_catches_wrong_numbers(self):
         lock = pack.Path(pack.__file__).resolve().parent / "envs" / "analysis" / "requirements.lock"
         os.environ["UV_OFFLINE"] = "1"   # from the local uv cache only: no network
@@ -596,7 +599,7 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         self.assertEqual(bad, {"b0": True, "b1": False, "b2": True})               # 1e-4 relative off still fails
         planned = analysis.compare(claimed, off, {"b1": 1.0})                       # a larger plan tolerance still wins
         self.assertEqual([r["rule"] for r in planned if r["name"] == "b1"], ["plan"])
-        self.assertTrue("1e-6" in analysis.COMPARISON_RULE and "D-024" in analysis.COMPARISON_RULE)
+        self.assertTrue("1e-6" in analysis.COMPARISON_RULE and "plan tolerance" in analysis.COMPARISON_RULE)
         # small numbers are compared relative, down to the absolute floor of 1e-9
         def match(c, d, tol=None):
             return analysis.compare({"x": {"value": c}}, {"x": {"value": d}}, {"x": tol} if tol is not None else {})[0]["match"]
@@ -612,7 +615,7 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         self.assertIn("absolute floor of 1e-9", analysis.COMPARISON_RULE)
 
 
-    # ---------- Phase 8, 8.1 run-path hardening ----------
+    # ---------- 9 to 13 run-path hardening ----------
     def result_run(self, pid):
         return self.con.execute("SELECT run FROM records WHERE project=? AND kind='result' AND writer='runner' ORDER BY id DESC LIMIT 1",
                                 (pid,)).fetchone()[0]
@@ -825,7 +828,7 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
 
 
 
-    # ---------- 14 to 16 reproduce after the example-2 diagnosis ----------
+    # ---------- 14 to 16 reproduce: pilot mounts, changed inputs, measurements ----------
     def cli_out(self, *argv):
         import contextlib, io
         printed = io.StringIO()
@@ -847,7 +850,7 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         for t in ("analysis_script", "run_script"):
             self.assertEqual(self.one(pid, t)["outcome"], "passed")
         res = self.newest(pid, "result")
-        self.assertEqual([m["pilot_units"] for m in res["mounts"]], [25])             # fix 1: the result keeps the pilot
+        self.assertEqual([m["pilot_units"] for m in res["mounts"]], [25])             # the result keeps the pilot
         self.assertEqual(self.numbers(pid)["n_persons"], float(25).hex())
         self.assertNotEqual(res["input_hashes"], {"toy/data.tab": analysis.sha_file(root / "split/explore/data.tab")})
         rc, out = self.cli_out("reproduce", pid)
@@ -864,7 +867,7 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         self.assertEqual(rc, 0, out)
         self.assertIn(f"note {row['run']} note:pilot_units:toy: pilot_units 25 taken from access record {acc}", out)
         self.assertEqual(out.count("note "), 1)
-        # fix 2: changed inputs are no reproduction, no number is compared and the script does not run
+        # changed inputs are no reproduction, no number is compared and the script does not run
         real_hashes, real_run, seen = analysis.input_hashes, analysis.run, []
         analysis.input_hashes = lambda mounts: {"toy/data.tab": "0" * 64}
         analysis.run = lambda *a, **k: seen.append(a)
@@ -907,7 +910,7 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         self.assertIn("DIFF", out)
         self.assertIn("mean_choice", [l.split()[2].rstrip(":") for l in out.splitlines() if l.startswith("DIFF")])
         rows = analysis.compare({"x": {"value": 0.0}}, {"x": {"value": 5e-10}}, {}, rel=analysis.REPRODUCE_REL)
-        self.assertTrue(rows[0]["match"])                                   # the absolute floor of D-024 near zero
+        self.assertTrue(rows[0]["match"])                                   # the absolute floor near zero
         self.assertFalse(analysis.compare({"x": {"value": 0.0}}, {"x": {"value": 2e-9}}, {}, rel=analysis.REPRODUCE_REL)[0]["match"])
 
     def test_16_a_flagged_measurement_is_exempt_and_an_unflagged_one_is_not(self):
@@ -955,7 +958,7 @@ print(json.dumps({"lib": [float(v) for v in lib], "newton": [float(v) for v in b
         rc, out = self.cli_out("reproduce", pid)
         self.assertEqual(rc, 0, out)
         self.assertEqual(out.count("(measurement, not compared)"), 2)
-        # review FIX NOW 1: in a confirmatory project no flag exempts a number, so the timings are compared and fail
+        # in a confirmatory project no flag exempts a number, so the timings are compared and fail
         self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id=?", (pid,))
         ok, rows = analysis.reproduce(self.con, pid, EMPTY_LOCK, timeout=600)
         self.con.execute("UPDATE projects SET mode='exploratory' WHERE id=?", (pid,))

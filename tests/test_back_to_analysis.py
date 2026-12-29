@@ -107,9 +107,9 @@ class BackToAnalysis(unittest.TestCase):
         self.assertEqual((ev["frm"], ev["to"], ev["by"], ev["point"], ev["main_run"]),
                          ("9-paper-review", "5-analysis", f"owner answer record {ip['id']}", ip["id"], old_main["run"]))
         self.assertTrue(ev["findings"])
-        self.assertTrue(all(set(f) == {"severity", "issue", "fix"} for f in ev["findings"]))   # M4: no evidence field
+        self.assertTrue(all(set(f) == {"severity", "issue", "fix"} for f in ev["findings"]))   # no evidence field
         queued = self.con.execute("SELECT type, stage, input FROM tasks WHERE project=? AND status='queued' ORDER BY created", (pid,)).fetchall()
-        self.assertEqual([t["type"] for t in queued], ["analysis_script", "run_script", "run_rederive", "critic"])   # M2
+        self.assertEqual([t["type"] for t in queued], ["analysis_script", "run_script", "run_rederive", "critic"])
         self.assertEqual({t["stage"] for t in queued}, {"5-analysis"})
         inp = json.loads(queued[0]["input"])
         self.assertEqual(inp["review_findings"][0]["issue"], "the summary overstates")
@@ -133,7 +133,7 @@ class BackToAnalysis(unittest.TestCase):
         for kind in ("result", "rederivation", "claim", "convergence", "report"):
             newest = pack.newest_runner(self.con, pid, kind)
             self.assertGreaterEqual(newest["created"], back, kind)
-        # M2: the old blind script ran against the new run, no new critic_rederive
+        # the old blind script ran against the new run, no new critic_rederive
         red = pack.newest_runner(self.con, pid, "rederivation")
         self.assertEqual(json.loads(red["body"])["result_run"], new_main["run"])
         self.assertEqual(json.loads(red["body"])["script"], json.loads(old_red_script["body"])["script"])
@@ -145,20 +145,20 @@ class BackToAnalysis(unittest.TestCase):
         self.assertTrue(all(r["created"] >= back for r in new_claims))
         self.assertTrue(any(r["created"] < back for r in claims))                      # the old claims stay in the ledger
         self.assertEqual(set(pack.current_claims(self.con, pid)), {json.loads(r["body"])["id"] for r in new_claims})
-        # M4: the analyst sees no reviewer text, no claims, no convergence
+        # the analyst sees no reviewer text, no claims, no convergence
         text, ctx, _ = seen["analysis_script"][0]
         self.assertNotIn('"evidence"', text)
         for k in ("claims", "claim", "convergence"):
             self.assertNotIn(k, ctx)
         self.assertTrue({h.get("role") for h in ctx["previous_handoffs"]} <= set(pack.ANALYST_HANDOFF_ROLES), ctx["previous_handoffs"])
         self.assertEqual(ctx["back_from_paper_review"]["point"], ip["id"])
-        # M5: the later tasks of the pass see the findings and the added numbers
+        # the later tasks of the pass see the findings and the added numbers
         for tt in ("interpret", "converge", "write_report"):
             b = seen[tt][-1][1]["back_from_paper_review"]
             self.assertEqual(b["findings"], ev["findings"], tt)
             self.assertEqual(b["added_numbers"], ["flow_n_rows_read"], tt)
         self.assertTrue(any("back_from_paper_review" in c for _, c, _ in seen["critic"]))   # the stage 5 critic
-        # M6: the report context labels the added numbers post hoc
+        # the report context labels the added numbers post hoc
         rc = pack.report_context(self.con, self.proj(pid))
         self.assertEqual(rc["added_after_review"], ["flow_n_rows_read"])
         self.assertIn(f"Numbers added after the paper review (send back, point {ip['id']}), not in the plan and not re-derived: "
@@ -188,7 +188,7 @@ class BackToAnalysis(unittest.TestCase):
         self.assertEqual(new[0]["mean_choice"], old["mean_choice"])
         self.assertIn("flow_n_rows_read", new[0])                                       # adding a number passes
         fix_prompts = [c for _, c, by in seen["analysis_script"] if by.startswith("fix loop")]
-        self.assertTrue(fix_prompts and all("back_from_paper_review" in c for c in fix_prompts))   # M5: fix rounds see the findings
+        self.assertTrue(fix_prompts and all("back_from_paper_review" in c for c in fix_prompts))   # fix rounds see the findings
         self.assertEqual(self.proj(pid)["stage"], "6-claims")
 
     @mock.patch.dict(pack.LIMITS["exploratory"], revise=2)

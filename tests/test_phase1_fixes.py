@@ -1,4 +1,4 @@
-"""Tests for the Phase 1 adjudication fixes (studies docs/review/factory-phase1/ADJUDICATION.md).
+"""Lifecycle and labs: cases that once went wrong.
 
 Run: python3 -m unittest tests.test_phase1_fixes  (from the repo root)
 """
@@ -6,6 +6,7 @@ import json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p1f-"))
+(TMP / "TEST_STATE").touch()   # its folders are states of tests, also those that a test fills before it opens the ledger
 os.environ["FACTORY_STATE"] = str(TMP / "state")
 FAKE = Path(__file__).resolve().parent / "fake_claude"
 os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
@@ -14,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from factory.core import db, gates, lifecycle, meta, runner  # noqa: E402
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
-from tests import owner_testkit  # noqa: E402  (Phase 6: marks the fresh test ledger, signs with a throwaway key)
+from tests import owner_testkit  # noqa: E402  (marks the fresh test ledger, signs with a throwaway key)
 
 
 class Fixes1(unittest.TestCase):
@@ -55,7 +56,6 @@ class Fixes1(unittest.TestCase):
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=?", (pid,))
         return pid
 
-    # row 1
     def test_old_shortlist_spawns_nothing(self):
         self.lab("labO-test")
         r = self.run_one("labO-test", "synthesize", "synth_ok")
@@ -68,7 +68,6 @@ class Fixes1(unittest.TestCase):
         lifecycle.tick(self.con, pack)
         self.assertIsNotNone(self.proj("labO-t01"))
 
-    # row 2
     def test_drop_only_after_reject(self):
         pid = self.spawned("labX-test")
         for inp in ("{}", json.dumps({"after": "REVISE"})):
@@ -82,9 +81,8 @@ class Fixes1(unittest.TestCase):
         acts = [json.loads(r["body"]).get("action") for r in self.con.execute("SELECT body FROM records WHERE project=? AND kind='interaction_point'", (pid,))]
         self.assertIn("dropped", acts)
 
-    # rows 3 and 4
     def test_cap_counts_paused_and_defers_once(self):
-        old_cap = pack.MAX_ACTIVE_PER_LAB   # the cap rule is tested at 2, the live value is the owner's (D-048)
+        old_cap = pack.MAX_ACTIVE_PER_LAB   # the cap rule is tested at 2, the live value is the owner's
         pack.MAX_ACTIVE_PER_LAB = 2
         self.addCleanup(setattr, pack, "MAX_ACTIVE_PER_LAB", old_cap)
         self.lab("labQ-test")
@@ -104,10 +102,9 @@ class Fixes1(unittest.TestCase):
         n = self.con.execute("SELECT COUNT(*) FROM events WHERE project='labQ-test' AND kind='spawn_deferred_cap'").fetchone()[0]
         self.assertEqual(n, 1)
         ev = json.loads(self.con.execute("SELECT body FROM events WHERE project='labQ-t01' AND kind='spawned'").fetchone()["body"])
-        self.assertIn("shortlist_record", ev); self.assertIn("card_file_missing", ev)   # row 13
+        self.assertIn("shortlist_record", ev); self.assertIn("card_file_missing", ev)
         self.assertFalse(ev["card_file_missing"])
 
-    # row 5
     def test_owner_advance_queues_stage_plan(self):
         self.lab("labV-test")
         os.environ["FAKE_CARD_MODE"] = "confirmatory"
@@ -118,14 +115,13 @@ class Fixes1(unittest.TestCase):
         self.con.execute("COMMIT")
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE project='labV-t01'")
         self.run_one("labV-t01", "critic", "critic_ok")
-        # Phase 6: a confirmatory owner gate counts only a signed statement (test key)
+        # a confirmatory owner gate counts only a signed statement (test key)
         owner_testkit.sign(self.con, pack, "labV-t01", "0-question", "T01", "approve", "test")
         g = gates.advance(self.con, pack, "labV-t01")
         self.assertTrue(g["ok"], g)
         types = [t["type"] for t in self.con.execute("SELECT type FROM tasks WHERE project='labV-t01' AND status='queued' ORDER BY id")]
         self.assertEqual(types, ["novelty", "critic"])
 
-    # row 6 and 17
     def test_idle_project_raises_one_point(self):
         pid = self.spawned("labI-test")
         self.run_one(pid, "critic", "critic_revise")
@@ -136,14 +132,13 @@ class Fixes1(unittest.TestCase):
             lifecycle.tick(self.con, pack)
         acts = [json.loads(r["body"]).get("action", "") for r in self.con.execute(
             "SELECT * FROM records WHERE project=? AND kind='interaction_point'", (pid,))]
-        # the lab head waits for the owner: one wait point holds the project, so no idle point appears (review factory-phase4-fixes)
+        # the lab head waits for the owner: one wait point holds the project, so no idle point appears
         self.assertEqual([a for a in acts if a.startswith(("idle:", "lab_head_wait"))], ["lab_head_wait"])
         pt = [r for r in self.con.execute("SELECT * FROM records WHERE project=? AND kind='interaction_point'", (pid,))
               if json.loads(r["body"]).get("action") == "lab_head_wait"][0]
         cli.main(["answer", str(pt["id"]), "continue with the planned tasks", "--writer", "test", "--source", "test"])
         self.assertTrue(self.con.execute("SELECT 1 FROM tasks WHERE project=? AND type='lab_head' AND status='queued'", (pid,)).fetchone())
 
-    # row 7
     def test_leftover_meta_repo_is_reused(self):
         meta.ensure_project(self.con)
         other = db.connect(TMP / "other-ledger.sqlite")   # a ledger without the meta row, the repo already exists
@@ -151,7 +146,6 @@ class Fixes1(unittest.TestCase):
         self.assertTrue(other.execute("SELECT 1 FROM projects WHERE id='meta'").fetchone())
         other.close()
 
-    # row 8
     def test_held_meta_audit_does_not_block(self):
         meta.ensure_project(self.con)
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE project='meta' AND status IN ('queued','ready')")
@@ -163,7 +157,6 @@ class Fixes1(unittest.TestCase):
         self.assertEqual(t["id"], second)
         self.con.execute("UPDATE tasks SET status='cancelled' WHERE project='meta' AND status IN ('running','hold')")
 
-    # row 9
     def test_infra_hold_queues_no_audit(self):
         self.lab("labF-test")
         self.con.execute("INSERT INTO tasks(project, type, stage, input, created) VALUES('labF-test','critic','0-question','{}',?)", (time.time(),))
@@ -173,14 +166,12 @@ class Fixes1(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "hold")
         self.assertFalse(self.con.execute("SELECT 1 FROM tasks WHERE project='meta' AND input LIKE '%labF-test%'").fetchone())
 
-    # row 10
     def test_audit_finding_triggers_meta_audit(self):
         self.lab("labA2-test")
         self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('labA2-test','verdict','0-question','{}','runner',?)", (time.time(),))
         cli.main(["audit"])
         self.assertTrue(self.con.execute("SELECT 1 FROM tasks WHERE project='meta' AND input LIKE '%audit_finding%'").fetchone())
 
-    # row 11
     def test_broken_lab_does_not_stop_others(self):
         pid = self.spawned("labG-test")
         self.run_one(pid, "critic", "critic_ok")          # the gate at stage 0 is open, nothing is queued
@@ -201,7 +192,6 @@ class Fixes1(unittest.TestCase):
         finally:
             runner.STOP.unlink()
 
-    # row 12
     def test_second_spawn_refused_repo_unchanged(self):
         pid = self.spawned("labJ-test")
         repo = Path(self.proj(pid)["repo"])
@@ -210,7 +200,6 @@ class Fixes1(unittest.TestCase):
             cli.main(["spawn", "labJ-test", "T01", "--writer", "test", "--reason", "again"])
         self.assertEqual(runner.git(repo, "rev-parse", "HEAD").stdout.strip(), head)
 
-    # rows 15 and 16
     def test_card_ids_in_projects(self):
         pid = self.spawned("labY-test")
         os.environ["FAKE_CARD_ID"] = "T02"
@@ -222,14 +211,13 @@ class Fixes1(unittest.TestCase):
         r = self.run_one("labW-test", "synthesize", "synth_ok")
         self.assertIn("must look like A01", r["reason"])
 
-    # row 18
     def test_lab_head_after_verdict_is_labelled_critic(self):
         pid = self.spawned("labL-test")
         r = self.run_one(pid, "critic", "critic_revise")
         t = self.con.execute("SELECT created_by FROM tasks WHERE project=? AND type='lab_head' AND status='queued'", (pid,)).fetchone()
         self.assertEqual(t["created_by"], f"critic run {r['id']}")
 
-    # row 26: two processes tick one ledger
+    # two processes tick one ledger
     def test_two_processes_tick_once(self):
         self.ready_lab("labP2-test")
         code = ("import sys; sys.path.insert(0, %r)\n"

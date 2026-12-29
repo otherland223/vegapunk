@@ -14,7 +14,7 @@ import { figure, squares, strength } from "./figure.ts";
 import { frame, type View1 } from "./frame.ts";
 import { front, type Front } from "./front.ts";
 import { dot, sinceThen } from "./home.ts";
-import { count, dollars, dur, esc, layout, longDay, money, num, plural, span, stamp, usd, when } from "./html.ts";
+import { count, dollars, dur, esc, layout, LOGO, longDay, money, num, plural, span, stamp, usd, when } from "./html.ts";
 import { STAGES, stageWord, type Card, type Model, type Proj } from "./model.ts";
 import { ago, alive, atWork, failures, lastRuns, runTable, sinceAccepted, spent, verdictOf, type Seen } from "./now.ts";
 import { pace, type Pace } from "./pace.ts";
@@ -26,6 +26,7 @@ import { atIdeas, studies } from "./studies.ts";
 import { chart, facts, points, report, type Fact } from "./study.ts";
 import { choice, keep, MOST, pick, place, preview, VIEWS } from "./catalog.ts";
 import { questions } from "./questions.ts";
+import { asks, labTeams, newest, numbers, runs } from "./teams.ts";
 import { drawState, veil } from "./state.ts";
 import type { State } from "../views/kit.ts";
 
@@ -56,8 +57,14 @@ export class Pages {
 
   fragment(name: string, chosen = "", favourites = ""): string | null {
     const f: Record<string, () => string> = { status: () => this.bar(), alarm: () => this.alarm(this.views()), notes: () => this.notesBody(), start: () => this.start(this.views()), since: () => this.sinceBody(this.views()),
-      bystate: () => this.studyList("state"), bylab: () => this.studyList("lab"), shelf: () => shelf(this.rows()), list: () => list(this.rows()), questions: () => questions(this.front()), views: () => this.shelfOfViews(chosen, favourites) };
+      bystate: () => this.studyList("state"), bylab: () => this.studyList("lab"), shelf: () => shelf(this.rows()), list: () => list(this.rows()), questions: () => questions(this.front()), ...this.parts(), views: () => this.shelfOfViews(chosen, favourites) };
     return Object.hasOwn(f, name) ? f[name]() : null;
+  }
+  // the parts of Home beside the drawing
+  parts(vs?: View[], rs?: Row[], d?: Front): Record<string, () => string> {
+    const get = () => { vs ||= this.views(); rs ||= this.rows(vs); d ||= this.front(vs, rs); return { rs, d, s: this.state(vs, rs, d) }; };
+    const purpose = (name: string) => { for (const m of this.models) for (const [k, w] of Object.entries(m.words.labs)) if (m.labName(k) === name && w.sub) return w.sub; return ""; };
+    return { nums: () => numbers(get().s), asks: () => { const x = get(); return asks(x.d, x.s); }, runs: () => { const x = get(); return runs(x.d, x.s); }, teams: () => { const x = get(); return labTeams(x.s, x.rs, purpose); }, newest: () => newest(get().rs) };
   }
   // one visualization with the state of now
   drawn(id: string, vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs)): string | null {
@@ -67,7 +74,7 @@ export class Pages {
   // the picture to keep shows codes and names of labs and stages, never a topic, a question or an answer
   picture(dark = false, view = ""): string {
     const id = pick(view); if (!id) return "";
-    const font = readFileSync(join(STATIC, "fonts/schibsted-grotesk-wght.woff2")).toString("base64"), css = ["tokens.css", "draw.css"].map((f) => readFileSync(join(STATIC, f), "utf8")).join("").replace("url(/static/fonts/schibsted-grotesk-wght.woff2)", `url(data:font/woff2;base64,${font})`);
+    const font = readFileSync(join(STATIC, "fonts/space-grotesk-wght.woff2")).toString("base64"), css = ["tokens.css", "draw.css"].map((f) => readFileSync(join(STATIC, f), "utf8")).join("").replace("url(/static/fonts/space-grotesk-wght.woff2)", `url(data:font/woff2;base64,${font})`);
     return keep(VIEWS[id], veil(this.state()), css, dark);
   }
   // the right side: one study with its question, or what it found out, or one shelf of the results
@@ -127,7 +134,7 @@ export class Pages {
       return `<div class="starts">${this.models.length > 1 ? `<h3>${esc(this.facName(v.m)[0].toUpperCase() + this.facName(v.m).slice(1))}</h3>` : ""}${ids.map((id) => { const rs = ready.filter((r) => r.project === id), usdSum = rs.every((r) => r.known) ? `about ${dollars(rs.reduce((a, r) => a + r.usd!, 0))}` : "cost not known";
         return `<div class="r3"><span>${esc(name(v, id))}</span><span class="mut">${esc(rs.map(word).join(", "))}, ${usdSum}</span><button data-action="pause" data-project="${esc(id)}" data-reason="left out of this start"${this.fac(v.m)}>Leave out</button></div>`; }).join("")}${
         out.map((p) => `<div class="r3"><span>${esc(name(v, p.id))}</span><span class="mut">left out</span><button data-action="unpause" data-project="${esc(p.id)}"${this.fac(v.m)}>Take in again</button></div>`).join("")}${
-        ready.length ? `<p><button class="go" data-action="pilot"${this.fac(v.m)} data-confirm="Start ${esc(this.facName(v.m))} now? It runs AI agents and costs money.">Start ${esc(this.facName(v.m))}</button> <span class="mut">${known || !blind ? `About ${dollars(known)}${blind ? " plus the part with no known cost" : ""}, guessed from past runs. ` : ""}These tasks can queue more work. It runs until nothing is left or you stop it.${v.m.cfg.autostart ? " You do not have to press this: queued studies also start by themselves within ten minutes. “Leave out” stops that." : ""}</span></p>` : ""}</div>`; }).join("")}</details>`;
+        ready.length ? `<p><button class="go" data-action="pilot"${this.fac(v.m)} data-confirm="Start ${esc(this.facName(v.m))} now? It runs AI agents and costs money.">Start ${esc(this.facName(v.m))}</button> <span class="mut">${known || !blind ? `About ${dollars(known)}${blind ? " plus the part with no known cost" : ""}, guessed from past runs. ` : ""}These tasks can queue more work. It runs until nothing is left or you stop it.${v.m.cfg.autostart ? " You do not have to press this: queued projects also start by themselves within ten minutes. “Leave out” stops that." : ""}</span></p>` : ""}</div>`; }).join("")}</details>`;
   }
 
   needs(v: View, id: string): string { return v.asks.filter((g) => g.main.project === id).map((g) => this.ask(v, g)).join(""); }
@@ -136,7 +143,7 @@ export class Pages {
   ask(v: View, g: Group): string {
     const id = g.main.project, p = v.projects.find((x) => x.id === id), old = v.m.points(id).filter((x) => !x.live && /^a newer analysis/.test(x.why)).length;
     const also = g.also.map((c) => `<details data-key="also-${esc(v.m.cfg.name)}-${esc(c.key)}"><summary>Also open: ${esc(c.words?.title || (c.point ? explain(v.m, p, c).title : "the start of its main study"))}</summary>${this.card(v, c)}</details>`).join("");
-    return this.card(v, g.main, `${also}${old ? `<p class="mut">${plural(old, "older question")} about this study ${old === 1 ? "is" : "are"} overtaken: a newer analysis has replaced the run. See <a href="/notes">older notes</a>.</p>` : ""}`);
+    return this.card(v, g.main, `${also}${old ? `<p class="mut">${plural(old, "older question")} about this project ${old === 1 ? "is" : "are"} overtaken: a newer analysis has replaced the run. See <a href="/notes">older notes</a>.</p>` : ""}`);
   }
 
   // the new spending limit has a field of its own: a free note never steers an amount
@@ -152,20 +159,20 @@ export class Pages {
     if (d) {
       const n = Math.min(50, d.trials - d.done), id = c.project, more = d.done > 0, ask = `This approves the plan and starts ${plural(n, "run")} now. ${w?.start || "They cost real money."}\n\nType ${id} to start.`;
       return wrap(this.askOf(v, c), `<p>${esc(w?.text || (more ? `${num(d.done)} of ${num(d.trials)} runs are done. Nothing more runs until you say so.` : `The plan has ${num(d.trials)} runs and the AI reviewer accepted it.`))}</p>`,
-        choice(`<button data-action="start" data-project="${esc(id)}" data-item="${esc(c.key)}" data-type="${esc(ask)}"${f}>${more ? "Run" : "Start"} ${plural(n, "run")}</button>`, esc(`${w?.start ? `${w.start} ` : "Nobody has estimated what this costs. "}Only this study runs, and it stops after ${n === 1 ? "it" : `these ${num(n)}`}. You type ${id} to confirm.`))
-        + choice(`<button data-action="later" data-item="${esc(c.key)}"${f}>Not now</button>`, esc(w?.later || "Nothing runs and nothing waits for it. It moves to the list of waiting studies.")));
+        choice(`<button data-action="start" data-project="${esc(id)}" data-item="${esc(c.key)}" data-type="${esc(ask)}"${f}>${more ? "Run" : "Start"} ${plural(n, "run")}</button>`, esc(`${w?.start ? `${w.start} ` : "Nobody has estimated what this costs. "}Only this project runs, and it stops after ${n === 1 ? "it" : `these ${num(n)}`}. You type ${id} to confirm.`))
+        + choice(`<button data-action="later" data-item="${esc(c.key)}"${f}>Not now</button>`, esc(w?.later || "Nothing runs and nothing waits for it. It moves to the list of waiting projects.")));
     }
     const e = explain(v.m, p, c), opts: string[] = pt.options || [], t = pt.task, told = new Map((w?.buttons || []).map((b) => [b.choice, b])), silent = !opts.some((o) => told.get(o)?.help || e.effect[o]);   // silent: no choice says what it does
     const own = opts.map((o) => { const b = told.get(o), amount = b?.note?.trim().match(/^ceiling\s+(\d+(?:\.\d+)?)$/i)?.[1], cap = this.ceiling(v.m, pt, o, key, amount), preset = cap.attr && amount ? "" : b?.note, good = o === e.best, confirm = b?.confirm || (/^stop/i.test(o) ? `Answer “${o}”?` : "");
       return choice(`${cap.field}<button${good ? ' class="go"' : ""} data-action="answer"${cap.attr} data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${preset ? ` data-note="${esc(preset)}"` : ""}${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${f}>${esc(up(b?.label || o))}</button>`,
-        `${good ? `<b>Recommended by the factory.</b> ${e.reason ? `${esc(e.reason)} ` : ""}` : ""}${esc(b?.help || e.effect[o] || (silent ? "" : "The ledger does not say what this does or costs."))}${b?.label && b.label.toLowerCase() !== o.toLowerCase() ? ` In the factory’s words: “${esc(o)}”.` : ""}${preset ? ` Sends the note “${esc(preset)}”. Your own note goes with it.` : ""}`); }).join("");
-    const task = t ? (WEB_TASK.requeue.includes(t.status) ? choice(`<button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button>`, "The same task runs once more. Nobody has estimated what this costs.") : "") + (WEB_TASK.cancel.includes(t.status) ? choice(`<button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button>`, "This task does not run. The study stays.") : "") : "";
+        `${good ? `<b>Recommended by the factory.</b> ${e.reason ? `${esc(e.reason)} ` : ""}` : ""}${esc(b?.help || e.effect[o] || "")}${b?.label && b.label.toLowerCase() !== o.toLowerCase() ? ` In the factory’s words: “${esc(o)}”.` : ""}${preset ? ` Sends the note “${esc(preset)}”. Your own note goes with it.` : ""}`); }).join("");
+    const task = t ? (WEB_TASK.requeue.includes(t.status) ? choice(`<button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button>`, "The same task runs once more. Nobody has estimated what this costs.") : "") + (WEB_TASK.cancel.includes(t.status) ? choice(`<button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button>`, "This task does not run. The project stays.") : "") : "", part = !silent && opts.some((o) => !told.get(o)?.help && !e.effect[o] && !(o === e.best && e.reason));
     const fold = (x: Fold) => `<details data-key="${esc(key)}-${x.key}"><summary>${esc(x.title || `The ${plural(x.runs!.length, "failed run")}`)}</summary>${x.text ? `<p class="pre">${esc(x.text)}</p>` : ""}${x.runs ? `<ul class="plain">${x.runs.map((r) => `<li><a href="/run/${esc(r.id)}">${longDay(r.t)}</a> ${esc(r.why)}<br><span class="mut mono">${esc(r.exact.replace(/\s+/g, " ").slice(0, 300) || "no message")}</span></li>`).join("")}</ul>` : ""}</details>`;
     const none = opts.length ? "" : `<p class="without">${pt.sign_command ? "This is signed in your own terminal, not here." : `The factory wrote no choices for this question.${pt.record ? " You can close it with a note." : ""}`}</p>`, title = w?.title || e.title;
     const text = w ? `<p>${esc(w.text)}</p>` : e.full ? e.lead.map((x) => `<p class="pre">${esc(x)}</p>`).join("") : e.lead.length ? `<p>${esc(e.lead.join(" "))}</p>` : "";
     const note = pt.record ? (opts.length ? `<details data-key="${esc(key)}-add"${e.hint && !w ? " open" : ""}><summary>Add a note</summary>${e.hint && !w ? `<p>${esc(e.hint)}</p>` : ""}<div class="opts"><input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(title)}" placeholder="Sent with your answer"></div></details>`
       : `<div class="opts"><input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(title)}" placeholder="Your note"><button data-action="answer" data-free data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${f}>Close with this note</button></div>`) : "";
-    return wrap(title, `${text}${none}`, own + task, `${silent && opts.length ? `<p class="mut">The ledger does not say what ${opts.length === 1 ? "this choice does or costs" : "these choices do or cost"}.</p>` : ""}${!e.best && e.reason ? `<p><b>No recommendation.</b> ${esc(e.reason)}</p>` : ""}${e.nothing ? `<p><b>If you do nothing:</b> ${esc(e.nothing)}</p>` : ""}${pt.sign_command ? `<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code>` : ""}${
+    return wrap(title, `${text}${none}`, own + task, `${silent && opts.length ? `<p class="mut">The ledger does not say what ${opts.length === 1 ? "this choice does or costs" : "these choices do or cost"}.</p>` : part ? `<p class="mut">The ledger does not say what the other choices do or cost.</p>` : ""}${!e.best && e.reason ? `<p><b>No recommendation.</b> ${esc(e.reason)}</p>` : ""}${e.nothing ? `<p><b>If you do nothing:</b> ${esc(e.nothing)}</p>` : ""}${pt.sign_command ? `<code class="cmd" tabindex="0">${esc(pt.sign_command)}</code>` : ""}${
       c.repeats.length ? `<p class="mut">An answer also closes ${c.repeats.length === 1 ? "one older copy" : `${c.repeats.length} older copies`} of this question.</p>` : ""}${note}${this.direction(v.m, pt, key, w?.example)}${e.folds.map(fold).join("")}`);
   }
 
@@ -222,24 +229,25 @@ export class Pages {
   }
 
   // a page in the frame: the views on the left, the chosen study on the right. The address names both.
-  framed(title: string, active: string, o: { label: string; views: View1[]; view: string; study: string; first: string; under?: string; over?: string; more?: string }, vs: View[]): string {
+  framed(title: string, active: string, o: { label: string; views: View1[]; view: string; study: string; first: string; under?: string; over?: string; more?: string; side1?: string; side2?: string; below?: string; head?: string }, vs: View[]): string {
     let id = o.study, side = id ? this.side(id, vs) : null; if (side === null) { id = o.first; side = this.side(id, vs) || ""; }
-    return this.page(title, `<h1 class="vh">${title === "Vegapunk" ? "The factory" : esc(title)}</h1><div data-frag="/frag/alarm">${this.alarm(vs)}</div>${o.over || ""}${frame({ ...o, side, study: id, url: `/frag/side/${id || "none"}` })}<script src="/static/pick.js" defer></script>`, active);
+    return this.page(title, `${o.head || `<h1 class="ph">${esc(title)}</h1>`}<div data-frag="/frag/alarm">${this.alarm(vs)}</div>${o.over || ""}${frame({ ...o, side, study: id, url: `/frag/side/${id || "none"}` })}<script src="/static/pick.js" defer></script>`, active);
   }
   // Home: the chosen visualization, the other ones when they are asked for, and the plain list of questions
   overview(view = "", study = "", chosen = "", favourites = ""): string {
     const vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs), c = choice(chosen, favourites), first = c.first || "questions", now = view === "questions" || (Object.hasOwn(VIEWS, view) && VIEWS[view].draw) ? view : first;
     const views: View1[] = [...c.tabs, ...(now !== "questions" && !c.tabs.includes(now) ? [now] : [])].map((id) => VIEWS[id]).map((v) => ({ id: v.id, name: v.name, frag: `/frag/view/${v.id}`, lazy: true, html: v.id === now ? this.drawn(v.id, vs, rs, d)! : "" }));
-    return this.framed("Vegapunk", "/", { label: "View of the factory", view: now, study: this.find(study, rs, d), first: d.live[0]?.id || "", views: [...views, { id: "questions", name: "Questions", frag: "/frag/questions", html: questions(d) }], over: c.lost.length ? `<p class="left-out">${esc(c.lost.map((id) => VIEWS[id].name).join(", "))} ${c.lost.length === 1 ? "is" : "are"} left out. <a href="/views">See why</a></p>` : "", more: `<a class="more" href="/views">All views (${Object.keys(VIEWS).length})</a>` }, vs);
+    const part = this.parts(vs, rs, d), box = (id: string, cls: string) => `<section class="tile ${cls}" id="${id}" data-frag="/frag/${id}">${part[id]()}</section>`;
+    return this.framed("Vegapunk", "/", { head: `<div class="hero">${LOGO}<h1>Vegapunk</h1><div data-frag="/frag/nums">${part.nums()}</div></div>`, side1: box("asks", "asks1"), side2: box("runs", "asks1 runs1"), below: box("teams", "teams1") + box("newest", "newest1"), label: "View of the factory", view: now, study: this.find(study, rs, d), first: d.live[0]?.id || "", views: [...views, { id: "questions", name: "Questions", frag: "/frag/questions", html: questions(d) }], over: c.lost.length ? `<p class="left-out">${esc(c.lost.map((id) => VIEWS[id].name).join(", "))} ${c.lost.length === 1 ? "is" : "are"} left out. <a href="/views">See why</a></p>` : "", more: `<a class="more" href="/views">All views (${Object.keys(VIEWS).length})</a>` }, vs);
   }
   // The catalog. A preview is drawn when it comes near the screen (static/app.js), so the page itself draws none.
   shelfOfViews(chosen = "", favourites = ""): string {
-    const c = choice(chosen, favourites), xs = Object.values(VIEWS); if (!xs.length) return `<p class="none">No view is installed. Home shows the questions as a list.</p>`;
+    const c = choice(chosen, favourites), xs = Object.values(VIEWS); if (!xs.length) return `<p class="none">No view is installed. The overview shows the questions as a list.</p>`;
     const good = xs.filter((v) => v.draw), order = [...c.tabs.map((id) => VIEWS[id]), ...good.filter((v) => !c.tabs.includes(v.id))], bad = xs.filter((v) => !v.draw);
     return `<ul class="cat">${order.map((v) => { const first = v.id === c.first, tab = c.tabs.includes(v.id); return `<li data-id="${esc(v.id)}"><a class="shot" href="/?view=${esc(v.id)}" data-shot="/frag/shot/${esc(v.id)}" tabindex="-1" aria-hidden="true"></a><h2><a href="/?view=${esc(v.id)}">${esc(v.name)}</a></h2><p>${esc(v.what)}</p><details data-key="view-${esc(v.id)}"><summary>What it shows</summary><p>${esc(v.shows)}</p><p><b>Not shown:</b> ${esc(v.lacks)}</p></details>
       <p class="use"><button type="button" data-use="${esc(v.id)}" aria-pressed="${first}">Start page</button><button type="button" data-fav="${esc(v.id)}" aria-pressed="${tab}"${first ? " disabled" : ""}>Tab on Home</button></p></li>`; }).join("")}</ul>${bad.length ? `<section class="group"><h2>Left out</h2><p class="mut">These views break a rule or an error stops them. The others are not affected.</p><ul class="plain">${bad.map((v) => `<li><b>${esc(v.name)}</b> ${esc(v.why)}</li>`).join("")}</ul></section>` : ""}`;
   }
-  catalog(chosen = "", favourites = ""): string { return this.page("Views", `<div class="top"><div><h1>Views</h1><p>Pictures of the factory, all with its state of now. Home starts with one and has up to ${MOST} as tabs. This browser remembers your choice.</p></div></div><div data-frag="/frag/views">${this.shelfOfViews(chosen, favourites)}</div>`, "/"); }
+  catalog(chosen = "", favourites = ""): string { return this.page("Views", `<div class="top"><div><h1>Views</h1><p>Pictures of the factory, all with its state of now. The overview starts with one and has up to ${MOST} as tabs. This browser remembers your choice.</p></div></div><div data-frag="/frag/views">${this.shelfOfViews(chosen, favourites)}</div>`, "/"); }
   // one preview. The state is the expensive part, so all previews of a few seconds share it.
   shared: { at: number; s: State } | null = null;
   shot(id: string): string | null { if (!Object.hasOwn(VIEWS, id)) return null; const t = Date.now(); if (!this.shared || t - this.shared.at > 10_000) this.shared = { at: t, s: this.state() }; return preview(VIEWS[id], this.shared.s); }
@@ -248,7 +256,7 @@ export class Pages {
   studyList(by: "state" | "lab", vs = this.views()): string { const rs = this.rows(vs); return studies(rs, this.front(vs, rs), by); }
   studies(view = "", study = ""): string {
     const vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs);
-    return this.framed("Studies", "/studies", { label: "Order of the studies", view, study: this.find(study, rs, d), first: d.live[0]?.id || rs[0]?.id || "",
+    return this.framed("Projects", "/studies", { label: "Order of the projects", view, study: this.find(study, rs, d), first: d.live[0]?.id || rs[0]?.id || "",
       views: [{ id: "state", name: "By state", frag: "/frag/bystate", html: studies(rs, d, "state"), list: true }, { id: "lab", name: "By lab", frag: "/frag/bylab", html: studies(rs, d, "lab"), list: true }],
       under: `<section class="group" id="ready"><h2>Ready to run</h2><div data-frag="/frag/start">${this.start(vs)}</div></section><div data-frag="/frag/since">${this.sinceBody(vs)}</div>` }, vs);
   }
@@ -260,7 +268,7 @@ export class Pages {
     const one = ({ m, pt }: { m: Model; pt: any }) => this.plainPoint(m, pt, `<p class="lb"><a href="/project/${esc(pt.project)}">${esc(pt.title)}</a>${pt.created ? ` · ${longDay(pt.created)}` : ""}</p>`, `note-${m.cfg.name}-${pt.record ?? pt.id}`);
     return `${live.map(one).join("") || `<p class="mut">No older note is open.</p>`}${gone.length ? `<details class="gone" data-key="gone${esc(project)}"><summary>${plural(gone.length, "note is", "notes are")} probably settled</summary><p class="mut">Nobody answered them, but the project ended or the task moved on. Where an answer still changes something, you can give it.</p>${gone.map(one).join("")}</details>` : ""}`;
   }
-  notes(): string { return this.page("Older notes", `<div class="top"><div><h1>Older notes</h1><p>Old questions and messages. No study that is under way waits for them.</p></div></div><div class="notes" data-frag="/frag/notes">${this.notesBody()}</div>`); }
+  notes(): string { return this.page("Older notes", `<div class="top"><div><h1>Older notes</h1><p>Old questions and messages. No project that is under way waits for them.</p></div></div><div class="notes" data-frag="/frag/notes">${this.notesBody()}</div>`); }
 
   // ---------- results ----------
   results(view = "", study = ""): string {
@@ -273,7 +281,7 @@ export class Pages {
     const w = Object.hasOwn(this.main.words.others, id) ? this.main.words.others[id] : null, f = join(this.main.cfg.control, "studies", `${id}.md`);
     if (!w) return null;
     const src = existsSync(f) ? readFileSync(f, "utf8") : "", code = w.code || id.toUpperCase();
-    return this.page(`${code} ${w.title || ""}`, `<p class="crumb"><a href="/results">Results</a> / ${esc(w.lab || "Other studies")} / ${esc(code)}</p><div class="sid"><div><h1>${esc(w.title || code)}</h1><p>${esc(w.ask || "")}</p></div></div>
+    return this.page(`${code} ${w.title || ""}`, `<p class="crumb"><a href="/results">Results</a> / ${esc(w.lab || "Other projects")} / ${esc(code)}</p><div class="sid"><div><h1>${esc(w.title || code)}</h1><p>${esc(w.ask || "")}</p></div></div>
       ${this.sum("Answer", w.answer || "", w.why || "", src ? `<a class="btn" href="#report">Read the report</a>` : "", figure(w.figure) + (w.caption ? `<figcaption>${esc(w.caption)}</figcaption>` : ""))}${facts([["Evidence", strength(w.evidence)], ["Re-check", esc(w.check || "None")], ["Finished", esc(w.date || "")], ["Cost", esc(w.cost || "not known"), esc(w.runs || "")]])}${points(w, (x) => this.see(x))}${src ? report(null, id, src, w) : ""}`, "/results");
   }
 
@@ -289,13 +297,13 @@ export class Pages {
   projectHead(v: View, id: string): string {
     const m = v.m, row = m.one("SELECT * FROM projects WHERE id=?", id), p = v.projects.find((x) => x.id === id), f = this.fac(m);
     const pause = row.status === "active" ? `<button data-action="pause" data-project="${esc(id)}"${f}>Pause</button>` : row.status === "paused" && p?.state !== "stop" ? `<button data-action="unpause" data-project="${esc(id)}"${f}>Take up again</button>` : "";
-    const top = (crumb: string, h: string, sub: string) => `<p class="crumb"><a href="/">Home</a> / ${crumb}</p><div class="top"><div><h1>${h}</h1><p>${sub}</p></div><div class="act">${pause}</div></div>`;
+    const top = (crumb: string, h: string, sub: string) => `<p class="crumb"><a href="/">Overview</a> / ${crumb}</p><div class="top"><div><h1>${h}</h1><p>${sub}</p></div><div class="act">${pause}</div></div>`;
     if (!p) {   // a lab, or the factory's own checks
       const kids = v.projects.filter((x) => x.lab === m.labKey(row.lab) && row.kind === "lab"), c = m.stats.perProject().get(id);
-      return `${top(row.kind === "lab" ? "Lab" : "Factory", esc(row.kind === "lab" ? m.labName(row.lab) : row.title), `${esc(row.kind === "lab" ? m.words.labs[row.lab]?.sub || row.title : "")}${c ? ` ${esc(spent(c.cost))} in ${plural(c.n, "run")} of its own.` : ""}`)}${kids.length ? kids.sort((a, b) => KIDS.indexOf(a.state) - KIDS.indexOf(b.state) || b.last - a.last).map((k) => `<div class="r"><a class="id" href="/project/${esc(k.id)}">${esc(k.code)}</a><span>${esc(k.title)}</span><span class="st">${k.state === "done" ? "<b>Finished.</b>" : k.state === "you" ? "<b>Needs you.</b>" : k.state === "run" ? "<b>Running.</b>" : this.stateLine(v, k)}</span><span class="c">${esc(spent(k.cost))}</span></div>`).join("") : `<p class="mut">No study yet.</p>`}${points(m.words.labs[m.labKey(row.lab)] || {}, (x) => this.see(x))}`;
+      return `${top(row.kind === "lab" ? "Lab" : "Factory", esc(row.kind === "lab" ? m.labName(row.lab) : row.title), `${esc(row.kind === "lab" ? m.words.labs[row.lab]?.sub || row.title : "")}${c ? ` ${esc(spent(c.cost))} in ${plural(c.n, "run")} of its own.` : ""}`)}${kids.length ? kids.sort((a, b) => KIDS.indexOf(a.state) - KIDS.indexOf(b.state) || b.last - a.last).map((k) => `<div class="r"><a class="id" href="/project/${esc(k.id)}">${esc(k.code)}</a><span>${esc(k.title)}</span><span class="st">${k.state === "done" ? "<b>Finished.</b>" : k.state === "you" ? "<b>Needs you.</b>" : k.state === "run" ? "<b>Running.</b>" : this.stateLine(v, k)}</span><span class="c">${esc(spent(k.cost))}</span></div>`).join("") : `<p class="mut">No project yet.</p>`}${points(m.words.labs[m.labKey(row.lab)] || {}, (x) => this.see(x))}`;
     }
     const lab = m.ledgerProjects().find((x) => x.kind === "lab" && x.lab === p.lab), q = questionOf(p);
-    return `<p class="crumb"><a href="/">Home</a> / ${lab ? `<a href="/project/${esc(lab.id)}">${esc(m.labName(p.lab))}</a>` : esc(m.labName(p.lab))} / ${esc(p.code)}</p><div class="sid"><div>${meta(p, this.since(p, v.pace.get(id), v.asks.find((g) => g.main.project === id)))}<h1${q.length > 90 ? ' class="long"' : ""}>${esc(q)}</h1>${[p.title.endsWith("…") ? "" : p.title, p.ask].filter((x) => x && x !== q).map((x) => `<p>${esc(x)}</p>`).join("")}</div>${pause ? `<div class="act">${pause}</div>` : ""}</div>`;
+    return `<p class="crumb"><a href="/">Overview</a> / ${lab ? `<a href="/project/${esc(lab.id)}">${esc(m.labName(p.lab))}</a>` : esc(m.labName(p.lab))} / ${esc(p.code)}</p><div class="sid"><div>${meta(p, this.since(p, v.pace.get(id), v.asks.find((g) => g.main.project === id)))}<h1${q.length > 90 ? ' class="long"' : ""}>${esc(q)}</h1>${[p.title.endsWith("…") ? "" : p.title, p.ask].filter((x) => x && x !== q).map((x) => `<p>${esc(x)}</p>`).join("")}</div>${pause ? `<div class="act">${pause}</div>` : ""}</div>`;
   }
 
   sum(label: string, head: string, why: string, more: string, pic: string): string {   // the one large sentence of the page
@@ -324,7 +332,7 @@ export class Pages {
       const e = p.fresh ? w.end : undefined, ev = m.one("SELECT body, created FROM events WHERE project=? AND kind IN ('project_stopped','project_paused') ORDER BY id DESC LIMIT 1", id), b = parse(ev?.body), t = ev?.created || p.last;
       const file = e?.chart, shot = file ? `<p class="lb">${esc(file.title)}</p>${chart(id, file.file, file.text)}` : "";
       const told = !e && b.reason ? `<p class="lb from">What the ledger says</p><p>${esc(b.reason)}</p>` : "";
-      return `${this.sum(p.at === 0 && !p.runs ? "Never started" : "Ended early, no answer", e?.head || (p.fresh && w.state) || (p.status === "dropped" ? "This study was dropped." : "This study was stopped."), e?.why || "", (e?.not ? `<p class="why mut">${esc(e.not)}</p>` : "") + told + read, shot)}${
+      return `${this.sum(p.at === 0 && !p.runs ? "Never started" : "Ended early, no answer", e?.head || (p.fresh && w.state) || (p.status === "dropped" ? "This project was dropped." : "This project was stopped."), e?.why || "", (e?.not ? `<p class="why mut">${esc(e.not)}</p>` : "") + told + read, shot)}${
         facts([["Evidence", "None", "No result to rate"], ["Ended by", esc(e?.by || (/^owner/.test(b.writer || "") ? "You" : b.writer ? "The factory" : "not recorded")), esc(e?.how || "")], ["Ended", t ? longDay(t) : "not known", secs ? work : ""], cost])}`;
     }
     const ok = p.fresh && !!w.answer, at = STAGES[p.belt][p.at].name;
@@ -348,7 +356,7 @@ export class Pages {
     const trow = (t: any) => `<tr><td>${t.id}</td><td>${esc(t.type.replace(/_/g, " "))}</td><td>${esc(t.status)}</td><td class="mut">${esc(firstLine(t.note, 200))}</td><td class="acts">${WEB_TASK.requeue.includes(t.status) ? `<button data-action="requeue" data-task="${t.id}"${f}>Try again</button>` : ""}${WEB_TASK.cancel.includes(t.status) ? `<button data-action="cancel" data-task="${t.id}"${f}>Cancel</button>` : ""}</td></tr>`;
     const recs = m.all("SELECT id, kind, stage, run, writer, created FROM records WHERE project=? ORDER BY id DESC LIMIT 80", id), decs = m.all("SELECT * FROM decisions WHERE project=? ORDER BY id DESC LIMIT 60", id);
     const pack = ((m.ledgerProjects().find((x) => x.id === id)?.details || []) as any[]).filter((d) => d.html);
-    const table = (head: string[], rows: string[]) => `<div class="wide"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+    const table = (head: string[], rows: string[]) => `<div class="wide" tabindex="0" role="group" aria-label="Table"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
     const fails = failures(m, id), latest = lastRuns(m, id, 400);
     const notes = this.openNotes().filter((x) => x.pt.project === id).length, p = v.projects.find((x) => x.id === id), miss = p && p.belt !== "e" && !["done", "stop"].includes(p.state) ? m.ledgerProjects().find((x) => x.id === id)?.gate?.missing || [] : [];
     return [miss.length ? fold("gate", "What it still needs before the next stage", `<ul class="plain">${miss.map((x: string) => `<li>${esc(x)}</li>`).join("")}</ul>`) : "",
@@ -376,7 +384,7 @@ export class Pages {
   file(id: string, rel: string): string | null {
     const m = this.where(id), src = m && doc(m, id, rel), p = m && this.views().find((x) => x.m === m)!.projects.find((x) => x.id === id);
     if (!m || typeof src !== "string") return null;
-    return this.page(rel, `<p class="crumb"><a href="/">Home</a> / <a href="/project/${esc(id)}#context">${esc(p?.code || id)}</a> / ${esc(rel)}</p><div class="top"><div><h1>${esc(rel.split("/").pop())}</h1><p>Written by the agents of this study. Read only.</p></div></div>${docBody(rel, src)}`);
+    return this.page(rel, `<p class="crumb"><a href="/">Overview</a> / <a href="/project/${esc(id)}#context">${esc(p?.code || id)}</a> / ${esc(rel)}</p><div class="top"><div><h1>${esc(rel.split("/").pop())}</h1><p>Written by the agents of this project. Read only.</p></div></div>${docBody(rel, src)}`);
   }
 
   // ---------- one run ----------
@@ -397,12 +405,12 @@ export class Pages {
     const prev = beside("<", "DESC"), next = beside(">", "ASC"), v = this.views().find((x) => x.m === m)!, p = v.projects.find((x) => x.id === r.project);
     const verdict = typeof out.verdict === "string" ? out.verdict : "", findings = Array.isArray(out.findings) ? out.findings : [], others = Object.fromEntries(Object.entries(out).filter(([key]) => !["handoff", "verdict", "findings"].includes(key)));
     const fold = (key: string, title: string, body: string) => `<details class="fold" data-key="${key}"><summary>${title}</summary>${body}</details>`, role = String(r.role).replace(/_/g, " ");
-    return this.page(`Run of ${r.role}`, `<div${r.ended ? "" : " data-live-run"}></div><p class="crumb"><a href="/">Home</a> / <a href="/project/${esc(r.project)}">${esc(p?.code || r.project)}</a> / run</p>
+    return this.page(`Run of ${r.role}`, `<div${r.ended ? "" : " data-live-run"}></div><p class="crumb"><a href="/">Overview</a> / <a href="/project/${esc(r.project)}">${esc(p?.code || r.project)}</a> / run</p>
       <div class="top"><div><h1>${esc(role[0]?.toUpperCase() + role.slice(1))}: ${r.outcome === "passed" ? verdictOf(r) || "done" : r.paused ? "paused" : r.outcome ? "failed" : "running"}</h1><p>${stamp(r.started)}. ${r.ended ? dur(r.ended - r.started) : `<time data-since="${Number(r.started)}">${span(Date.now() / 1000 - r.started)}</time> so far`}. ${r.cost_usd === null ? (r.ended ? "Cost not known." : "The cost is known when it ends.") : `${esc(usd(r.cost_usd))}.`}${tries.length > 1 ? ` Try ${k} of ${tries.length} for this task.` : ""}</p></div><nav class="act" aria-label="Runs of this project">${prev ? `<a class="btn" href="/run/${esc(prev)}">Earlier run</a>` : ""}${next ? `<a class="btn" href="/run/${esc(next)}">Later run</a>` : ""}</nav></div>
       ${r.outcome && r.outcome !== "passed" ? `<section class="rows tight"><h2>${r.paused ? "Why it stopped" : "What broke"}</h2><p class="say">${esc(broke(r))}</p>${r.reason ? fold("why", "The exact message", `<pre>${esc(r.reason)}</pre>`) : ""}</section>` : r.reason ? `<p class="mut">${esc(firstLine(r.reason, 400))}</p>` : ""}
       ${tries.length > 1 ? `<p class="facts">${tries.map((t, i) => (t.id === id ? `<b>Try ${i + 1}</b>` : `<a href="/run/${esc(t.id)}">Try ${i + 1}, ${esc(t.outcome || "running")}</a>`)).join(" ")}</p>` : ""}
       ${out.handoff || verdict || findings.length ? `<section class="rows"><h2>What it reported</h2>${verdict ? `<p class="say">Verdict: ${esc(verdictOf(r) || verdict)}</p>` : ""}${out.handoff ? `<p class="pre">${esc(out.handoff)}</p>` : ""}${findings.length ? `<ol class="findings">${findings.map((x: any) => `<li>${x?.severity ? `<b>${esc(x.severity)}.</b> ` : ""}${esc(x?.issue ?? (typeof x === "string" ? x : JSON.stringify(x)))}${x?.fix ? `<p class="mut">Fix: ${esc(x.fix)}</p>` : ""}</li>`).join("")}</ol>` : ""}</section>` : ""}
-      <section class="rows"><h2>Behind it</h2>${Object.keys(others).length ? fold("out", "Other result fields", `<pre>${esc(JSON.stringify(others, null, 2).slice(0, 20000))}</pre>`) : ""}${calls.length ? fold("calls", `${plural(calls.length, "tool call")}${blocked ? `, ${blocked} blocked` : ""}`, `<ul class="plain mono">${calls.join("")}</ul>`) : ""}${fold("raw", "Raw details", `<div class="wide"><table class="kv"><tbody>${[
+      <section class="rows"><h2>Behind it</h2>${Object.keys(others).length ? fold("out", "Other result fields", `<pre>${esc(JSON.stringify(others, null, 2).slice(0, 20000))}</pre>`) : ""}${calls.length ? fold("calls", `${plural(calls.length, "tool call")}${blocked ? `, ${blocked} blocked` : ""}`, `<ul class="plain mono">${calls.join("")}</ul>`) : ""}${fold("raw", "Raw details", `<div class="wide" tabindex="0" role="group" aria-label="Table"><table class="kv"><tbody>${[
         ["Run", `${esc(id)}, ${esc(r.type)} at ${esc(r.stage)}, task ${esc(r.task)}`], ["Outcome", `${esc(r.outcome || "running")} ${esc(r.failure_class || "")}`], ["Model", `${esc(r.model || "")}, ${esc(r.turns ?? "?")} turns, ${money(r.cost_usd)}`], ["Tokens", `${esc(r.tokens || "")} ${esc(r.partial_tokens || "")}`], ["Tools", counts.map(([n, c]) => `${esc(n)} ${c}`).join(", ")],
         ["Started, ended (UTC)", `${when(r.started)} to ${when(r.ended)}`], ["Tooling", `claude ${esc(tooling.claude_version)}, tools ${esc((Array.isArray(tooling.tools_allowed) ? tooling.tools_allowed : []).join(", "))}, settings ${esc(tooling.settings_sha)}, guard ${esc(tooling.guard_sha)}`], ["Code and inputs", `code ${esc(r.code_sha)}, prompt ${esc(r.prompt_sha)}, input ${esc(r.input_sha)}, result ${esc(r.result_sha)}`],
         ["Context records", esc(r.context_records)], ["Files", `${esc(r.files_changed)}, base ${esc(r.base_sha)}, commit ${esc(r.commit_sha)}, merged ${esc(r.merged)}`], ["Records written", m.all("SELECT id, kind FROM records WHERE run=?", id).map((x) => `${x.id} ${esc(x.kind)}`).join(", ")], ["Telemetry", lf]].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join("")}</tbody></table></div>`)}</section>`);
@@ -411,6 +419,7 @@ export class Pages {
   spec(): string {
     // the spec page as written by the live-spec skill; its own inline script does not run under the CSP
     const file = this.main.cfg.spec;
+    if (!file) return this.page("Specification", `<p>No specification is set. Name an HTML file in FACTORY_SPEC, or as "spec" in config.json.</p>`);
     if (!existsSync(file)) return this.page("Specification", `<p class="bad">Spec file not found: ${esc(file)}</p>`);
     // no action script on this page, and no meta refresh or other http-equiv tag from the file
     // every meta tag goes (the page needs none): the pattern skips ">" inside quoted attribute values

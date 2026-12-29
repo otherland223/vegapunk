@@ -1,0 +1,932 @@
+[DOCUMENT]
+TITLE: Software factory: system requirements
+UID: DOC-SF-REQ
+VERSION: 0.1.0
+OPTIONS:
+  MARKUP: Text
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[TEXT]
+STATEMENT: >>>
+System requirements of the software factory: the factory core with the software pack. Each requirement is traced to its implementation and its tests by @relation markers in the source (strictdoc.toml at the repository root). Owner brief 2026-10-31: software factory aligned with the factory core, a lab workflow after the program coordination patterns with one design phase, every step reviewed by several reviewers with adjudication, HIPs with importance and a judge level per run, StrictDoc as the traceability backbone. Scope: the factory core (the SF-CORE requirements cover the core safeguards the software factory relies on) and the software pack. The research pack is out of this document.
+<<<
+
+[[SECTION]]
+TITLE: Core alignment
+
+[REQUIREMENT]
+UID: SF-CORE-001
+TITLE: One core, several packs
+STATEMENT: >>>
+The software factory shall run on the factory core (ledger, runner, guard, gates, lifecycle) with the software pack, selected by FACTORY_PACK, on its own state folder, so that the research and software ledgers never mix.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- `FACTORY_PACK=software` runs a lab to "reported" on the core.
+- An unknown pack name is refused.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-002
+TITLE: Pack hooks in the core
+STATEMENT: >>>
+The core shall take the first stage, the lab stage, the write scope of each task and a housekeeping sweep from the pack, and run HIP panel tasks ahead of earlier waiting tasks of their project.
+<<<
+PRIORITY: MUST
+KIND: INTERFACE
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A HIP panel task leases while earlier tasks of its project are queued or held.
+- A task runs with the write scope its pack gives it.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-003
+TITLE: Pinned Claude Code
+STATEMENT: >>>
+Agent runs shall use the pinned Claude Code version; the pin moves only after the live isolation check passed (read and write outside the scope refused, no leak, canary fired).
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: INSPECTION
+ACCEPTANCE: >>>
+- runner.CLAUDE_VERSION equals the version for which tests/isolation_live.py passed.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-004
+TITLE: Guard on every tool call
+STATEMENT: >>>
+A guard hook shall check every agent tool call: reads inside the worktree (and the read scope of read-scoped roles), writes inside the task's write scope, never to .claude, .git, CLAUDE.md, AGENTS.md or a frozen file, and nothing after a STOP.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A write outside the scope and a write to a frozen file are refused by the guard before they happen.
+<<<
+SOURCE: owner brief 2026-10-31 (the whole system: the core the software factory runs on)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-005
+TITLE: Gate integrity
+STATEMENT: >>>
+A stage verdict shall count only from a passed, merged adjudicator run of that stage whose result file, run column and record agree and which started after the newest input of the stage.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Forged verdict rows and a verdict older than the newest input leave the gate closed.
+<<<
+SOURCE: owner brief 2026-10-31 (the whole system: the core the software factory runs on)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-006
+TITLE: Merge integrity
+STATEMENT: >>>
+A run's result shall reach main only by fast-forward, only when its commit changes exactly the files the run recorded, and only after the post-run checks (scope, protected paths, frozen files, links) passed.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A commit whose files differ from the record is refused.
+<<<
+SOURCE: owner brief 2026-10-31 (the whole system: the core the software factory runs on)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-007
+TITLE: Stop
+STATEMENT: >>>
+A STOP shall block the next tool call of every running agent and every merge; resume removes it.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A STOP during a run blocks its tools and its merge.
+<<<
+SOURCE: owner brief 2026-10-31 (the whole system: the core the software factory runs on)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-008
+TITLE: Append-only ledger
+STATEMENT: >>>
+Records, runs, decisions and verdicts shall be append-only in the ledger (a HIP may change only its body), so history cannot be rewritten by the factory.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Updating a finished run is refused by the ledger.
+<<<
+SOURCE: owner brief 2026-10-31 (the whole system: the core the software factory runs on)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-009
+TITLE: Cost measured, optional cap
+STATEMENT: >>>
+Every run's cost shall be recorded; an optional daily cap stops leasing when today's spend reaches it.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- With a cap reached, no task is leased.
+<<<
+SOURCE: owner brief 2026-10-31 (the whole system: the core the software factory runs on)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-010
+TITLE: Disk floor
+STATEMENT: >>>
+Tasks that write large files shall wait while the state disk is below its floor, with one owner-only point.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A low disk holds those tasks and raises exactly one point.
+<<<
+SOURCE: owner brief 2026-10-31 (the whole system: the core the software factory runs on)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-CORE-011
+TITLE: Tests never touch a real factory
+STATEMENT: >>>
+While a test runs, the core shall open only a state folder that is marked as a test folder and shall start only a fake `claude`, unless the owner sets FACTORY_LIVE_TEST=1 for a test with the real `claude`.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A test without its own state folder is refused, whatever module is imported first.
+- A folder that is not empty and has no mark is refused and stays unchanged.
+- A real `claude` is refused with a message that names the setting.
+<<<
+SOURCE: incident 2026-12-27 (a test run wrote into the real ledger and made real model calls)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-OPS-001
+TITLE: Supervisor and owner push
+STATEMENT: >>>
+A supervisor shall run every 5 minutes: it reaps dead leases, starts the pilot when a task can run and no pilot runs, and pushes the owner about each point only the owner can settle (when first seen and again after 24 h, 72 h and 168 h) and about active projects with nothing queued or running (at most once a day).
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A task whose worker died is requeued by the supervisor without any worker running.
+- An owner-only point is pushed once, and again only at its next age alarm.
+- With a runnable task and no pilot, the supervisor starts the pilot unit.
+<<<
+SOURCE: performance review of the factory, 2026-11-12 (56.7 h of dead runs, 6 days idle on owner-only points)
+STATUS: ACCEPTED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Lab workflow
+
+[REQUIREMENT]
+UID: SF-LAB-001
+TITLE: Lab, cards and spawn
+STATEMENT: >>>
+A lab shall turn its charter into product cards; two reviewers and an adjudicator review them; an accepted card becomes a project only when the lab has no open HIP and no unfinished task.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A lab with an accepted card and no open point spawns one project.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-002
+TITLE: Six stages, one design phase
+STATEMENT: >>>
+A project shall run requirements, design (one phase, no architecture and detailed-design split), tests, build, verify and release; each stage opens only with its artefact, a passing runner check and an adjudicator ACCEPT.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Each stage of a finished project has passed runs of the author, the runner check, two reviewers and the adjudicator.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-003
+TITLE: Environment survey
+STATEMENT: >>>
+Before requirements, the runner shall record facts about the machine (commands, versions, config folders, transcript line shapes) as shapes, counts and plain key names, never values or secrets. A key that looks like a path, a file name or an id is masked.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- No key in the survey output is a path, file name or uuid.
+- Secret-like keys are redacted.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-004
+TITLE: Bounded rounds
+STATEMENT: >>>
+Every stage shall be bounded: 3 adjudicated rounds, 3 check returns (6 in build) and 2 reopens per target stage, then a round-limit HIP; the panel may extend a stage only while the count of upheld blockers and majors (or of failing cases, compared on the same count basis) falls, with no free extension. Check returns of one stage are also capped at 12 per owner scope, so a defect reopen does not reset the budget. A failure that survives 2 fix rounds raises one HIP with its evidence (one more fix round, reopen the tests, reopen the design); after one further fix round for it, only the reopens remain.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A stage that is not accepted ends in a round-limit HIP, not in an endless loop.
+- A change of count basis between two checks is not counted as improvement; the first fix-round extension needs improvement too.
+- The same failing case in 3 checks of a pass raises a stuck HIP with the failure messages; its second occurrence offers no further fix round.
+<<<
+SOURCE: owner brief 2026-10-31; performance review of the factory, 2026-11-12
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-006
+TITLE: Owner amendments during a run
+STATEMENT: >>>
+The owner shall be able to add a requirement while a project runs; the amendment is kept in the charter and as a decision, and the requirements stage reopens, so every later stage runs again on the amended requirements with its reviews.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- factory amend by an owner writer adds a charter record and reopens the requirements stage; another writer is refused.
+<<<
+SOURCE: owner request 2026-10-31 (added during the run)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-007
+TITLE: Verification plan from the lab, instruments from the factory
+STATEMENT: >>>
+The factory shall declare the verification instruments it can run; the lab shall map every requirement in its design to an instrument that fits the requirement's verification method; the design check refuses a requirement without a fitting plan entry, an unknown requirement in the plan, and an instrument whose manifest part (screens, smoke) is missing; an instrument the lab needs and the factory lacks is raised as a verification HIP.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A requirement verified by test with only a screenshot-judge plan entry fails the design check.
+- A plan with screenshot-judge and no screens in the manifest fails the design check.
+<<<
+SOURCE: owner question 2026-11-01 (the lab decides how each requirement is verified)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-008
+TITLE: End of a hang
+STATEMENT: >>>
+After 8 checks since the last baseline, or at the project's money limit, the work shall stop with one question that only the owner answers: set the named requirements aside, return to the last baseline, one more budget once, or stop. No reopen and no owner wish shall reset the count, and a choice that makes no sense shall not be offered.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The count survives reopens, extensions and owner directions.
+- Without a baseline no return is offered; a second further budget is not offered.
+- An answer by another writer or by the judge panel is refused, and so is an answer in a project that is not active.
+- While the question waits, no task of the project starts.
+- Checks from before this rule do not count.
+<<<
+SOURCE: owner decision 2026-12-27 (the implementer runs the tests itself, saved versions)
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-LAB-005
+TITLE: Defects go to the owning stage
+STATEMENT: >>>
+A failed product check in verify or release, an unfixed residual, or an adjudicator route to an earlier stage shall reopen the stage that owns the defect, and unfreeze the files frozen at and after that stage.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A failing first implementation is sent back by the green check and fixed in a later round.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Review
+
+[REQUIREMENT]
+UID: SF-REV-001
+TITLE: Two reviewers and an adjudicator
+STATEMENT: >>>
+Every stage, the lab and every HIP shall be reviewed by two independent reviewers (one primed with the charter and upstream artefacts, one that sees only the artefact under a guard-enforced read scope) and decided by a separate adjudicator.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Each stage shows two passed reviewer runs and one adjudicator run.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-REV-002
+TITLE: Verdict follows findings
+STATEMENT: >>>
+The runner shall refuse a reviewer ACCEPT with a blocker or major finding or with no instrument, and an adjudicator verdict that does not follow from its upheld findings, that leaves a finding unruled, or that upholds an id no reviewer raised.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- An adjudicator that upholds an id no reviewer raised fails its output check.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-REV-003
+TITLE: Incomplete is not a verdict
+STATEMENT: >>>
+An INCOMPLETE review shall be re-dispatched once per round; a second one raises a HIP; the adjudicator runs only on complete reviews of its own round (two, or three in build, verify and release).
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: INSPECTION
+ACCEPTANCE: >>>
+- pack.ingest and pack.check_output implement the rule.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-REV-004
+TITLE: Revision rounds
+STATEMENT: >>>
+From the second round on, reviewers shall check the previous upheld findings and the changes made for them; a new finding outside them is major only when it is a blocker-class defect.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: INSPECTION
+ACCEPTANCE: >>>
+- The reviewer context of a revision round holds the previous upheld findings and the rule.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-REV-005
+TITLE: UX judge
+STATEMENT: >>>
+In the stages with a running product (build, verify, release) a UX reviewer shall open every contact sheet of the screenshots and judge visual quality, usability, states and fidelity to the requirements, next to the primed and unprimed reviewers; the adjudicator decides on all three reviews; an ACCEPT that does not name every contact sheet (every screenshot when there are no sheets) is refused.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The build round plan has three reviewers and the adjudicator needs three complete reviews.
+- A UX ACCEPT that leaves a contact sheet (or, without sheets, a screenshot) unnamed fails its output check.
+<<<
+SOURCE: owner request 2026-11-01 (the UI always good-looking, very usable and professional)
+STATUS: ACCEPTED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Human interaction points
+
+[REQUIREMENT]
+UID: SF-HIP-001
+TITLE: Decision memos
+STATEMENT: >>>
+A HIP shall be a decision memo: class, importance, one-line question, evidence with locators, two or more options with a do-nothing option, recommendation, default and what it blocks; the author continues with its recommendation as a provisional choice.
+<<<
+PRIORITY: MUST
+KIND: INTERFACE
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A HIP whose default or recommendation is not one of its options fails the output check.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-HIP-002
+TITLE: Importance
+STATEMENT: >>>
+HIP importance shall be 1 to 4 (local, one component, scope or acceptance, irreversible or external), raised to the floor of its class and never lowered.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A security HIP given importance 1 has importance 3.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-HIP-003
+TITLE: Judge level and panel
+STATEMENT: >>>
+A run shall set a judge level 0 to 4; HIPs at or below it are answered by a panel of a primed judge, an unprimed judge and an adjudicator; the answer is a decision with writer judge:panel, never an owner writer.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- At judge level 4 a HIP is answered by the panel and recorded as a judge:panel decision.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-HIP-004
+TITLE: Owner-only points
+STATEMENT: >>>
+A held task whose commit reached main, a disk floor, a point without options, a failed panel, a refused effect and a stage limit that is not improving shall go to the owner whatever the judge level.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Such points are owner-only.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-HIP-005
+TITLE: Owner overrule
+STATEMENT: >>>
+The owner shall be able to overrule a panel or policy answer; the owner's choice is applied and the panel's answer is kept in the record.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- factory overrule replaces a judge:panel answer for an owner writer and refuses other writers.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-HIP-006
+TITLE: Answers take effect, bounded
+STATEMENT: >>>
+An answer that differs from the author's provisional choice shall start a counted round of that stage (or reopen it when the project moved on); a HIP raised again is dropped.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: INSPECTION
+ACCEPTANCE: >>>
+- pack.apply_answer and pack.ingest implement the rule.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-HIP-007
+TITLE: One open question per issue
+STATEMENT: >>>
+A round-limit or stuck point shall be raised at most once per stage while one is open; a repeat is logged, not asked. A design conflict the implementer reported and a HIP decided is not asked again, and conflict HIPs offer no option that waits for a review the build cannot reach.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A second reopen past the limit while the first round-limit point is open adds no point.
+<<<
+SOURCE: performance review of the factory, 2026-11-12
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-HIP-008
+TITLE: Design conflicts block their work package
+STATEMENT: >>>
+A design conflict the implementer reports shall name the item, what it contradicts and the evidence, shall hold the affected work package and those that depend on it, and shall offer the tests, the design, the requirements or to continue, with the recommendation taken from the evidence.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Work packages without a link to the conflict go on; no check runs before the answer.
+- The recommended option is the stage whose artefact a locator cites as wrong, else to continue.
+<<<
+SOURCE: performance review of the factory, 2026-11-12
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Build and sandbox
+
+[REQUIREMENT]
+UID: SF-BLD-009
+TITLE: Two test levels
+STATEMENT: >>>
+The red suite shall hold system tests against the requirements (names cite requirement ids) and component tests against the design contracts of each work package (names cite the work package id); the red check requires every work package to be cited, the green check requires every work package to have passing component tests, and the StrictDoc trace links each test to its requirements and design elements.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A work package without a passing component test fails the green check.
+<<<
+SOURCE: owner question 2026-11-01 (test levels against requirements and against the design)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-010
+TITLE: Focused fix-round checks
+STATEMENT: >>>
+A build fix round shall rerun only the build, the static checks and the test steps that failed in the newest check of the pass; the full suite, smoke, screens and trace run only after a clean focused check, and the reviewers run only after a full check.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A failed build check leads to a round with one implement and a focus_check limited to the failed test steps.
+- A clean focus_check queues the full green_check and the reviewers.
+- A focus_check stops after a test step in which no case passed; the steps it did not run keep their last failure count.
+- A HIP option routed to an earlier stage reopens that stage when chosen; a build pass resumed after a tests reopen from build starts with the full check.
+- The report-like files a test step writes in its sandbox (images, logs, JSON, HTML; size-capped) are kept in the check's results and copied into the next implement worktree (untracked), two runs of the same images with a per-pair diff report, together with failure messages whose length grows as the number of failures falls.
+<<<
+SOURCE: owner 2026-11-05 ("we cant run 1000 ui tests every 30 minutes, and not a full review every 30 minutes")
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-011
+TITLE: The implementer runs the frozen tests itself
+STATEMENT: >>>
+The implementer shall be able to run the static checks, the build and the frozen test steps on its current files through one tool that takes only step names, runs in the sandbox on a copy of the worktree, and is limited in calls and time; the runner's own check shall stay the only gate.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A changed frozen file, an unknown step name or any other argument is refused.
+- Nothing a self-run writes reaches the worktree, and no agent-written file is present while the network is on.
+- Each self-run is recorded with the task, its time and its result.
+<<<
+SOURCE: performance review of the factory, 2026-11-12
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-BLD-012
+TITLE: Unstable tests
+STATEMENT: >>>
+A test case that passes and fails on the same code and suite shall never count as passed; it shall go to the tests stage with its evidence without using a build fix round, and a release shall wait until its cause is given and, for a product defect, until an implementer has worked with it.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A failing case that passes in the rerun on unchanged code is reported as unstable and reopens the tests stage.
+- The release gate names each unstable test without a cause.
+<<<
+SOURCE: performance review of the factory, 2026-11-12
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-BLD-013
+TITLE: Saved working versions
+STATEMENT: >>>
+After the build gate the factory shall save the product as a baseline (git tag, source archive, start command, record), only if the suite, the build and the service start passed on one code hash and the review accepted exactly that hash.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A review on another hash, or a service that was not started, gives no baseline.
+- The start command starts the service from the archive.
+- The baseline's archive and the release archive hold the files behind the checked hash, whatever the project's `.gitattributes` say; only `docs/context` is left out.
+- The same version is not saved twice.
+- An existing tag is never moved.
+<<<
+SOURCE: owner decision 2026-12-27 (the implementer runs the tests itself, saved versions)
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-BLD-014
+TITLE: Requirements set aside
+STATEMENT: >>>
+A failing test shall count as excused only if it cites nothing but requirements the owner set aside; each of them shall be listed by name in every later check, baseline, verification and release.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A test that also cites another requirement or a work package, a renamed test, a crash and a changed requirement are not excused.
+- A verification or release that does not name a requirement set aside is refused.
+<<<
+SOURCE: owner decision 2026-12-27 (the implementer runs the tests itself, saved versions)
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-BLD-015
+TITLE: Return to a baseline
+STATEMENT: >>>
+A return to a baseline shall make a new commit and new records, and shall never rewrite history.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The old commits and records are unchanged; the files equal those of the baseline.
+- An unstable test seen on the baseline's own product stays open.
+- Conditions carried, requirements set aside and amendments made after the baseline are out of force.
+<<<
+SOURCE: owner decision 2026-12-27 (the implementer runs the tests itself, saved versions)
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-BLD-001
+TITLE: Agents have no shell
+STATEMENT: >>>
+Agents shall have no shell; the runner runs the steps of the closed build manifest (node, npm run, uv, python3; tests and smoke without npm scripts) in a bubblewrap sandbox.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A test step through npm scripts or without a JUnit report target is refused.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-002
+TITLE: Network only for installs
+STATEMENT: >>>
+Only dependency installs shall have the network, with no project code running (npm scripts off, uv without builds); other steps see the cache read-only and the worktree through a throw-away overlay.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A write by a sandboxed test step does not reach the worktree.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-003
+TITLE: Greenness from tools
+STATEMENT: >>>
+Pass and fail shall come from JUnit reports that each test step writes into its own folder during the step; skipped cases verify nothing; the number of cases may not fall below the frozen suite's declarations.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A planted report in another step's folder is not read.
+- A skipped case does not verify its requirement.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-004
+TITLE: Tests before code, frozen
+STATEMENT: >>>
+The red suite shall be written by a test author before any code and frozen when accepted, the build and package manifests frozen with the design; the implementer writes only its work package's scope.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A write to a frozen test file is refused and the file keeps its frozen hash.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-005
+TITLE: One writer per path
+STATEMENT: >>>
+Work-package scopes and test globs shall be disjoint, start with a literal folder and cover no accepted artefact, manifest or test-runner file.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Overlapping globs are found by path segment.
+- A scope that covers docs or manifests is refused.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-006
+TITLE: No harness tampering
+STATEMENT: >>>
+The runner shall fail the build when product code imports the test framework or assertion modules, writes reports or carries interpreter or test-runner hook files.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Product code that patches assert is found.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-007
+TITLE: Activation
+STATEMENT: >>>
+The build, verify and release checks shall start the real service in the sandbox and run the probe against it.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The verify check of a finished project shows a passing smoke step.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-008
+TITLE: Screenshots of the running product
+STATEMENT: >>>
+For a product with a web UI the build manifest shall declare screens; the green, verify and release checks start the real service in the sandbox, take each screenshot with the runner's headless browser and keep them in the project (docs/screens); UI tests may use the same browser, which the runner provides to test steps.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A manifest with screens yields one PNG per shot from the running service.
+- A product with a web folder and no screens fails the check.
+- A shot with a ready selector (in the manifest, or a `ready:` line printed by its command) is taken only after that element appears and fails if it never does; a shot without one waits until the page stops changing, not for a fixed time.
+- Two shots with different names and byte-identical images fail the step.
+<<<
+SOURCE: owner request 2026-11-01 (the UI always good-looking, very usable and professional)
+STATUS: ACCEPTED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Traceability
+
+[REQUIREMENT]
+UID: SF-TRC-001
+TITLE: Requirements in StrictDoc
+STATEMENT: >>>
+Lab requirements shall be a StrictDoc document against the pack grammar; the runner validates it with StrictDoc and requires it to equal the structured record.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A document whose priority differs from the record fails the check.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-TRC-002
+TITLE: Runner-composed trace
+STATEMENT: >>>
+The runner, never an agent, shall compose the StrictDoc trace of design elements, work packages, test cases with their results and verification verdicts to the requirement UIDs, and never link an unknown id.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The trace of a finished project links passed test cases and verified verdicts to the requirements.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-TRC-003
+TITLE: Export in every gate
+STATEMENT: >>>
+Every runner check from requirements on shall export the StrictDoc tree; a parse error or an unknown link fails the check; the HTML trace is kept with the release.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The export of a composed trace succeeds and an unknown parent fails it.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-TRC-005
+TITLE: Fixed test ids and versions
+STATEMENT: >>>
+In projects created from now on, every test shall have one fixed id in its test file, with its links to requirements and work packages in a field of their own, and every check shall record the version of each requirement, design part and test that each link and result saw. Links and versions shall never skip a test, a package or a review.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A test added in the middle of a file changes no other id.
+- A duplicate or missing id fails the check.
+- An id that is gone or names another test than in the last reviewed suite, and a lost link, are reported to the tests author and the reviewers and fail nothing.
+- A project from before keeps its names, trace and prompts.
+<<<
+SOURCE: owner decision 2026-12-27 (fixed ids for tests)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-TRC-004
+TITLE: Factory requirements traced
+STATEMENT: >>>
+These system requirements shall be StrictDoc with source relations: every requirement is cited by its implementation and, when verified by test, by a test.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The trace test finds an implementation relation for every requirement and a test relation for every test-verified one.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Safeguards
+
+[REQUIREMENT]
+UID: SF-SAF-001
+TITLE: Landing is the owner's
+STATEMENT: >>>
+The release shall write documents, service files and a source archive (without the environment survey); nothing is pushed, published or installed by the factory.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: INSPECTION
+ACCEPTANCE: >>>
+- release_check_task archives only and excludes docs/context.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-SAF-002
+TITLE: Stray writes
+STATEMENT: >>>
+Changes a runner step makes outside the files it may write shall be undone and reported as a check problem.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A stray change is undone and listed.
+<<<
+SOURCE: owner brief 2026-10-31
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-SAF-003
+TITLE: No way out through git
+STATEMENT: >>>
+Nothing a sandboxed step or an agent leaves in a worktree shall make a git command or a file write of the runner on the host run a command or leave the worktree.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A build step cannot replace the .git of its worktree, and a nested repository it leaves is removed and refused before git runs, also in a folder that cannot be listed.
+- Git on a run's worktree runs in a sandbox of its own: a filter that fires reaches no host file, no network, and no config, hook, ref or existing object of the repository.
+- The owner's global git config does not apply to a project repository.
+- A link under docs/, where the runner writes, is removed and refused.
+- Every sandboxed step has an output folder of its own, and the runner writes nothing into a folder such a step could write.
+- A step's output in memory is limited, and a nearly full disk stops it.
+<<<
+SOURCE: independent review of the self-run change
+STATUS: PROPOSED
+
+[[/SECTION]]

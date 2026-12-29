@@ -1,11 +1,11 @@
-"""Analysis path (Phase 3): scripts written by agents, run by the runner in bubblewrap.
+"""Analysis path: scripts written by agents, run by the runner in bubblewrap.
 
 The environment is a pinned venv built once from the lab definition's lock file and mounted read-only.
 Data parts are mounted read-only at /data/<dataset id>. A script writes only to /out: results.json
 with named numbers, tables and figures from the plotting helper. The runner copies /out into a
 read-only result store, hashes every file and registers every number with the hashes of its script,
 environment and inputs. `reproduce` runs the scripts again and compares the numbers.
-Checkpoints (D-024): an exploratory run_script or run_rederive run also gets one writable folder at /ckpt, keyed by
+Checkpoints: an exploratory run_script or run_rederive run also gets one writable folder at /ckpt, keyed by
 task type, project, script, lock and inputs, so a run killed by a restart resumes from its finished units. /ckpt is
 never a result: nothing of it reaches the result store, and it is deleted after a registered success.
 """
@@ -27,11 +27,11 @@ from . import db
 ENV_ROOT = db.STATE / "env"
 RESULTS_ROOT = db.STATE / "results"
 HELPER_DIR = Path(__file__).resolve().parent / "sandbox_lib"
-PYTHON_PIN = "3.14.8"   # the patch release of the analysis environment (Phase 6, 6.7): confirmatory runs need exactly this
+PYTHON_PIN = "3.14.8"   # the patch release of the analysis environment: confirmatory runs need exactly this
 HARNESS = HELPER_DIR / "confirm_harness.py"
 CKPT_ROOT = RESULTS_ROOT / "ckpt"
-CKPT_CAP = 4 << 30           # total cap of one checkpoint folder (D-024, owner default 4 GB)
-CKPT_TOTAL_CAP = 16 << 30    # cap over all checkpoint folders (Phase 8, 8.1): the oldest folder not in use goes first
+CKPT_CAP = 4 << 30           # total cap of one checkpoint folder (owner default 4 GB)
+CKPT_TOTAL_CAP = 16 << 30    # cap over all checkpoint folders: the oldest folder not in use goes first
 CKPT_KEEP_STATUS = ("running", "hold", "quarantine", "queued", "ready")   # a folder of such a task is never deleted by the cap
 REPRO_ROOT = RESULTS_ROOT / "repro"   # one folder per (project, result run) for `factory reproduce`, resumed on the next call
 CKPT_KEEP_S = 14 * 86400     # a folder left by a failed run is kept this long after its last run
@@ -43,6 +43,11 @@ BOOT = ("import sys; sys.path.insert(0, '/factorylib'); import runpy; "
 
 class AnalysisError(Exception):
     """The script or its results failed a check. The task fails with class 'check'."""
+
+
+class EnvError(subprocess.SubprocessError):
+    """The pinned environment could not be built on this machine: no fault of a script, so the task fails as 'infra'.
+    The text says what is missing and what to run."""
 
 
 def sha_bytes(b):
@@ -61,44 +66,139 @@ def lock_python(lock):
     return m.group(1) if m else PYTHON_PIN
 
 
+def fits(version, pin):
+    """Whether an interpreter's version is the one asked for: a full pin exactly, "3.12" any patch release of 3.12."""
+    return version == pin or (pin.count(".") == 1 and str(version).startswith(pin + "."))
+
+
+_UV_PY_DIR = None
+
+PROBE = "import json, sys; print(json.dumps([sys.version.split()[0], sys.base_prefix, sys.version]))"
+
+
+def uv_python_dir():
+    """The folder of uv-managed interpreters (asked once)."""
+    global _UV_PY_DIR
+    if _UV_PY_DIR is None:
+        if not shutil.which("uv"):
+            raise EnvError("the analysis environment needs `uv`, and there is none on the PATH")
+        _UV_PY_DIR = Path(subprocess.run(["uv", "--no-config", "python", "dir"], capture_output=True, text=True,
+                                         check=True, timeout=30).stdout.strip()).resolve()
+    return _UV_PY_DIR
+
+
+def probe(venv):
+    """(version, interpreter home, full build) of a venv's interpreter, or None when it does not answer."""
+    try:
+        r = subprocess.run([str(Path(venv) / "bin" / "python"), "-I", "-c", PROBE],
+                           capture_output=True, text=True, timeout=30)
+        v, home, build = json.loads(r.stdout)
+        return (v, home, build) if r.returncode == 0 else None
+    except (OSError, ValueError, TypeError, subprocess.TimeoutExpired):
+        return None
+
+
+def read_ready(ok):
+    """The record of a built environment, or {} when it is missing or unreadable (then it is rebuilt)."""
+    try:
+        info = json.loads(Path(ok).read_text())
+    except (OSError, ValueError):
+        return {}
+    return info if isinstance(info, dict) else {}
+
+
+def env_valid(info, pin=PYTHON_PIN):
+    """Why a built environment can no longer be used, or "" when it can.
+
+    The venv must run exactly the pinned Python (PYTHON_PIN, or what the lock file asks for) from a uv-managed interpreter home. A venv on the system Python changes
+    version with every system update and still claims the old one (seen: 3.14.8 recorded, 3.14.10
+    running), so such a venv is rebuilt on a uv-managed interpreter that no update changes.
+    """
+    home = info.get("python_home")
+    if not home:
+        return "no interpreter home recorded"
+    if not fits(info.get("python"), pin):
+        return f"built for {info.get('python')!r}, pinned {pin}"
+    if not Path(home).resolve().is_relative_to(uv_python_dir()):
+        return f"interpreter home {home} is not a uv-managed Python (under {uv_python_dir()})"
+    got = probe(info.get("venv") or "/nonexistent")
+    if not got or got[:2] != (info["python"], home):
+        return f"interpreter of {info.get('venv')} reports {got and got[:2]!r}, pinned {pin} at {home}"
+    return ""
+
+
+def no_pin(pin):
+    return f"pinned Python {pin} not available: run `uv python install {pin}`, then `factory env`"
+
+
+def _uv(what, *argv, timeout, **kw):
+    """One uv command for the environment. A failure says what is wrong and what uv said, not only an exit code."""
+    try:
+        r = subprocess.run(["uv", "--no-config", *argv], capture_output=True, text=True, timeout=timeout, **kw)
+    except FileNotFoundError:
+        raise EnvError("the analysis environment needs `uv`, and there is none on the PATH")
+    if r.returncode != 0:
+        raise EnvError(f"{what} ({r.stderr.strip()[-600:]})")
+
+
 def ensure_env(lock):
-    """Build the venv for a lock file once (under a file lock), return its description."""
+    """Build the venv for a lock file once (under a file lock), return its description.
+
+    A built venv that fails env_valid is replaced by a new one in a new folder; the old folder is never changed
+    under a running sandbox, and a failed build leaves the old record and folder as they were. `factory env`
+    removes folders the record no longer names (prune_envs)."""
     lock = Path(lock)
     lsha = sha_file(lock)[:16]
     root = ENV_ROOT / lsha
-    venv = root / "venv"
     ok = root / "ready.json"
-    if ok.exists():
-        return json.loads(ok.read_text())
+    pin = lock_python(lock)
+    info = read_ready(ok)
+    if info and not env_valid(info, pin):
+        return info
     root.mkdir(parents=True, exist_ok=True)
     with open(root / ".lock", "w") as lf:
         fcntl.flock(lf, fcntl.LOCK_EX)
-        if ok.exists():
-            return json.loads(ok.read_text())
-        shutil.rmtree(venv, ignore_errors=True)
-        subprocess.run(["uv", "venv", "-q", "--python", lock_python(lock), str(venv)], check=True, timeout=600)
-        subprocess.run(["uv", "pip", "install", "-q", "--require-hashes", "-r", str(lock)], check=True, timeout=1800,
-                       env=dict(os.environ, VIRTUAL_ENV=str(venv)))
-        py = subprocess.run([str(venv / "bin" / "python"), "-c", "import sys; print(sys.version.split()[0])"],
-                            capture_output=True, text=True).stdout.strip()
-        bw = subprocess.run(["bwrap", "--version"], capture_output=True, text=True).stdout.strip()
-        info = {"lock_sha": lsha, "venv": str(venv), "python": py, "bwrap": bw, "built": time.time()}
-        ok.write_text(json.dumps(info))
-        return info
+        info = read_ready(ok)
+        if info and not env_valid(info, pin):
+            return info
+        venv = root / f"venv-{time.time_ns()}"
+        try:
+            # only-managed: never the system Python, whose version a system update changes under the venv;
+            # --no-config: no uv.toml of the caller changes the build
+            _uv(no_pin(pin), "venv", "-q", "--python-preference", "only-managed", "--python", pin, str(venv), timeout=600)
+            _uv(f"the packages of {lock} do not install", "pip", "install", "-q", "--require-hashes", "-r", str(lock), timeout=1800,
+                env=dict(os.environ, VIRTUAL_ENV=str(venv)))
+            got = probe(venv)
+            if not got:
+                raise EnvError(f"the new venv {venv} does not answer")
+            bw = subprocess.run(["bwrap", "--version"], capture_output=True, text=True).stdout.strip()
+            new = {"lock_sha": lsha, "venv": str(venv), "python": got[0], "python_home": got[1],
+                   "python_build": got[2], "bwrap": bw, "built": time.time()}
+            why = env_valid(new, pin)
+            if why:
+                raise EnvError(f"analysis environment {venv}: {why}")
+        except BaseException:
+            shutil.rmtree(venv, ignore_errors=True)
+            raise
+        tmp = root / "ready.json.tmp"
+        tmp.write_text(json.dumps(new))
+        os.replace(tmp, ok)
+        return new
+
+
+def prune_envs(lock):
+    """Remove the venv folders of a lock that its record does not name (owner command `factory env`, run when idle)."""
+    root = ENV_ROOT / sha_file(Path(lock))[:16]
+    keep = read_ready(root / "ready.json").get("venv")
+    gone = []
+    for d in sorted(root.glob("venv*")):
+        if d.is_dir() and str(d) != keep:
+            shutil.rmtree(d, ignore_errors=True)
+            gone.append(d.name)
+    return gone
 
 
 # ---------------- one sandboxed script run ----------------
-
-def python_binds(venv):
-    """The interpreter of a venv when it lies outside /usr (uv keeps its own copy when the system has another patch
-    release): its folder, read-only, under the path the venv links to and under its real path."""
-    link = Path(venv) / "bin" / "python"
-    if not link.exists() or str(link.resolve()).startswith("/usr/"):
-        return []
-    real = link.resolve().parent.parent
-    seen = {str(real)} | ({str(Path(os.readlink(link)).parent.parent)} if link.is_symlink() and os.path.isabs(os.readlink(link)) else set())
-    return [x for p in sorted(seen) for x in ("--ro-bind", str(real), p)]
-
 
 def user_processes():
     """Processes and threads of this user now (RLIMIT_NPROC counts all of them, not only the sandbox's)."""
@@ -113,7 +213,7 @@ def user_processes():
     return n
 
 
-# ---------------- checkpoint folders (D-024, K1) ----------------
+# ---------------- checkpoint folders ----------------
 
 def ckpt_key(task_type, project, script_sha, lock_sha, inputs, budget):
     """The key of a checkpoint folder: a changed script, environment, input, helper library or sandbox budget (a script
@@ -133,7 +233,7 @@ def ckpt_dir(key, task_type=None, project=None, run=None):
     wall seconds (`run` writes them while the sandbox runs), so reproduce gets the time of all runs of the key."""
     root = CKPT_ROOT / key
     meta = root / "meta.json"
-    if not meta.exists():   # a fresh key: no unit of any earlier run (Phase 8, 8.1)
+    if not meta.exists():   # a fresh key: no unit of any earlier run
         shutil.rmtree(root / "ckpt", ignore_errors=True)
     (root / "ckpt").mkdir(parents=True, exist_ok=True, mode=0o700)
     clear_stale(root / "ckpt")
@@ -142,7 +242,7 @@ def ckpt_dir(key, task_type=None, project=None, run=None):
         m = json.loads(meta.read_text()) if meta.exists() else fresh
         if not isinstance(m, dict):
             raise ValueError("meta is not an object")
-    except (OSError, ValueError):   # cut by a power loss: rebuilt with no run list, the units stay (8.1 review fix 8)
+    except (OSError, ValueError):   # cut by a power loss: rebuilt with no run list, the units stay
         m = dict(fresh, rebuilt=time.time())
     m["last_run"] = time.time()
     if run:
@@ -153,7 +253,7 @@ def ckpt_dir(key, task_type=None, project=None, run=None):
 
 def clear_stale(folder):
     """Before a run of a key (no run of it is alive then): half-written units and the unit name markers of earlier
-    runs go. A resume uses the names again, and old markers would count toward the folder's cap (8.1 review fix 8)."""
+    runs go. A resume uses the names again, and old markers would count toward the folder's cap."""
     for f in Path(folder).glob(".tmp-*"):
         f.unlink(missing_ok=True)
     shutil.rmtree(Path(folder) / ".units", ignore_errors=True)
@@ -196,7 +296,7 @@ def drop_ckpt(key):
 
 def prune_ckpt(now=None):
     """Delete checkpoint folders whose last run is older than CKPT_KEEP_S (a failed run that nobody resumed), and
-    reproduce folders older than that (a killed reproduction nobody repeated, 8.1 review fix 2)."""
+    reproduce folders older than that (a killed reproduction nobody repeated)."""
     now = now or time.time()
     gone = []
     for d in REPRO_ROOT.iterdir() if REPRO_ROOT.exists() else []:
@@ -218,8 +318,8 @@ def prune_ckpt(now=None):
 
 def cap_ckpt(con, cap=None):
     """Keep all checkpoint folders together under CKPT_TOTAL_CAP: delete the oldest folders (by last run) first, and
-    never a folder whose runs belong to a running, held or waiting task (F11), nor one of a project that has any task
-    in such a state (a fix round after a failed check reruns the same key, 8.1 review fix 7). Returns the deleted keys."""
+    never a folder whose runs belong to a running, held or waiting task, nor one of a project that has any task
+    in such a state (a fix round after a failed check reruns the same key). Returns the deleted keys."""
     cap = CKPT_TOTAL_CAP if cap is None else int(cap)
     if not CKPT_ROOT.exists():
         return []
@@ -294,7 +394,8 @@ def run(script, mounts, out_dir, env_info, vocabulary=None, timeout=1800, mem_mb
            "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
            "--setenv", "HOME", "/tmp", "--setenv", "MPLBACKEND", "Agg", "--setenv", "MPLCONFIGDIR", "/tmp/mpl",
            "--setenv", "FACTORY_SANDBOX_S", str(int(timeout)),   # the script plans its work against this wall budget
-           *python_binds(venv), "--ro-bind", venv, venv, "--ro-bind", str(HELPER_DIR), "/factorylib",
+           "--ro-bind", venv, venv, "--ro-bind", env_info["python_home"], env_info["python_home"],
+           "--ro-bind", str(HELPER_DIR), "/factorylib",
            "--ro-bind", str(Path(script).resolve()), "/job/script.py", "--bind", str(out_dir.resolve()), "/out", "--chdir", "/job"]
     if vocabulary and Path(vocabulary).exists():
         cmd += ["--ro-bind", str(Path(vocabulary).resolve()), "/job/vocabulary.csv"]
@@ -402,7 +503,7 @@ def harness_call(main_py, tables, env_info, vocabulary=None, timeout=1800, logs_
 
 
 # Library errors a confirm run may name to agents. Anything else is "other error": the class name and the exit code
-# of a script on the confirmation part are a channel for its values, so only fixed names leave it (Phase 6 review fix 5).
+# of a script on the confirmation part are a channel for its values, so only fixed names leave it.
 LIBRARY_ERRORS = {"numpy.linalg.LinAlgError", "numpy.exceptions.AxisError", "pandas.errors.ParserError", "pandas.errors.EmptyDataError",
                   "pandas.errors.IntCastingNaNError", "statsmodels.tools.sm_exceptions.PerfectSeparationError",
                   "scipy.linalg.LinAlgError", "patsy.PatsyError"}
@@ -503,7 +604,7 @@ def _read_results(out_dir, vocabulary):
         raise AnalysisError("results.json names no number")
     vocab = set()
     if vocabulary and Path(vocabulary).exists():
-        # a quoted label may hold a comma, for example "corr(F+, F-)" (PHASE4-LOG 26)
+        # a quoted label may hold a comma, for example "corr(F+, F-)"
         rows = csv.reader(io.StringIO(Path(vocabulary).read_text(encoding="utf-8-sig")))
         next(rows, None)   # the header row
         vocab = {r[0].strip() for r in rows if r and r[0].strip()}
@@ -545,10 +646,10 @@ def store(run_id, out_dir, script, vocabulary=None):
     return dst
 
 
-DEFAULT_REL = 1e-6   # D-024 (2026-10-27): the default for a number with no plan tolerance, was 1e-9
+DEFAULT_REL = 1e-6   # the default for a number with no plan tolerance, was 1e-9
 ABS_FLOOR = 1e-9     # the old floor: numbers smaller than this in size count as zero
-REPRODUCE_REL = 1e-9  # a reproduction is the same script on the same inputs: D-024 does not loosen it
-COMPARISON_RULE = ("D-024: plan tolerance if the plan gives one, else whole-number counts exactly and other numbers "
+REPRODUCE_REL = 1e-9  # a reproduction is the same script on the same inputs, so the looser default does not apply
+COMPARISON_RULE = ("plan tolerance if the plan gives one, else whole-number counts exactly and other numbers "
                    "within relative 1e-6 with an absolute floor of 1e-9")
 
 
@@ -560,7 +661,7 @@ def shown(v):
 def compare(claimed, derived, tolerances=None, rel=DEFAULT_REL):
     """Compare numbers by name. A number the plan gives a tolerance for (absolute, set before data, 0 included) is
     compared with exactly that tolerance. Any other number with relative rel and an absolute floor of ABS_FLOOR.
-    Tolerances written by a script are never used. Each row names its rule (D-024): "plan" or "default rel <rel>".
+    Tolerances written by a script are never used. Each row names its rule: "plan" or "default rel <rel>".
     A not estimable number (value None) matches only a not estimable number, with the rule "not estimable"."""
     rows = []
     tolerances = tolerances or {}
@@ -598,12 +699,12 @@ def input_hashes(mounts):
 
 
 REPRO_SLACK = 1.5      # reproduce timeout: the wall seconds of all runs of the checkpoint key times this,
-REPRO_EXTRA_S = 900    # plus this (checkpoints F10, F22, GPU F5)
+REPRO_EXTRA_S = 900    # plus this
 
 
 def repro_key(project, run, env, inputs):
     """The reproduce folder of one result run in this environment: a changed lock, python or input gets another folder,
-    so units computed in another environment are never read back (8.1 review fix 2)."""
+    so units computed in another environment are never read back."""
     return sha_bytes(json.dumps([project, run, env["lock_sha"], env["python"], inputs], sort_keys=True).encode())[:32]
 
 
@@ -656,7 +757,7 @@ def reproduce(con, project, lock, timeout=None):
     is reported and not compared.
     Each result run gets one folder on disk, REPRO_ROOT/<key of project, run, lock, python and inputs>, with `out` and
     `ckpt`: a reproduction that is killed (a restart, Ctrl-C) resumes from its finished units on the next call. The
-    folder is deleted after every run that finished (match or not), timed out or went over the cap. It never uses the run's own checkpoint folder. A confirm run gets no /ckpt, as in Phase 6.
+    folder is deleted after every run that finished (match or not), timed out or went over the cap. It never uses the run's own checkpoint folder. A confirm run gets no /ckpt.
     timeout: None gives each result repro_timeout(), a number overrides it for all (tests). Returns (all_match, rows)."""
     from .data import part_path
     env = ensure_env(lock)
@@ -671,7 +772,7 @@ def reproduce(con, project, lock, timeout=None):
             ok = False
             continue
         notes = []
-        try:   # a confirm mount goes through release_confirm again, logged as a reproduction (Phase 6)
+        try:   # a confirm mount goes through release_confirm again, logged as a reproduction
             mounts = {}
             for m in b["mounts"]:
                 pilot = m.get("pilot_units")
@@ -704,7 +805,7 @@ def reproduce(con, project, lock, timeout=None):
         vocab = stored / "vocabulary.csv"
         folder = REPRO_ROOT / repro_key(project, r["run"], env, now_inputs)
         limit = repro_timeout(b) if timeout is None else timeout
-        if confirm:   # nothing to resume: a leftover folder goes first, and nothing of this call stays on disk (fix 3)
+        if confirm:   # nothing to resume: a leftover folder goes first, and nothing of this call stays on disk
             shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         finished = False
@@ -714,12 +815,12 @@ def reproduce(con, project, lock, timeout=None):
                                   timeout=limit)
             else:
                 ck = None
-                if not confirm:   # kept only while a reproduction is unfinished, so a killed one resumes (Phase 6: no confirm /ckpt)
+                if not confirm:   # kept only while a reproduction is unfinished, so a killed one resumes (no confirm /ckpt)
                     ck = folder / "ckpt"
                     ck.mkdir(mode=0o700, exist_ok=True)
                     clear_stale(ck)
                 rep = run(script, mounts, folder / "out", env, vocabulary=vocab if vocab.exists() else None, timeout=limit, ckpt=ck)
-            # a finished run, a timeout (no fresh budget on old units, F10) or over the cap: the folder goes after it
+            # a finished run, a timeout (no fresh budget on old units) or over the cap: the folder goes after it
             finished = rep["returncode"] == 0 or bool(rep.get("timed_out")) or rep["returncode"] == CKPT_OVER
             if rep["returncode"] != 0:   # a confirm run: the error class only, never its output
                 why = (f"exit {exit_word(rep['returncode'])}: {error_class(rep['stderr'])}" if confirm
@@ -732,7 +833,7 @@ def reproduce(con, project, lock, timeout=None):
             if confirm or finished:
                 shutil.rmtree(folder, ignore_errors=True)
         registered = {x["name"]: {"value": x["value"]} for x in con.execute("SELECT name, value FROM numbers WHERE run=?", (r["run"],))}
-        from .gates import effective_mode   # a confirmatory project compares every number: no script flag exempts one (review FIX NOW 1)
+        from .gates import effective_mode   # a confirmatory project compares every number: no script flag exempts one
         measured = set() if effective_mode(con, project) == "confirmatory" else \
             recorded | {n for n, v in (b.get("numbers") or {}).items() if isinstance(v, dict) and v.get("measurement") is True}
         for name in sorted(set(registered) & measured):   # reported, never compared: a timing differs on every run
@@ -743,5 +844,5 @@ def reproduce(con, project, lock, timeout=None):
             row["run"] = r["run"]
             mine.append(row)
         rows += mine
-        ok = ok and all(x["match"] for x in mine)   # a result with no numbers counts as matched (8.1 review fix 2)
+        ok = ok and all(x["match"] for x in mine)   # a result with no numbers counts as matched
     return ok and bool(rows), rows

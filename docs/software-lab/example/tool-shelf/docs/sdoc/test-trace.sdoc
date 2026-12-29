@@ -1,0 +1,78 @@
+[DOCUMENT]
+TITLE: Test trace
+UID: DOC-TEST-TRACE
+OPTIONS:
+  MARKUP: Text
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[TEXT]
+STATEMENT: >>>
+Composed by the factory runner: every test case with the requirements its name cites and its result in the newest runner check (or, before the first run, every test file).
+<<<
+
+[TEST]
+UID: TC-0001
+TITLE: test REQ-001 a free tool is lent over HTTP and shown as lent
+STATEMENT: >>>
+test REQ-001 a free tool is lent over HTTP and shown as lent
+Level: system
+<<<
+RESULT: PASSED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+
+[TEST]
+UID: TC-0002
+TITLE: test REQ-002 a second loan gets 409 and names the tool
+STATEMENT: >>>
+test REQ-002 a second loan gets 409 and names the tool
+Level: system
+<<<
+RESULT: PASSED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-002
+
+[TEST]
+UID: TC-0003
+TITLE: test WP-02 answers 404 for an unknown tool or path and 400 for a bad body
+STATEMENT: >>>
+test WP-02 answers 404 for an unknown tool or path and 400 for a bad body
+Level: component
+<<<
+RESULT: PASSED
+RELATIONS:
+- TYPE: Parent
+  VALUE: DE-WP-WP-02
+
+[TEST]
+UID: TC-0004
+TITLE: test WP-01 REQ-001 lends a free tool
+STATEMENT: >>>
+test WP-01 REQ-001 lends a free tool
+Level: system and component
+<<<
+RESULT: PASSED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+- TYPE: Parent
+  VALUE: DE-WP-WP-01
+
+[TEST]
+UID: TC-0005
+TITLE: test WP-01 REQ-002 keeps the first loan when a tool is asked for twice
+STATEMENT: >>>
+test WP-01 REQ-002 keeps the first loan when a tool is asked for twice
+Level: system and component
+<<<
+RESULT: PASSED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-002
+- TYPE: Parent
+  VALUE: DE-WP-WP-01
+

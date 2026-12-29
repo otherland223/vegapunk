@@ -28,7 +28,7 @@ export function markdown(src: string): string {
     if (l.includes("|") && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || "")) {
       const head = cells(l), rows: string[][] = [];
       for (i += 2; i < lines.length && lines[i].includes("|") && lines[i].trim(); i++) rows.push(cells(lines[i]));
-      out.push(`<div class="wide"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      out.push(`<div class="wide" tabindex="0" role="group" aria-label="Table"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
       continue;
     }
     if ((m = l.match(/^\s*([-*+]|\d+[.)])\s+/))) {

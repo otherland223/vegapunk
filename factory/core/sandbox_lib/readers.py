@@ -1,4 +1,4 @@
-"""Data readers (DATA-READERS-PLAN): factory code that runs inside the sandbox, never on the host.
+"""Data readers: factory code that runs inside the sandbox, never on the host.
 
 The runner mounts the read-only raw folder of one stored dataset at /data/raw and a job file at /job/reader.json.
 Mode "survey" writes /out/survey.json: the shape of every non-table file, without any value. Keys show by name only
@@ -9,7 +9,7 @@ only where the shape of the matched records shows the path by name (the survey's
 text column. Records without a unit are dropped and counted. MATLAB files of version 5 to 7 go through scipy.io
 (squeeze_me, struct_as_record=False), imported only here, never on the host. Format "regex" reads log lines with a
 pattern of named groups, unmatched and long lines only counted. The survey shows a log's lines only as masked line
-shapes (D-041): letters "a", digits "9", whitespace " ", punctuation as is, runs with a length bucket. Mode "trial" applies that pattern to the first lines
+shapes: letters "a", digits "9", whitespace " ", punctuation as is, runs with a length bucket. Mode "trial" applies that pattern to the first lines
 under a short wall timeout. A failure writes /out/error.json with a fixed code and a match share bucket, never a
 message: the exception text stays in stderr, which the runner keeps in the run log only.
 """
@@ -55,7 +55,7 @@ def share(k, n):
 
 
 def json_share(k, n):
-    """The share of JSON lines in a log: the build decides on JSONL at 95 percent (DATA-READERS-PLAN, Z07)."""
+    """The share of JSON lines in a log: the build decides on JSONL at 95 percent."""
     if not k or not n:
         return "none"
     if k >= n:
@@ -183,7 +183,7 @@ def json_line(line, counts):
 
 # ---------------- survey: the shape without values ----------------
 
-# The line shapes of a log (D-041): the first SHAPE_PREFIX characters of each line by character class, never a value.
+# The line shapes of a log: the first SHAPE_PREFIX characters of each line by character class, never a value.
 SHAPE_PREFIX = 80
 SHAPE_MAX = 20            # shapes shown per log group
 SHAPE_TRACK = 10_000      # distinct shapes counted per group, a new one past this is not counted (the bucket tops out at 1k)
@@ -195,7 +195,7 @@ LENGTHS = ((SHAPE_PREFIX, f"under {SHAPE_PREFIX}"), (1024, f"{SHAPE_PREFIX} to 1
 
 def char_class(c):
     """Letters (and combining marks) to a, digits to 9, whitespace to a space, ASCII punctuation kept, every other
-    character (symbols, emoji, non-ASCII punctuation) to one fixed mark, so no non-ASCII value passes (D-041 review F1)."""
+    character (symbols, emoji, non-ASCII punctuation) to one fixed mark, so no non-ASCII value passes."""
     if c.isalpha() or unicodedata.category(c) in ("Mn", "Mc", "Me"):
         return "a"
     if c.isdigit() or c.isnumeric():
@@ -721,7 +721,7 @@ def records_of(rel, fmt, spec, counts):
 def table_rows(p, counts):
     """(row number, {column: cell}) of a csv or tab member, streamed."""
     import csv
-    csv.field_size_limit(1 << 30)   # long fields, such as raw arrays (PHASE4-LOG 33)
+    csv.field_size_limit(1 << 30)   # long fields, such as raw arrays
     delim = "," if str(p).lower().endswith(".csv") else "\t"
     header = None
     for i, r in enumerate(csv.reader(lines_of(p, counts), delimiter=delim)):
@@ -759,7 +759,7 @@ def convert_records(job, tables, counts, iter_records, names):
                 vm = vx.search(fmt_value(one(resolve(r, segs(spec["value_field"])))) or "")
                 cap.update({k: ((vm.group(k) if vm else "") or "") for k in vx.groupindex})
             u = cap.get(unit, "") if unit in cap else fmt_value(one(resolve(r, segs(unit))))
-            if not u:   # a record without a unit belongs to no part: dropped and counted (U7)
+            if not u:   # a record without a unit belongs to no part: dropped and counted
                 counts.add("no_unit")
                 continue
             seen["with_unit"] += 1

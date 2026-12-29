@@ -1,0 +1,78 @@
+[DOCUMENT]
+TITLE: Tool Shelf: requirements
+UID: DOC-REQ
+OPTIONS:
+  MARKUP: Text
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[TEXT]
+STATEMENT: >>>
+Illustration, not a product of the lab. Tool Shelf is an invented service that lends the tools of a neighbourhood workshop.
+<<<
+
+[TEXT]
+STATEMENT: >>>
+Tool: one thing on the shelf, with an id such as "drill". Loan: a tool that is out, with the name of the borrower. Free: a tool with no loan.
+<<<
+
+[[SECTION]]
+TITLE: Loans
+
+[REQUIREMENT]
+UID: REQ-001
+TITLE: Lend a free tool
+STATEMENT: >>>
+The service shall lend a free tool when it receives POST /loans with the tool id and the name of the borrower.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- POST /loans for a free tool answers 201 with the tool id.
+- After that, GET /tools shows the tool as lent.
+<<<
+SOURCE: charter
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: REQ-002
+TITLE: Refuse a tool that is already lent
+STATEMENT: >>>
+The service shall refuse a loan for a tool that is already lent and shall keep the first loan unchanged.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A second POST /loans for the same tool answers 409 and names the tool.
+- The first loan keeps its borrower.
+<<<
+SOURCE: derived:REQ-001
+STATUS: PROPOSED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Privacy
+
+[REQUIREMENT]
+UID: REQ-003
+TITLE: No borrower data in the log
+STATEMENT: >>>
+The service shall write no name of a borrower to its log.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: INSPECTION
+ACCEPTANCE: >>>
+- No log statement in the source receives the borrower or the request body.
+<<<
+SOURCE: charter
+STATUS: PROPOSED
+
+[[/SECTION]]

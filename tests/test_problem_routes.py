@@ -102,7 +102,7 @@ class Routes(unittest.TestCase):
         self.clear(pid)
         task = self.con.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
         out = {"handoff": "SECRET WORDS", "shortlist": [], "exploratory_approved": [], **out}
-        with mock.patch("factory.core.runner.git", return_value=mock.Mock(stdout="")):
+        with mock.patch("factory.core.sandbox.git_text", return_value=""):
             p = pack.check_output(self.con, proj, task, out, str(TMP))
         if not p:
             run = self.con.execute("SELECT r.id FROM runs r JOIN tasks t ON t.id=r.task WHERE t.project=? ORDER BY r.rowid DESC", (pid,)).fetchone()[0]
@@ -140,15 +140,15 @@ class Routes(unittest.TestCase):
         pid = self.make()
         _, types, _ = self.fail(pid, FAIL + "ValueError: 5 of 252 windows")
         self.assertEqual(types[0], "analysis_script"); self.clear(pid)
-        _, types, _ = self.fail(pid, FAIL + "KeyError: 'rem'")
+        _, types, _ = self.fail(pid, FAIL + "KeyError: 'age'")
         self.assertEqual(types[0], "analysis_script"); self.clear(pid)
-        _, types, inp = self.fail(pid, FAIL + "KeyError: 'rem'")
+        _, types, inp = self.fail(pid, FAIL + "KeyError: 'age'")
         self.assertEqual(types, ["lab_head"])
         self.assertEqual(inp[0]["after"], "same_error")
-        pid = self.make(); self.fail(pid, FAIL + "KeyError: 'rem'"); self.clear(pid)
+        pid = self.make(); self.fail(pid, FAIL + "KeyError: 'age'"); self.clear(pid)
         tid = self.con.execute("INSERT INTO tasks(project, type, stage, created, status) VALUES(?,?,?,?,'done')", (pid, "run_script", "5-analysis", time.time())).lastrowid
         self.con.execute("INSERT INTO runs(id, task, role, started, outcome) VALUES(?,?,?,?,?)", (f"ok-{pid}", tid, "runner", time.time(), "passed"))
-        self.assertEqual(self.fail(pid, FAIL + "KeyError: 'rem'")[1][0], "analysis_script")   # a good run in between
+        self.assertEqual(self.fail(pid, FAIL + "KeyError: 'age'")[1][0], "analysis_script")   # a good run in between
 
     def test_which_errors_are_the_same(self):
         k = pack.error_key

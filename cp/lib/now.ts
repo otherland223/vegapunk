@@ -52,7 +52,7 @@ export function atWork(m: Model, p: Proj): string {
   return `<p class="say">Nothing is running.</p><p class="mut">${r ? `The last run ended ${ago(r.ended || r.started)} ago: ${esc(roleWord(r.role))}, ${esc(taskWord(r.type))}, ${r.outcome === "passed" ? verdictOf(r) || "passed" : r.paused ? "paused" : "failed"}.` : "No run yet."}${next ? ` Next in line: ${esc(taskWord(next.type))}.` : ""}</p>`;
 }
 export function runTable(rs: any[]): string {
-  return `<div class="wide"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th><th>Why</th><th class="n">Cost</th></tr></thead><tbody>${rs.map((r) => `<tr><td><a href="/run/${esc(r.id)}">${stamp(r.started)}</a></td><td>${esc(roleWord(r.role))}</td><td>${esc(taskWord(r.type))}</td><td>${outcome(r)}</td><td>${r.paused || r.outcome === "failed" ? esc(broke(r)) : ""}</td><td class="n">${esc(r.ended ? usd(r.cost_usd) : "not known yet")}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="wide" tabindex="0" role="group" aria-label="Table"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th><th>Why</th><th class="n">Cost</th></tr></thead><tbody>${rs.map((r) => `<tr><td><a href="/run/${esc(r.id)}">${stamp(r.started)}</a></td><td>${esc(roleWord(r.role))}</td><td>${esc(taskWord(r.type))}</td><td>${outcome(r)}</td><td>${r.paused || r.outcome === "failed" ? esc(broke(r)) : ""}</td><td class="n">${esc(r.ended ? usd(r.cost_usd) : "not known yet")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 // failed runs by what broke, the most frequent first
 export function failures(m: Model, id: string): { n: number; html: string } {
@@ -82,6 +82,6 @@ export function sinceYesterday(vs: Seen[], now = Date.now() / 1000): Since {   /
   const rows = [...by].map(([k, rs]) => { const p = ids.get(k); return { project: p?.id || "", code: p?.code || "", title: p?.title || k.replace("\u0000", ""), now: p ? at(p) : "", cost: sumCost(rs) }; }).sort((a, b) => b.cost.known - a.cost.known);
   return { lines, rows, total };
 }
-export const yesterdayTable = (rows: Since["rows"]) => `<div class="wide"><table><tbody>${rows.map((r) => `<tr><td>${r.project ? `<a href="/project/${esc(r.project)}">${esc(r.code)}</a> ` : ""}${esc(r.title)}</td><td class="mut">${esc(r.now)}</td><td class="n">${plural(r.cost.n, "run")}</td><td class="n">${esc(spent(r.cost))}</td></tr>`).join("")}</tbody></table></div>`;
+export const yesterdayTable = (rows: Since["rows"]) => `<div class="wide" tabindex="0" role="group" aria-label="Table"><table><tbody>${rows.map((r) => `<tr><td>${r.project ? `<a href="/project/${esc(r.project)}">${esc(r.code)}</a> ` : ""}${esc(r.title)}</td><td class="mut">${esc(r.now)}</td><td class="n">${plural(r.cost.n, "run")}</td><td class="n">${esc(spent(r.cost))}</td></tr>`).join("")}</tbody></table></div>`;
 export const spent = (c: Cost) => dollars({ ...c, unknown: c.unknown + c.open === c.n ? c.unknown : 0 });   // the known part; what is not known is said beside it
 export const blind = (c: Cost) => (c.unknown && c.unknown < c.n ? `<p class="mut s">${plural(c.unknown, "run has", "runs have")} no known cost and ${c.unknown === 1 ? "is" : "are"} not in the sum.</p>` : "");

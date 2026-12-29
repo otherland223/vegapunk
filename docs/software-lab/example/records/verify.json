@@ -1,0 +1,40 @@
+{
+  "handoff": "All three requirements are verified. One known limit.",
+  "hips": [],
+  "not_verified": [],
+  "matrix": [
+    {
+      "req": "REQ-001",
+      "verdict": "verified",
+      "method": "test",
+      "evidence": [
+        "verify_check matrix: 2 of 2 cited tests passed",
+        "smoke probe: 201"
+      ]
+    },
+    {
+      "req": "REQ-002",
+      "verdict": "verified",
+      "method": "test",
+      "evidence": [
+        "verify_check matrix: 2 of 2 cited tests passed",
+        "smoke probe: 409 for the second loan"
+      ]
+    },
+    {
+      "req": "REQ-003",
+      "verdict": "verified",
+      "method": "inspection",
+      "evidence": [
+        "src/server/server.ts:35 is the only log statement; it gets method, path without query, and status"
+      ]
+    }
+  ],
+  "residuals": [
+    {
+      "item": "Loans are lost at a restart",
+      "bucket": "classified",
+      "note": "Accepted with design decision D1."
+    }
+  ]
+}

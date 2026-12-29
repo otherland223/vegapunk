@@ -1,4 +1,4 @@
-"""The owner's lift of the confirmatory hold (8.5 FIX NOW 3) for test modules that test confirmatory paths outside
+"""The owner's lift of the confirmatory hold for test modules that test confirmatory paths outside
 test mode (a helper, not a test module). It writes the lift through `owner_actions._lift_hold_unchecked`, the write of
 the owner path without its terminal barrier, and returns an undo that puts the hold back."""
 from factory.core import owner_actions

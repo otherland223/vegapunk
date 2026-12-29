@@ -6,7 +6,7 @@ number in results() that holds the n of the inference, and the runner checks tha
 plotted n.
 
 unit() keeps the value of one finished unit of work (a fold, a bootstrap block, a model) in /ckpt, so a run
-that was killed resumes from its finished units (D-024, K2). /ckpt is never a result: only /out counts.
+that was killed resumes from its finished units. /ckpt is never a result: only /out counts.
 """
 import json
 import math

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "packages": [{"dir": ".", "tool": "npm"}],
+  "checks": [],
+  "build": [],
+  "tests": [
+    {
+      "name": "suite",
+      "dir": ".",
+      "run": ["node", "--test", "--test-reporter=junit", "--test-reporter-destination={report}", "tests/shelf.test.ts", "tests/api.test.ts"]
+    }
+  ],
+  "smoke": {
+    "start": {"dir": ".", "run": ["node", "src/server/server.ts"], "env": {"PORT": "{port}"}},
+    "probe": {"dir": ".", "run": ["node", "tests/probe.mjs", "{port}"]},
+    "ready_timeout_s": 30
+  }
+}

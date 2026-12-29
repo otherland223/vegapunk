@@ -17,12 +17,11 @@ OBJECTIONS = {   # what a review says when it sends a study back, by stage
     7: ["The second calculation uses the same cleaning step as the first, so it cannot find an error in it."],
     9: ["The summary gives the result without its uncertainty.", "The limits are named in the appendix only. A reader of the first page misses them."],
 }
-SAME_PART = ["The second calculation gave no value for two of the eleven numbers.", "The second calculation still reads the cleaned table. It has to start from the raw sensor files.",
-             "Two numbers differ in the third digit, and the text calls them equal.", "The second calculation counts the first hour after dusk, the first one does not.",
+SAME_PART = ["Two numbers differ in the third digit, and the text calls them equal.", "The second calculation counts the first hour after dusk, the first one does not.",
              "The second calculation now starts from the raw files, but it leaves out sensor 14 without a reason.", "Nine of eleven numbers match. The two that do not are the ones the main claim needs."]
 
 STUDIES = [
-    dict(id="moss-01", lab="moss", title="Does moss keep time in the dark?", short="Moss in the dark", stage=5, act="limit", back={2: 1, 3: 2, 5: 6}, ago=0, cost=64, main=("night_rhythm", 0.34, None, 11, 9),
+    dict(id="moss-01", lab="moss", title="Does moss keep time in the dark?", short="Moss in the dark", stage=5, act="limit", back={0: 1, 2: 3, 5: 4}, ago=0, cost=52, main=("night_rhythm", 0.34, None, 11, 9),
          card=dict(summary="Moss on a wall opens in the morning and closes in the evening. The study asks if it goes on doing so when the light never changes.",
                    novelty="Clocks are well known in flowering plants. For moss there are only short recordings of a day or two.",
                    data="Recordings of 38 moss cushions, one picture every ten minutes over nine days, the last six of them in the dark.",
@@ -90,28 +89,58 @@ def memo(happened, ask, blocks, options, best, reason, nothing):   # the fields 
     return dict(happened=happened, question=f"{happened} {ask}", blocks=blocks, options=list(options), effects=options, recommendation=best, reason=reason, if_nothing=nothing)
 
 ASKS = {   # the open questions: study -> hours it has waited, and the question. {run} is the run it is about.
-    "moss-01": (5, dict(action="revise_limit:5-analysis", short="Six reviews asked for changes at the analysis", default="stop the project", **memo(
-        "Six reviews in a row asked for changes at the analysis. All six name the second calculation. In the last one, nine of eleven numbers matched.", "Give M01 six more rounds, or stop it?", "All work on M01, and M02 needs its answer.",
-        {"allow 6 more rounds": "The study goes on. After six more objections you are asked again. A round has cost about $4.", "stop the project": "The study ends here without a result. All records stay."},
-        "allow 6 more rounds", "Each round matched more numbers than the one before: three, five, six, eight, eight, nine.", "The study waits. Nothing is lost."))),
+    "moss-01": (5, dict(action="revise_limit:5-analysis", short="Four reviews asked for changes at the analysis", default="stop the project", **memo(
+        "Four reviews in a row asked for changes at the analysis. All four name the second calculation. In the last one, nine of eleven numbers matched.", "Give M01 four more rounds, or stop it?", "All work on M01, and M02 needs its answer.",
+        {"allow 4 more rounds": "The study goes on. After four more objections you are asked again. A round has cost about $4.", "stop the project": "The study ends here without a result. All records stay."},
+        "allow 4 more rounds", "Each round matched more numbers than the one before: four, six, seven, nine.", "The study waits. Nothing is lost."))),
     "moss-05": (31, dict(action="carried_primary:{run}", short="The main number did not match", default="carry it as a tag", **memo(
         "The main number did not pass its second calculation. The analysis says that leaves lean 4.2 degrees towards a lamp, the second calculation says 2.9.", "Go on with M05 and mark the number, or stop it?", "The check of M05 and its report.",
         {"carry it as a tag": "The study goes on. The report marks the number, and no claim may rest on it.", "stop the project": "The study ends here without a result. All records stay."},
         "carry it as a tag", "The other eight of nine numbers matched and do not depend on this one.", "The study waits. Nothing is lost."))),
-    "read-03": (2, dict(action="infra_stop:tables:long", short="Test runs failed for technical reasons", default="stop", design_id="tables", cell="long", infra_failures=7, **memo(
-        "Seven of 40 test runs with long texts failed for technical reasons. The study pauses above 10 percent.", "Go on with T03, or stop it?", "The 38 test runs of T03 that still wait.",
+    "read-03": (2, dict(action="infra_stop:digits:words", short="Test runs failed for technical reasons", default="stop", design_id="digits", cell="words", infra_failures=7, **memo(
+        "Seven of 40 test runs with number words failed for technical reasons. The study pauses above 10 percent.", "Go on with T03, or stop it?", "The 38 test runs of T03 that still wait.",
         {"resume": "The waiting runs go on. You are asked again when one more fails like this.", "stop": "Cancels the waiting runs. Finished results stay."},
         "", "All seven failed in the same hour, when the connection was down. The program cannot tell if that is repaired.", "No test run starts, and no money is spent."))),
 }
 
 TESTS = [   # studies that run their own tests. designs: id, small test?, runs, done, solved out of the done ones by setting
     dict(id="read-01", title="Does a summary at the top help a reader program?", short="Summary at the top", ago=9, status="active", back=1,
-         designs=[("first", True, 24, {"with": (10, 12), "without": (7, 12)}), ("main", False, 240, {"with": (101, 120), "without": (84, 120)})],
+         designs=[("first", True, 20, {"with": (8, 10), "without": (5, 10)}), ("main", False, 240, {"with": (101, 120), "without": (84, 120)})],
          answer="Yes. With a summary at the top it solved 101 of 120 tasks, without one 84 of 120.", labels={"with": "With a summary", "without": "Without"}, why="The help was largest for texts of more than twenty pages.", compare="Share of solved tasks with a summary at the top, against the same texts without one."),
     dict(id="read-02", title="Is a long text easier to use in small parts?", short="Text in small parts", ago=0, status="active", back=2, act="sign",
-         designs=[("first", True, 30, {"parts": (12, 15), "whole": (10, 15)}), ("main", False, 180, {})], labels={}, answer="", compare="Share of solved tasks with the text in parts, against the whole text at once."),
-    dict(id="read-03", title="Tables or sentences: which is read with fewer errors?", short="Tables or sentences", ago=0, status="paused_infra", back=0,
-         designs=[("tables", False, 120, {"short": (34, 42), "long": (24, 33)})], labels={}, answer="", compare="Share of right answers from a table, against the same facts in sentences."),
+         designs=[("first", True, 28, {"parts": (11, 14), "whole": (9, 14)}), ("main", False, 180, {})], labels={}, answer="", compare="Share of solved tasks with the text in parts, against the whole text at once."),
+    dict(id="read-03", title="Digits or number words: which are read with fewer errors?", short="Digits or words", ago=0, status="paused_infra", back=0,
+         designs=[("digits", False, 120, {"digits": (34, 42), "words": (24, 33)})], labels={}, answer="", compare="Share of right answers from texts with digits, against the same texts with number words."),
     dict(id="read-04", title="Does asking twice find more mistakes?", short="Asking twice", ago=0, status="active", back=1, act="run",
          designs=[("first", True, 36, {"once": (6, 10), "twice": (8, 11)})], labels={}, answer="", compare="Mistakes found when the same question is asked twice, against once."),
 ]
+
+# The software lab, with a ledger of its own as in a real factory. packs: work packages as (what, tests, tests that pass), None: not built yet
+SOFT = ("work", "Workshop Lab", "Small programs for garden and harbour")
+PROGRAMS = [
+    dict(id="work-01", title="A watering plan for a balcony", short="Watering plan", stage=6, act="", back={1: 1, 2: 1, 3: 3, 4: 1}, ago=6, cost=138,
+         card=dict(summary="A small program that says which pot needs water today. It knows the weather of the last days and how large each pot is.", users="People with more pots than time.",
+                   done_when="It names the right pots for each of twelve recorded weeks."),
+         packs=[("Read the weather file", 14, 14), ("Work out the water of each pot", 31, 31), ("The page with the list for today", 22, 22)],
+         answer="Released. It names the right pots for all twelve recorded weeks.", why="All 67 tests pass, and each of the 18 requirements has at least one.",
+         points=[("What it does", "It reads a weather file and a list of pots, and shows one page with the pots to water."), ("What it does not do", "It does not fetch the weather by itself. Somebody has to save the file.")]),
+    dict(id="work-02", title="A tide clock for the harbour wall", short="Tide clock", stage=3, act="ask", back={0: 1, 2: 2, 3: 3}, ago=0, cost=81,
+         card=dict(summary="A clock that shows the time to the next high water. It has to go on working when the network is down.", users="Fishers and swimmers.", done_when="It is never more than five minutes off in a year of tables."),
+         packs=[("Read the tide tables", 18, 18), ("Work out the next high water", 26, 24), ("The clock face", None, None)]),
+    dict(id="work-03", title="Labels for seed bags", short="Seed labels", stage=3, act="run", back={1: 1, 3: 1}, ago=0, cost=44,
+         card=dict(summary="A program that prints a label for each bag of seeds, with the name, the year and when to sow.", users="Seed swaps.", done_when="Sixty labels come out on four sheets, and none is cut off."),
+         packs=[("Read the seed list", 12, 12), ("Place the labels on the sheet", None, None)]),
+    dict(id="work-04", title="A log book for kite days", short="Kite log book", stage=0, act="queued", back={}, ago=0, cost=2,
+         card=dict(summary="A page to write down wind, kite and tail after each day. The Kite Lab now keeps this on paper.", users="Kite clubs.", done_when="A day is entered in under a minute.")),
+]
+SOFT_OBJECTIONS = {
+    0: ["Two requirements say the opposite about a missing table."], 1: ["The page and the calculation both own the list of pots. One of them must."],
+    2: ["No test covers a file with an empty line.", "The test for the change to winter time can never fail."],
+    3: ["The program stops when the file is missing. The requirement asks for a message.", "A time is rounded twice, so it can be one minute off.", "The page loads a font from outside, but it has to work without a network."],
+    4: ["One requirement was checked by reading only. It asks for a test."], 5: ["The start command is missing in the instructions."],
+}
+SOFT_ASK = ("work-02", 3, dict(action="stuck", importance=3, short="The same two tests failed three times",   # as the software team writes a question
+    question="The same two tests failed in the last three checks of the build. Both read the night when the clocks change. Which stage has to repair this?",
+    evidence=[{"locator": "tests/tide.test.ts", "note": "Both tests expect 23 hours for that night in autumn. It has 25."}], blocks="The build of W02. The clock face waits for it.",
+    options=["one more fix round with this evidence", "reopen the tests stage", "reopen the design stage", "stop the project"],
+    recommendation="reopen the tests stage", do_nothing_option="stop the project", default="stop the project"))

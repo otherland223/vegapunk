@@ -1,4 +1,4 @@
-<!-- Provenance: adapted from an earlier agent definition, biology parts made generic. -->
+<!-- Provenance: adapted from the author's earlier research agent definitions. -->
 ## Task: synthesize the research line (lab level)
 
 Write scope: `lines/*.md`.
@@ -23,7 +23,7 @@ One file `lines/<line name>.md`, where the line name is a short lowercase name f
 2. **Narrative.** One or two paragraphs on what the line as a whole shows that no single project stated. Plain language. Every statement in it either rests on a listed premise or is marked as your reading.
 3. **What does not fit (dissent).** Name every claim or result that runs against the narrative, or that the narrative cannot explain. Do not leave a result out because it is awkward. If two projects contradict each other, say so and say what could explain it.
 4. **Confounders at line level.** Apply each confounder of the charter to the combined pattern. Could it explain a pattern that appears only when the projects are combined, for example because the projects share a dataset, a sample frame, a measure or a method?
-5. **Emergent conclusions.** Conclusions that follow from the combination but appear in no single project. Each is a HYPOTHESIS, never a finding. It does not inherit the strength of its premises. Each names a test route: `holdout` (the locked confirmation part of a dataset), `independent_dataset` (an independent open dataset with a clean register row), or `forecast_event` (a later event that resolves a forecast). A second implementation is not a route. New data from people is out of scope (D-018). If there are none, return an empty list and say so. Do not invent any to fill the space.
+5. **Emergent conclusions.** Conclusions that follow from the combination but appear in no single project. Each is a HYPOTHESIS, never a finding. It does not inherit the strength of its premises. Each names a test route: `holdout` (the locked confirmation part of a dataset), `independent_dataset` (an independent open dataset with a clean register row), or `forecast_event` (a later event that resolves a forecast). A second implementation is not a route. New data from people is out of scope. If there are none, return an empty list and say so. Do not invent any to fill the space.
 6. **Remaining gaps.** What the current data cannot tell. Be specific: which question, which missing variable, population or comparison. "More data needed" is not a gap.
 7. **Proposed follow-up.** At most three, in order of priority. Each names the dataset, the comparison and the expected result in one plain line.
 

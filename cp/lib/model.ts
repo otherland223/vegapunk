@@ -42,7 +42,7 @@ export function short(s: string, max: number): string {   // never cuts inside a
   return t.length <= max ? t : t.slice(0, max).replace(/\s+\S*$/, "").replace(/\s*\([^()]*$/, "").replace(/[\s,;:\-]+$/, "") + "…";
 }
 
-export function codeOf(id: string): string {   // "example-15" is Z13, "z90" is Z14, "moss-01" is M01
+export function codeOf(id: string): string {   // "labT-t36" is T36, "k43" is K43, "moss-01" is M01
   const last = id.split("-").pop() || id;
   return (/^[a-z]{1,2}\d+$/i.test(last) ? last : /^\d+$/.test(last) ? id[0] + last : id).toUpperCase().slice(0, 6);
 }

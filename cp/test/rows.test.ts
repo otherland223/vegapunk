@@ -38,14 +38,14 @@ test("an open or ended study has no outcome, and its old words are not used", ()
 });
 
 test("replaced studies name the one that took their place, and only one that exists", () => {
-  const m = model(), of = (state: string, o: any = {}) => proj("z92", { state: "stop", words: { state, ...o } }), look = (p: any) => rows([{ m, projects: [p, proj("z94")] }]).find((r) => r.id === "z92")!.replacedBy;
-  assert.equal(look(of("Small test done. Replaced by Z20.")), "z94"); assert.equal(look(of("", { replaced: "Z20" })), "z94"); assert.equal(look(of("Replaced by C99.")), ""); assert.equal(look(of("Replaced by Z21.")), ""); assert.equal(look(of("Continues as Z20")), "", "a study that goes on under a new code is still open");
+  const m = model(), of = (state: string, o: any = {}) => proj("k42", { state: "stop", words: { state, ...o } }), look = (p: any) => rows([{ m, projects: [p, proj("k44")] }]).find((r) => r.id === "k42")!.replacedBy;
+  assert.equal(look(of("Small test done. Replaced by K44.")), "k44"); assert.equal(look(of("", { replaced: "K44" })), "k44"); assert.equal(look(of("Replaced by K99.")), ""); assert.equal(look(of("Replaced by K42.")), ""); assert.equal(look(of("Continues as K44")), "", "a study that goes on under a new code is still open");
 });
 
 test("a study from outside the factory: what nobody recorded stays unknown", () => {
-  const r = outsideRow("z90", { code: "Z08", title: "Names", ask: "Do names matter?", answer: "No. Not here.", evidence: "weak", date: "16 November" } as any);
-  assert.deepEqual([r.href, r.outside, r.question, r.outcome, r.costText, r.cost, r.check, r.finished, r.dateText], ["/study/z90", true, "Do names matter?", "no", "not known", null, null, 0, "16 November"]);
-  assert.equal(outsideRow("x", {} as any).outcome, "unknown"); assert.equal(rows([], { z90: {} as any }).length, 1);
+  const r = outsideRow("b07", { code: "B07", title: "Knots", ask: "Do knots hold?", answer: "No. Not here.", evidence: "weak", date: "3 May" } as any);
+  assert.deepEqual([r.href, r.outside, r.question, r.outcome, r.costText, r.cost, r.check, r.finished, r.dateText], ["/study/b07", true, "Do knots hold?", "no", "not known", null, null, 0, "3 May"]);
+  assert.equal(outsideRow("x", {} as any).outcome, "unknown"); assert.equal(rows([], { b07: {} as any }).length, 1);
 });
 
 test("figures name no colour, and broken data draws nothing", () => {

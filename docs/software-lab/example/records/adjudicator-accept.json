@@ -1,0 +1,15 @@
+{
+  "handoff": "The finding of the last round is fixed.",
+  "hips": [],
+  "not_verified": [],
+  "verdict": "ACCEPT",
+  "upheld": [],
+  "dismissed": [
+    {
+      "id": "P-F1",
+      "why": "The reviewer asks for a limit on the length of a name. The card does not mention one, and nothing in the requirements depends on it."
+    }
+  ],
+  "notes": "",
+  "route": "this stage"
+}

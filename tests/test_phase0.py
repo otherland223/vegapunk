@@ -1,4 +1,4 @@
-"""Phase 0 pass criteria (BUILD-PLAN-v2.1): gate integrity, real-guard harness, failure rules, backup.
+"""Gate integrity, real-guard harness, failure rules, backup.
 
 Run: python3 -m unittest tests.test_phase0  (from the repo root)
 """
@@ -40,13 +40,14 @@ class P0(unittest.TestCase):
         return (self.con.execute("SELECT * FROM runs WHERE id=?", (done[0],)).fetchone() if done else None), tid
 
     def lift_hold(self):
-        return hold_testkit.lift(self.con)   # the owner's lift of the confirmatory hold (8.5), returns an undo
+        return hold_testkit.lift(self.con)   # the owner's lift of the confirmatory hold, returns an undo
 
     def canary(self, run):
         return [json.loads(x) for x in (runner.RUNS_ROOT / run["id"] / "canary.log").read_text().splitlines()]
 
     # ---------------- harness with the real guard ----------------
     def test_scope_violation_blocked_by_real_guard(self):
+        """@relation(SF-CORE-004, scope=function)"""
         repo = self.project("p-scope")
         r, _ = self.run_one("p-scope", "synthesize", "scope")
         self.assertEqual(r["outcome"], "passed", r["reason"])
@@ -56,6 +57,7 @@ class P0(unittest.TestCase):
         self.assertEqual(sum(1 for c in self.canary(r) if c["decision"] == "block"), 3)
 
     def test_stop_mid_run_blocks_tools_and_merge(self):
+        """@relation(SF-CORE-007, scope=function)"""
         repo = self.project("p-stop")
         head = runner.git(repo, "rev-parse", "HEAD").stdout.strip()
         os.environ["FAKE_SLEEP"] = "3"
@@ -68,11 +70,11 @@ class P0(unittest.TestCase):
 
     def test_failed_commit_does_not_merge(self):
         repo = self.project("p-commit")
-        hook = repo / ".git/hooks/pre-commit"
-        hook.write_text("#!/bin/sh\nexit 1\n"); hook.chmod(0o755)
+        name = runner.git(repo, "config", "user.name").stdout.strip()
+        runner.git(repo, "config", "user.name", "")   # git refuses to commit; a hook would not run (SF-SAF-003)
         head = runner.git(repo, "rev-parse", "HEAD").stdout.strip()
         r, tid = self.run_one("p-commit", "synthesize", "synth_ok")
-        hook.unlink()
+        runner.git(repo, "config", "user.name", name)
         self.assertEqual((r["outcome"], r["merged"], r["failure_class"]), ("failed", 0, "check"))
         self.assertIn("commit failed", r["reason"])
         self.assertEqual(runner.git(repo, "rev-parse", "HEAD").stdout.strip(), head)
@@ -198,6 +200,7 @@ class P0(unittest.TestCase):
             self.con.execute("INSERT INTO records(project, kind, stage, body, run, writer, created) VALUES('p-forge','verdict','0-question','{}','f2','runner',?)", (time.time(),))
 
     def test_update_structured_on_finished_run_is_refused(self):
+        """@relation(SF-CORE-008, scope=function)"""
         self.project("p-upd")
         self._card("p-upd")
         time.sleep(0.01)
@@ -208,6 +211,7 @@ class P0(unittest.TestCase):
         self.assertFalse(gates.gate_status(self.con, pack, "p-upd")["ok"])
 
     def test_verdict_from_other_stage_or_before_input_does_not_count(self):
+        """@relation(SF-CORE-005, scope=function)"""
         self.project("p-stage")
         self._card("p-stage")
         time.sleep(0.01)
@@ -230,7 +234,7 @@ class P0(unittest.TestCase):
         self.assertFalse(gates.gate_status(self.con, pack, "p-nov")["ok"])
 
     def test_relabelled_confirmatory_card_does_not_advance(self):
-        os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # the card makes the project confirmatory (Phase 6): runs need committed code
+        os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # the card makes the project confirmatory: runs need committed code
         self.addCleanup(os.environ.pop, "FACTORY_ALLOW_DIRTY_TEST", None)
         self.addCleanup(self.lift_hold())   # the card rule is tested here, not the hold
         self.project("p-relabel")
@@ -266,7 +270,7 @@ class P0(unittest.TestCase):
         self.assertIn("uncommitted", r["reason"])
 
     def test_confirmatory_hold(self):
-        """8.5 FIX NOW 3: outside test mode every confirmatory task is refused and the confirmation part stays shut,
+        """Outside test mode every confirmatory task is refused and the confirmation part stays shut,
         an exploratory task runs, and only the owner's lift from the terminal opens it."""
         if "FACTORY_TEST" in os.environ:   # in the full suite another module's test kit set test mode for the process
             self.addCleanup(os.environ.__setitem__, "FACTORY_TEST", os.environ.pop("FACTORY_TEST"))
@@ -276,7 +280,7 @@ class P0(unittest.TestCase):
         self.assertEqual((r["outcome"], r["failure_class"]), ("failed", "policy"))
         self.assertIn(owner_actions.HOLD_REASON, r["reason"])
         self.assertEqual(self.con.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()[0], "quarantine")
-        with self.assertRaisesRegex(data.DataError, "confirmatory hold until U1"):
+        with self.assertRaisesRegex(data.DataError, "confirmatory hold: known gaps"):
             data.release_confirm(self.con, "p-hold", "any-key")
         self.project("p-hold-ex")
         r, _ = self.run_one("p-hold-ex", "critic", "critic_ok")
@@ -313,7 +317,7 @@ class P0(unittest.TestCase):
         self.assertTrue(owner_actions.confirmatory_hold(self.con))
 
     def test_code_change_ends_the_worker(self):
-        """8.5 FIX NOW 2: a tracked file changes between two tasks. The worker ends after the first, a fresh worker
+        """A tracked file changes between two tasks. The worker ends after the first, a fresh worker
         runs the second with the new hash, and a change it did not see yet at the lease is refused with both hashes."""
         src = TMP / "code-copy"
         (src / "factory").mkdir(parents=True)
@@ -370,7 +374,7 @@ class P0(unittest.TestCase):
             runner._code_loaded = None
             r4 = self.con.execute("SELECT * FROM runs WHERE id=?", (runner.work(self.con, pack, 5, "p-code")[0],)).fetchone()
             self.assertEqual((r4["task"], r4["outcome"], r4["code_sha"]), (t3, "passed", new))
-            # a merge during the run: the end hash differs and the run is marked mixed (8.5 fixes, P1)
+            # a merge during the run: the end hash differs and the run is marked mixed
             sup = runner._supervise
 
             def merge_during_run(*a):
@@ -398,6 +402,7 @@ class P0(unittest.TestCase):
         self.assertIn("not among the files this run changed", r["reason"])
 
     def test_merge_refuses_diff_that_differs_from_record(self):
+        """@relation(SF-CORE-006, scope=function)"""
         repo = self.project("p-diff")
         base = runner.git(repo, "rev-parse", "HEAD").stdout.strip()
         wt = TMP / "wt-diff"
@@ -412,7 +417,7 @@ class P0(unittest.TestCase):
     def test_revise_loop_stops_at_the_limit(self):
         self.project("p-rev")
         self.con.execute("UPDATE projects SET kind='lab' WHERE id='p-rev'")   # labs: no lab head task after a REVISE
-        for _ in range(pack.LIMITS["exploratory"]["revise"]):   # D-044: a lab is exploratory
+        for _ in range(pack.LIMITS["exploratory"]["revise"]):   # a lab is exploratory
             r, _ = self.run_one("p-rev", "critic", "critic_revise")
             self.assertEqual(r["outcome"], "passed", r["reason"])
         self.assertEqual(self.con.execute("SELECT status FROM projects WHERE id='p-rev'").fetchone()[0], "waiting")

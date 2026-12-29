@@ -91,11 +91,21 @@ def check_webfetch(url):
     try:
         addrs = [ipaddress.ip_address(host)]
     except ValueError:
-        socket.setdefaulttimeout(3)
-        try:
-            addrs = [ipaddress.ip_address(i[4][0].split("%")[0]) for i in socket.getaddrinfo(host, None)]
-        except OSError:
-            block(f"WebFetch host does not resolve, so it cannot be checked: {host}")
+        # getaddrinfo has no time limit of its own. A hook that runs out of time does not block the call, so the guard must be faster.
+        import threading
+        found = []
+
+        def look():
+            try:
+                found.extend(socket.getaddrinfo(host, None))
+            except (OSError, UnicodeError):
+                pass
+        t = threading.Thread(target=look, daemon=True)
+        t.start()
+        t.join(3)
+        addrs = [ipaddress.ip_address(i[4][0].split("%")[0]) for i in list(found)]
+        if not addrs:
+            block(f"WebFetch host does not resolve within 3 seconds, so it cannot be checked: {host}")
     if not addrs or not all(a.is_global for a in addrs):
         block(f"WebFetch to a loopback or private address is not allowed: {url[:200]}")
     n = normal_url(url)
@@ -116,6 +126,7 @@ def rel_in(wt, raw):
 
 
 def main():
+    """@relation(SF-CORE-004, SF-BLD-004, SF-REV-001, scope=function)"""
     data = json.load(sys.stdin)
     tool = data.get("tool_name", "")
     inp = data.get("tool_input") or {}

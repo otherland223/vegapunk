@@ -43,7 +43,7 @@ export function network(net: Net, m: Look, at0: Where): Laid {
       made.forEach((q) => q && need.push({ x: q.x, X: q.X, up: hang ? 0 : q.up, down: hang ? q.up : 0 }));
       const more = count ? `${count}×` : "", mw = more ? wide(more, 12, 500) + 5 : 0; let lx = 0;
       if (m.codes) { need.push({ x: band + 8, X: x0, up: 7, down: 7 }); if (fin) lx = at + 10; }
-      else if (live) need.push({ x: at - w / 2 - mw - 7, X: at + w / 2 + 7, up: ph / 2 + (x.state === "run" ? ring : 0.2), down: ph / 2 + (x.state === "run" ? ring : 0.2) });
+      else if (live) need.push({ x: at - w / 2 - mw - 7, X: at + w / 2 + 7, up: ph / 2 + (x.state === "run" ? ring : 0.2), down: ph / 2 + (x.state === "run" ? ring : 1.3) });
       else if (!fin) { lx = at + 10 + (twins % 3) * (codeW + 14); for (const c of reds.map((q) => q.x).sort((a, b) => a - b)) if (c > lx - 8 && c < lx + w + mw + 6) lx = c + 8; need.push({ x: at - 4, X: at + 7, up: dot + 0.5, down: dot + 0.5 }, { x: at + 4, X: lx, up: 1.2, down: 1.2 }, { x: lx - 2, X: lx + Math.max(w + mw, 22) + 2, up: 0, down: 0, label: true }); }
       else if (ends === "here") { lx = at + 10; need.push({ x: lx, X: lx + w + AIR + 1 + (at0.short ? 0 : wide(x.answer, 12, 700)), up: 7, down: 7 }); }
       // the code hangs under its line as little as it must

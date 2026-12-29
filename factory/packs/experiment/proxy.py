@@ -1,4 +1,4 @@
-"""Metering proxy for one trial (E2 Network, pass 2).
+"""Metering proxy for one trial.
 
 Plain HTTP on a Unix socket on the host. The trial sandbox has only loopback; a forwarder inside it
 (sandbox/launch.py) connects 127.0.0.1:<port> to this socket, and Claude Code reaches it through
@@ -13,7 +13,7 @@ ANTHROPIC_BASE_URL. The proxy
 The credential comes from the owner's config file (FACTORY_EXPERIMENT_PROXY_CONF, default
 ~/.config/factory-experiment/proxy.json): {"kind": "api_key" | "oauth", "file": "<path of a file with the secret>"}.
 The proxy reads the secret into memory at start and never writes it anywhere. Max OAuth through this proxy is
-[unverified]: it is the first pilot check (E5).
+[unverified]: check it first in the pilot.
 """
 import http.client
 import http.server

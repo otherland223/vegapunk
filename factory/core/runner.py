@@ -18,6 +18,7 @@ import uuid
 from pathlib import Path
 
 from . import db, points
+from .sandbox import GIT_FLAGS, GitError, disarm, git as wt_git, git_text, rm_tree
 
 CORE = Path(__file__).resolve().parent
 GUARD = CORE / "hooks" / "guard.py"
@@ -26,8 +27,8 @@ WT_ROOT = db.STATE / "worktrees"
 RUNS_ROOT = db.STATE / "runs"
 LEASE_SECONDS = 300
 HEARTBEAT_SECONDS = 60
-BUSY_MARGIN_S = 30           # a heartbeat on a busy ledger is retried until this long before the lease runs out (8.1)
-DISK_FLOOR = 25 << 30        # free bytes the state disk needs before a sandbox or fetch task is leased (8.1; 25 GB by D-028).
+BUSY_MARGIN_S = 30           # a heartbeat on a busy ledger is retried until this long before the lease runs out
+DISK_FLOOR = 25 << 30        # free bytes the state disk needs before a sandbox or fetch task is leased (owner default 25 GB).
                              # FACTORY_DISK_FLOOR (bytes) overrides it: tests/run_suite.sh sets 0, the tests use tiny data
 FLOOR_TYPES = ("run_script", "run_rederive", "simulate", "fetch", "fetch_docs", "split")   # the task types that write large files
 RUN_BUDGETS = os.environ.get("FACTORY_RUN_BUDGETS", "off") == "on"  # off: measure real costs first (owner decision 2026-10-25)
@@ -35,7 +36,7 @@ DAILY_USD = float(os.environ.get("FACTORY_DAILY_USD", "inf"))  # no cap unless s
 CLAUDE_VERSION = "2.1.319"   # isolation re-tested 2026-11-06 (tests/isolation_live.py: read and write refused, no leak, canary ok)
 
 def claude_bin():
-    """The Claude Code binary agent runs use (D-045): the frozen copy of the pinned version in the factory state,
+    """The Claude Code binary agent runs use: the frozen copy of the pinned version in the factory state,
     made by `factory freeze-claude` after the live isolation check, so an update of the owner's own Claude Code never
     stops the factory. FACTORY_CLAUDE_BIN overrides it (the isolation check of a new version). Without a frozen copy
     (tests, a fresh install) it is `claude` on PATH, checked against the pin as before."""
@@ -68,8 +69,32 @@ def freeze_claude(version, source=None):
 USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "rate_limit", "overloaded", "429", "529")
 
 
+def git_cmd(repo, *args):
+    """A git command line for the main repo of a project, on the host. Its config is the factory's own; its files came
+    from runs, so no hook, file system monitor, signing program, external diff or textconv is run. A run's worktree is never
+    given to it: see sandbox.git.
+
+    @relation(SF-SAF-003, scope=function)
+    """
+    if args and args[0] in ("diff", "show", "log"):
+        args = (args[0], "--no-ext-diff", "--no-textconv", *args[1:])
+    return ["git", *GIT_FLAGS, "-C", str(repo), *args]
+
+
 def git(repo, *args, check=True):
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check)
+    """The owner's global and the system config do not apply: a filter there (git-lfs) would run on files a product wrote."""
+    return subprocess.run(git_cmd(repo, *args), capture_output=True, text=True, errors="surrogateescape", check=check,
+                          env=dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null"))
+
+
+def recorded(wt, base):
+    """Stage everything in a run's worktree and list what differs from `base`.
+
+    @relation(SF-SAF-003, scope=function)
+    """
+    disarm(wt)   # before git looks at it
+    wt_git(wt, "add", "-A", write="index")
+    return [f for f in git_text(wt, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", base).split("\n") if f]
 
 
 CODE_ROOT = CORE.parent   # the tree code_sha hashes (a test points it at a copy)
@@ -91,7 +116,7 @@ def code_sha():
 
 
 def code_loaded():
-    """The code this process runs: code_sha() once, at worker start (8.5). A merge later changes the disk, not the
+    """The code this process runs: code_sha() once, at worker start. A merge later changes the disk, not the
     imported modules, so a worker whose disk hash differs ends after its current task and a fresh one takes over."""
     global _code_loaded
     if _code_loaded is None:
@@ -139,7 +164,8 @@ def sha_file(p):
 ENV_ALLOW = {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LANGUAGE", "TMPDIR", "TZ", "TERM", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
              "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN",
              "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
-             "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"}
+             "FACTORY_TEST_PROCESS", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+             "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_OFFLINE"}   # without them uv does not find the Python and packages it has
 ENV_ALLOW_PREFIX = ("LC_", "FAKE_")   # FAKE_ only steers the test double of claude. FACTORY_ values come from the runner itself
 
 
@@ -150,16 +176,16 @@ def agent_env():
 
 
 def deny_paths():
-    """Paths no agent may touch, whatever its worktree: the control plane's journal and its token, and (Phase 6)
+    """Paths no agent may touch, whatever its worktree: the control plane's journal and its token, and
     the data store, the signature files, the owner key and its .pub, ~/.ssh, ~/.config/factory and /etc/factory,
     and the checkpoint folders of sandbox runs."""
     from .owner import OWNER_KEY_DEFAULT
     paths = [db.STATE / "control", Path.home() / ".config" / "factory-cp", db.STATE / "data" / "store", db.STATE / "signatures",
-             db.STATE / "results" / "ckpt",   # checkpoint folders: sandbox state, never read by an agent (D-024, K1)
-             db.STATE / "results" / "repro",  # reproduce folders with their own /out and /ckpt (8.1)
+             db.STATE / "results" / "ckpt",   # checkpoint folders: sandbox state, never read by an agent
+             db.STATE / "results" / "repro",  # reproduce folders with their own /out and /ckpt
              OWNER_KEY_DEFAULT, Path(str(OWNER_KEY_DEFAULT) + ".pub"), Path.home() / ".ssh", Path.home() / ".config" / "factory",
              Path("/etc/factory"),
-             db.STATE / "experiment",   # experiment pack store: task sets, hidden tests, trials, exports (E9)
+             db.STATE / "experiment",   # experiment pack store: task sets, hidden tests, trials, exports
              Path.home() / ".config" / "factory-experiment"]   # the metering proxy's owner config
     return [str(Path(x).resolve()) for x in paths]
 
@@ -214,7 +240,7 @@ def reap(con):
             live = con.execute("SELECT 1 FROM runs u JOIN tasks t ON t.id=u.task WHERE u.id=? AND t.status='running'", (d.name,)).fetchone()
             if not live and time.time() - d.stat().st_mtime > 600:
                 shutil.rmtree(d, ignore_errors=True)
-    try:   # checkpoint folders of failed runs that nobody resumed for 14 days (D-024, K1), then the total cap (8.1)
+    try:   # checkpoint folders of failed runs that nobody resumed for 14 days, then the total cap
         from . import analysis
         analysis.prune_ckpt()
         analysis.cap_ckpt(con)
@@ -227,13 +253,13 @@ RESUME_LIMIT = 20   # resumes of one task after restarts; past it a reap counts 
 
 
 def resumable(con, t, rows):
-    """True if a reaped task resumes from its checkpoint folder without a retry counted (D-024, K4): an exploratory
+    """True if a reaped task resumes from its checkpoint folder without a retry counted: an exploratory
     run_script or run_rederive whose runs touched no confirmation part, resumed fewer than RESUME_LIMIT times."""
     if t["type"] not in RESUMABLE:
         return False
     from .gates import effective_mode
     if effective_mode(con, t["project"]) == "confirmatory":
-        return False   # Phase 6: a confirm run gets no /ckpt, and its reap keeps the old count
+        return False   # a confirm run gets no /ckpt, and its reap keeps the old count
     if any(con.execute("SELECT 1 FROM data_access WHERE run=? AND part='confirm'", (r["id"],)).fetchone() for r in rows):
         return False
     n = con.execute("SELECT COUNT(*) FROM runs WHERE task=? AND reason='reaped: resumes from its checkpoint folder'", (t["id"],)).fetchone()[0]
@@ -317,18 +343,21 @@ def _pg_alive(pg):
 
 def cleanup_worktree(repo, run_id, branch):
     wt = WT_ROOT / run_id
-    git(repo, "worktree", "remove", "--force", str(wt), check=False)
-    shutil.rmtree(wt, ignore_errors=True)
+    try:   # not `git worktree remove`: it would read the run's index on the host
+        rm_tree(wt)
+    except OSError:
+        shutil.rmtree(wt, ignore_errors=True)
     git(repo, "worktree", "prune", check=False)
     git(repo, "branch", "-D", branch, check=False)
-
-
-LEASABLE = ("queued", "ready")
+    try:   # a pack tool's working copy of the worktree (software pack: self-runs)
+        rm_tree(RUNS_ROOT / run_id / "work")
+    except OSError:
+        pass
 
 
 def disk_floor():
     """The floor in bytes. FACTORY_DISK_FLOOR may raise it, and may lower it only for a state that is not the default
-    one (tests), so a value left in the owner's shell never turns the floor off for the live factory (8.1 review fix 9).
+    one (tests), so a value left in the owner's shell never turns the floor off for the live factory.
     A value that is not a whole number of bytes is an error."""
     v = os.environ.get("FACTORY_DISK_FLOOR")
     if not v:
@@ -351,7 +380,10 @@ def disk_low():
 
 
 def disk_point(con, t):
-    """One open owner point for a low state disk, whatever the number of tasks it holds back. Caller holds the lock."""
+    """One open owner point for a low state disk, whatever the number of tasks it holds back. Caller holds the lock.
+
+    @relation(SF-CORE-010, scope=function)
+    """
     if points.disk_asked(con):
         return
     free = shutil.disk_usage(db.STATE).free
@@ -359,24 +391,44 @@ def disk_point(con, t):
     db.event(con, "disk_floor", t["project"], task=t["id"], free=free, floor=disk_floor())
 
 
+CANDIDATES = (
+        "SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status IN ('queued','ready') "
+        "AND p.status='active' AND (? IS NULL OR t.project=?) "
+        "AND (COALESCE(t.created_by, '') LIKE 'hip:%' "   # a HIP panel task waits for no earlier task (only for a running one)
+        "     OR NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.id<t.id "
+        "                AND (o.status IN ('running','queued','ready') "
+        "                     OR (t.project != 'meta' AND o.status IN ('hold','quarantine') "
+        "                         AND COALESCE(o.created_by, '') != 'reverify' AND COALESCE(t.created_by, '') != 'reverify')))) "
+        "AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.status='running') "
+        # an open owner question that stops the project (body `stops_work`): nothing starts before its answer, a panel neither
+        "AND NOT EXISTS (SELECT 1 FROM records h WHERE h.project=t.project AND h.kind='interaction_point' "
+        "                AND json_extract(h.body,'$.stops_work') AND COALESCE(json_extract(h.body,'$.status'),'open')!='applied') "
+        "ORDER BY t.id")
+
+
+def runnable(con, project=None):
+    """The tasks a worker could lease now (read only): waiting, in order, with their dependencies done."""
+    out = []
+    for t in con.execute(CANDIDATES, (project, project)).fetchall():
+        deps = json.loads(t["depends_on"] or "[]")
+        if not deps or con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
+                                   deps).fetchone()[0] == len(deps):
+            out.append(t)
+    return out
+
+
 def lease_next(con, project=None):
     """Lease the oldest waiting task of a project that has no running task.
     Projects run in parallel. Inside a project the tasks run strictly in order:
     a task waits while any earlier task of its project is unfinished (running,
     queued, ready, hold or quarantine), and while any task in depends_on is not done.
-    A held re-verify task blocks no other task, and no held task blocks a re-verify (Phase 7).
-    A sandbox or fetch task waits while the state disk is below DISK_FLOOR, with one owner point (8.1)."""
+    A held re-verify task blocks no other task, and no held task blocks a re-verify.
+    A sandbox or fetch task waits while the state disk is below DISK_FLOOR, with one owner point.
+    @relation(SF-CORE-002, scope=function)
+    """
     low = disk_low()
     con.execute("BEGIN IMMEDIATE")
-    cands = con.execute(
-        "SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project WHERE t.status IN ('queued','ready') "
-        "AND p.status='active' AND (? IS NULL OR t.project=?) "
-        "AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.id<t.id "
-        "                AND (o.status IN ('running','queued','ready') "
-        "                     OR (t.project != 'meta' AND o.status IN ('hold','quarantine') "
-        "                         AND COALESCE(o.created_by, '') != 'reverify' AND COALESCE(t.created_by, '') != 'reverify'))) "
-        "AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.project=t.project AND o.status='running') "
-        "ORDER BY t.id", (project, project)).fetchall()
+    cands = con.execute(CANDIDATES, (project, project)).fetchall()
     for t in cands:
         deps = json.loads(t["depends_on"] or "[]")
         if deps and con.execute(f"SELECT COUNT(*) FROM tasks WHERE id IN ({','.join('?' * len(deps))}) AND status='done'",
@@ -479,10 +531,15 @@ def classify(proc_rc, out, stderr):
 
 
 def run_task(con, pack, task):
-    """Run one leased task end to end. Returns the run row id."""
+    """Run one leased task end to end. Returns the run row id.
+
+    @relation(SF-CORE-002, SF-CORE-003, scope=function)
+    """
     proj = con.execute("SELECT * FROM projects WHERE id=?", (task["project"],)).fetchone()
     pack = pack_for(proj, pack)   # an experiment project runs with its own pack
     tt = pack.TASK_TYPES[task["type"]]
+    if hasattr(pack, "write_scope"):   # a pack may narrow or set the scope per task (software pack: one work package)
+        tt = dict(tt, scope=pack.write_scope(con, proj, task, tt))
     repo = Path(proj["repo"])
     run_id = f"r{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
     branch = f"run/{run_id}"
@@ -506,8 +563,9 @@ def run_task(con, pack, task):
         return run_id
     runner_task = bool(tt.get("runner_task"))
     pin = pack.pinned_claude(con, proj, task) if runner_task and hasattr(pack, "pinned_claude") else None
-    if pin:   # a runner task that runs a pinned claude binary itself (a trial, E9): the design's version, no override
+    if pin:   # a runner task that runs a pinned claude binary itself (a trial): the design's version, no override
         binary, want = pin
+        db.refuse_real_claude(binary)
         try:
             version = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
         except (OSError, subprocess.SubprocessError) as e:
@@ -519,7 +577,7 @@ def run_task(con, pack, task):
         bad = not runner_task and not version.startswith(CLAUDE_VERSION) and not os.environ.get("FACTORY_ALLOW_VERSION")
     if bad:
         reason = (f"POLICY Claude Code version {version!r} is not the pinned {want}; "
-                  + ("the design record pins it, pass 4 must run again on a new version" if pin else "isolation must be re-tested first"))
+                  + ("the design record pins it, a new version needs its compaction checked again and a new design record" if pin else "isolation must be re-tested first"))
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
         settle_failure(con, task, "policy", reason, run_id, pack)
@@ -527,7 +585,7 @@ def run_task(con, pack, task):
         return run_id
     from .gates import effective_mode
     why = pack.task_refusal(con, proj, task) if hasattr(pack, "task_refusal") else ""
-    if why:   # the lab definition refuses this task here (Phase 6: confirmatory stage rules), before any worktree or sandbox
+    if why:   # the lab definition refuses this task here (confirmatory stage rules), before any worktree or sandbox
         reason = f"POLICY {why}"
         con.execute("BEGIN IMMEDIATE")
         con.execute("UPDATE runs SET outcome='failed', failure_class='policy', reason=?, ended=? WHERE id=?", (reason, time.time(), run_id))
@@ -551,6 +609,8 @@ def run_task(con, pack, task):
         con.execute("COMMIT")
         return run_id
     git(repo, "worktree", "add", "-q", "-b", branch, str(wt), base)
+    if hasattr(pack, "prepare_worktree"):   # a pack may place read-only, untracked inputs in the worktree (check evidence)
+        pack.prepare_worktree(con, proj, task, wt)
     inp = json.loads(task["input"])
     built = pack.build_prompt(con, proj, task, inp)
     prompt, ctx_ids = built if isinstance(built, tuple) else (built, [])
@@ -570,12 +630,18 @@ def run_task(con, pack, task):
         con.execute("COMMIT")
         cleanup_worktree(repo, run_id, branch)
         return run_id
+    # a pack may serve a run one narrow tool of its own (MCP over stdio, started by claude from a file outside the worktree);
+    # the guard and the allow list name it like any tool, and without it the run just has one tool less
+    mcp = pack.agent_mcp(con, proj, task, run_dir, wt) if not runner_task and hasattr(pack, "agent_mcp") else None
+    tools = list(tt["tools"]) + (mcp["tools"] if mcp else [])
+    if mcp:
+        (run_dir / "mcp.json").write_text(json.dumps({"mcpServers": mcp["servers"]}))
     schema = tt["schema"]
     canary = run_dir / "canary.log"
     env = agent_env()
     env.update(otel_env())
     env.update({"FACTORY_RUN_ID": run_id, "FACTORY_WORKTREE": str(wt), "FACTORY_CANARY": str(canary),
-                "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]), "FACTORY_TOOLS": json.dumps(tt["tools"]),
+                "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]), "FACTORY_TOOLS": json.dumps(tools),
                 "FACTORY_BLOCKED_URLS": json.dumps(getattr(pack, "BLOCKED_URLS", [])), "FACTORY_DENY_PATHS": json.dumps(deny_paths()), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
                 **({"FACTORY_READ_SCOPE": json.dumps(pack.read_scope(task, inp))} if tt.get("read_scoped") else {}),
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
@@ -583,7 +649,7 @@ def run_task(con, pack, task):
                                             f"factory.lab={proj['lab'] or ''},factory.stage={task['stage']},factory.role={tt['role']},factory.task={task['type']}"})
     # the prompt goes on stdin: a large context would exceed the 128 KB limit of one argument
     cmd = [claude_bin(), "-p", "--restricted", "--tools", ",".join(tt["tools"]),
-           "--settings", str(settings_file(run_dir, tt["tools"])), "--strict-mcp-config", "--permission-mode", "dontAsk",
+           "--settings", str(settings_file(run_dir, tools)), *(["--mcp-config", str(run_dir / "mcp.json")] if mcp else []), "--strict-mcp-config", "--permission-mode", "dontAsk",
            "--permission-prompts", "none", "--max-turns", str(tt["max_turns"]),
            *(["--max-budget-usd", str(tt["max_budget_usd"])] if RUN_BUDGETS else []), "--output-format", "stream-json", "--verbose",
            "--json-schema", json.dumps(schema), "--model", tt.get("model", "opus"),
@@ -595,12 +661,12 @@ def run_task(con, pack, task):
         env["FACTORY_STATE"] = str(db.STATE)   # the runner's own state, never a different one from the environment
         # overrides (tests). FACTORY_TEST counts only with the test ledger marker in a state dir that is not the default
         env.update({k: v for k, v in os.environ.items() if k.startswith(("FACTORY_HOST_", "FACTORY_EXPERIMENT_"))
-                    or k in ("FACTORY_ANALYSIS_LOCK", "FACTORY_TEST")})
+                    or k in ("FACTORY_ANALYSIS_LOCK", "FACTORY_ENVS", "FACTORY_SIZE_EXCEPTIONS", "FACTORY_TEST", "FACTORY_BROWSER", "FACTORY_STRICTDOC", "FACTORY_QUIET_WAIT_S")})
     import hashlib as _h
     tooling = {"claude_version": version, "version_override": bool(os.environ.get("FACTORY_ALLOW_VERSION")),
                "dirty_override": bool(os.environ.get("FACTORY_ALLOW_DIRTY_TEST")),
                "code": loaded, "code_loaded": loaded, "code_disk": disk, "frozen": sorted(frozen),
-               "model_requested": tt.get("model", "opus"), "tools_allowed": tt["tools"], "max_turns": tt["max_turns"],
+               "model_requested": tt.get("model", "opus"), "tools_allowed": tools, "max_turns": tt["max_turns"],
                "max_budget_usd": tt["max_budget_usd"] if RUN_BUDGETS else None, "flags": [a for a in cmd if a.startswith("--")],
                "settings_sha": _h.sha256((run_dir / "settings.json").read_bytes()).hexdigest()[:16],
                "guard_sha": _h.sha256(GUARD.read_bytes()).hexdigest()[:16],
@@ -633,7 +699,7 @@ def run_task(con, pack, task):
 def heartbeat(con, task, lease_until):
     """Renew the lease. Returns the new lease end, None if the lease is lost, or ("busy", error text) when every write
     failed (OperationalError: a lock, but also a full disk, so the text is kept) until BUSY_MARGIN_S before lease_until. A busy ledger is retried with backoff: a backup or an
-    owner command that holds the write lock for a while must not fail a long sandbox run (Phase 7 plan rows 12 and 30)."""
+    owner command that holds the write lock for a while must not fail a long sandbox run."""
     delay, tries = 1.0, 0
     wait = con.execute("PRAGMA busy_timeout").fetchone()[0] / 1000   # one attempt blocks this long before it fails
     while True:
@@ -660,7 +726,7 @@ def heartbeat(con, task, lease_until):
 
 def code_at_end(con, run_id):
     """Hash the code again when the run ends, before its row is frozen. Gates and checks read code from disk during
-    the run, so a merge in between shows as mixed (8.5 fixes, P1)."""
+    the run, so a merge in between shows as mixed."""
     tool = json.loads(con.execute("SELECT tooling FROM runs WHERE id=?", (run_id,)).fetchone()["tooling"] or "{}")
     end = code_sha()
     tool.update(code_disk_end=end, mixed=end != tool.get("code_loaded"))
@@ -697,7 +763,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
             for x in th:
                 x.join(timeout=10)
             # the run row stays open: the reaper ends it once the lease has run out, with its own reason (a resume of a
-            # sandbox task counts toward RESUME_LIMIT), and `work --wait` reaps while it waits (8.1 review fix 1)
+            # sandbox task counts toward RESUME_LIMIT), and `work --wait` reaps while it waits
             why = f"lease lost (ledger busy): {beat[1]}"
             (run_dir / "lease_lost.txt").write_text(why)   # the reaper copies it into its event if the ledger stays locked here
             try:
@@ -778,8 +844,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
         db.event(con, "access_log_error", proj["id"], run=run_id, error=str(e)[:200])
     # post-run checks with check code from the factory repo, never from the branch
     if not fclass:
-        problems = post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used=bool(tt["tools"]), frozen=frozen)
-        problems += pack.check_output(con, proj, task, structured, wt)
+        problems = run_problems(con, pack, proj, task, structured, repo, wt, base, tt, canary_ok, frozen)
         if problems:
             fclass, reason = ("policy" if any(p.startswith("POLICY") for p in problems) else "check"), "; ".join(problems)
     usage = (out or {}).get("usage") or {}
@@ -791,8 +856,10 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
                  (out or {}).get("num_turns"), (out or {}).get("session_id"), sub.get("max_depth"),
                  json.dumps((out or {}).get("permission_denials")), int(canary_ok), json.dumps(structured),
                  "passed" if not fclass else "failed", fclass, reason, run_id))
-    git(wt, "add", "-A", check=False)
-    files = [f for f in git(wt, "diff", "--cached", "--name-only", base).stdout.split("\n") if f]
+    try:
+        files = recorded(wt, base)
+    except (GitError, OSError) as e:   # nothing is merged that cannot be listed
+        files, fclass, reason = [], fclass or "check", "; ".join(x for x in (reason, f"the worktree cannot be recorded: {e}") if x)
     con.execute("UPDATE runs SET files_changed=? WHERE id=?", (json.dumps(files), run_id))
     if not fclass and STOP.exists():
         fclass, reason = "infra", "STOP file present: result not merged"
@@ -842,7 +909,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
                 con.execute("UPDATE tasks SET check_retries=2 WHERE id=?", (task["id"],))   # no unchanged retry: hold now
                 task = con.execute("SELECT * FROM tasks WHERE id=?", (task["id"],)).fetchone()   # settle_failure counts from the row
             settle_failure(con, task, fclass, reason, run_id, pack)
-        if hasattr(pack, "after_run"):   # experiment pack: spend stop and infra stop after every trial (E6, E1)
+        if hasattr(pack, "after_run"):   # experiment pack: spend stop and infra stop after every trial
             pack.after_run(con, proj, task, run_id)
         code_at_end(con, run_id)
         con.execute("UPDATE runs SET ended=? WHERE id=?", (time.time(), run_id))
@@ -859,7 +926,18 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
     return run_id
 
 
+def run_problems(con, pack, proj, task, out, repo, wt, base, tt, canary_ok, frozen):
+    """The core's checks, then the pack's. A worktree git cannot read is a fault of the run, not of the machine: the run is
+    refused with its cost on record, it is not repeated as an infra failure."""
+    problems = post_run_checks(repo, wt, base, tt, out, canary_ok, tools_used=bool(tt["tools"]), frozen=frozen)
+    try:
+        return problems + pack.check_output(con, proj, task, out, wt)
+    except GitError as e:
+        return problems + [f"the worktree cannot be read: {e}"]
+
+
 def post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used, frozen=None):
+    """@relation(SF-CORE-006, SF-BLD-004, scope=function)"""
     problems = []
     if tools_used and not canary_ok:
         problems.append("POLICY canary hook did not fire: settings or hooks did not load")
@@ -869,8 +947,12 @@ def post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used, froze
         for key in tt["schema"].get("required", []):
             if key not in structured:
                 problems.append(f"structured output lacks {key}")
-    git(wt, "add", "-A", check=False)
-    changed = [c for c in git(wt, "diff", "--cached", "--name-only", base).stdout.split("\n") if c]
+    try:
+        if planted := disarm(wt):   # before git looks at the worktree
+            problems.append(f"POLICY the run left a git repository in the worktree (removed): {planted[:5]}")
+        changed = recorded(wt, base)
+    except (GitError, OSError) as e:
+        return problems + [f"POLICY git cannot record the worktree: {e}"]
     for c in changed:
         if protected(c):
             problems.append(f"POLICY change to protected path {c}")
@@ -882,7 +964,7 @@ def post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used, froze
         f = Path(wt) / path
         if path in changed and f.exists() and sha_file(f) != h:
             problems.append(f"POLICY frozen file {path} differs from its frozen hash")
-    for c in changed:   # Phase 6: no link in a worktree may point at the data store or a signature file
+    for c in changed:   # no link in a worktree may point at the data store or a signature file
         f = Path(wt) / c
         if f.is_symlink():
             problems.append(f"POLICY the run made a symbolic link: {c}")
@@ -893,15 +975,24 @@ def post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used, froze
 
 def merge(repo, wt, branch, base, run_id, con=None, expected=None):
     """Commit the worktree, record the pending commit, then fast-forward main.
-    The commit must change exactly the recorded files. Returns (ok, reason, commit)."""
-    git(wt, "add", "-A", check=False)
-    if git(wt, "status", "--porcelain").stdout.strip():
-        c = git(wt, "commit", "-q", "-m", f"run {run_id}", check=False)
+    The commit must change exactly the recorded files. Returns (ok, reason, commit).
+    @relation(SF-CORE-006, scope=function)
+    """
+    try:
+        recorded(wt, base)
+        tree = git_text(wt, "write-tree", write="index").strip()
+    except (GitError, OSError) as e:
+        return False, f"commit failed: {str(e)[:200]}", None
+    pending = base
+    if tree != git(repo, "rev-parse", f"{base}^{{tree}}").stdout.strip():   # the commit is made in the main repo: no file of the worktree is read
+        c = git(repo, "commit-tree", tree, "-p", base, "-m", f"run {run_id}", check=False)
         if c.returncode != 0:
             return False, f"commit failed: {c.stderr.strip()[:200]}", None
-    pending = git(wt, "rev-parse", "HEAD").stdout.strip()
+        pending = c.stdout.strip()
+        if git(repo, "update-ref", f"refs/heads/{branch}", pending, base, check=False).returncode != 0:
+            return False, "commit failed: the run's branch moved", None
     if expected is not None:
-        diff = sorted(f for f in git(wt, "diff", "--name-only", base, pending).stdout.split("\n") if f)
+        diff = sorted(f for f in git(repo, "diff", "--name-only", base, pending).stdout.split("\n") if f)
         if diff != sorted(expected):
             return False, f"commit changes {diff[:5]}, the run recorded {sorted(expected)[:5]}", None
     if git(repo, "rev-parse", "HEAD").stdout.strip() != base:
@@ -959,7 +1050,10 @@ def tick(con, pack):
 
 
 def spent_today(con):
-    """Today's cost; runs with unknown cost count with their budget limit."""
+    """Today's cost; runs with unknown cost count with their budget limit.
+
+    @relation(SF-CORE-009, scope=function)
+    """
     start = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
     tot = 0.0
     for r in con.execute("SELECT cost_usd, tooling, est_cost_usd FROM runs WHERE started>=?", (start,)):
@@ -1024,7 +1118,7 @@ def work(con, pack, max_tasks=1, project=None, wait=False):
                 settle_failure(con, cur_t, "infra", reason, rid[0] if rid else None)
             db.event(con, "runner_exception", t["project"], task=t["id"], reason=reason)
             done.append(rid[0] if rid else None)
-        if code_sha() != code_loaded():   # a merge during the task: end here, the pilot loop starts a fresh worker (8.5)
+        if code_sha() != code_loaded():   # a merge during the task: end here, the pilot loop starts a fresh worker
             db.event(con, "worker_ends", project, pid=os.getpid(), why="factory code changed on disk", code_loaded=code_loaded())
             break
     return done

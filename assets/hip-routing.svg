@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 470" width="980" height="470" role="img" aria-labelledby="title desc">
+<!-- figure-style:start v1 (managed: edit ~/.claude/skills/figure-style/style-block.svg, then run apply_style.py) -->
+<style>
+  /* Roles: blue = AI agents, amber = humans, green = automatic or passed, neutral = code and infrastructure, grey dashed = planned or optional */
+  .bg { fill: #ffffff; }
+  .grp { fill: #f4f6fb; stroke: #c9d1e3; stroke-width: 1.5; }
+  .box { fill: #ffffff; stroke: #c9d1e3; stroke-width: 1.5; }
+  .gate { fill: #ffffff; stroke: #0d1b4a; stroke-width: 1.5; }
+  .store { fill: #ffffff; stroke: #0d1b4a; stroke-width: 1.5; }
+  .agent { fill: #e6edff; stroke: #2f62e8; stroke-width: 1.5; }
+  .agent-in { fill: #ffffff; stroke: #2f62e8; stroke-width: 1.2; }
+  .human { fill: #fff1d9; stroke: #b86a00; stroke-width: 1.5; }
+  .ok { fill: #dcf7ea; stroke: #0b8f55; stroke-width: 1.5; }
+  .plan { fill: none; stroke: #8a93ab; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #0d1b4a; }
+  .t { font-size: 13px; }
+  .b { font-size: 14px; font-weight: 600; }
+  .h1 { font-size: 16px; font-weight: 700; }
+  .s { font-size: 11.5px; fill: #566180; }
+  .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; fill: #566180; }
+  .c-agent { fill: #2f62e8; } .c-human { fill: #b86a00; } .c-ok { fill: #0b8f55; } .c-plan { fill: #8a93ab; }
+  .a { stroke: #0d1b4a; stroke-width: 1.5; fill: none; }
+  .a-agent { stroke: #2f62e8; stroke-width: 1.8; fill: none; }
+  .a-human { stroke: #b86a00; stroke-width: 1.8; fill: none; }
+  .a-ok { stroke: #0b8f55; stroke-width: 1.8; fill: none; }
+  .a-plan { stroke: #8a93ab; stroke-width: 1.5; fill: none; }
+  .dash { stroke-dasharray: 5 4; }
+  .hd { fill: #0d1b4a; } .hd-agent { fill: #2f62e8; } .hd-human { fill: #b86a00; } .hd-ok { fill: #0b8f55; } .hd-plan { fill: #8a93ab; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0d1117; }
+    .grp { fill: #151b2e; stroke: #30363d; }
+    .box, .gate, .store, .agent-in { fill: #0d1117; }
+    .box { stroke: #30363d; }
+    .gate, .store { stroke: #e6edf3; }
+    .agent { fill: #172554; stroke: #82a6ff; } .agent-in { stroke: #82a6ff; }
+    .human { fill: #3a2a0c; stroke: #ffbf55; }
+    .ok { fill: #0f3a2a; stroke: #3ee39a; }
+    .plan { stroke: #7480a3; }
+    text { fill: #e6edf3; }
+    .s, .m { fill: #9ba7c0; }
+    .c-agent { fill: #82a6ff; } .c-human { fill: #ffbf55; } .c-ok { fill: #3ee39a; } .c-plan { fill: #7480a3; }
+    .a { stroke: #e6edf3; } .a-agent { stroke: #82a6ff; } .a-human { stroke: #ffbf55; } .a-ok { stroke: #3ee39a; } .a-plan { stroke: #7480a3; }
+    .hd { fill: #e6edf3; } .hd-agent { fill: #82a6ff; } .hd-human { fill: #ffbf55; } .hd-ok { fill: #3ee39a; } .hd-plan { fill: #7480a3; }
+  }
+</style>
+<defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd"/></marker>
+  <marker id="ah-agent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-agent"/></marker>
+  <marker id="ah-human" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-human"/></marker>
+  <marker id="ah-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-ok"/></marker>
+  <marker id="ah-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-plan"/></marker>
+</defs>
+<!-- figure-style:end -->
+
+<title id="title">Who answers a HIP</title>
+<desc id="desc">A HIP is raised, its importance is raised to its class floor, owner-only points go to the owner, points at or below the judge level go to the judge panel or are acknowledged by policy, points above it go to the owner, who can overrule the panel.</desc>
+<rect class="bg" x="0" y="0" width="980" height="470" rx="12"/>
+
+<rect class="box" x="10" y="176" width="160" height="112" rx="12"/>
+<text class="b" x="26" y="204">HIP raised</text>
+<text class="s" x="26" y="224">by an agent or the runner</text>
+<text class="m" x="26" y="246">question, evidence</text>
+<text class="m" x="26" y="262">options, default</text>
+<text class="m" x="26" y="278">recommendation</text>
+<line class="a" x1="170" y1="232" x2="204" y2="232" marker-end="url(#ah)"/>
+
+<rect class="box" x="206" y="176" width="150" height="112" rx="12"/>
+<text class="b" x="222" y="204">Importance 1–4</text>
+<text class="s" x="222" y="226">author's value, raised</text>
+<text class="s" x="222" y="242">to its class floor,</text>
+<text class="s" x="222" y="258">never lowered</text>
+<line class="a" x1="356" y1="232" x2="388" y2="232" marker-end="url(#ah)"/>
+
+<polygon class="gate" points="460,172 532,232 460,292 388,232"/>
+<text class="b" x="460" y="228" text-anchor="middle">Owner-</text>
+<text class="b" x="460" y="245" text-anchor="middle">only?</text>
+<line class="a" x1="532" y1="232" x2="568" y2="232" marker-end="url(#ah)"/>
+<text class="s" x="540" y="222">no</text>
+
+<polygon class="gate" points="650,160 732,232 650,304 568,232"/>
+<text class="t" x="650" y="222" text-anchor="middle">importance</text>
+<text class="b" x="650" y="240" text-anchor="middle">≤ judge level?</text>
+
+<path class="a-human" d="M460,292 L460,392 L766,392" marker-end="url(#ah-human)"/>
+<text class="s c-human" x="470" y="330">yes</text>
+<text class="s" x="480" y="384">disk floor, no options, no progress, merged task …</text>
+
+<path class="a-human" d="M650,304 L650,360 L766,360" marker-end="url(#ah-human)"/>
+<text class="s c-human" x="660" y="340">no, above the line</text>
+
+<path class="a-ok" d="M650,160 L650,104" marker-end="url(#ah-ok)"/>
+<text class="s c-ok" x="640" y="140" text-anchor="end">yes · information</text>
+<rect class="ok" x="560" y="30" width="180" height="72" rx="12"/>
+<text class="b c-ok" x="576" y="56">Acknowledged</text>
+<text class="s" x="576" y="74">by policy, no answer needed</text>
+<text class="m" x="576" y="91">writer policy:auto</text>
+
+<path class="a-agent" d="M732,232 L752,232 L752,120 L766,120" marker-end="url(#ah-agent)"/>
+<text class="s c-agent" x="746" y="150" text-anchor="end">yes · a choice</text>
+
+<rect class="agent" x="768" y="20" width="200" height="214" rx="14"/>
+<text class="b c-agent" x="784" y="44">Judge panel</text>
+<text class="s" x="784" y="61">software team only so far</text>
+<rect class="agent-in" x="780" y="72" width="88" height="56" rx="8"/>
+<text class="t" x="824" y="95" text-anchor="middle">Primed</text>
+<text class="s" x="824" y="111" text-anchor="middle">charter, history</text>
+<rect class="agent-in" x="872" y="72" width="88" height="56" rx="8"/>
+<text class="t" x="916" y="95" text-anchor="middle">Unprimed</text>
+<text class="s" x="916" y="111" text-anchor="middle">memo only</text>
+<line class="a-agent" x1="824" y1="128" x2="850" y2="150" marker-end="url(#ah-agent)"/>
+<line class="a-agent" x1="916" y1="128" x2="890" y2="150" marker-end="url(#ah-agent)"/>
+<rect class="agent-in" x="810" y="152" width="120" height="40" rx="8"/>
+<text class="t" x="870" y="177" text-anchor="middle">Adjudicator</text>
+<text class="m" x="868" y="214" text-anchor="middle">picks one option</text>
+<text class="m" x="868" y="228" text-anchor="middle">writer judge:panel</text>
+
+<rect class="human" x="768" y="312" width="200" height="140" rx="14"/>
+<text class="b c-human" x="784" y="338">Owner</text>
+<text class="s" x="784" y="358">answers in the terminal,</text>
+<text class="s" x="784" y="374">the control plane or a</text>
+<text class="s" x="784" y="390">relay from the chat</text>
+<text class="s" x="784" y="414">reminders at 0, 24, 72, 168 h</text>
+<text class="m" x="784" y="432">writer owner:cli</text>
+
+<line class="a-human dash" x1="800" y1="312" x2="800" y2="238" marker-end="url(#ah-human)"/>
+<text class="s c-human" x="808" y="298">overrule</text>
+<line class="a-agent dash" x1="940" y1="236" x2="940" y2="308" marker-end="url(#ah-agent)"/>
+<text class="s c-agent" x="934" y="262" text-anchor="end">panel failed or</text>
+<text class="s c-agent" x="934" y="278" text-anchor="end">effect refused</text>
+
+<text class="s" x="10" y="330">Meanwhile the author goes on with its</text>
+<text class="s" x="10" y="346">recommendation. A different answer</text>
+<text class="s" x="10" y="362">starts a counted round of that stage.</text>
+</svg>

@@ -29,3 +29,5 @@ text.grey { fill: var(--grey) }
 .sel .box { stroke: var(--ink); stroke-width: 2.6 }
 .need .on, .run .on { fill: var(--on) }
 .coil { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round }
+.sign { fill: var(--t) }
+text.onl { fill: var(--lab-on) }

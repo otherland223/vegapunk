@@ -1,4 +1,4 @@
-"""Phase 4 fixes (PHASE4-LOG F4 to F6 and item 8, review factory-phase4-fixes): the round budget in the agent
+"""The round budget in the agent
 context, the dataset documents at lab stage 0 (fetch_docs) with a closed document rule, and the owner points when
 the lab head waits or a stage idles.
 A local fake Dataverse serves the deposits, so the tests need no network.
@@ -121,20 +121,20 @@ class Fixes4(unittest.TestCase):
 
     # ---------- fetch_docs and the document rule ----------
     def test_dois_in_card_text(self):
-        t = "Toy deposit, Harvard Dataverse doi:10.7910/DVN/example v1.0, also https://doi.org/10.5281/zenodo.123 and doi:10.7910/DVN/EXAMPLE."
-        self.assertEqual(pack.dois_in(t), [("dataverse", "doi:10.7910/DVN/EXAMPLE"), ("zenodo", "123")])
+        t = "Example survey, Harvard Dataverse doi:10.7910/DVN/testaa v1.0, also https://doi.org/10.5281/zenodo.123 and doi:10.7910/DVN/TESTAA."
+        self.assertEqual(pack.dois_in(t), [("dataverse", "doi:10.7910/DVN/TESTAA"), ("zenodo", "123")])
         self.assertEqual(pack.dois_in("no doi here, 10.1000/xyz"), [])
-        # PHASE4-LOG 25: a card may name a Zenodo record without a DOI or URL
-        self.assertEqual(pack.dois_in("Zenodo 10000005 'ToyBench Log' or Zenodo 10000004 (90.4 MB), zenodo record 10000006 v3"),
-                         [("zenodo", "10000005"), ("zenodo", "10000004"), ("zenodo", "10000006")])
-        self.assertEqual(pack.dois_in("https://zenodo.org/records/10000005 is Zenodo 10000005"), [("zenodo", "10000005")])   # no double entry
+        # a card may name a Zenodo record without a DOI or URL
+        self.assertEqual(pack.dois_in("Zenodo 11112222 'Example Log' or Zenodo 12345678 (90.4 MB), zenodo record 22223333 v3"),
+                         [("zenodo", "11112222"), ("zenodo", "12345678"), ("zenodo", "22223333")])
+        self.assertEqual(pack.dois_in("https://zenodo.org/records/11112222 is Zenodo 11112222"), [("zenodo", "11112222")])   # no double entry
         self.assertEqual(pack.dois_in("Zenodo 2025 release, zenodo 123, zenodos 45678"), [])   # a year, a short number, another word
-        for t in ("Zenodo: 10000004", "Zenodo ID 10000004", "Zenodo record no. 10000004", "Zenodo #10000004", "Zenodo-10000004",
-                  "Zenodo 10000004v3"):
-            self.assertEqual(pack.dois_in(t), [("zenodo", "10000004")], t)
-        for t in ("Zenodo 12000 downloads", "Zenodo 250000 files", "myzenodo 12345", "Zenodo \uff11\uff10\uff10\uff10\uff10\uff10\uff10\uff16"):
+        for t in ("Zenodo: 12345678", "Zenodo ID 12345678", "Zenodo record no. 12345678", "Zenodo #12345678", "Zenodo-12345678",
+                  "Zenodo 12345678v3"):
+            self.assertEqual(pack.dois_in(t), [("zenodo", "12345678")], t)
+        for t in ("Zenodo 12000 downloads", "Zenodo 250000 files", "myzenodo 12345", "Zenodo \uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18"):
             self.assertEqual(pack.dois_in(t), [], t)   # counts, another word, fullwidth digits
-        self.assertEqual(pack.dataset_slug("Q01", "dataverse", "doi:10.7910/DVN/EXAMPLE"), "Q01-dvn-example")
+        self.assertEqual(pack.dataset_slug("Q01", "dataverse", "doi:10.7910/DVN/TESTAA"), "Q01-dvn-testaa")
         self.assertEqual(pack.dois_in("DOI 10.7910/DVN/ABC and https://zenodo.org/records/77"), [("dataverse", "doi:10.7910/DVN/ABC"), ("zenodo", "77")])
 
     def test_fetch_docs_brings_documents_not_data(self):
@@ -197,7 +197,7 @@ class Fixes4(unittest.TestCase):
         self.assertNotIn("fetch_docs", [r[0] for r in self.con.execute("SELECT type FROM tasks WHERE project='p-nofetch'")])
 
     def test_lab_round_drops_novelty_after_synthesize(self):
-        # PHASE4-LOG item 23: the synthesizer writes new card ids, the old shortlist cannot pass novelty
+        # the synthesizer writes new card ids, the old shortlist cannot pass novelty
         def plan(lab, steps, status="continue"):
             self.lab(lab)
             pack.plan_next(self.con, self.con.execute("SELECT * FROM projects WHERE id=?", (lab,)).fetchone(),
@@ -219,7 +219,7 @@ class Fixes4(unittest.TestCase):
         self.assertNotIn("novelty", held[0])
 
     def test_critic_sees_every_claim_of_the_newest_round(self):
-        # PHASE4-LOG 30: the context held the last 6 claim records, so a critic of an 11-claim round never saw C1 to C5
+        # the context held the last 6 claim records, so a critic of an 11-claim round never saw C1 to C5
         proj = self.lab("p-claims", kind="project")
         self.con.execute("UPDATE projects SET stage='6-claims' WHERE id='p-claims'")
         proj = self.con.execute("SELECT * FROM projects WHERE id='p-claims'").fetchone()
@@ -234,7 +234,7 @@ class Fixes4(unittest.TestCase):
         self.assertTrue(all(c["text"].startswith("r-new") for c in got))
 
     def test_lab_head_sees_owner_decisions(self):
-        # PHASE4-LOG 28: Lab C asked for the same owner answer three times
+        # a lab asked for the same owner answer three times
         lab = self.lab("labOwn")
         cli.cmd_project(self.con, "labOwn-p1", "p1", "labOwn", "0-question", "exploratory", None)
         self.con.execute("UPDATE projects SET kind='project' WHERE id='labOwn-p1'")
@@ -275,12 +275,12 @@ class Fixes4(unittest.TestCase):
         self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('labLim','interaction_point','0-question',?, 'runner', 0)",
                          (json.dumps({"action": "revise_limit:0-question", "status": "applied", "answer": "other: allow 5 more rounds"}),))
         lim = self.context(lab, "lab_head")["limits"]
-        self.assertEqual(lim["revise_verdicts_at_this_stage"], {"used": 2, "allowed": 6 + 5})   # D-044: a lab is exploratory
+        self.assertEqual(lim["revise_verdicts_at_this_stage"], {"used": 2, "allowed": 6 + 5})   # a lab is exploratory
         self.assertEqual(set(self.context(lab, "critic")["limits"]), {"note"})   # reviewers judge the work, not the budget
         self.assertNotIn("limits", self.context(lab, "panel_unprimed"))
 
     def test_limits_follow_the_effective_mode(self):
-        # D-044: exploratory projects and labs get 4 / 15 / 6, confirmatory projects keep 2 / 5 / 2
+        # exploratory projects and labs get 4 / 15 / 6, confirmatory projects keep 2 / 5 / 2
         lab, ex, co = self.lab("labMode"), self.lab("p-ex", kind="project"), self.lab("p-co", kind="project")
         self.con.execute("UPDATE projects SET mode='confirmatory' WHERE id='p-co'")
         got = {p["id"]: tuple(pack.limit(self.con, p, k) for k in ("fix_rounds", "lab_head_rounds", "revise")) for p in (lab, ex, co)}

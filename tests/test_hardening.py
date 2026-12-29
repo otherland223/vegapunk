@@ -1,4 +1,4 @@
-"""Phase 8, item 8.1 run-path hardening (studies docs/factory/PHASE8-PLAN.md): the heartbeat on a busy ledger, the disk
+"""Run-path hardening (docs/HARDENING.md): the heartbeat on a busy ledger, the disk
 floor before sandbox and fetch tasks, backups while tasks run (and with the data store left out on a low disk), and
 fetch_docs without dropped cards. The reproduce folder, the unit name markers, the total checkpoint cap and the restore
 with reproduce need the sandbox and are tests 9 to 12 in tests/test_checkpoints.py.
@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-hard-"))
+(TMP / "TEST_STATE").touch()   # its folders are states of tests, also those that a test fills before it opens the ledger
 os.environ["FACTORY_STATE"] = str(TMP / "state")
 FAKE = Path(__file__).resolve().parent / "fake_claude"
 os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
@@ -113,6 +114,7 @@ class Hardening(unittest.TestCase):
 
     # ---------- disk floor ----------
     def test_disk_floor_holds_sandbox_and_fetch_tasks_with_one_owner_point(self):
+        """@relation(SF-CORE-010, scope=function)"""
         self.project("h-disk", "5-analysis")
         self.project("h-disk2")
         sand = self.queue("h-disk", "run_script", "5-analysis")
@@ -286,7 +288,7 @@ class Hardening(unittest.TestCase):
             time.sleep(1.1)
             low = backup.backup(con, TMP / "rs-bk", skip_store=True)
         con.close()
-        old = TMP / "rs-old"   # a backup from before 8.1: no results, no signatures, no backup.json
+        old = TMP / "rs-old"   # an old backup: no results, no signatures, no backup.json
         import shutil
         shutil.copytree(full, old)
         for d in ("results", "signatures"):

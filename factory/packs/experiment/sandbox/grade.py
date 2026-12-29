@@ -1,4 +1,4 @@
-"""Inside the grading sandbox: call the copied solution's functions on the given inputs (E3).
+"""Inside the grading sandbox: call the copied solution's functions on the given inputs.
 
 Usage: python3 -I /grade/harness.py, with one JSON line on stdin: {"nonce", "calls": [{module, fn, args}]}.
 No expected value is in this sandbox: the host compares the results. The solution is on sys.path last, after the

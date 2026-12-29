@@ -1,4 +1,4 @@
-"""Phase 5 pass criteria (BUILD-PLAN-v2.1): writing, review, release, after.
+"""Writing, review, release, after.
 
 A fake project produces a report whose every number and sentence resolves. An unlinked sentence, a typed
 number, an unknown number or an unverified citation fails. The paper review sends a REVISE back to writing.
@@ -66,7 +66,7 @@ class P5(unittest.TestCase):
         return report.build(text, self.NUMS, claims or self.CLAIMS, self.SOURCES)[2]
 
     def test_tagged_numbers(self):
-        """D-037: a tagged number is labelled in the report. The positive claim rule (adjudication): with tags, a claim needs a
+        """a tagged number is labelled in the report. The positive claim rule: with tags, a claim needs a
         confirmed key number and its primary (first) number must not be tagged. The appendix shows a Tag column."""
         ok = self.draft("The mean was {{num:mean_choice}} {{claim:C1}}.")
         conf = {"r1:mean_choice"}
@@ -85,12 +85,12 @@ class P5(unittest.TestCase):
         self.assertTrue(any(l.startswith("| other |") and l.endswith("| not re-derived |") for l in app.splitlines()), app)
         self.assertTrue(any(l.startswith("| C1 |") and l.endswith("| other (not re-derived) |") for l in app.splitlines()), app)
         self.assertIn("- re-derivation record 1 of run r1: 0 differ, 1 not re-derived", app)
-        # mixed claim: a tagged plan primary plus an untagged secondary fails, wherever the primary stands (fix check)
+        # mixed claim: a tagged plan primary plus an untagged secondary fails, wherever the primary stands
         flip = {"C1": {"id": "C1", "strength": "weak", "number_refs": ["r1:mean_choice", "r1:other"]}}
         problems = report.build(both, self.NUMS, flip, self.SOURCES, {"r1:other": "mismatch"}, conf, "r1:other")[2]
         self.assertTrue(any("cites the primary number other, which is tagged" in p for p in problems), problems)
         self.assertEqual(report.build(both, self.NUMS, flip, self.SOURCES, {"r1:other": "mismatch"}, conf, "r1:mean_choice")[2], [])
-        # a count never carries a claim: not as the first ref, not as the only confirmed number (fix check, item 2)
+        # a count never carries a claim: not as the first ref, not as the only confirmed number
         cc = lambda refs, confirmed, counts=(): report.carried_claim_problems({"C1": refs}, {"r1:other": "mismatch"}, confirmed,
                                                                               "r1:other", counts)
         self.assertTrue(any("first number n_persons is a count" in p for p in cc(["r1:n_persons", "r1:mean_choice"], conf)))
@@ -109,7 +109,7 @@ class P5(unittest.TestCase):
         app = report.appendix(used, self.CLAIMS, self.SOURCES, {}, [], {}, [], [], "env", tags={"r1:mean_choice": "mismatch"})
         self.assertIn("- mean_choice (run r1): differs from the re-derivation", app)
         self.assertEqual(report.carried_claim_problems({"C1": ["r1:x"]}, {}, set()), [])   # no tags: the rule is off
-        line = "Exploratory work under the carried gate (D-037): 1 of 2 key numbers are not confirmed."
+        line = "Exploratory work under the carried gate: 1 of 2 key numbers are not confirmed."
         out = report.with_summary_line(ok, line)
         self.assertEqual(report.sections(out)["Summary"].splitlines()[0], f"*{line}*")
         self.assertEqual(report.with_summary_line(ok, ""), ok)
@@ -153,7 +153,7 @@ class P5(unittest.TestCase):
                               "pipe table": "a | b | c\n" + base + ".", "establish": base + " and these establish it.", "lower start": base + ". then an unmarked clause follows here."}.items():
             self.assertTrue(self.problems(self.draft(results)), name)
         self.assertTrue(self.problems(self.draft(base + ".", method="p = 0.001 was the threshold.")), "method digits")
-        for sec, word, typed in (("Question", "q", "q 2024"), ("Data", "version one", "version 1.0")):   # 8.5 U7: all seven are checked
+        for sec, word, typed in (("Question", "q", "q 2024"), ("Data", "version one", "version 1.0")):   # all seven are checked
             d = self.draft(base + ".").replace(f"## {sec}\n{word}\n", f"## {sec}\n{typed}\n")
             self.assertTrue(any(f"'{sec}' has a typed number" in p for p in self.problems(d)), sec)
         indented = self.draft(base + ".").replace("## Summary\nIt was found {{claim:C1}}.", "  ## Summary\nThe drug cured 93 of 100 patients.")
@@ -224,7 +224,7 @@ class P5(unittest.TestCase):
         self.assertFalse(gates.gate_status(self.con, pack, "r-typed")["ok"])
 
     def test_typed_number_in_data_fails_the_build(self):
-        os.environ["FAKE_REPORT"] = "typed_data"   # 8.5 U7: a sample size typed in Data
+        os.environ["FAKE_REPORT"] = "typed_data"   # a sample size typed in Data
         self.addCleanup(os.environ.pop, "FAKE_REPORT", None)
         self.to_stage8("r-typed-data")
         for _ in range(3):
@@ -322,12 +322,12 @@ class P5(unittest.TestCase):
     def test_confirmatory_stage_11_after(self):
         os.environ["FACTORY_ALLOW_DIRTY_TEST"] = "1"   # confirmatory runs refuse uncommitted factory code (the test tree is dirty)
         self.addCleanup(os.environ.pop, "FACTORY_ALLOW_DIRTY_TEST", None)
-        self.addCleanup(hold_testkit.lift(self.con))   # the stage 10 rule is tested here, not the confirmatory hold (8.5)
+        self.addCleanup(hold_testkit.lift(self.con))   # the stage 10 rule is tested here, not the confirmatory hold
         cli.cmd_project(self.con, "r-after", "r-after", "labR", "11-after", "confirmatory", "charter")
         self.con.execute("UPDATE projects SET kind='project' WHERE id='r-after'")
         lifecycle.queue_plan(self.con, pack, "r-after", "11-after", "confirmatory")
         r = self.con.execute("SELECT * FROM runs WHERE id=?", (runner.work(self.con, pack, 1, "r-after")[0],)).fetchone()
-        # Phase 6: without a stage 10 statement that holds, the after task writes no release record and says so
+        # without a stage 10 statement that holds, the after task writes no release record and says so
         self.assertEqual(r["outcome"], "failed", r["reason"])
         self.assertIn("stage 10 statement does not hold", r["reason"])
 

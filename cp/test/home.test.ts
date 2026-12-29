@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { brief, line } from "../lib/brief.ts";
+import { asks, labTeams, newest, numbers, teams } from "../lib/teams.ts";
 import { studyCard } from "../lib/details.ts";
 import { frame } from "../lib/frame.ts";
 import { order, type Front, type Live } from "../lib/front.ts";
@@ -34,7 +35,7 @@ const mine = await load(new URL(".", import.meta.url).pathname), plain = mine["p
 test("what others wait for comes first, then faults, then the longest wait; what itself waits comes last", () => {
   const x = (code: string, fault: boolean, since: number, text = "") => ({ code, fault, since, text });
   assert.deepEqual(order([x("A1", false, 50), x("A2", false, 10, "Wait for A3?"), x("A3", false, 90), x("A4", true, 99), x("A5", false, 20)]).map((s) => s.code), ["A3", "A4", "A5", "A1", "A2"]);
-  assert.deepEqual(order([x("A1", false, 5, "A10 is close")]).map((s) => s.code), ["A1"]);
+  assert.deepEqual(order([x("A1", false, 5, "M10 is close")]).map((s) => s.code), ["A1"]);
 });
 
 test("the plain list names every study that runs or waits, for none, one and many, and text from the ledger is inert", () => {
@@ -46,7 +47,7 @@ const evil = structuredClone(CASES_OF.today); for (const l of evil.labs) { l.nam
 test("the frame lays one link that can be reached over each study, and it says the question", () => {
   const s = CASES_OF.today, h = place(plain, s, (id) => `/project/${id}`, (id) => id.slice(4).toUpperCase());
   for (const size of ["wide", "mid", "slim"]) { const part = h.split(`<svg class="${size}"`)[1].split("</svg>")[0]; assert.equal(count(part, "aria-label=") - 1, studies(s).length, size); for (const x of studies(s)) assert.equal([...part.matchAll(new RegExp(`data-study="${x.id}" data-code="${x.code}" aria-label="`, "g"))].length, 1, x.code); }
-  assert.match(h, /aria-label="Z16 Moss clocks, waits for you: Give Z16 six more review rounds, or stop it\?"/); assert.ok(!place(plain, evil, () => EVIL, () => EVIL).includes("<script") && !preview(plain, evil).includes("<script"));
+  assert.match(h, /aria-label="W21 Slow moss, waits for you: Does W21 claim too much\? Keep the claim, or make it smaller\?"/); assert.ok(!place(plain, evil, () => EVIL, () => EVIL).includes("<script") && !preview(plain, evil).includes("<script"));
 });
 test("a view that breaks or holds something forbidden is not shown, and the page goes on", () => {
   const log = console.error; console.error = () => undefined;
@@ -55,13 +56,13 @@ test("a view that breaks or holds something forbidden is not shown, and the page
 });
 test("code that breaks a rule is not loaded, the reason stands in the catalog, and Home keeps to a few tabs", () => {
   assert.equal(mine["bad-view"].draw, null); assert.match(mine["bad-view"].why, /files|code/); assert.equal(mine["bad-view"].css, "");
-  const many = Object.fromEntries(["aa", "bb", "cc", "dd", "ee", "ff", "ground-floor", "metro-map"].map((id) => [id, { ...plain, id }])), all = { ...many, broken: { ...mine["bad-view"], id: "broken" } };
-  assert.deepEqual(choice("", "", all), { first: "ground-floor", tabs: ["ground-floor", "metro-map"], lost: [] }); assert.deepEqual(choice("cc", "aa.cc.ff", all).tabs, ["cc", "aa", "ff"]); assert.equal(choice("aa", Object.keys(many).join("."), all).tabs.length, 5);
-  assert.deepEqual(choice("broken", "bb.broken", all), { first: "ground-floor", tabs: ["ground-floor", "bb"], lost: ["broken"] }); assert.deepEqual(choice("<x>", "constructor.nope", all), { first: "ground-floor", tabs: ["ground-floor"], lost: [] }); assert.deepEqual(choice("", "", {}), { first: "", tabs: [], lost: [] });
+  const many = Object.fromEntries(["aa", "bb", "cc", "dd", "ee", "ff", "house", "metro-map"].map((id) => [id, { ...plain, id }])), all = { ...many, broken: { ...mine["bad-view"], id: "broken" } };
+  assert.deepEqual(choice("", "", all), { first: "house", tabs: ["house", "metro-map"], lost: [] }); assert.deepEqual(choice("cc", "aa.cc.ff", all).tabs, ["cc", "aa", "ff"]); assert.equal(choice("aa", Object.keys(many).join("."), all).tabs.length, 5);
+  assert.deepEqual(choice("broken", "bb.broken", all), { first: "house", tabs: ["house", "bb"], lost: ["broken"] }); assert.deepEqual(choice("<x>", "constructor.nope", all), { first: "house", tabs: ["house"], lost: [] }); assert.deepEqual(choice("", "", {}), { first: "", tabs: [], lost: [] });
 });
 test("the picture to keep shows codes and names of labs, no title, topic, question, answer or link; light and dark", async () => {
   const css = "/* secret */.x{fill:var(--ink)}</style>";
-  for (const dark of [false, true]) { const x = keep(plain, veil(CASES_OF.today), css, dark); assert.ok(x.includes(">Z16<") && x.includes("Lighthouse") && x.includes('width="2400" height="1350"')); assert.ok(!/Moss clocks|longer title|six more|No difference|secret|<a |<script|data-for|lab-z30/.test(x)); assert.equal(x.includes('data-theme="dark"'), dark); }
+  for (const dark of [false, true]) { const x = keep(plain, veil(CASES_OF.today), css, dark); assert.ok(x.includes(">W21<") && x.includes("Paper Boats") && x.includes('width="2400" height="1350"')); assert.ok(!/Slow moss|longer title|too much|No difference|secret|<a |<script|data-for|lab-w21/.test(x)); assert.equal(x.includes('data-theme="dark"'), dark); }
   assert.equal(keep(plain, CASES_OF["no labs"], css, false), "");
   // --c, the red and the blue of a part, is set by draw.css under .draw: the picture has to be such a drawing too
   const installed = await load(fileURLToPath(new URL("../views", import.meta.url)).replace(/\/$/, "")), real = readFileSync(new URL("../static/draw.css", import.meta.url), "utf8"), one = { ...plain, css: ".thing{fill:var(--c)}", draw: () => ({ h: 900, label: "x", svg: '<g class="need"><rect class="thing" width="9" height="9"/></g>', marks: [] }) } as typeof plain, x = keep(one, veil(CASES_OF.today), real, false);
@@ -139,6 +140,15 @@ test("the card says what the study is about, where it stands and how often it we
   assert.deepEqual(raw.steps.slice(0, 4).map((s) => [s.at, s.back]), [["past", 1], ["past", 0], ["now", 2], ["next", 0]]); assert.match(raw.moved, /^Your answer sent it back from Data to Is it new\? on /);
   const w = brief(m, p("run", { title: "Short", ask: "Plain?", about: [{ h: "Why", t: "Because." }, { h: "No", t: "Later." }] }), { rounds: 2, since: NOW - 600 }, "", NOW), html = studyCard(p("run"), "Lab", w, "<p>BUTTONS</p>");
   assert.match(w.doing, /Runs now: the analysis script/);
-  const order = ["Plain?", "BUTTONS", "Because.", 'class="way"', "Open the full study"].map((x) => html.indexOf(x)); assert.ok(order.every((x, i) => x > (order[i - 1] ?? -1)), String(order)); assert.ok(!html.includes("Later."));
+  const order = ['class="route run"', "Plain?", "BUTTONS", "Because.", 'class="way"', "Open the full project"].map((x) => html.indexOf(x)); assert.ok(order.every((x, i) => x > (order[i - 1] ?? -1)), String(order)); assert.ok(!html.includes("Later."));
   assert.equal(brief(m, p("pause", { title: "T", about: [{ h: "", t: "Why." }] }), undefined, "", NOW).ask, ""); assert.ok(line(raw.steps).includes("sent back 2 times"));
+});
+test("the lab teams: a lab that also runs experiments is one team, a paused project does not make it active, and hostile text stays text", () => {
+  const st = (id: string, state: string, o: any = {}) => ({ id, code: id.toUpperCase(), short: `<b>${id}`, title: id, state, stage: 0, rounds: [0], cost: 2, last: NOW - 86400, answer: "", after: "", question: null, since: 0, ...o });
+  const lab = (key: string, name: string, studies: any[], busy = false) => ({ key, name, note: "", busy, stages: [{ name: "Plan", sign: "" }, { name: "Done", sign: "rest" }], studies });
+  const s: any = { labs: [lab("a/r", "Ant Lab", [st("a1", "wait"), st("a2", "done", { stage: 1, answer: "Yes" })]), lab("a/e", "Ant Lab", [st("a3", "run")]), lab("b/r", "Bee Lab", [st("b1", "rest"), st("b2", "ended", { after: "B1" })])], waiting: ["a1"], running: ["a3"], record: { days: [1, 2], month: 3, runs: 1, data: null } };
+  const ts = teams(s); assert.deepEqual(ts.map((t) => [t.name, t.on, t.wait, t.run, t.done, t.of, t.cost]), [["Ant Lab", true, 1, 1, 1, 3, 6], ["Bee Lab", false, 0, 0, 0, 1, 4]]); assert.notEqual(ts[0].tone, ts[1].tone);
+  assert.match(numbers(s), /1 of 2<\/b> labs active.*1<\/b> waits for you.*1<\/b> working.*\$3/); const html = labTeams(s, [], (n) => (n === "Bee Lab" ? "Counts <i>bees" : ""));
+  assert.match(html, /Idle since/); assert.match(html, /Counts &lt;i&gt;bees/); assert.ok(!html.includes("<b>a1")); assert.match(html, /data-lab="a1 a2 a3"/); assert.match(html, /Replaced by B1/);
+  assert.match(asks({ live: [], rooms: [] } as any, s), /Nothing waits for you/); assert.match(newest([]), /No project has a result yet/);
 });

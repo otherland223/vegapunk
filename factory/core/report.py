@@ -1,4 +1,4 @@
-"""Report building (Phase 5): the writer drafts with markers, the runner fills them in from the ledger and checks.
+"""Report building: the writer drafts with markers, the runner fills them in from the ledger and checks.
 
 Markers: {{num:NAME}} or {{num:RUN:NAME}} a registered number, {{claim:ID}} a claim record, {{cite:ID}} a
 verified source. Checked sections may hold no typed digit outside markers, and every sentence of a section
@@ -12,8 +12,6 @@ import unicodedata
 
 MARK = re.compile(r"\{\{(num|claim|cite):([A-Za-z0-9_.:\-]+)\}\}")
 REQUIRED = ("Summary", "Question", "Data", "Method", "Results", "Limitations", "Discussion")
-NO_TYPED_NUMBERS = ("Summary", "Results", "Discussion")
-CLAIM_SENTENCES = ("Summary", "Results")
 
 
 class ReportError(Exception):
@@ -86,21 +84,21 @@ def fragments(text):
 
 
 STRENGTH_WORDS = re.compile(r"\b(proves?|proven|proof|demonstrates?|confirms?|confirmed|establish(es|ed)?)\b|\bshows that\b", re.I)
-CHECK_DIGITS = ("Summary", "Question", "Data", "Method", "Results", "Limitations", "Discussion")   # all seven (8.5 U7)
-TAG_LABELS = {"mismatch": "differs from the re-derivation", "not re-derived": "not re-derived"}   # D-037 carried tags
+CHECK_DIGITS = ("Summary", "Question", "Data", "Method", "Results", "Limitations", "Discussion")   # all seven
+TAG_LABELS = {"mismatch": "differs from the re-derivation", "not re-derived": "not re-derived"}   # carried tags
 
 
 def is_count(name, meaning=""):
-    """A count (D-037 fix check): a name that starts with n_, ends with _n or _n_units, or a meaning that starts with
+    """A count: a name that starts with n_, ends with _n or _n_units, or a meaning that starts with
     "Number of" or ends with "count". A count is never a primary number and never a confirmed key number."""
     m = str(meaning or "").strip().rstrip(".").strip().lower()
-    k = str(name).lower()   # case-insensitive, and a bare n or N too (fix check 2, nit A)
+    k = str(name).lower()   # case-insensitive, and a bare n or N too
     return (k in ("n", "count", "size", "sample_size") or k.startswith(("n_", "count_")) or k.endswith(("_n", "_n_units", "_count"))
             or m.startswith("number of") or m.endswith("count"))
 
 
 def not_estimable_claim_problems(cid, refs, unestimable, counts=()):
-    """A not estimable number never carries a claim (M5): it is not the first number, and a claim that cites one also
+    """A not estimable number never carries a claim: it is not the first number, and a claim that cites one also
     cites an estimated number that is not a count. refs: run:name or names in order, unestimable: the refs without a value."""
     def count(ref):
         name = str(ref).split(":", 1)[-1]
@@ -115,7 +113,7 @@ def not_estimable_claim_problems(cid, refs, unestimable, counts=()):
 
 
 def carried_claim_problems(claims, tags, confirmed, primary=None, counts=()):
-    """The positive claim rule of the carried gate (D-037 fix check). claims: {id: [run:name, ...]}. primary: run:name of
+    """The positive claim rule of the carried gate. claims: {id: [run:name, ...]}. primary: run:name of
     the plan's primary number of the main result. counts: names the plan's meanings mark as counts. Only when tags exist:
     a claim fails when it cites the primary number and that number is tagged, when its first ref is a count, or when it
     cites no confirmed key number that is not a count."""
@@ -141,7 +139,7 @@ def carried_claim_problems(claims, tags, confirmed, primary=None, counts=()):
 def build(draft, numbers, claims, sources, tags=None, confirmed=None, primary=None, counts=()):
     """numbers: {"run:name": value} and {"name": (run, value)} for the newest analysis run. claims: {id: record body}
     of the current claims, with number_refs as run:name. sources: verified sources only. tags: {"run:name": status}
-    of the key numbers carried as binding tags (D-037), confirmed: run:name of the confirmed key numbers, primary: run:name
+    of the key numbers carried as binding tags, confirmed: run:name of the confirmed key numbers, primary: run:name
     of the plan's primary number, counts: the plan's count names. Returns (text, used, problems)."""
     tags = tags or {}
     problems = structure_problems(draft)
@@ -190,7 +188,7 @@ def build(draft, numbers, claims, sources, tags=None, confirmed=None, primary=No
                 key = resolve(m.group(1))
                 if key and key not in tied:
                     problems.append(f"number {m.group(1)} in '{s}' is not cited by a claim marked in the same sentence")
-    for cid, c in claims.items():   # a not estimable number never carries a claim (M5)
+    for cid, c in claims.items():   # a not estimable number never carries a claim
         refs = list(c.get("number_refs", []))
         problems += not_estimable_claim_problems(cid, refs, {r for r in refs if r in numbers and numbers[r] is None}, counts)
     for cid in claims:
@@ -239,8 +237,8 @@ def appendix(used, claims, sources, registry, deviations, attempts, limitations,
         r = registry.get(key, {})
         L.append(f"| {name} | {'not estimable' if val is None else repr(val)} | {run} | {str(r.get('script_sha', ''))[:16]} | {r.get('env_sha', '')} | "
                  f"{hashlib.sha256(json.dumps(r.get('inputs'), sort_keys=True).encode()).hexdigest()[:16]} | {TAG_LABELS.get(tags.get(key), 'none')} |")
-    if tags or rederivations:   # D-037: every carried tag, cited or not, and every re-derivation attempt
-        L += ["", "### Carried tags (D-037: labelled where cited, a tagged primary number supports no claim)", ""]
+    if tags or rederivations:   # every carried tag, cited or not, and every re-derivation attempt
+        L += ["", "### Carried tags (labelled where cited, a tagged primary number supports no claim)", ""]
         L += [f"- {k.split(':', 1)[1]} (run {k.split(':', 1)[0]}): {TAG_LABELS[v]}" for k, v in sorted(tags.items())] or ["- none"]
         L += ["", "Re-derivation attempts:", ""] + [f"- {x}" for x in rederivations]
     L += ["", "### Claims", "", "| Claim | Strength | Rule | Numbers | Not re-derived | Tagged numbers |", "|---|---|---|---|---|---|"]
@@ -270,12 +268,12 @@ def appendix(used, claims, sources, registry, deviations, attempts, limitations,
 
 
 def with_summary_line(text, line):
-    """The runner's line at the top of the Summary section (D-037 adjudication), so a paraphrase cannot drop the status."""
+    """The runner's line at the top of the Summary section, so a paraphrase cannot drop the status."""
     return with_section_line(text, "Summary", line)
 
 
 def with_section_line(text, section, line):
-    """The runner's line at the top of one section (Summary for D-037, Summary and Data for D-040)."""
+    """The runner's line at the top of one section (Summary for carried tags, Summary and Data for no holdout)."""
     if not line:
         return text
     out, done = [], False
@@ -306,7 +304,7 @@ def statements_block(statements):
 
 
 def confirm_appendix(c):
-    """The confirmatory part of the appendix (Phase 6, 6.5): primary and secondary runs, what held, the signed statements."""
+    """The confirmatory part of the appendix: primary and secondary runs, what held, the signed statements."""
     p = c.get("primary") or {}
     L = ["", "## Appendix: confirmatory record (generated by the runner)", "", "### Primary and secondary runs", ""]
     if p.get("passed"):

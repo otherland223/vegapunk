@@ -1,4 +1,4 @@
-"""Phase 7 (oversight, docs/factory/PHASE7-PLAN.md, pass tests 1 to 9): `factory oversee` with its lock and steps,
+"""Daily oversight (docs/OVERSIGHT.md): `factory oversee` with its lock and steps,
 backup pruning, the unit files, the reversal check at line-synthesis ingest, the re-verify sweep, forecast
 resolution and scoring, the digest additions, and the lab head's owner question.
 The oversee runs use their own temp state in a subprocess. A fake clock moves time.time for the re-verify sweep.
@@ -9,14 +9,19 @@ from pathlib import Path
 from unittest import mock
 
 TMP = Path(tempfile.mkdtemp(prefix="factory-p7-"))
+(TMP / "TEST_STATE").touch()   # its folders are states of tests, also those that a test fills before it opens the ledger
+NOWT = TMP / "nowt"   # an empty worktree: a run that changed no file (a folder that is no worktree is refused)
+subprocess.run(["git", "init", "-q", str(NOWT)], check=True)
+subprocess.run(["git", "-C", str(NOWT), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "empty"], check=True)
 os.environ["FACTORY_STATE"] = str(TMP / "state")
 FAKE = Path(__file__).resolve().parent / "fake_claude"
 os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from factory.core import backup, dashboard, db, digest, forecasts, runner  # noqa: E402
 from factory.packs.research import pack  # noqa: E402
 from factory import cli  # noqa: E402
+import needs  # noqa: E402
 
 REAL_TIME = time.time
 DAY = 86400
@@ -61,7 +66,6 @@ def section(text, title):
 
 
 class Oversee(unittest.TestCase):
-    # pass test 1
     def test_oversee_runs_each_step_once_and_locks(self):
         st = fresh_state("o1")
         r = factory(st, "oversee")
@@ -87,7 +91,6 @@ class Oversee(unittest.TestCase):
         self.assertIn("no ledger", r.stderr)
         self.assertFalse(st.exists())
 
-    # pass test 2
     def test_failing_audit_does_not_stop_the_other_steps(self):
         st = fresh_state("o2")
         r = factory(st, "oversee", prefix="from factory.core import audit\ndef boom(con): raise RuntimeError('forced')\naudit.run = boom")
@@ -101,7 +104,7 @@ class Oversee(unittest.TestCase):
         self.assertIn("## Oversight steps", text.split("## Needs the owner")[0])
         self.assertIn("- audit: failed (RuntimeError: forced)", section(text, "Oversight steps"))
 
-    # pass test 3, changed by Phase 8 (8.1): the backup no longer holds the write lock, so it runs while a task runs
+    # the backup does not hold the write lock, so it runs while a task runs
     def test_backup_runs_while_a_task_runs(self):
         st = fresh_state("o3")
         con = db.connect(st / "ledger.sqlite")
@@ -135,7 +138,6 @@ class Oversee(unittest.TestCase):
                 backup.backup(con, out)
         self.assertEqual(list(out.iterdir()), [])
 
-    # review fix 10
     def test_partial_backup_is_never_a_backup(self):
         out = TMP / "partial"
         for name in ("factory-20251231-000000", "factory-20260101-000000.partial"):
@@ -150,15 +152,15 @@ class Oversee(unittest.TestCase):
         self.assertIn(old.name, backup.prune(out, keep=7))
         self.assertFalse(old.exists())
 
-    # pass test 4
-    @unittest.skipUnless(shutil.which("systemd-analyze"), "systemd-analyze not installed")
+    @unittest.skipUnless(shutil.which("systemd-analyze") and Path("/run/systemd/system").exists(), "systemd does not run on this machine")
     def test_unit_files_verify(self):
         units = [ROOT / "systemd" / "factory-oversight.service", ROOT / "systemd" / "factory-oversight.timer"]
-        r = subprocess.run(["systemd-analyze", "--user", "verify", *map(str, units)], capture_output=True, text=True)
+        r = subprocess.run(["systemd-analyze", "--user", "verify", *map(str, units)], capture_output=True, text=True,
+                           env=needs.installed(TMP / "home"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         svc, timer = (u.read_text() for u in units)
-        self.assertRegex(svc, r"(?m)^ExecStart=/\S+ oversee$")
-        self.assertRegex(svc, r"(?m)^Environment=FACTORY_STATE=/\S+$")
+        self.assertRegex(svc, r"(?m)^ExecStart=(/|%h/)\S+ oversee$")
+        self.assertRegex(svc, r"(?m)^Environment=FACTORY_STATE=(/|%h/)\S+$")
         self.assertIn("Persistent=true", timer)
 
 
@@ -213,7 +215,6 @@ class Ledger(unittest.TestCase):
                          (lid, "verify", "0-question", json.dumps({"reverify": pid, "sources": pack.due_sources(self.con, pid)[0]}),
                           status, "reverify", time.time()))
 
-    # pass test 5
     def line(self, key, reverses, cover_with):
         """A lab with an earlier line synthesis on {a:C1, a:C2}, and a new one that drops a:C2 and adds b:C1."""
         a, b = f"r{key}-a", f"r{key}-b"
@@ -260,7 +261,6 @@ class Ledger(unittest.TestCase):
         self.assertEqual((len(pts), len(metas)), (1, 1))
         self.assertIn("was not reported after the previous line synthesis", json.loads(pts[0]["body"])["question"])
 
-    # review fix 4
     def test_reversal_per_premise(self):
         a, b = "r7d-a", "r7d-b"
         pts, metas = self.synth("7d", [f"{a}:C1", f"{a}:C2", f"{a}:C3", f"{a}:C4"], [f"{a}:C1", f"{b}:C1"],
@@ -280,7 +280,6 @@ class Ledger(unittest.TestCase):
         ctx = json.loads(prompt.split("## Context (from the ledger)\n```json\n", 1)[1].rsplit("\n```", 1)[0])
         self.assertEqual(ctx["previous_premises"], [{"claim": "p7-a:C1", "text": "the first claim"}])
 
-    # review fix 1
     def test_held_reverify_blocks_nothing(self):
         for lid, held, held_by, want in (("labH7-lab", "verify", "reverify", "lab_head"), ("labI7-lab", "critic", None, "verify")):
             self.lab(lid)
@@ -292,7 +291,6 @@ class Ledger(unittest.TestCase):
             self.assertEqual(t["type"] if t else None, want)
             self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=?", (lid,))
 
-    # review fix 2
     def test_reverify_must_check_every_source(self):
         lid = "labW7-lab"
         self.lab(lid)
@@ -309,7 +307,6 @@ class Ledger(unittest.TestCase):
             self.assertEqual(pack.due_sources(self.con, "w7-exp")[1], due)   # the clock of the left-out source does not reset
             self.con.execute("UPDATE tasks SET status='cancelled' WHERE project=?", (lid,))
 
-    # review fix 3
     def test_cancelled_reverify_is_not_requeued_and_is_listed(self):
         lid = "labC7-lab"
         self.lab(lid)
@@ -340,7 +337,6 @@ class Ledger(unittest.TestCase):
         stale = digest.stale_lines(self.con, time.time())
         self.assertFalse([l for l in stale if any(f"point {p['id']} " in l for p in pts)])
 
-    # review fix 8
     def test_adopted_project_due_is_listed(self):
         self.project("a7-adopt", None, "11-after", "active", "confirmatory", kind=None)
         self.record("a7-adopt", "after", {"sources": {"S1": {"item": "i", "url": "https://example.org/a7", "quote": "a quote here"}},
@@ -350,7 +346,6 @@ class Ledger(unittest.TestCase):
                           if json.loads(t["input"]).get("reverify") == "a7-adopt"])
         self.assertIn("- re-verify due, no lab to run it on: a7-adopt, due 2026-01-01", pack.reverify_lines(self.con))
 
-    # pass test 6
     def test_reverify_sweep_both_modes(self):
         lid = "labV7-lab"
         self.lab(lid)
@@ -403,7 +398,6 @@ class Ledger(unittest.TestCase):
         finally:
             self.drop_others(lid)
 
-    # pass test 7
     def test_forecast_scores(self):
         con = db.connect(TMP / "f7" / "ledger.sqlite")
         t0 = time.mktime(time.strptime("2025-12-01", "%Y-%m-%d"))
@@ -469,13 +463,12 @@ class Ledger(unittest.TestCase):
         lab = self.lab("labF7-lab")
         out = {"cards": [], "forecasts": [{"statement": "s", "probability": 0.5, "resolution_rule": "r", "resolver": "x", "deadline": d}
                                           for d in ("2026-13-45", "2026-1-5", "2099-02-28", "2020-01-01")]}
-        p = pack.check_output(self.con, lab, {"id": 0, "type": "synthesize", "stage": "0-question", "input": "{}"}, out, str(TMP / "nowt"))
+        p = pack.check_output(self.con, lab, {"id": 0, "type": "synthesize", "stage": "0-question", "input": "{}"}, out, str(NOWT))
         self.assertIn("forecast deadline '2026-13-45' must be a date YYYY-MM-DD", p)
         self.assertIn("forecast deadline '2026-1-5' must be a date YYYY-MM-DD", p)
         self.assertFalse([x for x in p if "2099-02-28" in x])
         self.assertIn("forecast deadline 2020-01-01 must lie in the future", p)   # a deadline already past invites hindsight
 
-    # pass test 8
     def test_digest_from_fixture_ledger(self):
         st = TMP / "d8"
         con = db.connect(st / "ledger.sqlite")
@@ -531,7 +524,6 @@ class Ledger(unittest.TestCase):
         digest.write(con, pack, now=json.loads(ev[0][0])["end"] + 5, state=st)   # a second digest the same day keeps its own file
         self.assertEqual(len(list((st / "digests").glob(time.strftime("%Y-%m-%d-*.md")))), 2)
 
-    # review fix 11
     def test_newest_oversee_run_only(self):
         con = db.connect(TMP / "o11" / "ledger.sqlite")
         now = time.time()
@@ -548,7 +540,6 @@ class Ledger(unittest.TestCase):
         self.assertIn("pill bad", dashboard.oversee_line(con))
         self.assertIn("1 step failed", dashboard.oversee_line(con))
 
-    # pass test 9
     def test_lab_head_owner_question(self):
         lid = "labQ7-lab"
         self.lab(lid)

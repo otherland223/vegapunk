@@ -1,0 +1,38 @@
+# Development
+
+## Tests
+
+```sh
+tests/check.sh              # the quick checks: links, figures, syntax, requirements. A few seconds
+python3 tests/parts.py -j 4 # all Python tests, four modules at a time
+node --test cp/test/*.test.ts
+```
+
+The tests run each team's whole life cycle with a fake `claude`, so they cost no tokens. While a test runs, the core opens only a state folder marked for tests, and starts only a fake `claude`. A test with a real model needs `FACTORY_LIVE_TEST=1`. The only thing they may download is the analysis environment of `factory env`, and on GitHub it comes from the cache. GitHub runs all of them for each change. A test that cannot run on a machine is skipped, and the end of the run names it with the reason. `tests/test_software_trace.py` fails when a system requirement in [`docs/requirements/`](requirements) has no code or test that cites it.
+
+## Versions
+
+The [list of changes](../CHANGELOG.md) says what is new in each version. A tag makes a [release](../../../releases) when all tests pass. The numbers follow [Semantic Versioning](https://semver.org). Before 1.0.0 a change of the second number may break something.
+
+## Repository map
+
+| Path | What |
+|---|---|
+| `factory/core/` | **The shared core:** ledger, runner, guard, sandbox, gates, HIPs, supervisor, digest |
+| `factory/packs/research/` · `software/` · `experiment/` | **The teams**, one pack each: stages, roles, prompts, checks |
+| `cp/` | Control plane (local web page) and its unit `factory-cp.service` |
+| `cp/views/` | **The views**, one folder each: drawings of the factory for the start page |
+| `cp/demo/` | The demo with invented projects |
+| `systemd/` | User units: pilots, supervisor, oversight |
+| `docs/` | Operations and design notes (see [Docs](../README.md#docs)), requirements |
+| `labs/` | Example lab charter |
+| `tests/` | The suite, fake `claude` binaries, drivers, the quick checks |
+| `bin/` | The commands `factory` and `factory-sw` |
+| `assets/` | The figures of the README and the docs |
+| `.github/` | Checks for each change, and the release |
+| `strictdoc.toml` | StrictDoc settings for the requirement trace |
+
+## Names in the code
+
+- The numbers in test file names such as `test_phase5.py`, and in some test names, are only labels.
+- Some research-pack prompts are adapted from earlier agent definitions. Each prompt file names its origin in its first line.

@@ -1,4 +1,4 @@
-"""Forecast resolution and scoring (Phase 7.5).
+"""Forecast resolution and scoring.
 
 Forecasts and their resolutions are append-only. The owner resolves, from a terminal: the writer
 is the owner identity of the shell, an agent run is refused, and the control plane does not offer it.

@@ -63,6 +63,7 @@ def stage_entered(con, project_id, st):
 
 
 def gate_status(con, pack, project_id):
+    """@relation(SF-CORE-005, SF-LAB-002, scope=function)"""
     p = con.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
     st = p["stage"]
     if (p["kind"] or "project") == "lab":
@@ -76,7 +77,8 @@ def gate_status(con, pack, project_id):
         return {"stage": st, "ok": False, "missing": [f"no gate defined for {st} in mode {p['mode']}"]}
     missing = []
     last_input_ = last_input(con, pack, project_id, st)
-    entered = stage_entered(con, project_id, st)
+    # a pack whose finished work stays valid after a way back (software: built work packages) judges by its checks and by last_input
+    entered = 0.0 if getattr(pack, "RECORDS_STAY", False) else stage_entered(con, project_id, st)
     extra = {}
     for need in gate["needs"]:
         if need.startswith("pass:"):   # the newest runner record of that kind at this stage must say all_pass
@@ -86,7 +88,7 @@ def gate_status(con, pack, project_id):
             if not r or not json.loads(r["body"]).get("all_pass"):
                 missing.append(f"a passing {kind} (every key number matched)")
             continue
-        if need.startswith("carried:"):   # exploratory (D-037): the pack checks that every non-matching number is carried as a tag
+        if need.startswith("carried:"):   # exploratory: the pack checks that every non-matching number is carried as a tag
             missing += pack.carried_missing(con, project_id, st, need.split(":", 1)[1]) if hasattr(pack, "carried_missing") \
                 else [f"{need}: the pack has no carried rule"]
             continue
@@ -102,7 +104,7 @@ def gate_status(con, pack, project_id):
                 missing.append(f"record '{need}' from a passed run")
     if hasattr(pack, "gate_checks"):
         missing += pack.gate_checks(con, project_id, st)
-    if gate.get("owner") and mode == "confirmatory":   # Phase 6: only a verified signed statement counts
+    if gate.get("owner") and mode == "confirmatory":   # only a verified signed statement counts
         from . import owner
         ok, problems, info = owner.decision(con, pack, project_id, st, last_input_)
         if not ok:
@@ -120,7 +122,9 @@ def gate_status(con, pack, project_id):
 def verdict_ok(con, project_id, stage, want, last_input):
     """The newest reviewer verdict at this stage counts only if the run's hashed result file,
     its runs column and its record all say the same, the run belongs to this stage, and it
-    started after the newest input."""
+    started after the newest input.
+    @relation(SF-CORE-005, scope=function)
+    """
     from .runner import RUNS_ROOT, sha_file
     row = con.execute(
         "SELECT r.body, u.id AS run, u.structured, u.result_sha, u.started, t.stage AS task_stage FROM records r "
@@ -143,7 +147,7 @@ def verdict_ok(con, project_id, stage, want, last_input):
 
 
 def from_web():
-    """True in a command started by the control plane (D-019): sign is refused there."""
+    """True in a command started by the control plane: sign is refused there."""
     return os.environ.get("FACTORY_CHANNEL") == "web"
 
 

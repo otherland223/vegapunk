@@ -132,11 +132,13 @@ export function visits(m: Model, p: Proj): Visit[] {
   runs.forEach((r, i) => { if (i && r.started - last > DAY) home("", last).entries.push({ t: r.started, mark: "gap", head: `Nothing ran for ${dur(r.started - last)}` }); last = Math.max(last, ends[i]); });
   if (last && now - last > DAY && !["done", "stop"].includes(p.state)) vs[vs.length - 1].entries.push({ t: now, mark: "gap", head: `Nothing has run for ${dur(now - last)}` });
   const end = p.state === "stop" && m.one("SELECT body, created FROM events WHERE project=? AND kind='project_stopped' ORDER BY id DESC LIMIT 1", p.id);
-  if (end) vs[vs.length - 1].entries.push({ t: end.created, mark: "fault", head: "The study was ended", text: gist(parse(end.body).reason), full: str(parse(end.body).reason) });
+  if (end) vs[vs.length - 1].entries.push({ t: end.created, mark: "fault", head: "The project was ended", text: gist(parse(end.body).reason), full: str(parse(end.body).reason) });
   for (const v of vs) v.entries.sort((a, b) => b.t - a.t);
   return vs;
 }
 
+const ROLE: Record<string, string> = { primed: "the reviewer who knows the project", unprimed: "the reviewer who sees only the report", convergence: "the second calculation", critic: "the reviewer", adjudicator: "the agent who decides over the reviews", lab_head: "the lead of the lab" };
+const who = (r: unknown) => ROLE[str(r)] || `the ${str(r).replace(/_/g, " ") || "agent"}`, cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const SHOWN = 8, PARTS = 8;   // entries of a part, and parts, that stand open; the older ones keep one line each
 export function progress(m: Model, p: Proj): string {
   const vs = visits(m, p), back = vs.reduce((a, v) => a + v.entries.filter((e) => e.mark === "back" && !/^Went back/.test(e.head)).length, 0), again = vs.filter((v) => v.same).map((v) => `At ${v.name}, every review objected to the same part: ${v.same}.`), gaps = vs.flatMap((v) => v.entries.filter((e) => e.mark === "gap")).length;
@@ -144,9 +146,9 @@ export function progress(m: Model, p: Proj): string {
   const li = (e: Entry, key: string) => `<li class="ev ${e.mark}"><span class="mut">${e.mark === "gap" ? "" : stamp(e.t)}</span><div><b>${esc(e.head)}${/[.?!…]$/.test(e.head) ? "" : "."}</b>${e.text ? ` ${esc(e.text)}` : ""}${e.run ? ` <a href="/run/${esc(e.run)}">Open the run</a>` : ""}${e.full && e.full !== e.text ? fold(key, "Read all of it", full(e.full)) : ""}</div></li>`;
   const one = (v: Visit, i: number) => { const c = sumCost(v.runs), key = `v${i}`, more = v.entries.slice(SHOWN), last = v.notes[v.notes.length - 1];
     return `<article class="visit"><div><h3>${esc(v.name)}</h3><p class="mut s">${v.from ? longDay(v.from) : "Start not known"}${v.open ? " until now" : v.to && longDay(v.to) !== longDay(v.from) ? ` to ${longDay(v.to)}` : ""}<br>${v.from && (v.to || v.open) ? dur((v.open ? Date.now() / 1000 : v.to) - v.from) : ""}<br>${c.n ? `${plural(c.n, "run")}, ${esc(price(c))}` : "No runs"}${c.unknown && c.unknown < c.n ? `<br>${plural(c.unknown, "run")} without a known cost` : ""}</p></div><div>${
-      last ? `<p class="found"><span class="mut">${v.open ? "Latest note" : "Last note"} of the ${esc(str(last.body.role).replace(/_/g, " ") || "agent")}:</span> ${esc(gist(last.body.text, 320))}</p>` : ""}<ul class="evs">${v.entries.slice(0, SHOWN).map((e, j) => li(e, `${key}-${j}`)).join("") || `<li class="ev"><span></span><div class="mut">Nothing noted.</div></li>`}</ul>${
+      last ? `<p class="found"><span class="mut">${v.open ? "Latest note" : "Last note"} of ${esc(who(last.body.role))}:</span> ${esc(gist(last.body.text, 320))}</p>` : ""}<ul class="evs">${v.entries.slice(0, SHOWN).map((e, j) => li(e, `${key}-${j}`)).join("") || `<li class="ev"><span></span><div class="mut">Nothing noted.</div></li>`}</ul>${
       more.length ? fold(`${key}-more`, `${plural(more.length, "earlier entry", "earlier entries")} at this stage`, `<ul class="evs">${more.map((e, j) => li(e.run ? { ...e, full: "" } : e, `${key}-m${j}`)).join("")}</ul>`) : ""}${
-      v.notes.length > 1 ? fold(`${key}-notes`, `All ${num(v.notes.length)} notes of the agents`, `<ul class="evs">${[...v.notes].reverse().map((r) => `<li class="ev"><span class="mut">${stamp(r.created)}</span><div><b>${esc(str(r.body.role).replace(/_/g, " "))}</b> ${esc(gist(r.body.text))}${r.run ? ` <a href="/run/${esc(r.run)}">Read all of it</a>` : ""}</div></li>`).join("")}</ul>`) : ""}</div></article>`; };
+      v.notes.length > 1 ? fold(`${key}-notes`, `${v.notes.length === 2 ? "Both" : `All ${num(v.notes.length)}`} notes of the agents`, `<ul class="evs">${[...v.notes].reverse().map((r) => `<li class="ev"><span class="mut">${stamp(r.created)}</span><div><b>${esc(cap(who(r.body.role)))}</b> ${esc(gist(r.body.text))}${r.run ? ` <a href="/run/${esc(r.run)}">Read all of it</a>` : ""}</div></li>`).join("")}</ul>`) : ""}</div></article>`; };
   return `<section class="part" id="progress"><h2>How it got here</h2>${path(m, p)}${sum ? `<p class="trouble">${esc(sum)}</p>` : ""}${vs.map((v, i) => (vs.length - i <= PARTS ? one(v, i) : fold(`part-${i}`, `${v.name}, ${longDay(v.from)}. ${plural(v.runs.length, "run")}, ${price(sumCost(v.runs))}. ${v.entries[0]?.head || ""}`, one(v, i)))).reverse().join("") || `<p class="mut">It has not started.</p>`}</section>`;
 }
 
@@ -185,7 +187,7 @@ function dataTable(m: Model, p: Proj): string {
     else if (r.kind === "access") for (const g of list(b.grants)) if (g?.key && !by.has(g.key)) { const o = parse(m.one("SELECT body FROM records WHERE kind='dataset' AND json_valid(body) AND json_extract(body,'$.key')=? ORDER BY id DESC LIMIT 1", g.key)?.body); by.set(g.key, { id: g.id, ...o, key: g.key }); }
   }
   if (!by.size) return "";
-  return `<h3>Data used</h3><div class="wide"><table><thead><tr><th>Name</th><th>People</th><th>Licence</th><th>Size</th><th>Loaded</th></tr></thead><tbody>${[...by.values()].map((b) => { const s = split.get(b.key), files = list(b.files), size = files.reduce((a, f) => a + (Number(f?.size) || 0), 0), url = str(b.landing);
+  return `<h3>Data used</h3><div class="wide" tabindex="0" role="group" aria-label="Table"><table><thead><tr><th>Name</th><th>Units</th><th>Licence</th><th>Size</th><th>Loaded</th></tr></thead><tbody>${[...by.values()].map((b) => { const s = split.get(b.key), files = list(b.files), size = files.reduce((a, f) => a + (Number(f?.size) || 0), 0), url = str(b.landing);
     return `<tr><td>${/^https:\/\/[^\s"'<>]+$/.test(url) ? `<a href="${esc(url)}" rel="noreferrer noopener" target="_blank">${esc(b.id || b.key)}</a>` : esc(b.id || b.key)}${b.version ? ` <span class="mut">version ${esc(b.version)}</span>` : ""}</td><td>${s?.units ? `${num(Number(s.units))} ${esc(people(s.unit_column, Number(s.units)))}` : "not recorded"}</td><td>${esc(b.licence || "not recorded")}</td><td>${files.length ? `${plural(files.length, "file")}, ${size ? kb(size) : "size not recorded"}` : "not recorded"}</td><td>${esc(str(b.fetched).slice(0, 10) || "not recorded")}</td></tr>`; }).join("")}</tbody></table></div>`;
 }
 function planText(m: Model, p: Proj): string {
@@ -201,7 +203,7 @@ function packages(m: Model, p: Proj): string {   // software: its work packages,
   for (const r of m.all("SELECT body FROM records WHERE project=? AND kind='implementation' ORDER BY id", p.id)) { const b = parse(r.body); done.set(str(b.wp), b); }
   const back = m.all("SELECT stage, COUNT(*) AS n FROM records WHERE project=? AND kind='check_return' GROUP BY stage ORDER BY stage", p.id), stage = (s: string) => STAGES.s[Number.parseInt(s)]?.name || s;
   if (!wps.length) return "";
-  return `<h3>Work packages</h3>${g ? `<p class="mut">Tests as of the last full check on ${longDay(g.created)}: ${num(Number(t.cases) - Number(t.failed || 0))} of ${num(Number(t.cases))} passed.</p>` : ""}<div class="wide"><table><thead><tr><th>Package</th><th>What</th><th>State</th><th>Tests</th><th>Needs</th></tr></thead><tbody>${wps.map((w) => { const b = done.get(str(w?.id)), x = t.wp_matrix?.[w?.id];
+  return `<h3>Work packages</h3>${g ? `<p class="mut">Tests as of the last full check on ${longDay(g.created)}: ${num(Number(t.cases) - Number(t.failed || 0))} of ${num(Number(t.cases))} passed.</p>` : ""}<div class="wide" tabindex="0" role="group" aria-label="Table"><table><thead><tr><th>Package</th><th>What</th><th>State</th><th>Tests</th><th>Needs</th></tr></thead><tbody>${wps.map((w) => { const b = done.get(str(w?.id)), x = t.wp_matrix?.[w?.id];
     return `<tr><td>${esc(w?.id)}</td><td>${esc(w?.title)}</td><td>${!b ? "Not built" : x && !x.ok ? `<span class="bad">Built, a test fails</span>` : x ? "Built, its tests pass" : b.done ? "Built" : "Built in part"}</td><td>${x ? `${num(Number(x.passed))} of ${num(Number(x.tests))}` : "none"}</td><td>${esc(list(w?.depends).join(", "))}</td></tr>`; }).join("")}</tbody></table></div>${back.length ? `<p>Sent back by automatic checks: ${esc(back.map((r) => `${stage(r.stage)} ${num(r.n)}×`).join(", "))}.</p>` : ""}`;
 }
 function testPlan(m: Model, p: Proj): string {
@@ -222,7 +224,7 @@ export function context(m: Model, p: Proj, all: { m: Model; projects: Proj[] }[]
   for (const f of files) { const k = f.path.includes("/") ? f.path.split("/")[0] : ""; groups.set(k, [...(groups.get(k) || []), f]); }
   const links = rel("It should help", r.helps) + rel("Its card names", r.names) + rel("Named in the cards of", r.named), href = (f: Doc) => `/project/${esc(p.id)}/file/${f.path.split("/").map(encodeURIComponent).join("/")}`;
   const file = (f: Doc) => `<li><a href="${href(f)}">${esc(f.path.replace(/^[^/]+\//, ""))}</a> <span class="mut s">${kb(f.size)}</span></li>`, sets = [...groups].filter(([k]) => k);
-  const body = `${p.belt === "s" ? packages(m, p) : p.belt === "e" ? testPlan(m, p) : dataTable(m, p) + planText(m, p)}${links ? `<h3>Related studies</h3><ul class="plain">${links}</ul>` : ""}${
+  const body = `${p.belt === "s" ? packages(m, p) : p.belt === "e" ? testPlan(m, p) : dataTable(m, p) + planText(m, p)}${links ? `<h3>Related projects</h3><ul class="plain">${links}</ul>` : ""}${
     files.length ? `<h3>Notes and files</h3><div class="files">${sets.map(([k, fs]) => `<div><h4>${esc(FOLDER[k] || k)}</h4><ul class="plain">${fs.slice(0, 8).map(file).join("")}</ul>${fs.length > 8 ? fold(`files-${k}`, `${num(fs.length - 8)} more`, `<ul class="plain">${fs.slice(8).map(file).join("")}</ul>`) : ""}</div>`).join("")}</div>` : ""}`;
   return `<section class="part" id="context"><h2>What it stands on</h2>${body || `<p class="mut">Nothing is recorded yet.</p>`}</section>`;
 }
