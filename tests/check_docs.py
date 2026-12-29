@@ -1,6 +1,7 @@
-"""Quick checks of the texts and figures: python3 tests/check_docs.py links | figures | private
+"""Quick checks of the texts and figures: python3 tests/check_docs.py links | length | figures | private
 
 links    every link and picture in a Markdown file points to a file, and every #anchor to a heading
+length   no page has more words than LIMITS allows: what is new replaces something, it is not put on top
 figures  every SVG is well-formed XML with a size, has no script and loads nothing from outside
 private  no path of a private computer, no mail address, no reference to a record that is not published. These are only
          general shapes. Your own patterns (names, codes of studies, data sets) stand in .git/info/private-words, one
@@ -18,6 +19,37 @@ PRIVATE = re.compile(r"(?<![\w*])/home/(?!(?:x|trial|runner|USER)\b)\w+|[\w.+-]+
                      r"|\b(?:task|point) \d{4,}\b|\bincident of 20\d\d")
 # test data and the format of a decision log
 ALLOWED = {"docs/OPERATIONS.md", "tests/test_consistency.py", "tests/check_docs.py"}
+
+# The most words of a page, as a reader sees them: code blocks and addresses of links do not count.
+# A page in docs/ that is not named here is a guide and has GUIDE. A higher limit needs its reason.
+GUIDE = 1000
+LIMITS = {
+    # "README.md": 1200,           # to be switched on when the page is shortened
+    # "docs/CORE.md": 2000,        # reference. To be switched on when the page is shortened
+    # "docs/HIPS.md": 1700,        # guide. To be switched on when the page is shortened
+    "cp/README.md": 1000,
+    "docs/RENTED-GPU.md": 1200,    # costs money and sends data out, so each limit is named
+    "docs/OPERATIONS.md": 1700,    # the longest guide: daily work, what leaves the machine, known limits
+    "docs/SOFTWARE.md": 1700,      # the rules of one team
+    "docs/TEAMS.md": 2000,         # reference: each field of team.toml
+    # "docs/COMPARISON.md": 3000,  # many systems and features. To be switched on when the new comparison is in
+}
+SWITCHED_OFF = {"docs/CORE.md", "docs/HIPS.md", "docs/COMPARISON.md"}   # remove a page here when its line above is switched on
+NO_LIMIT = {"docs/COMPARISON-SOURCES.md"}   # evidence with links, for looking things up
+
+
+def words(path):
+    text = re.sub(r"(?ms)^ *```.*?^ *```|<!--.*?-->|^\[[^\]]+\]: .*?$", "", path.read_text())
+    text = re.sub(r"\]\([^)\s]*\)|\]\[[^\]]*\]", "]", re.sub(r"<[^>]+>", " ", text.replace("&shy;", "")))
+    return len(re.findall(r"\S*\w\S*", text))
+
+
+def length():
+    pages = [p for p in tracked("docs/*.md") if p.parent == ROOT / "docs"] + [ROOT / p for p in LIMITS if not p.startswith("docs/")]
+    names = {str(p.relative_to(ROOT)): p for p in pages}
+    return [f"{p}: limit for a page that does not exist" for p in LIMITS if p not in names or not names[p].is_file()] + [
+        f"{n}: {w} words, at most {top}. Shorten it, or move something to the page where it belongs" for n, p in names.items()
+        if n not in SWITCHED_OFF | NO_LIMIT and p.is_file() and (w := words(p)) > (top := LIMITS.get(n, GUIDE))]
 
 
 def tracked(*patterns):
@@ -92,6 +124,6 @@ def private():
 
 
 if __name__ == "__main__":
-    found = {"links": links, "figures": figures, "private": private}[sys.argv[1]]()
+    found = {"links": links, "length": length, "figures": figures, "private": private}[sys.argv[1]]()
     print("\n".join(found))
     sys.exit(1 if found else 0)
