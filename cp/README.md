@@ -33,9 +33,9 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 |---|---|
 | **Overview** `/` | What waits for you, with a line from each question to its project in the drawing. Each room is a project, with its stage and cost. Click it for its question and your choices. |
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line and what changed since yesterday. |
-| **A project with several teams** `/project/<name>` | Its goal, its teams and their state, the locked results, all costs against the limit, and the questions of the project and of its jobs. |
+| **A project with several teams** `/project/<name>` | Its goal, its teams as rooms, the locked results, the costs against the limit, and all its questions. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
-| **One project** `/project/<id>` | What it asks, where it stands, how it got there, and its report. |
+| **One project** `/project/<id>` | Its stages as a row of rooms, its question to you or its answer, and its report. Click a room for its rounds. |
 | **One lab** `/lab/<key>` | Its name plate, and a room for each stage: who works there, which projects are there, what is checked, when you are asked, and where work can go back to. Click a room for its rules. |
 | **Money** `/money` | Where the money went and what it bought, for 7 days, 30 days or all. Labs and projects show the same for themselves ([Costs](../docs/COSTS.md#where-the-money-went)). |
 | **Teams** `/teams` | The core with its four risk levels, the teams plugged into it, their stages and labs, and a place for your own. |
