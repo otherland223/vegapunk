@@ -7,11 +7,7 @@ A project goes through six stages. Each stage has one author, a fixed list of fi
 
 ## The team
 
-<p align="center">
-<img src="../../assets/software-team.svg" width="900" alt="Eleven AI roles build one product. A lab lead turns the owner’s charter into product cards. Six authors work one after the other, and a program checks each result. Then the same reviewers judge it: one knows the project, one sees only what it needs, one looks at the screens. An adjudicator accepts or sends it back. Small questions go to AI judges, important ones to the owner, who sets the line.">
-</p>
-
-Blue is an AI role, amber is the owner, white is a program or a document. Each role is a short run of its own with its own instructions, and may write only the files named for it.
+Each role is a short run of its own with its own instructions, and may write only the files named for it.
 
 | Role | Stage | What it does | Instructions | Example of its work |
 |---|---|---|---|---|
@@ -30,10 +26,13 @@ Blue is an AI role, amber is the owner, white is a program or a document. Each r
 ## The way
 
 <p align="center">
-<img src="../../assets/software-stages.svg" width="900" alt="A product card goes through six stages: requirements, design, tests, build, verify and release. Each stage hands its result to the next. The build can go back to the design or the tests; verify and release can go back to the build. After the release the owner decides.">
+<picture>
+<source media="(max-width: 600px)" srcset="../../assets/software-stages-phone.svg">
+<img src="../../assets/software-stages.svg" width="900" alt="A product card goes through six stages: 1 requirements, what must be true. 2 design, how it is built. 3 tests, written before the code. 4 build, the code. 5 verify, proof for each requirement. 6 release, documents for the user. A fault goes back to the stage where it began: requirements, design, tests or build. In every stage an agent works, a program checks and other agents review.">
+</picture>
 </p>
 
-Solid lines: the handover. Dashed lines: the most common ways back. The table links to each stage.
+Solid line: the handover. Dashed line: the ways back. The table links to each stage.
 
 | Stage | Author | Must come out | See it in the example |
 |---|---|---|---|

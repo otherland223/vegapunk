@@ -16,7 +16,10 @@ The files and commands call a stage a *step*, and the code counts from 0, so `0-
 | `pack.py` | the core | the functions the core calls |
 
 <p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/team-inside-phone.svg">
 <img src="../assets/team-inside.svg" width="720" alt="The folder of the software team plugs into the core with five parts. Stages: the core opens the next stage only when the results that its gate needs are recorded. Roles: the core starts one short run for each task, limited to the tools and files it is given. Prompts: the core gives them to the agent at the start of the run. Checks: the core runs them as programs, not agents, and records the result. Limits: the core stops a run that takes too long, and the code of the team counts the rounds.">
+</picture>
 </p>
 
 `factory teams check` reads these folders and names every problem in a sentence. With folder names it checks only those.
