@@ -557,3 +557,5 @@ main>:is(h1:not(.ph),#msg):first-child{padding-top:2.25rem}   /* a page that has
 .team li a{padding-inline:.75rem}.under1 .ask1,.under1 .newest a{padding-inline:0}.teams,.tm-each{align-items:start}
 @media(min-width:1001px){.projp .qc .an:has(>li:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.mast{gap:.2rem .9rem}.mast>.mut,.mast .bar{font-size:var(--t-xs);align-items:center}.mast .bar{gap:.2rem .9rem;flex-wrap:nowrap}.mast .bar button.ln{font-size:inherit}}
+/* rounds(n) in lib/html.ts: how often work was sent back, wherever there is no place for real rings */
+.rnd{position:relative;display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:16px;white-space:nowrap}.rnd svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}.rnd b{font-size:13px;font-weight:var(--w-h);font-variant-numeric:tabular-nums}

@@ -83,3 +83,7 @@ export function dollars(c: Cost | number): string {   // whole dollars for readi
 }
 const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 export function count(n: number): string { return COUNT[n] || num(n); }
+// how often reviewers or checks sent work back, for lists and small rooms: the ring sign and the number. "" when it never was
+export function rounds(n: number): string {
+  return n > 0 ? `<span class="rnd"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="4.5"/><rect x="5" y="5" width="6" height="6" rx="2"/></svg><b aria-hidden="true">${num(n)}</b><span class="vh">sent back ${n === 1 ? "once" : `${num(n)} times`}</span></span>` : "";
+}
