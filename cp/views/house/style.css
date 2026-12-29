@@ -1,33 +1,13 @@
-& { --cut: color-mix(in srgb, var(--ink) 88%, var(--paper)); --lit: var(--s-t); --idle: var(--s-l); --ob: color-mix(in srgb, var(--ink) 30%, var(--s-t)); --ob2: color-mix(in srgb, var(--ink) 50%, var(--s-t)); --rest: color-mix(in srgb, var(--ink) 34%, var(--s-t)) }
-.cut { fill: var(--cut) }
-.line { fill: none; stroke: var(--cut); stroke-width: 2 }
-.roof { fill: var(--lit); stroke: var(--cut); stroke-width: 2.2 }
-.off .roof { fill: var(--ob2) }
-.lit { fill: var(--lit) }
-.idle { fill: var(--idle) }
-.band { fill: var(--paper) }
-.floor { fill: color-mix(in srgb, var(--ink) 15%, var(--s-t)) }
-.side { fill: color-mix(in srgb, var(--ink) 7%, var(--s-t)) }
-.ifloor { fill: color-mix(in srgb, var(--ink) 9%, var(--s-l)) }
-.iside { fill: color-mix(in srgb, var(--ink) 5%, var(--s-l)) }
-.o1 { fill: var(--ob) }
-.o2 { fill: var(--ob2) }
-.oh { fill: var(--lit) }
-.ol { fill: none; stroke: var(--ob); stroke-width: 1 }
-.inkf { fill: var(--ink) }
-.ink { fill: none; stroke: var(--ink); stroke-width: 1.5 }
-.thick { stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
-.hol { fill: none; stroke: var(--grey); stroke-width: 1 }
-text.grey { fill: var(--grey) }
-.wire { fill: none; stroke: color-mix(in srgb, var(--c) 45%, var(--lit)); stroke-width: 1.4; stroke-linejoin: round }
-.under { fill: none; stroke: var(--lit); stroke-width: 4; stroke-linejoin: round }
-:is(.sel, .hov) .wire { stroke: var(--c); stroke-width: 3.6 }
-.box { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.2 }
-.rest .box { fill: var(--rest) }
-.need .box, .run .box { fill: var(--c); stroke: var(--c) }
-.ended .box { fill: none; stroke-dasharray: 3 2.5 }
-.sel .box { stroke: var(--ink); stroke-width: 2.6 }
-.need .on, .run .on { fill: var(--on) }
-.coil { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round }
-.sign { fill: var(--t) }
-text.onl { fill: var(--lab-on) }
+/* the forms of docs/IDENTITY.md, the same lines in every view (cp/views/forms.css). Signal only for what waits */
+.wall{stroke:var(--ink);stroke-width:3}.bare{stroke:none}.ground{fill:var(--paper)}.need .ground{fill:var(--need-g)}
+.outside,.empty{fill:none;stroke:var(--grey);stroke-width:1.5;stroke-dasharray:6 4}
+.plate{fill:var(--t);stroke:var(--ink);stroke-width:3}.plate.out{fill:var(--soft)}.plate.bare{stroke:none}.name{fill:var(--lab-on)}
+.hall{fill:var(--hall)}.quiet{fill:var(--grey)}.over .topic,.over .code,.over .state{fill:var(--grey)}
+.need .code,.need .state{fill:var(--need)}.need .quiet,.need .topic{fill:var(--ink)}
+.past{fill:var(--grey)}.here{fill:var(--ink)}.next{fill:none;stroke:var(--ring);stroke-width:1}
+.need .past,.need .here,.door{fill:var(--need)}.need .next{stroke:var(--need)}
+.work{fill:none;stroke:var(--ink);stroke-width:4;stroke-dasharray:12 8}
+.hatch{fill:none;stroke:var(--hatch);stroke-width:1.4}.clear{fill:var(--paper)}
+.key{fill:none;stroke:var(--ink);stroke-width:1.5}.key.ground{fill:var(--need-g)}.halt{fill:var(--ink)}
+.dark{fill:var(--ground)}.thin{fill:none;stroke:var(--hair);stroke-width:1}.frame{fill:none;stroke:var(--ink);stroke-width:3}
+.room.sel .wall{stroke-width:5}

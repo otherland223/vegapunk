@@ -1,27 +1,18 @@
 # Theatre
 
-A theatre from above. The stage is at the top. Every block of seats is a lab, every column a study, every row a stage of the work. The nearer a study sits to the stage, the further it is. Finished studies stand on the stage with their answers.
+A theatre from above. What is finished stands on the stage, with its answer. The projects on their way sit in the rows before it: in the front
+rows those in the last third of their stages, behind them the second and the first third. Those that ended early have left the house.
 
-- No chair stands there for nothing: each one is one stage of one study. Filled: done. Outline: still ahead. A small filled column is a study that has left for the stage.
-- Red: the study waits. Its red line goes down the aisle, along the hall and to your desk. The line grows broader with every study.
-- Blue in a dashed frame: work is being done now.
-- Grey plate: it rests. Dashed outline: it has ended early; its chairs are empty and none are ahead.
-- A small ring over a study is one time sent back, at all stages together. More than 12 become a number, such as "35×".
+**What it answers:** what is done, and what will be done next? It compares projects of all labs, also when their labs have different stages.
+House and Metro map show the same place on the way, but each lab by itself.
 
-## How it grows
+**A seat says:** code and lab on a plate in the colour of the lab, topic, state, the name of the stage and how many stages are still to go, and
+the cost with the times the work was sent back. In each part those with the fewest stages to go come first, and what waits for you sits at
+the aisle. Its door leads to the aisle, and on the start page a line comes from the question through the aisle to the door.
 
-Labs with the same stages sit side by side and share the names of the rows. When a row of blocks is full, the next labs sit in a balcony behind it. A lab that is broader than the hall goes on in the next balcony and says so.
-When it gets full the rows become lower. Then the names of the rows where something waits or runs come first, with a small line to their row, and the questions shrink to topics, then to codes with their waiting time.
-On a phone your desk and the questions are at the top, and the red line goes up the right side.
+**How it grows.** `plan.ts` goes from rich to plain (`MODES`). First what is idle or ended becomes a small box, then the finished ones lose their
+topic, then their answer. In the end all are small boxes with the number of their lab, and only what waits or works keeps the name of its stage.
 
-## Weak points
+**On a phone** the parts stand one below the other, with two seats side by side.
 
-- Rings do not say at which stage a study was sent back.
-- With many labs on a small screen, some rows have no name.
-- A plate is higher than a low row and covers a part of the next chair.
-- Your desk is far from the stage: the way of the red line is long.
-- Cost, data sets and spending are not shown.
-
-## Files
-
-`draw.ts` the hall, `parts.ts` chairs, plates, rings and the papers on your desk, `style.css` the paint.
+**Weak:** a third is a rough measure. A stage may take a day or a month, and the ledger does not say how long the next ones will take.
