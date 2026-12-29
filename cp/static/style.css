@@ -471,3 +471,30 @@ div.r{grid-template-columns:3rem minmax(0,1fr);gap:.1rem .7rem}
 @media(min-width:1561px){.plan.n3 .all1{display:none}.plan.n3 .ln.usual.usual{display:block}.plan.n3 .same>div{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.plan.n3 .span1>div{position:relative;z-index:1;display:flex;align-items:center;gap:.6rem;width:calc(var(--r)*(100% + .9rem + 4px) - .9rem - 8px)}.plan.n3 .span1>div>*{flex:none;max-width:80%}.plan.n3 .span1>div::after{content:"";flex:1;height:.5rem;margin-top:-.5rem;border:solid var(--grey);border-width:0 1px 1px 0}}
 /* seven or eight columns on a screen that is only just wide enough: smaller words, so that none of them breaks */
 @media(min-width:1091px) and (max-width:1360px){.plan.n1,.plan.n1 h3{font-size:.8125rem}.plan.n1 .ln{padding-left:.3rem;padding-right:0;font-size:.77rem}.plan.n1 .ln .ic{margin-right:.25rem;width:.72rem;height:.72rem}.plan.n1 .span1>div{width:calc(var(--r)*(100% + .3rem + 4px) - .3rem - 8px)}}
+
+/* a project that several teams work on: one line on the overview and in the list, the large way on its page */
+.prjs{margin-bottom:1.25rem}.prjs ol{list-style:none;padding:0}.prjs>ol{margin-top:.5rem}.prjs>ol>li+li{border-top:1px solid var(--hair)}
+.prj{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:.2rem 1.5rem;align-items:baseline;padding:.6rem .5rem;text-decoration:none}.prj:is(:hover,.hov){background:var(--soft)}.prj.sel{background:var(--sel)}
+.prj>b{overflow-wrap:anywhere}.prj em{font-style:normal;color:var(--grey);white-space:nowrap}
+.ways{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.15rem 0;color:var(--grey);font-size:var(--t-s)}.ways li{white-space:nowrap}.ways li+li::before{content:"";display:inline-block;width:1rem;margin:0 .5rem;border-top:2px solid var(--grey);vertical-align:.28em}.ways .later::before{border-top-style:dotted!important}
+.ways b{font-weight:600}.ways .past b,.ways .now b{color:var(--ink)}.prj.run .ways .now,.prj.run .ways .now b{color:var(--run)}.ways .yours,.ways .yours b,.ways .bad,.ways .bad b,.prj.need .ways .now,.prj.need .ways .now b{color:var(--need)}
+.side .ways{margin:1rem 0 0}
+.prj1{border-top:1px solid var(--ink);margin-top:1rem}.prj1 .studies{margin-left:.5rem;padding-left:1rem;border-left:.2rem solid var(--hair)}.prj1 .studies li:last-child .row{border-bottom:0}.prj1 .row b{white-space:nowrap}.group .prj{padding-left:0}
+.path1{list-style:none;padding:0;display:flex;align-items:stretch;gap:0}
+.path1>li{position:relative;flex:1 1 0;min-width:0;border:2px solid var(--ink);padding:.8rem .9rem;margin-left:1.75rem;background:var(--paper)}.path1>li:first-child{margin-left:0}
+.path1>li+li::before{content:"";position:absolute;right:calc(100% + 2px);top:1.75rem;width:1.75rem;border-top:.25rem solid var(--ink)}.path1>.later::before{border-top-style:dotted;border-color:var(--grey)}
+.path1 h3{margin:0}.path1 ul{list-style:none;padding:0;margin-top:.5rem;font-size:var(--t-s)}.path1 .st2{font-weight:600}
+.path1 .you1{flex:0 1 11rem;border-radius:1.6rem;background:var(--soft)}.path1 .you1 small{display:block;color:var(--grey)}.path1 .you1 q{display:block;font-size:var(--t-s);line-height:1.35;margin-top:.2rem;overflow-wrap:anywhere}
+.path1 .later{border-style:dashed;border-color:var(--grey);color:var(--grey)}.path1 .now .st2{color:var(--run)}.path1 .now{border-color:var(--run)}.path1 .yours,.path1 .bad{border-color:var(--need)}.path1 .yours :is(.st2,p b),.path1 .bad .st2{color:var(--need)}
+.locked+.locked,.locked+h3{margin-top:2rem;border-top:1px solid var(--hair);padding-top:1.2rem}.locked details{margin-top:.6rem}.locked details[open]{border-bottom:1px solid var(--hair);padding-bottom:1rem}.locked .md{margin-top:.6rem;border-left:.2rem solid var(--hair);padding-left:1.2rem}.locked>.s{margin-top:.8rem}
+.locked .md :is(h1,h2){font-size:var(--t-4);margin:1.4rem 0 .4rem}.locked .md>:first-child,.part>.md>:first-child{margin-top:0}.part>.md h1{font-size:var(--t-4)}.part>.md h2{font-size:var(--t-5);margin:1.4rem 0 .3rem}
+.meter{display:flex;height:1.1rem;border:2px solid var(--ink);margin:.9rem 0 1rem;background:var(--paper)}.meter i{background:var(--ink);border-right:2px solid var(--paper)}.meter i:nth-child(even){background:var(--grey)}.meter.full{border-color:var(--need)}.meter.full i{background:var(--need)}
+#costs table{max-width:32rem;margin-bottom:.9rem}#needs .single{margin-bottom:0}#needs .lb+.point{margin-top:.5rem}#needs .point+.lb{margin-top:2rem}
+@media(max-width:1000px){
+.prj{grid-template-columns:minmax(0,1fr) auto}.prj .ways{grid-column:1/-1;grid-row:2}
+.path1{display:block}.path1>li,.path1>li:first-child{margin:0}.path1>li+li{margin-top:1.5rem}.path1>li+li::before{right:auto;left:1.4rem;top:calc(-1.5rem - 2px);width:0;height:1.5rem;border-top:0;border-left:.25rem solid var(--ink)}.path1>li.later::before{border-left-style:dotted;border-color:var(--grey)}
+}
+.locked:first-child h3,.part>div>h3:first-child{margin-top:0}.view .prj{grid-template-columns:minmax(0,1.3fr) minmax(0,1.7fr) auto;gap:.2rem 1rem}
+@media(max-width:1000px){.view .prj{grid-template-columns:minmax(0,1fr) auto}}
+@media(max-width:700px){.prj1 .studies{margin-left:0;padding-left:.7rem}.prj1 .studies .row{grid-template-columns:4rem minmax(0,1fr) auto}}
+.lp b{white-space:nowrap}

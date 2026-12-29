@@ -7,7 +7,7 @@ export function esc(v: unknown): string {
 
 const FAVICON = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#f1f2ef"/><path d="M16 5l12 6-12 6-12-6z" fill="#e8482d"/><path d="M4 12l12 6v9L4 21z" fill="#a4220d"/><path d="M28 12l-12 6v9l12-6z" fill="#cf2e14"/></svg>`);
 
-// the sign of Vegapunk: one core, and three teams that plug into it (assets/vegapunk-icon.svg without its ground)
+// the sign of Vegapunk: one core, and the teams that plug into it (assets/vegapunk-icon.svg without its ground)
 export const LOGO = `<svg class="logo" viewBox="76 68 370 372" aria-hidden="true"><path class="core" d="M216 72C300 72 352 222 352 300C352 380 292 436 216 436C140 436 80 380 80 300C80 222 132 72 216 72Z"/><g class="pods"><rect x="246" y="126" width="196" height="80" rx="40"/><rect x="246" y="216" width="196" height="80" rx="40"/><rect x="246" y="306" width="196" height="80" rx="40"/></g></svg>`;
 // bare: the login pages have no session yet, so they load no script of the app and show no live state
 export function layout(title: string, body: string, active = "", status = "", bare = false, read = 0): string {   // read: when the factory was last read, so that the page notices a change between its making and its first live signal

@@ -8,7 +8,7 @@ import type { Way } from "./state.ts";
 
 export type Stop = Station & { known: boolean };                       // known: its form says what happens here
 export type Plan = { form: Form | null; kind: Kind; mode: string; lab: Stop | null; stops: Stop[]; end: string; place: (p: Proj) => number };   // place: the stop of a project, stops.length is the end
-export const TEAM: Record<Kind, string> = { r: "research", e: "experiment", s: "software" };
+export const TEAM: Record<Kind, string> = { r: "research", e: "experiment", s: "software", d: "discovery" };
 export const teamName = (n: string) => `${cap(n.replace(/[_-]+/g, " "))} team`;
 
 const blank = (id: string, name: string, o: Partial<Stop> = {}): Stop => ({ id, name, work: [], checks: [], reviews: [], helpers: [], must: [], carried: false, gate: true, makes: [], files: [], takes: [], verdict: false, sign: "", asks: [], rounds: null, repairs: null, limit: null, backs: [], known: false, ...o });
