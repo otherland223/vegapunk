@@ -73,7 +73,7 @@ export function stage(r: Room, i: number, on: boolean): string {
 // ---------- the rooms ----------
 export function rings(n: number, wide = false, step = 7): string {   // one ring for each time the work was sent back
   if (!n) return ""; const k = Math.min(n, 12), p = Math.min(step, (wide ? 84 : 56) / (2 * k)), s = Math.round(k * p * 2 + 6), f = (x: number) => String(Math.round(x * 10) / 10);
-  return `<svg class="rings" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">${Array.from({ length: k }, (_, i) => { const w = s - 4 - (k - 1 - i) * 2 * p, x = (s - w) / 2; return `<rect x="${f(x)}" y="${f(x)}" width="${f(w)}" height="${f(w)}" rx="${f(Math.min(w * 0.32, 24))}"/>`; }).join("")}</svg>`;
+  return `<svg class="rings" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">${Array.from({ length: k }, (_, i) => { return `<circle cx="${f(s / 2)}" cy="${f(s / 2)}" r="${f((s - 4) / 2 - (k - 1 - i) * p)}"/>`; }).join("")}</svg>`;
 }
 const bar = (px: number) => `<svg class="cbar" width="${Math.round(px)}" height="6" aria-hidden="true"><rect width="100%" height="6"/></svg>`;
 export const SIGNS: Record<Kind, string> = { r: '<circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/>', e: '<path d="M8 3h8M10 3v6L4.500 20h15L14 9V3M7.500 15h9"/>', s: '<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>', d: '<circle cx="12" cy="12" r="9"/><path d="M16 8l-2.500 5.500L8 16l2.500-5.500z"/>' };

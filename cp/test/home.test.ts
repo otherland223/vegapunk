@@ -43,6 +43,10 @@ test("the plain list names every study that runs or waits, for none, one and man
   const d = crowd(2, 2, 1); for (const s of d.live) Object.assign(s, { code: EVIL, key: EVIL, short: EVIL, title: EVIL, ask: EVIL, stage: EVIL, href: EVIL }); assert.ok(!questions(d).includes("<script"));
 });
 
+test("the list beside the picture shows seven questions at once, and with more than seven it shows six and folds the others", () => {
+  const s = structuredClone(CASES_OF.today); for (const n of [7, 8, 15]) { const h = asks(crowd(1, n, 0), s), [open, fold = ""] = h.split("<details"); assert.equal(count(h, 'class="need ask1') || count(h, "data-study="), n, `${n} are there`); assert.equal(count(open, "data-study="), n > 7 ? 6 : n); assert.equal(count(fold, "data-study="), n > 7 ? n - 6 : 0); if (n > 7) assert.ok(fold.includes(`${n - 6} more`)); }
+});
+
 const evil = structuredClone(CASES_OF.today); for (const l of evil.labs) { l.name = EVIL; for (const x of l.studies) { x.code = x.short = x.title = EVIL; if (x.question) x.question.text = EVIL; } }
 test("the frame lays one link that can be reached over each study, and it says the question", () => {
   const s = CASES_OF.today, h = place(plain, s, (id) => `/project/${id}`, (id) => id.slice(4).toUpperCase());

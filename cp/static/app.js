@@ -218,20 +218,6 @@
     const tabs = all("fav").filter(on); if (tabs.length > 5) tabs.filter((x) => !x.disabled).at(-1).setAttribute("aria-pressed", false);
     keep("cp_view", first); keep("cp_tabs", all("fav").filter(on).map((x) => x.dataset.fav).join("."));
   });
-  // The previews: all of them, one after the other, the ones on the screen first. What was drawn stays, also when the list itself is read again
-  const shots = new Map(), frames = () => [...document.querySelectorAll("[data-shot]")], put = (el) => { const h = shots.get(el.dataset.shot); if (h && el.shown !== h) { el.shown = h; el.innerHTML = h; } }; let drawing = false;
-  async function shoot(again = false) {
-    if (drawing) return; drawing = true;
-    try {
-      const done = new Set(), seen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
-      for (let el; (el = frames().filter((x) => !done.has(x.dataset.shot) && (again || !shots.has(x.dataset.shot))).sort((x, y) => seen(y) - seen(x))[0]); ) {
-        const url = el.dataset.shot; done.add(url); let h = ""; try { const r = await fetch(url, { credentials: "same-origin" }); if (r.ok) h = await r.text(); } catch (e) { /* said below */ }
-        if (h) shots.set(url, h); frames().forEach((x) => { if (h) put(x); else if (x.dataset.shot === url && !shots.has(url)) x.innerHTML = "<p class=none>This preview could not be read. It is tried again in a minute.</p>"; });
-      }
-    } finally { drawing = false; }
-  }
-  const look = () => { frames().forEach(put); shoot(); };
-  look(); document.addEventListener("cp:swapped", look); setInterval(() => { if (!document.hidden) shoot(true); }, 60000);
 
   // ---------- the picture to keep: 2400 x 1350, codes and lab names only, drawn by the server in the theme of this page ----------
   document.addEventListener("click", async (ev) => {

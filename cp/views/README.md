@@ -13,17 +13,18 @@ switch between them. Click, keyboard, selection, focus, details and answers belo
    - `README.md`: the idea, how it grows, what is weak.
 3. Look at it: `node cp/views/try.ts <name> [folder]` writes all cases in all sizes as `light.html` and `dark.html` and prints complaints.
 4. Test it: `node --test cp/test/views.test.ts`. It checks every folder. For one view, `try.ts` prints the same complaints.
-5. It then stands in the catalog (`/views`). A preview there is drawn only when it comes near the screen. The owner chooses which view
+5. It then stands in the catalog (`/views`). Its preview there is drawn with the state of now. The owner chooses which view
    Home starts with and which ones are tabs, up to five, and the browser keeps that in the cookies `cp_view` and `cp_tabs`.
 
 ## Shown and taken out
 
-A picture has its place in the catalog when it answers a question that no other one answers. Six do:
+A picture has its place in the catalog when it answers a question that no other one answers. These are shown:
 
 | View | Its question |
 | --- | --- |
-| Rooms | What did each project cost? |
-| House | At which stage is each project of a lab? |
+| Tracks (the start) | How far is each project, what does it do there, and what waits for you? |
+| House | At which stage is each project, with all labs in shared columns? |
+| Stage rooms | The same as House, with the own stages of each lab. New, and one of the two may be taken out |
 | Metro map | At which stages did reviewers send the work back? |
 | Ground floor | At which stages does the work of all labs pile up? |
 | Theatre | What is finished, and what is nearest to its end? |
@@ -33,13 +34,14 @@ A picture that says the same as another, or that cannot be made very good, is ta
 `reason`, one or two sentences. It is then not in the catalog, not in the tabs and not on `/views`. Its folder stays, its test still runs and
 `try.ts` still draws it. To bring it back, take both lines away. Taken out now, still in their old forms:
 
+- `rooms`: The size of a room said what a project has cost, and the stage was only a small word. Tracks shows the stage at once and prints the cost.
 - `cloisters`: It answers the same as House, at which stage each project is. A walk around a garden is harder to read than a row of stages, and the way to the next lab is long.
 - `lifted-floors`: It answers the same as House, with the same floors and rooms. Drawn flat, as the identity asks, nothing is left that sets it apart.
 - `one-deck`: It answers the same as House, turned by a quarter: labs side by side and stages from the ground up. Stage names have less room that way.
 - `street`: How far each project has grown is what Theatre shows, and the stage itself is what House shows. A floor for each stage leaves no room for text.
 - `exchange`: How often a project was sent back at each stage is what Metro map shows, with fewer lines. How long a question waits is what Harbour shows.
 - `cabinets`: It answers the same as House: a lab is a cabinet and a stage a drawer. Without its sides and depth it is the same table.
-- `open-roof`: It answers the same as House, and rooms seen from above are what Rooms and Ground floor show already.
+- `open-roof`: It answers the same as House, and rooms seen from above are what Ground floor shows already.
 - `round-tower`: It answers the same as House. Rings and arches need slanted text and curves, which the identity does not have.
 - `shipyard`: It answers the same as House, with steps to the water for the stages. Harbour keeps the ships and uses them for a question of its own.
 
@@ -49,6 +51,7 @@ A picture that says the same as another, or that cannot be made very good, is ta
 
 - `forms.ts`: the room with its words in order of weight, the name plate, the door, the small stage bar, the board of all labs and the legend.
   `roomWide` and `roomHigh` say how much room the words need, before anything is drawn.
+- `lines.ts`: the name plate with its counts, the low rows and the ring sign of Tracks and Stage rooms.
 - `grid.ts`: a row for each lab and columns that all share. House and Harbour use it.
 - `forms.css`: the paint of these forms. Copy it to the head of the `style.css` of your view and put your own lines below, because the
   test reads only the file of the view.
@@ -68,7 +71,7 @@ The order of `marks` is the way through the studies by keyboard: put what waits 
 
 - **State:** labs with their own stages in order, studies (stage, state, question and since when, rounds at each stage, cost, topic,
   answer), what waits in its order, what runs, the queue and the record. It is frozen: do not change it.
-- **Size:** `wide` 928 x 704, `mid` 820 x 560, `slim` 350 wide and any height (phone), `large` 1600 x 900 (the picture to keep, without
+- **Size:** `broad` 1240 x 780 (window from 1500), `wide` 928 x 704, `mid` 820 x 690, `slim` 350 wide and any height (phone), `large` 1600 x 900 (the picture to keep, without
   topics, questions and answers). Lay out for the size you get; the page does not scale text down for you.
 - **Marks:** a rectangle for each study at its place (`what: "study"`), and one more at the question of each study that waits
   (`what: "question"`). The page puts the link on it, draws the selection and the focus around it, and reaches it by keyboard.

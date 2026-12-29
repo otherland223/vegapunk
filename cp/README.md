@@ -31,7 +31,7 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 
 | Page | What it shows |
 |---|---|
-| **Overview** `/` | What waits for you, with a line from each question to its project in the drawing. Each room is a project, with its stage and cost. Click it for its question and your choices. |
+| **Overview** `/` | What waits for you, and each open project as a line that ends at its stage. A project, a lab or a question that you click opens in the display area at the left, with your choices. |
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line and what changed since yesterday. |
 | **A project with several teams** `/project/<name>` | Its goal, its teams as rooms, the locked results, the costs against the limit, and all its questions. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
@@ -39,11 +39,11 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 | **One lab** `/lab/<key>` | A room for each stage with its projects, who works there, what is checked, when you are asked, and where work can go back to. Click a stage for its rules. |
 | **Money** `/money` | Where the money went and what it bought, for 7 days, 30 days or all. Labs and projects show the same for themselves ([Costs](../docs/COSTS.md#where-the-money-went)). |
 | **Teams** `/teams` | The core with its four risk levels, the teams plugged into it, their stages and labs, and a place for your own. |
-| **All views** `/views` | The six drawings. Choose which one the overview starts with and which ones are tabs. |
+| **All views** `/views` | The drawings. Choose which one the overview starts with and which ones are tabs. |
 
 Smaller: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
 
-A new browser starts with the view Rooms (`START` in `lib/catalog.ts`), and keeps your choice.
+A new browser starts with the view Tracks (`START` in `lib/catalog.ts`), and keeps your choice.
 
 Keys: N goes to the next question, the arrow keys change the study, Enter goes into the question, Escape goes back. The keys 1 to 9 point
 at an answer but do not give it.
