@@ -61,13 +61,13 @@ function least(x: Study, f: Says, u: number): number {   // the least width: no 
 }
 // one room. edge: "wall" with its ink edge, or "bare" for a part of a larger room. low: the dashes of a working agent run at the lower edge
 export function room(x: Study, X: number, Y: number, w: number, h: number, f: Says, o: { u: number; id: string; edge: string; tone?: string; stages?: number; low?: boolean }): string {
-  const { u, id } = o, P = (f.small ? 5 : 8) * u, base = Y + (f.small ? 15.5 : f.head ? 16 : 18) * u, over = x.state === "ended"; let s = rect(X, Y, w, h, `${o.edge} ground`), y = Y + headOf(f) * u;
+  const { u, id } = o, P = (f.small ? 5 : 8) * u, low = f.small ? 3 : 4, base = Y + (f.small ? Math.min(15.5 * u, h - 6.5 * u) : (f.head ? 16 : 18) * u), over = x.state === "ended"; let s = rect(X, Y, w, h, `${o.edge} ground`), y = Y + headOf(f) * u;
   const ls = words(x, w, f, u), high = roomHigh(x, w, f, u); if (over) s += rect(X + 1.5, Y + 1.5, w - 3, h - 3, "plain", ` fill="url(#${id}hatch)"`) + (f.small ? rect(X + 1.5, Y + 1.5, wide(x.code, 13 * u, 700) + 8 * u, h - 3, "clear") : rect(X + 1.5, Y + 1.5, w - 3, Math.min(h - 3, high - 12 * u), "clear"));
   if (f.head) s += `<g class="${o.tone || "none"}">${rect(X, Y, w, (f.small ? 20 : HEAD - 2) * u, o.tone ? `${o.edge} plate` : `${o.edge} plate out`)}</g>`;
   s += text(X + P, base, x.code, { size: codeOf(f) * u, weight: 700, cls: f.head ? (o.tone ? "name" : "") : "code" }) + (f.cost === true ? text(X + w - P, base, costWord(x), { size: 12 * u, anchor: "end", cls: f.head ? (o.tone ? "name" : "") : "quiet" }) : "");
   if (f.head) y += 3 * u; for (const q of ls) { y += q.h; s += text(X + P, y - 4 * u, q.t, { size: q.size, weight: q.weight, cls: q.cls }); }
   if (f.bar && o.stages) s += bar(X + P, y + 3 * u, Math.min(w - 2 * P, 96 * u), x, o.stages, u);
-  if (x.state === "run") s += path(o.low === false ? `M${n(X + 6)} ${n(Y + 4)}H${n(X + w - 6)}` : `M${n(X + 6)} ${n(Y + h - 4)}H${n(X + w - 6)}`, "work flows");
+  if (x.state === "run") s += path(o.low === false ? `M${n(X + 6)} ${n(Y + 4)}H${n(X + w - 6)}` : `M${n(X + 6)} ${n(Y + h - low)}H${n(X + w - 6)}`, "work flows");
   return `<g data-for="${x.id}" class="room ${kind(x)}">${s}</g>`;
 }
 export function bar(x: number, y: number, w: number, s: Study, stages: number, u: number): string {   // one part for each stage before the last one, filled when done
@@ -87,7 +87,7 @@ export function keys(s: State, id: string): Record<"wait" | "run" | "over" | "ba
 }
 export function legend(s: State, title: string[], items: Key[], x0: number, y: number, W: number, u: number): { svg: string; h: number } {
   let x = x0, yy = y + 13 * u, o = s.stopped ? off(x0, yy, u) : ""; if (s.stopped) yy += 22 * u;
-  const first = title.find((t) => wide(t, 13 * u, 600) <= W) || title[title.length - 1]; for (const t of wrap(first, W, 13 * u, 600)) { o += text(x0, yy, t, { size: 13 * u, weight: 600 }); yy += 17 * u; } yy += 5 * u;
+  const first = title.find((t) => wide(t, 13 * u, 600) <= W) || title[title.length - 1] || ""; for (const t of wrap(first, W, 13 * u, 600)) { o += text(x0, yy, t, { size: 13 * u, weight: 600 }); yy += 17 * u; } if (first) yy += 5 * u;
   for (const [t, sign, on] of items) { if (!on) continue; const w = 29 * u + wide(t, 12 * u); if (x > x0 && x + w > x0 + W) { x = x0; yy += 20 * u; } o += sign(x, yy, u) + text(x + 29 * u, yy, t, { size: 12 * u, cls: "quiet" }); x += w + 22 * u; }
   return { svg: o, h: yy - y + 6 * u };
 }
