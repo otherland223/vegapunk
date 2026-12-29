@@ -6,7 +6,7 @@ Vegapunk is one core and the teams that plug into it. This page is the short ove
 |---|---|
 | All parts in one picture | [Architecture](ARCHITECTURE.md) |
 | What the program does with a task, step by step | [What the core does](CORE.md) |
-| When you are asked, and what your answer changes | [Questions to you](HIPS.md) |
+| When you are asked, and what your answer changes | [Questions to you (HIPs)](HIPS.md) |
 | What a team is, and how to define your own | [Teams](TEAMS.md) |
 
 ## From a charter to a result
@@ -39,7 +39,7 @@ In [a study on predicting how happy people say they are](https://github.com/othe
 | Agents in short runs, each in its own copy of the project | Its roles, with a prompt for each |
 | A guard on every tool call, and a sandbox for code | The files and tools that each role may use |
 | Gates that count only recorded results | The checks behind each gate |
-| [Questions to you](HIPS.md), and your answers carried out | The situations in which it asks |
+| [Questions to you (HIPs)](HIPS.md), and your answers carried out | The situations in which it asks |
 | Costs, digest, backup and the web page | Its limits for rounds, and its own tools |
 
 [The exact contract](CORE.md#what-the-core-asks-from-a-team), and [where the line is not clean yet](CORE.md#where-the-line-is-not-clean-yet).

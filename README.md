@@ -72,6 +72,19 @@ The page of a lab shows how its team works: who does what, what is checked, and 
 
 `bin/factory teams` lists the teams and their steps in the terminal. [Follow one requirement through the software team](docs/software-lab/trace.md), from the brief to the release.
 
+## Risk levels: what agents may decide alone
+
+Every question of an agent has a risk level. You set the line up to which AI judges may answer.
+
+<p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="assets/risk-levels-phone.svg">
+<img src="assets/risk-levels.svg" width="860" alt="Four risk levels, each with an example. 4, cannot be undone: delete data, spend money. 3, costly to undo: who may read private data. 2, can be undone: a default port. 1, small: how to read one sentence. The owner sets a line, here at 2, and decides above it. AI judges answer at and below it, in the software team only. A security question that an agent rated 1 is raised to 3 by the program. The owner can overrule the judges. With no line, the owner answers everything.">
+</picture>
+</p>
+
+The program raises a level that is too low for the kind of question, and never lowers one. The record keeps both levels and every answer. With the line at 4, judges also answer what cannot be undone, except the questions that are always yours. Nobody has measured yet how often judges and owner agree. [The rules, the proof and the limits](docs/HIPS.md#risk-levels-who-may-decide-what).
+
 ## Your own team
 
 A team is one folder. Copy the example, and the command line finds it. No file of the core changes, and a test proves that.
@@ -110,7 +123,7 @@ It pushes and publishes nothing. But its agents use Claude Code, so what they re
 
 ## When you are asked
 
-We call such a question a HIP, a human interaction point. It says what happened, what you can choose, and, if the program has a basis for it, what it recommends. In a software lab you also set how important a question must be to reach you. A panel of AI judges answers the others, and you can overrule them.
+A question to you is called a HIP (human interaction point). It says what happened, what you can choose, and, if the program has a basis for it, what it recommends.
 
 <p align="center">
 <picture>
@@ -121,7 +134,7 @@ We call such a question a HIP, a human interaction point. It says what happened,
 </picture>
 </p>
 
-[Human interaction points in detail](docs/HIPS.md): every cause, who answers, what an answer changes, and two complete examples.
+[Questions to you (HIPs)](docs/HIPS.md): every cause, what waits meanwhile, what an answer changes, and a complete example.
 
 ## Compared with other agent factories
 
@@ -151,7 +164,7 @@ It needs Linux with systemd, Python, Node, bubblewrap and Claude Code. [Install 
 
 ## Docs
 
-**Start here:** [How it works](docs/HOW-IT-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [The core](docs/CORE.md) · [Teams](docs/TEAMS.md) · [Human interaction points](docs/HIPS.md) · [Install](docs/INSTALL.md) · [The web page](cp/README.md) · [Comparison](docs/COMPARISON.md)
+**Start here:** [How it works](docs/HOW-IT-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [The core](docs/CORE.md) · [Teams](docs/TEAMS.md) · [Questions to you (HIPs)](docs/HIPS.md) · [Install](docs/INSTALL.md) · [The web page](cp/README.md) · [Comparison](docs/COMPARISON.md)
 
 **Reference:** [Rented GPU and hosting](docs/RENTED-GPU.md) · [Running the research factory](docs/OPERATIONS.md) · [Software factory](docs/SOFTWARE.md) · [Confirmatory studies](docs/CONFIRMATORY.md) · [Safety of long runs](docs/HARDENING.md) · [Checkpoints](docs/CHECKPOINTS.md) · [Daily oversight](docs/OVERSIGHT.md) · [Views](cp/views/README.md) · [Development](docs/DEVELOPMENT.md) · [Requirements](https://otherland223.github.io/vegapunk/requirements/) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
 
