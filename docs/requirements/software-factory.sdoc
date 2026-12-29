@@ -1025,6 +1025,72 @@ ACCEPTANCE: >>>
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
 
+[REQUIREMENT]
+UID: SF-PRJ-006
+TITLE: A project has a ledger of its own
+STATEMENT: >>>
+A project with its goal, its order of teams and its money limit shall live in a ledger of its own. The ledgers of the teams shall be opened read only by it and change only through the commands of their teams.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A project ledger that is the ledger of a team is refused, and the other way round, and nothing is changed.
+- The ledger of an earlier version keeps its rows.
+- A project may have one team. Then nobody is asked between teams.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-007
+TITLE: One team after the other, the owner in between
+STATEMENT: >>>
+The teams of a project shall work one after the other, and between two teams the owner shall decide: go on, change direction, or stop. A pass that is killed at any point and run again shall not do anything twice.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Each command is killed before each effect in turn: the ledgers and packages afterwards are the same as without the kill.
+- A change of direction needs a note and runs the same team again, twice at most in one step.
+- A team without a result leads to a question. A stop waits for a running task.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-008
+TITLE: One soft money limit for all teams
+STATEMENT: >>>
+Each team shall get what the other teams of the project have left of its limit, and when it is used up no new task shall start and the owner shall be asked once.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The spending of two ledgers counts against one limit.
+- A higher limit lets the work go on.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-009
+TITLE: All open questions in one list
+STATEMENT: >>>
+One command shall show the open questions of all projects and all teams on the machine, each with the command that answers it.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The list holds a question of a project and one of a team, and the printed command works.
+- A new question of a project is told to the owner once.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
 [[/SECTION]]
 
 [[SECTION]]
