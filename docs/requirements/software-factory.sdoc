@@ -975,6 +975,56 @@ ACCEPTANCE: >>>
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
 
+[REQUIREMENT]
+UID: SF-PRJ-003
+TITLE: Locked package
+STATEMENT: >>>
+The result of a finished job shall go to another team only as a package: the team's record and files as they are on main, checked by the core and locked by their hash.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A job that is not finished gives no package.
+- A package with a changed or added file is refused before it is used.
+- The next team's charter marks the text of the package as material, not as orders.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-004
+TITLE: Handover is safe to repeat
+STATEMENT: >>>
+A handover shall make one package and one lab, also when it was killed at any point and is started again.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The command is killed before each effect in turn and started again: one package record, one lab, the same content.
+- A second handover with another note to the same lab is refused.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PRJ-005
+TITLE: Soft money limit of a lab
+STATEMENT: >>>
+When the runs of a lab and its jobs have cost as much as the limit of the lab, no new task of it shall start, and the owner shall be asked once.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The limit counts all runs of the lab and its jobs. A run without a cost counts with its budget or its estimate.
+- Running tasks finish, so the limit is soft.
+- The work goes on after the owner gives a higher limit.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
 [[/SECTION]]
 
 [[SECTION]]

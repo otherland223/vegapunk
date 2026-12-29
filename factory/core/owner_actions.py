@@ -127,7 +127,7 @@ def answer(con, pack, record, choice, writer, source, note="", request=None, exp
         from . import points
         why = points.ended_refusal(con, pack, r, b, choice)
         if not why and ceiling is not None:
-            if not (str(b.get("action") or "").startswith("spend_stop:") and choice == "resume"):
+            if not (str(b.get("action") or "").startswith(("spend_stop:", "lab_limit:")) and choice == "resume"):
                 why = "a ceiling goes only with 'resume' to a question about the spending limit"
             elif not (math.isfinite(ceiling) and ceiling > 0):
                 why = "the ceiling must be an amount in USD above 0"
