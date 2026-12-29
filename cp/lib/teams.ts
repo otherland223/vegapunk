@@ -3,6 +3,7 @@
 import { span, tone, type State, type Study } from "../views/kit.ts";
 import type { Front, Live } from "./front.ts";
 import { day, dollars, esc, plural } from "./html.ts";
+import { sign } from "./risk.ts";
 import { OUTCOME, type Row } from "./rows.ts";
 
 export type Team = { name: string; tone: string; studies: Study[]; wait: number; run: number; busy: boolean; done: number; of: number; old: number; cost: number; last: number; on: boolean };
@@ -21,7 +22,7 @@ export function numbers(s: State): string {
 }
 const link = (id: string, href: string, key: string, cls: string, body: string, open = false) => `<a class="${cls}" href="${esc(href)}" data-study="${esc(id)}" data-code="${esc(key)}"${open ? " data-open" : ""}>${body}</a>`;
 const topic = (x: Live) => x.short || x.title;
-const row = (s: State, x: Live, small: string, chip: string) => `<li>${link(x.id, x.href, x.key, `ask1 ${x.need ? "need" : "run"} ${tone(s.labs, x.lab)}`, `<span><b>${esc(topic(x))}</b><small>${esc(x.lab)}${small}</small></span><span class="q1">${esc(x.need ? x.ask : x.stage)}</span><i class="chip">${chip}</i>`)}</li>`;
+const row = (s: State, x: Live, small: string, chip: string) => `<li>${link(x.id, x.href, x.key, `ask1 ${x.need ? "need" : "run"} ${tone(s.labs, x.lab)}`, `<span><b>${esc(topic(x))}</b><small>${esc(x.lab)}${small}</small></span><span class="q1">${esc(x.need ? x.ask : x.stage)}${sign(x.level, true)}</span><i class="chip">${chip}</i>`)}</li>`;
 const TAG: Record<string, string> = { fault: "Fault", start: "Start" };
 export function asks(d: Front, s: State): string {
   const xs = d.live.filter((x) => x.need);

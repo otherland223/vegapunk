@@ -542,6 +542,40 @@ ACCEPTANCE: >>>
 SOURCE: performance review of the factory, 2026-11-12
 STATUS: PROPOSED
 
+[REQUIREMENT]
+UID: SF-HIP-009
+TITLE: Both levels are kept
+STATEMENT: >>>
+A new HIP shall keep the importance that its author gave next to the final importance. A HIP from before this rule shall stay valid with its final importance alone.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A security HIP given importance 1 is stored with importance 3 and the given value 1.
+- A HIP without a given value is stored with the default of its type, and the record says that nobody gave one.
+- At judge level 2 a HIP raised from 1 to 3 stays with the owner, and no judge starts.
+- An older record without the given value is shown and answered as before.
+<<<
+SOURCE: owner request 2026-12-29, the risk levels as a visible part of the core
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-HIP-010
+TITLE: The level is shown
+STATEMENT: >>>
+The web page shall show the importance of each HIP as a sign with words, on the question and in the lists of HIPs, with the reason when the runner raised it and with who may answer it. The factory view shall supply these values. HIPs that wait for the owner shall stand in this order: what another project waits for, then the higher importance, then the longest wait.
+<<<
+PRIORITY: MUST
+KIND: INTERFACE
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- `factory view points` gives the importance, the lowest value of the class, whether the HIP is owner-only, and the judge level. A team without judges has no judge level.
+- The page tests in cp/test cover the sign, the reason and the order.
+<<<
+SOURCE: owner request 2026-12-29, the risk levels as a visible part of the core
+STATUS: PROPOSED
+
 [[/SECTION]]
 
 [[SECTION]]

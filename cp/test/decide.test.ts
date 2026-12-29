@@ -10,6 +10,8 @@ import { check, clean, explain, group, rounds } from "../lib/decide.ts";
 import { Model, short } from "../lib/model.ts";
 import { failures, lastEvent, sinceYesterday, verdictOf } from "../lib/now.ts";
 import { pace } from "../lib/pace.ts";
+import { riskOf, sign, why } from "../lib/risk.ts";
+import { teamPage } from "../lib/teampage.ts";
 import { Pages } from "../lib/pages.ts";
 import { about, context, doc, docs, gist, progress, related, visits } from "../lib/story.ts";
 import { opened, plainWords } from "../lib/study.ts";
@@ -211,4 +213,21 @@ test("only plain text files inside the folder of a study can be read", () => {
 
 test("a short quote is a sentence that stands alone, without decision codes", () => {
   assert.equal(gist("D-123: the main number cannot be estimated"), "the main number cannot be estimated"); assert.equal(gist("`x_y` is 3. So it fails in the end here. The report names the wrong data set."), "The report names the wrong data set.");
+});
+
+test("the level of a question: a sign with words, why it was raised, and who may answer", () => {
+  assert.match(sign(3), /Level 3 of 4: costly to undo/); assert.equal((sign(3).match(/class="on"/g) || []).length, 3); assert.equal(sign(0), ""); assert.match(sign(-1), /a signature/);
+  const low = { importance: 3, judge_level: 2, owner_only: false, body: { importance: 3, importance_given: 1, class: "security", raised_by: "designer" } };
+  assert.equal(why(low), "The agent that asks gave it level 1. The program raised it to 3, the lowest level for a question about security. AI judges answer up to level 2 here. This one is above that line, so it is yours.");
+  assert.equal(why({ ...low, judge_level: 0, body: { importance: 3 } }), "You set no level for AI judges here, so every question comes to you.");   // from before both levels were kept: nothing is said about the raise
+  assert.match(why({ ...low, judge_level: null, body: { importance_given: null } }), /^No agent rated this question\. 3 is .* No AI judges work for this team/);
+  assert.match(why({ ...low, owner_only: true }), /always comes to you/); assert.match(why({ ...low, judge_level: 4 }), /may answer it before you/); assert.match(why({ ...low, judge_level: 4, body: { panel: "queued" } }), /at work on it/);
+  assert.equal(riskOf({ body: {} }), 0); assert.equal(why({ body: {} }), ""); assert.equal(riskOf({ body: { importance: 9 } }), 4);
+});
+
+test("the level stands on the question and in the lists, and the team page says which questions AI judges may answer", () => {
+  const x = setup(); x.project("labA-a1"); x.ask("labA-a1", { importance: 3, importance_given: 1, class: EVIL, raised_by: "designer", question: "Who sees the names?", options: ["a", "b"] });
+  const pg = new Pages([x.model()]), want = /Level 3 of 4: costly to undo/; for (const [h, re] of [[pg.project("labA-a1")!, want], [pg.fragment("questions")!, want], [pg.fragment("asks")!, /Level 3: costly/], [pg.lab("labA")!, /Level 3: costly/]] as [string, RegExp][]) { assert.match(h, re); assert.ok(!h.includes(EVIL)); }
+  const plug = { name: "software", purpose: "", stages: [], problem: "", inside: false, more: [], twice: false, labs: [], own: 2 }, page = (judged: string[] | null) => teamPage([{ ...plug, judged }], true);
+  assert.match(page(["a step has used its rounds"]), /AI judges may answer 1 of 3 kinds[^]*a step has used its rounds/); assert.match(page([]), /This team has no AI judges/); assert.doesNotMatch(page(null), /Who answers its questions/);
 });

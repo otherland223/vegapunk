@@ -19,7 +19,7 @@ Red is what concerns you. Green is where agents work. Dashed parts are there onl
 4. The project goes through the **stages** of its team. For software these are requirements, design, tests, build, verify and release.
 5. At the end you get a report or a program. The factory publishes nothing.
 
-You can do other things in the meantime. When the agents cannot go on, or a decision is yours, you get a [question with choices](HIPS.md).
+You can do other things in the meantime. When the agents cannot go on, or a decision is yours, you get a [question with choices](HIPS.md). Each has a [risk level](HIPS.md#risk-levels-who-may-decide-what), and in the software team you can let AI judges answer the lower ones.
 
 ## The loop of a stage
 
@@ -41,7 +41,7 @@ In [a study on predicting how happy people say they are](https://github.com/othe
 | Agents in short runs, each in its own copy of the project | Its roles, with a prompt for each |
 | A guard on every tool call, and a sandbox for code | The files and tools that each role may use |
 | Gates that count only recorded results | The checks behind each gate |
-| [Questions to you](HIPS.md), and your answers carried out | The situations in which it asks |
+| [Questions to you (HIPs)](HIPS.md), and your answers carried out | The situations in which it asks |
 | Costs, digest, backup and the web page | Its limits for rounds, and its own tools |
 
 [The exact contract](CORE.md#what-the-core-asks-from-a-team), and [where the line is not clean yet](CORE.md#where-the-line-is-not-clean-yet).

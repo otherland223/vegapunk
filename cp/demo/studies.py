@@ -161,6 +161,13 @@ SOFT_OBJECTIONS = {
 FAILURES = [("REQ-014 two members book the same court in the same second: only one booking is kept", "expected 1 booking, found 2"),
             ("REQ-015 the second member is told that the court is taken", "expected the text \"This court is taken\", found \"Booked\"")]
 MORE = "one more fix round with this evidence"
+# A question of an author that rated its own risk too low: the program raises it from 1 to 3 (CLASS_FLOOR in factory/core/hips.py)
+SOFT_LOW = {"type": "decision", "class": "security", "importance": 1, "action": "hip", "raised_by": "designer", "blocking": False, "blocks": [],
+    "short": "Who may see the names of members in the list of bookings?",
+    "question": "The brief does not say who may see which member has booked a court. The design shows the names only after signing in.",
+    "evidence": [{"locator": "docs/requirements.sdoc", "note": "No requirement says who may read the names."}],
+    "options": ["only members who are signed in", "everybody"], "do_nothing_option": "only members who are signed in",
+    "recommendation": "only members who are signed in", "default": "only members who are signed in", "assumed": "only members who are signed in"}
 SOFT_ASK = ("web-02", 3, {"class": "plan", "importance": 3, "action": "stuck", "stage": "3-build", "failures": [n for n, _ in FAILURES],
     "short": "A booking page for a sports club: 2 failure(s) survived 2 fix rounds at 3-build",
     "question": "These failures are the same in the last 3 checks of 3-build. Which stage owns them: one more fix round (the implementer gets this evidence), "

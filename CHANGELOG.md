@@ -11,7 +11,7 @@ The first version with a number.
 - **The software team** goes from a product brief to a release, with tests that are written and frozen before the code. It has passed its whole way only in the tests, with a fake `claude`.
 - **The experiment team** runs trials with Claude Code agents and exports them as a data set. Pilots have run, and no data set is exported yet.
 - **Your own team** is a folder. `factory teams` lists and checks all teams, and [a guide](docs/TEAMS.md) shows how to make one.
-- **Questions to you** come with choices, and each choice is carried out by the program. In the software team, AI judges can answer the less important ones, and you can overrule them.
+- **Questions to you** come with choices, and each choice is carried out by the program. Each has one of four risk levels, and the program raises a level that is too low. In the software team, AI judges can answer up to a level that you set, and you can overrule them.
 - **The web page** shows projects, results and open questions, with the factory as a drawing. Fourteen drawings come with it, and a new one is a folder.
 - **A demo** with invented projects: `node cp/demo/demo.ts`. It needs only Node and Python.
 - **One script on a rented GPU,** off by default. It has never run on a real rented machine ([what is not proven](docs/RENTED-GPU.md)).
