@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 530" width="720" height="530" role="img" aria-labelledby="title desc">
+<title id="title">The life of one question</title>
+<desc id="desc">A question starts in the work and waits for the owner. The work that it holds stands still and goes on when the answer becomes new tasks. Other projects go on all the time.</desc>
+<style>
+text{font-family:"Space Grotesk","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:22px}
+.b{font-size:28px;font-weight:700}
+.x{font-size:48px;font-weight:700}
+.bg{fill:#f7ebd6}
+.box{fill:#fffaf0;stroke:#1c2866;stroke-width:2}
+.live{fill:#fffaf0;stroke:#0f6b63;stroke-width:5}
+.need{fill:#b81548;stroke:#b81548;stroke-width:2}
+.k{fill:#1c2866} .g{fill:#4d568a} .n{fill:#b81548} .o{fill:#0f6b63} .on{fill:#ffffff}
+.l{stroke:#1c2866;stroke-width:4;fill:none}
+.ln{stroke:#b81548;stroke-width:4;fill:none}
+.lo{stroke:#0f6b63;stroke-width:12;fill:none}
+.lw{stroke:#4d568a;stroke-width:5;fill:none;stroke-dasharray:3 15;stroke-linecap:round}
+.lk{stroke:#1c2866;stroke-width:12;fill:none}
+.thin{stroke:#b81548;stroke-width:3;fill:none;stroke-dasharray:9 7}
+@media (prefers-color-scheme: dark) {
+.bg{fill:#101215}
+.box{fill:#16191d;stroke:#eceef0;stroke-width:2}
+.live{fill:#16191d;stroke:#6fcfc0;stroke-width:5}
+.need{fill:#ff8566;stroke:#ff8566;stroke-width:2}
+.k{fill:#eceef0} .g{fill:#a1a9b1} .n{fill:#ff8566} .o{fill:#6fcfc0} .on{fill:#1a1020}
+.l{stroke:#eceef0;stroke-width:4;fill:none}
+.ln{stroke:#ff8566;stroke-width:4;fill:none}
+.lo{stroke:#6fcfc0;stroke-width:12;fill:none}
+.lw{stroke:#a1a9b1;stroke-width:5;fill:none;stroke-dasharray:3 15;stroke-linecap:round}
+.lk{stroke:#eceef0;stroke-width:12;fill:none}
+.thin{stroke:#ff8566;stroke-width:3;fill:none;stroke-dasharray:9 7}
+}
+</style>
+<rect class="bg" width="720" height="530"/>
+<text class="b n" x="40" y="60">The question</text>
+<path class="ln" d="M200,130 H520"/>
+<rect class="need" x="260" y="96" width="200" height="68"/>
+<text class="on" x="360.0" y="138" text-anchor="middle">waits for you</text>
+<circle class="need" cx="200" cy="130" r="17"/>
+<circle class="need" cx="520" cy="130" r="17"/>
+<text class="n" x="170" y="138" text-anchor="end">asked</text>
+<text class="n" x="550" y="138">answered</text>
+<path class="ln" d="M200,300 V166"/>
+<polygon class="n" points="200,150 188,168.0 212,168.0"/>
+<path class="ln" d="M520,150 V276"/>
+<polygon class="n" points="520,292 508,274.0 532,274.0"/>
+<text class="b k" x="40" y="256">The work</text>
+<text class="n" x="540" y="226">your choice</text>
+<text class="n" x="540" y="254">becomes tasks</text>
+<path class="lo" d="M40,304 H200"/>
+<path class="lw" d="M222,304 H500"/>
+<path class="lo" d="M520,304 H662"/>
+<polygon class="o" points="690,304 666.0,288 666.0,320"/>
+<text class="g" x="360.0" y="278" text-anchor="middle">stands still</text>
+<text class="b k" x="40" y="404">Other projects</text>
+<path class="lo" d="M40,450 H662"/>
+<polygon class="o" points="690,450 666.0,434 666.0,466"/>
+<text class="g" x="40" y="496">go on all the time</text>
+</svg>

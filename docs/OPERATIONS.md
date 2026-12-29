@@ -1,6 +1,6 @@
 # Operations: research factory
 
-The factory runs research projects with Claude Code agents, one short run per task. A lab (for example Lab A or Lab B) writes question cards, reviews them and picks the ones worth doing. Each picked card becomes a project with its own git repo. A project goes through fixed stages: question, novelty, data, design, access, analysis, claims, verification, writing and paper review. Exploratory projects end as "reported". Confirmatory projects also need the owner's signature at stages 0, 3 and 10 and end as "released".
+The factory runs research projects with Claude Code agents, one short run per task. A lab writes question cards, reviews them and picks the ones worth doing. Each picked card becomes a project with its own git repo. A project goes through fixed stages: question, novelty, data, design, access, analysis, claims, verification, writing and paper review. Exploratory projects end as "reported". Confirmatory projects also need the owner's signature at stages 0, 3 and 10 and end as "released".
 
 The runner, not the agents, keeps the state. Every task, run, record, decision and owner verdict is a row in one SQLite ledger. Agents have no shell. A guard checks every tool call against the run's write scope and read scope. Analysis scripts run in a bubblewrap sandbox with no network and only named mounts. The runner splits each dataset by unit in its own split task after the fetch. The full raw data stays in the read-only store, the confirmation part is never mounted for an agent and is mounted for the confirm run only after the owner signed the pre-registration.
 
@@ -8,7 +8,7 @@ The factory never pushes and never publishes, and it installs nothing on your sy
 
 ## Install
 
-Needs Linux with systemd, Python 3.12 or later (standard library only for the factory itself), git, `uv`, `bwrap`, `ssh-keygen` and Claude Code at the pinned version (`runner.CLAUDE_VERSION` in factory/core/runner.py). Node 24.8 or later for the control plane. The versions of each part and the steps for Ubuntu are in the [README](../README.md#install).
+Needs Linux with systemd, Python 3.12 or later (standard library only for the factory itself), git, `uv`, `bwrap`, `ssh-keygen` and Claude Code at the pinned version (`runner.CLAUDE_VERSION` in factory/core/runner.py). Node 24.8 or later for the control plane. The versions of each part and the steps for Ubuntu are in [Install](INSTALL.md).
 
 1. Clone the repo to a folder of your choice and go there. The wrapper `bin/factory` runs `factory.cli` with `python3 -I`. Link the commands once: `mkdir -p ~/.local/bin && ln -s "$PWD/bin/factory" "$PWD/bin/factory-sw" "$PWD/cp/factory-cp" ~/.local/bin/`. The units call these links.
 2. Build the analysis environment for the pinned lock: `factory env`. It builds `STATE/env/<lock hash>/venv-<time>` with a Python 3.14.8 that uv manages (never the system Python, which system updates change) and the hashed lock in `factory/packs/research/envs/analysis/requirements.lock`. If the build says the pinned Python is not available, run `uv python install 3.14.8` once. An environment with the wrong interpreter is rebuilt in a new folder. `factory env` removes the old folders, so run it when no task runs.
@@ -74,6 +74,7 @@ Each owner action is counted in the digest with its channel (CLI, control plane,
 | `factory resolve <forecast id> 0\|1\|void --source "<where>" [--correct "<reason>"] [--minutes n]` | Resolves a forecast. Only in your own terminal. |
 | `factory forecasts [--json] [--apply]` | Lists the forecasts that a ledger record answers without judgement (`core/forecast_rules.py`: only "the next critic verdict on this card"), and the due ones that need you. Reads only. `--apply` writes the first list with the writer `runner:forecast-rules`, only in your own terminal. The daily oversight does the same. |
 | `factory analysis-env <project> <name>\|default --source "<where>" --writer owner:cli` | Gives one exploratory project its own package environment. Put it in a folder of your own as `<name>/requirements.lock` (hashed, first line `# python: 3.12`) and name that folder in `FACTORY_ENVS`. |
+| `factory gpu request\|status\|clean` | Asks for one script on a rented GPU, shows the rentals, deletes a machine that was left. Off until you set it up: [Rented GPU](RENTED-GPU.md). |
 | `factory stop --reason ...` and `factory resume --reason ...` | See above. |
 | `factory task <id> requeue\|cancel\|finish --reason ... --writer ...` and `factory project <id> pause\|resume\|stop ...` | Task and project status. `stop` ends a project for good and keeps its records. |
 | `factory spawn <lab> <card> --mode confirmatory --writer ... --reason ...` | Starts a confirmatory project from a card. Only in your own shell. |
@@ -98,11 +99,12 @@ For every factory: enable the oversight timer and do one smoke run ([Daily overs
 
 - **To Anthropic.** Agents run in Claude Code. Their prompts and every file they read go to Anthropic under your account. That includes project files, data documents, column names and results.
 - **To the web.** In the research team, the scout, the source checker and the novelty search send search requests and open web pages. The runner fetches datasets from the data hosts, and builds install packages from the package registries.
+- **To a GPU provider, only if you set one up and approve the job.** One script and the open data that the question names ([Rented GPU](RENTED-GPU.md)).
 - **To your telemetry server, if you have one.** If the `env` part of `~/.claude/settings.json` sets `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, the runner sends one summary for each finished run there (`factory/core/langfuse_sync.py`), with the headers from `OTEL_EXPORTER_OTLP_TRACES_HEADERS`. A summary holds the project, lab, stage, task and role, the model, tokens and cost, the outcome with its reason, the names of changed files, the commits, and the numbers of records and decisions. It holds no prompt and no file content, but a reason may quote a check message. The fields are named for Langfuse. The agents also get the `OTEL_` and telemetry settings of that file, so Claude Code sends its own telemetry as you set it there. Without the endpoint the runner sends no summary.
 
 ## Disk floors
 
-- The worker leases no sandbox or fetch task while the state disk has less than 25 GB free, and raises one owner point (`runner.DISK_FLOOR`). `FACTORY_DISK_FLOOR` may raise it, and lower it only for a test state.
+- The worker starts no task that writes large files (`HEAVY_TASKS` of the team, or `runner.FLOOR_TYPES`) while the state disk has less than 25 GB free, and raises one owner point (`runner.DISK_FLOOR`). `FACTORY_DISK_FLOOR` may raise it, and lower it only for a test state.
 - `factory selfcheck` fails below 4 GB free on /tmp and below 25 GB free on the state disk.
 - `tests/run_suite.sh` keeps test folders under `~/.cache/factory-test-tmp`, not in the RAM-backed /tmp, and removes them.
 
@@ -119,7 +121,7 @@ Costs are measured, not capped. Per-run budgets are off (`FACTORY_RUN_BUDGETS=of
 - analysis env: the environment for the current lock exists and runs exactly Python 3.14.8 from a uv-managed home (`factory env`).
 - sandbox: a small script runs in the analysis sandbox with that environment.
 - guard and unit files: the guard compiles, and the four unit files are in the repo.
-- spec parts (skipped without a planning repo): appendix A of the build plan equals the JSON part block of the spec (`<script type="application/json" id="factory-parts">`, a list of `id`, `name`, `status` built, partial or later, `commit`), ids are unique, a part whose target has no "later" is not marked later, each "built" part names a commit on `main` of this repo (one line "no branch main" while the repo has none), and the count "N built, N partial, N later" in the spec's banner (`<div class="banner">`) agrees. A banner without that count fails.
+- spec parts (skipped without a planning repo): for an owner with a build plan and a spec page: the table under `## Appendix A` of the plan equals the JSON part block of the spec (`<script type="application/json" id="factory-parts">`, a list of `id`, `name`, `status` built, partial or later, `commit`), ids are unique, a part whose target has no "later" is not marked later, each "built" part names a commit on `main` of this repo (one line "no branch main" while the repo has none), and the count "N built, N partial, N later" in the spec's banner (`<div class="banner">`) agrees. A banner without that count fails.
 - prompt provenance: every prompt file starts with a `<!-- Provenance: ... -->` header.
 - data register (skipped without a planning repo): every dataset in the data store has a row in your data register (a table line whose dataset cell names the DOI, or "zenodo <id>" for a Zenodo record, with nothing of an identifier before or after it). A row with a cell that starts with banned, excluded or to verify, or that says do not fetch, fails, and so does an empty record.
 - disk floors: 4 GB on /tmp, 25 GB on the state disk.

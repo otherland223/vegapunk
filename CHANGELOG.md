@@ -13,6 +13,9 @@ The first version with a number. It has one factory core and three teams.
   - A study can go back from the paper review to the analysis, or once to the design. A planned pause of a long script is neither a failure nor a pass.
   - Forecasts that the ledger itself answers are closed by the daily oversight. The others wait for you.
   - One exploratory project can have its own package environment (`factory analysis-env`).
+- **New: teams have one standard form.** A team is a folder with `team.toml`, prompts and `pack.py`. The command line finds it, `factory teams` lists and checks all of them, and [a guide](docs/TEAMS.md) shows how to make your own.
+  - Each team names its heavy tasks, and they wait while less than 25 GB of disk are free. A team without a lab head gets its own choices when it runs out of work.
+- **New, off by default: one job on a rented GPU.** For a script of the research team, after your yes to machine, price and time. It is tested with a fake provider only and has never run on a real rented machine. [What it does and what is not proven](docs/RENTED-GPU.md).
 - **New: the software team.** From a product brief to a release, with frozen tests, reviews and a requirement trace in StrictDoc. It has passed its life cycle only in the tests, with a fake `claude`.
   - Every test has a fixed id that links it to requirements and work packages, and every check records which version it saw.
   - The implementer can run the frozen tests itself. Only the runner's own run opens a gate.
@@ -29,8 +32,5 @@ The first version with a number. It has one factory core and three teams.
 - **New: the overview.** One page with the factory as a drawing, the questions that wait, the way of the chosen project, the lab teams and the newest results.
 - **New: views.** The overview holds a drawing of the whole factory, and each drawing is a folder that plugs in. Fourteen come with it.
 - **New: a demo.** `node cp/demo/demo.ts` shows the control plane with invented projects. It needs only Node and Python.
-- **Fixed: a slow name server could get a web request past the guard.** The lookup now ends after three seconds, and the request is refused.
 - **New: tests cannot touch a real factory.** While a test runs, the core opens only a state folder marked for tests and starts only a fake `claude`. A test with the real one needs `FACTORY_LIVE_TEST=1`.
-- **Changed: the commands moved** from `bin-factory` and `bin-factory-sw` to `bin/factory` and `bin/factory-sw`. If you installed an earlier state, make the links in `~/.local/bin` again.
-- **Changed: records of the owner are optional.** `factory selfcheck` reads your decision log, data register and accepted findings from the git repo in `FACTORY_PLANNING`, and skips those lines when you have none. The variable had another name before, and the list of accepted findings was in this repository.
-- **Changed: the unit of the control plane** calls `~/.local/bin/factory-cp`, so the repository can be in any folder.
+- **Records of your own are optional.** `factory selfcheck` can compare the factory with your decision log and data register, if you name their git repo in `FACTORY_PLANNING`.

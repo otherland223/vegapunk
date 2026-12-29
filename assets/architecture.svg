@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 712" width="900" height="712" role="img" aria-labelledby="title desc">
+<title id="title">Vegapunk: the whole system</title>
+<desc id="desc">You are at the top. You give a charter and answers through the terminal or the web page and get questions back. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The research, software and experiment teams plug into the core from the left with the same connector, and a fourth connector is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, web sources for the research team and an optional trace export.</desc>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 15px; fill: #1c2866; }
+  .bg { fill: #f7ebd6; }
+  .in { fill: #fffaf0; stroke: #1c2866; stroke-width: 2; }
+  .core { fill: #1c2866; }
+  .row { fill: #fffaf0; }
+  .you { fill: #b81548; }
+  .ask { fill: #fffaf0; stroke: #b81548; stroke-width: 3; }
+  .work { fill: #0f6b63; }
+  .edge { fill: #fbf3e4; stroke: #a9a6b4; stroke-width: 1.5; }
+  .open { fill: none; stroke: #1c2866; stroke-width: 2; stroke-dasharray: 6 5; }
+  .l { fill: none; stroke: #1c2866; stroke-width: 2; }
+  .lh { fill: none; stroke: #b81548; stroke-width: 2; }
+  .lc { fill: none; stroke: #fffaf0; stroke-width: 2; }
+  .gap { fill: #fbf3e4; }
+  .h { fill: #1c2866; } .hh { fill: #b81548; } .hc { fill: #fffaf0; }
+  .b { font-weight: 700; }
+  .t { font-size: 20px; font-weight: 700; }
+  .s { font-size: 14px; fill: #4d568a; }
+  .on { fill: #fffaf0; }
+  .q { fill: #b81548; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #eceef0; }
+    .bg { fill: #101215; }
+    .in { fill: #16191d; stroke: #eceef0; }
+    .core { fill: #34437f; }
+    .row { fill: #16191d; }
+    .gap { fill: #1a1d22; }
+    .you { fill: #ff8566; }
+    .ask { fill: #16191d; stroke: #ff8566; }
+    .work { fill: #6fcfc0; }
+    .edge { fill: #1a1d22; stroke: #5b626b; }
+    .open, .l { stroke: #eceef0; }
+    .lh { stroke: #ff8566; } .lc { stroke: #eceef0; }
+    .h { fill: #eceef0; } .hh { fill: #ff8566; } .hc { fill: #eceef0; }
+    .s { fill: #a1a9b1; }
+    .on { fill: #eceef0; } .ond { fill: #101215; }
+    .q { fill: #ff8566; }
+  }
+</style>
+<rect class="bg" width="900" height="712"/>
+
+<!-- the border of the machine -->
+<rect class="edge" x="24" y="112" width="672" height="576"/>
+<text x="672" y="142" class="s" text-anchor="end">Your machine</text>
+
+<!-- the human -->
+<rect class="you" x="216" y="24" width="256" height="48"/>
+<text x="344" y="55" class="t on ond" text-anchor="middle">You</text>
+<path class="lh" d="M280 72L280 127"/>
+<path class="hh" d="M280 136L275 127L285 127Z"/>
+<text x="268" y="98" class="q" text-anchor="end">charter, answers</text>
+<path class="lh" d="M408 136L408 81"/>
+<path class="hh" d="M408 72L413 81L403 81Z"/>
+<text x="420" y="98" class="q">questions</text>
+
+<!-- web page and terminal -->
+<rect class="in" x="216" y="136" width="256" height="48"/>
+<path class="l" d="M344 136V184"/>
+<text x="280" y="165" text-anchor="middle">Terminal</text>
+<text x="408" y="165" text-anchor="middle">Web page</text>
+<path class="l" d="M344 193L344 207"/>
+<path class="h" d="M344 216L339 207L349 207Z"/>
+<path class="h" d="M344 184L349 193L339 193Z"/>
+
+<!-- the core, with four equal sockets -->
+<rect class="core" x="216" y="216" width="256" height="448"/>
+<text x="260" y="249" class="t on">Core</text>
+<rect class="gap" x="216" y="346" width="20" height="32"/>
+<rect class="gap" x="216" y="430" width="20" height="32"/>
+<rect class="gap" x="216" y="514" width="20" height="32"/>
+<rect class="gap" x="216" y="598" width="20" height="32"/>
+
+<!-- every part writes to the ledger -->
+<path class="lc" d="M260 288H248V605"/>
+<path class="lc" d="M260 352H248"/>
+<path class="lc" d="M260 416H248"/>
+<path class="lc" d="M260 480H248"/>
+<path class="lc" d="M260 544H248"/>
+<path class="lc" d="M248 605V616H251"/>
+<path class="hc" d="M260 616L251 611V621Z"/>
+<rect class="ask" x="260" y="264" width="210" height="48"/>
+<text x="365" y="293" class="b" text-anchor="middle">Questions</text>
+<rect class="row" x="260" y="328" width="210" height="48"/>
+<text x="365" y="357" class="b" text-anchor="middle">Runner</text>
+<rect class="row" x="260" y="392" width="210" height="48"/>
+<text x="365" y="421" class="b" text-anchor="middle">Guard</text>
+<rect class="row" x="260" y="456" width="210" height="48"/>
+<text x="365" y="485" class="b" text-anchor="middle">Checks</text>
+<rect class="row" x="260" y="520" width="210" height="48"/>
+<text x="365" y="549" class="b" text-anchor="middle">Merge</text>
+<rect class="row" x="260" y="584" width="210" height="64"/>
+<text x="365" y="613" class="t" text-anchor="middle">Ledger</text>
+<text x="365" y="634" class="s" text-anchor="middle">the one record</text>
+
+<!-- teams -->
+<text x="48" y="304" class="b">Teams plug in</text>
+<path class="in" d="M48 328H176V350H232V374H176V396H48Z"/>
+<text x="112" y="367" text-anchor="middle">Research</text>
+<path class="in" d="M48 412H176V434H232V458H176V480H48Z"/>
+<text x="112" y="451" text-anchor="middle">Software</text>
+<path class="in" d="M48 496H176V518H232V542H176V564H48Z"/>
+<text x="112" y="535" text-anchor="middle">Experiments</text>
+<path class="open" d="M48 580H176V602H232V626H176V648H48Z"/>
+<text x="112" y="619" text-anchor="middle">Your own</text>
+
+<!-- where work happens -->
+<text x="528" y="304" class="b">Doing the work</text>
+<rect class="work" x="528" y="328" width="144" height="112"/>
+<text x="600" y="372" class="t on ond" text-anchor="middle">Agents</text>
+<text x="600" y="396" class="on ond" text-anchor="middle">short runs,</text>
+<text x="600" y="416" class="on ond" text-anchor="middle">own worktrees</text>
+<rect class="in" x="528" y="456" width="144" height="48"/>
+<text x="600" y="485" class="b" text-anchor="middle">Sandbox</text>
+<rect class="in" x="528" y="520" width="144" height="48"/>
+<text x="600" y="549" class="b" text-anchor="middle">Project repos</text>
+<path class="l" d="M481 352L519 352"/>
+<path class="h" d="M528 352L519 347L519 357Z"/>
+<path class="h" d="M472 352L481 357L481 347Z"/>
+<text x="500" y="343" class="s" text-anchor="middle">task</text>
+<text x="500" y="372" class="s" text-anchor="middle">result</text>
+<text x="500" y="407" class="s" text-anchor="middle">calls</text>
+<path class="l" d="M481 416L519 416"/>
+<path class="h" d="M528 416L519 411L519 421Z"/>
+<path class="h" d="M472 416L481 421L481 411Z"/>
+<path class="l" d="M481 480L519 480"/>
+<path class="h" d="M528 480L519 475L519 485Z"/>
+<path class="h" d="M472 480L481 485L481 475Z"/>
+<path class="l" d="M472 544L519 544"/>
+<path class="h" d="M528 544L519 539L519 549Z"/>
+
+<!-- outside the machine -->
+<text x="744" y="304" class="b">Outside</text>
+<rect class="in" x="744" y="328" width="132" height="48" rx="24"/>
+<text x="810" y="357" text-anchor="middle">Claude model</text>
+<path class="l" d="M681 352L735 352"/>
+<path class="h" d="M744 352L735 347L735 357Z"/>
+<path class="h" d="M672 352L681 357L681 347Z"/>
+<rect class="in" x="744" y="392" width="132" height="48" rx="24"/>
+<text x="810" y="413" text-anchor="middle">Web</text>
+<text x="810" y="430" class="s" text-anchor="middle">research only</text>
+<path class="l" d="M681 416L735 416"/>
+<path class="h" d="M744 416L735 411L735 421Z"/>
+<path class="h" d="M672 416L681 421L681 411Z"/>
+<rect class="open" x="744" y="592" width="132" height="48" rx="24"/>
+<text x="810" y="613" text-anchor="middle">Trace export</text>
+<text x="810" y="630" class="s" text-anchor="middle">optional</text>
+<path class="open" d="M472 616L735 616"/>
+<path class="h" d="M744 616L735 611L735 621Z"/>
+</svg>
