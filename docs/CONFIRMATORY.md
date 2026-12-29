@@ -1,50 +1,61 @@
 # Confirmatory studies
 
-A confirmatory study tests a question that was fixed before the data was seen. The owner signs the plan, and the runner releases the held-out part of the data only for the signed script. The keys and the setup are in [Operations](OPERATIONS.md#owner-steps). This page says how the rules work, and what they do not cover.
+A confirmatory study tests a question that was fixed before the data was seen. You sign the plan with a key, and the runner releases the held-back part of the data only for the signed script. **No such study is finished yet.**
 
 ## The hold
 
-A new factory refuses every task of a confirmatory project, and never releases a confirmation part, until you lift the hold:
+A new factory refuses every task of a confirmatory project, and never releases held-back data, until you lift the hold in your own terminal:
 
 ```
 factory lift-hold --reason "<why>"
 ```
 
-Run it in your own terminal. It asks you to type `lift confirmatory hold`. It is refused from the control plane, an agent run and a Claude session. The decision is recorded with the code version. Exploratory projects are not affected.
+It asks you to type `lift confirmatory hold`, and records the decision with the version of the code. It is refused on the web page, in an agent run and in a Claude session.
 
 The hold exists because these gaps are open. Lift it only if you accept them for your study:
 
-- **Web pages.** Agents that check sources can open web pages, and a page may print results of the held-out persons. Download addresses of the data hosts are blocked, other pages are not.
-- **PDF documents.** The text of a PDF is checked by rules for printed data before an agent sees it. A page the rules miss gets through.
-- **The list of signers.** A list in your home folder is enough to open the signature gates. Only the release of the confirmation part needs the root-owned one (owner step O2).
+- **Web pages.** A page that an agent opens to check a source may print results of the held-back persons. Download addresses of the data hosts are blocked, other pages are not.
+- **PDF documents.** Rules look for printed data in the text of a PDF before an agent sees it. A page that the rules miss gets through.
+- **The list of signers.** A list in your home folder is enough to open the signature gates. Only the release of the held-back data needs the one that belongs to root (step 2 below).
 - **The Claude Code version.** The check compares the start of the version text, and `FACTORY_ALLOW_VERSION` turns it off for an agent run. The run record shows that.
-- **The control plane** passes all `FACTORY_` variables of its own environment on to the command it starts.
+- **The web page** passes all `FACTORY_` variables of its own environment on to the command that it starts.
 - **Instructions hidden in data or web pages.** Only the prompts tell agents to treat such text as data. The guard still limits what an agent can read and write.
-- **The ledger** has no protection against changes by a program that runs as your user.
+- **The same data under another number.** The lock on held-back data knows the host and the record number. The same data under another record is not noticed.
+- **A program with your user rights** can change the ledger and read the held-back data ([known limits](OPERATIONS.md#known-limits)). No confirmatory study should be released before step 7 below is done.
+
+## Set it up
+
+Without these steps the gates of a real confirmatory project do not open. `factory keysetup` prints the commands for the first three. Messages of the program call the steps O1 to O7.
+
+1. **Make a key.** With a hardware key: `ssh-keygen -t ed25519-sk -O verify-required -C factory-owner -f ~/.ssh/factory_owner`. Without one: the same with `-t ed25519` and without `-O verify-required`, and a strong passphrase. Never add it with `ssh-add`.
+2. **Make a list of signers that belongs to root:** `/etc/factory/allowed_signers` with your public key, mode 0644.
+3. **Name the key** in `~/.config/factory/owner.conf`: `key = ~/.ssh/factory_owner`.
+4. **No sudo without a password:** `sudo -n true` must fail.
+5. **Publish the fingerprint** of the key outside this machine.
+6. **For each study, get a time stamp from outside** (OpenTimestamps or OSF) for the hash of the signed plan. Give its reference in the note when you sign the release.
+7. **Put the held-back data out of reach** of your normal user, with a separate Unix user or encryption. The factory does not do this for you.
+
+`factory spawn <lab> <card> --mode confirmatory` starts a study from a card, in your own terminal.
 
 ## How it works
 
-- **Signatures.** `factory sign` signs one canonical JSON line plus a newline with your key. A gate counts only a statement that verifies. In test mode the tests make a throwaway key for each run, and rows signed with it are refused outside test mode. A ledger can be marked for tests only while it has no project and no owner verdict.
-- **What the stage 3 statement binds.** The plan, the scripts, the lock, the data hashes, the simulation record and your compute budget (`sandbox_seconds`).
-- **Who may change a signed script.** `analysis_script` is refused at confirmatory stage 5, so you commit the change to `main` yourself. A critic task with input `{"amendment": true}` sees only the diff and the error class and sets `change_class`. Then you sign the amendment. No amendment is signed before the primary attempt.
-- **Frozen files.** The check after a run compares only the files the run changed, because your amendment commit comes before its signature.
-- **Reads by the lab.** Nothing can tell whether a read showed an outcome of the full sample. So any read of the card's data by the lab or its projects, including a search over the whole tree, makes the stage 0 gate ask for a note in the stage 0 statement.
-- **Python version.** Simulation and confirmation runs need exactly Python 3.14.8, the version `factory env` builds with.
-- **Simulation.** A failed `simulate` goes back to `analysis_script` as a fix round, before any data is used.
-- **Holdout lock.** A `fetch` or `fetch_docs` of a record under a holdout lock is refused. The guard blocks reads of hard-linked files.
-- **A failed primary run.** The main result is then the first passing secondary run, and later amendments do not move it. The limits line says that the numbers come from an amended script written after reading the failed output. With any `plan_change` the claims are labelled an exploratory deviation.
-- **Release record.** The stage 11 `after` task writes `report/release.md`: the stage 10 statement, split seeds, ratio, unit column, table hashes, the external timestamp reference from the stage 10 note and a check list. If the stage 10 statement no longer holds, the task fails and the `11-after` gate stays closed.
-- **What the report shows early.** The report appendix prints every signed statement, and the stage 3 statement carries the hashes of the confirmation tables. So the hashes are in the report from stage 8. The seed comes out only after stage 10.
-- **Mode.** A card that says confirmatory makes its project confirmatory, whatever the project row says. This rule applies to projects, not to labs.
+You sign three times with `factory sign`: the question, the plan and the release. A gate counts only a signature that can be verified. Messages of the program call these the statements of stage 0, 3 and 10.
 
-The tests are in `tests/test_phase6.py`. They use a local data fixture and no network.
+1. **The question.** Nothing can tell whether somebody who read the data saw a result in it. So if the lab or its projects read any data of the card before, you must write a note about it in your statement.
+2. **The plan.** Your signature covers the plan, the scripts, the list of packages, the hashes of the data, the record of the simulation and the time budget. The simulation runs before any data is used, and a failed one goes back to the author of the script. While a study holds the lock on a data record, the factory fetches that record for nobody else.
+3. **The run.** The held-back data is opened once, for the signed script. No agent sees it. The simulation and this run need exactly Python 3.14.8, which `factory env` installs.
+4. **The release.** The factory writes `report/release.md` with your statement, the way the data was split, its hashes, the time stamp and a check list. If your statement no longer holds, the project does not end.
+
+The hashes of the held-back data are in the report from the writing stage on, and the number that started the random split only after the release.
+
+**When the signed script fails,** an agent cannot change it. After the first try you commit the change yourself. A critic sees only the difference and the kind of error and says what kind of change it is. Then you sign the amendment. The main result is then the first later run that passes, and the report says that its script was changed after the failed output was read. If the plan was changed too, the claims are labelled as an exploratory deviation.
+
+A card that says confirmatory makes its project confirmatory, whatever else is set.
 
 ## Known limits
 
-The threat model is in [Operations](OPERATIONS.md#known-limits).
-
-- The simulation catches honest mistakes only. Each simulated `analyse` call runs in its own sandbox laid out like the real run, and the runner counts the decisions outside. But a generator and analyser that collude through the data, or a script that acts differently on the real data, are caught only by the critic and by you reading the code.
-- A fake traceback lets a script on the confirmation part choose one builtin exception name (about 6 bits, once per held run).
-- The `test_ledger` marker in `meta` is a mistake guard only. A program with your user rights can insert it with sqlite.
-- A crash or kill after the confirmation part was mounted turns the primary into a failed run with no class.
-- Every confirmatory owner-gate check hashes the stored data parts again, which is slow for large datasets.
+- The simulation catches honest mistakes only. A script that acts differently on the real data, or a generator and an analysis that work together through the data, are found only by the critic and by you reading the code.
+- A script on the held-back data can tell a little through the kind of error with which it ends, about 6 bits for each run.
+- The mark that a ledger is for tests guards against mistakes only. A program with your user rights can set it.
+- A crash after the held-back data was opened counts as a failed main run without a kind of error.
+- Each gate with a signature calculates the hashes of the data again, which is slow for large data.

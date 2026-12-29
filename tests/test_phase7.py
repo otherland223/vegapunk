@@ -1,4 +1,4 @@
-"""Daily oversight (docs/OVERSIGHT.md): `factory oversee` with its lock and steps,
+"""Daily oversight (docs/OPERATIONS.md): `factory oversee` with its lock and steps,
 backup pruning, the unit files, the reversal check at line-synthesis ingest, the re-verify sweep, forecast
 resolution and scoring, the digest additions, and the lab head's owner question.
 The oversee runs use their own temp state in a subprocess. A fake clock moves time.time for the re-verify sweep.

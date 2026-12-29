@@ -1,63 +1,51 @@
 # Safety of long runs
 
-How a run survives a busy ledger, a full disk and a restart. The tests are in `tests/test_hardening.py` and in `tests/test_checkpoints.py` (tests 9 to 13).
+How work survives a restart, a full disk and a busy ledger, and what a backup holds. The tests are in `tests/test_hardening.py` and `tests/test_checkpoints.py`.
 
-## What protects a run
+## Checkpoints
 
-| Protection | Code | Test |
-|---|---|---|
-| Heartbeat retry on a busy ledger | `runner.heartbeat`, `_supervise` | `test_heartbeat_survives_a_lock_held_90_s`, `test_heartbeat_gives_up_before_the_lease_runs_out_and_a_waiting_worker_reaps` |
-| Reproduce on disk, resumed, with a timeout from the recorded run time | `analysis.reproduce`, `repro_timeout`, `ckpt_seconds` | `test_9_reproduce_killed_after_one_unit_resumes_with_the_same_numbers`, `test_13_a_finished_reproduction_never_leaves_units_and_the_folder_follows_the_environment`, the confirm reproduce with Ctrl-C in `test_phase6` |
-| Unit names unique across the processes of one run | `factoryplot._claim`, `FACTORY_CKPT_RUN` in `analysis.run` | `test_10_unit_names_are_unique_across_processes_of_one_run` |
-| 16 GB total cap over all checkpoint folders | `analysis.cap_ckpt`, called by `runner.reap` | `test_11_total_cap_deletes_the_oldest_folder_not_in_use` |
-| Disk floor of 25 GB before a task that writes large files | `runner.DISK_FLOOR`, `disk_low`, `disk_point`, `lease_next` | `test_disk_floor_holds_sandbox_and_fetch_tasks_with_one_owner_point`, `test_disk_floor_override_only_lowers_the_floor_for_a_test_state` |
-| Backup while tasks run, with `results` and `signatures` | `backup.backup`, `backup.restore`, `oversight.backup_step` | `test_12_backup_keeps_results_and_signatures_and_a_restore_reproduces`, `test_backup_runs_while_another_connection_writes`, `test_backup_skips_vanished_and_transient_files`, `test_low_disk_backup_leaves_out_the_data_store_and_keeps_a_full_one`, `test_restore_keeps_what_the_backup_lacks_and_clears_old_pids` |
-| `fetch_docs` skips dropped cards | `pack.dropped_cards`, `build_prompt`, `task_refusal` | `test_fetch_docs_skips_dropped_cards` |
+A long analysis script of the research team can save finished parts and go on after a restart. The script calls `factoryplot.unit(name, compute)`: the part `name` is calculated once, saved, and read back the next time.
 
-## Disk floor
+- **When it goes on.** Only when the script, its inputs, its packages and its time budget are the same as before. After any change it starts from the beginning.
+- **When the saved parts are deleted.** After a success, after a timeout, and 14 days after the last run. After a timeout they go because an unchanged script must not get a new time budget on top of old work.
+- **How often.** A task may go on after 20 restarts. After that, each further one counts as a failed try.
+- **How much.** 4 GB for one script and 16 GB for all together. A script that goes over its 4 GB is stopped, and the run fails. The size is measured every 2 seconds, so a script can write more for a moment. When all together are too large, the oldest folder that no open task needs is deleted.
+- **Agents cannot read them.** The guard refuses it.
 
-- **The value.** `runner.DISK_FLOOR` is 25 GB. `FACTORY_DISK_FLOOR` (bytes) may raise it. It may lower it only when the state is not the default `~/.local/share/factory`, so a value left in your shell never turns the floor off for the live factory. A value that is not a whole number stops `factory work` at its start. Each `work` call writes the floor in force in a `work_started` event, and `work_parallel` writes it in `worker_started`. `tests/run_suite.sh` sets 0, because the tests write little. A single test module on a disk with less free space needs `FACTORY_DISK_FLOOR=0` too.
-- **Which tasks it holds.** The tasks that write large files: `run_script`, `run_rederive`, `simulate`, `fetch`, `fetch_docs` and `split`. Other tasks are leased as before. The floor is checked when a task is leased. A task that runs already is not stopped.
-- **The owner point.** The floor raises a non-blocking point (`action: disk_floor`) on the project of the first task it holds. Only one is open at a time. After you answer it, the next lease below the floor raises a new one.
+**Signed runs have no checkpoints.** A run on the held-back data of a [confirmatory study](CONFIRMATORY.md) keeps nothing between runs, because a folder with parts of that data would need its own proof that nobody can read it. So a long signed run does not survive a restart. An agent run has no checkpoints either and starts again.
 
-## Checkpoint folders
+Writes outside `/out` and `/ckpt` are refused or lost when the script ends.
 
-- **The total cap** is applied in `reap`, which runs at the start of every `factory work` and every 15 s while `work --wait` waits. It is not applied while a sandbox runs. The cap of 4 GB per folder applies during a run. Reproduce folders do not count toward the 16 GB. They are deleted after 14 days, like checkpoint folders.
-- **What the cap never deletes.** A folder stays while any task of its project is running, held (hold, quarantine) or waiting (queued, ready), whatever its type, and while the tasks its run ids name are in such a state. After a failed check the fix round is queued while the sandbox task is `failed`, and the same key may run again, so the folder of a long run must stay. When everything over the cap is protected, a `ckpt_cap` event with `over: true` is written.
-- **Unit name markers.** Each sandbox run with `/ckpt` gets a random `FACTORY_CKPT_RUN`, which every process of the run inherits. `factoryplot.unit` creates `/ckpt/.units/<run>/<name>` with `O_CREAT | O_EXCL`, so a second process of the same run that uses the name fails with "unit name used twice in one run". Before each run of a key the markers of earlier runs are deleted, together with half-written units, because markers count 4 KB each toward the folder's cap. A resume may use the names of the killed run again and reads their stored units. A fresh key starts with an empty folder. Without `/ckpt` (confirmatory runs, outside the factory) the check stays per process. The marker folder does not count as a unit in `ckpt_files_at_start`.
-- **The key covers `factoryplot.py`.** When that file changes, the key changes, and older checkpoint folders are not resumed.
-- **Wall seconds.** `ckpt_dir` lists each run in the folder's meta file, and `analysis.run` writes the run's wall seconds there every 10 s and at the end. A killed run counts up to about 10 s less than it ran. The meta file is written to a temporary file, synced and renamed. A meta file that does not parse (a power cut) is rebuilt with an empty run list, and the units stay. The result record has the sum as `ckpt_seconds`. An older result without it counts its own `seconds`.
+## Restart and crash
 
-## Reproduce
+When a worker dies, the next pass of the factory finds its task and puts it back into the queue. After a reboot it stops no process by its old number, because that number may belong to another program now.
 
-- **When the folder stays.** Its key is a hash of the project, the result run, the lock sha, the Python version and the input hashes now, so units from another environment are never read back. It is deleted after every run that finished (exit 0, match or not), after a timeout and after going over the cap, so a later call never replays old units or gets a fresh budget on top of them. It stays only after a kill or a failed run, so the next call resumes. A result with no numbers counts as matched.
-- **Confirm runs** get no `/ckpt`. A leftover folder is deleted before the call, and the folder is deleted after it, also after Ctrl-C or an exception. `results/repro` is on the agent deny list.
-- **The script** comes from `RESULTS_ROOT/<run>` when that folder exists, else from the path in the record. A restore into another state folder keeps the record's old absolute path, so the path alone is not enough. The script hash is checked in both cases.
+A worker renews its hold on a task every 60 seconds. When the ledger is busy, it tries again until shortly before the hold ends. Then it stops the agent, and the task is run again. Other writes to the ledger wait up to 30 seconds and are not tried again.
 
-## Heartbeat on a busy ledger
+## Full disk
 
-Each attempt blocks for the connection's busy timeout (30 s), and that time counts against the margin of 30 s before the lease ends. The wait between attempts is 1, 2, 4 up to 30 s. Any `OperationalError` is retried, and its text is kept, so a full disk is not reported as "busy". A retry that succeeds writes a `heartbeat_busy` event.
+Tasks that write large files wait while less than 25 GB are free, and you get one question about it. Other tasks go on, and a task that runs already is not stopped. Each team names these tasks in `HEAVY_TASKS`.
 
-When the heartbeat gives up, it kills the child process group, writes the text to `runs/<run>/lease_lost.txt` and, if the ledger allows it, a `lease_lost` event. The run row stays open. The reaper then ends it with its own reason, so a resumable task counts toward `RESUME_LIMIT`, and copies the text into its `reaped` event. A `work --wait` worker reaps every 15 s while it waits, and also waits while its own task is still `running`, so a pilot worker requeues and reruns the task itself. If the ledger is locked while it waits, it tries again after 15 s. Without `--wait` the error is raised.
+`FACTORY_DISK_FLOOR` (in bytes) raises the 25 GB. It lowers them only for a state folder that is not the default one, for example in a test.
 
-Other ledger writes of the run path are not retried. They wait the busy timeout of 30 s.
+## Repeat a calculation
+
+`factory reproduce <project>` runs the stored scripts again on the same data and compares each number. Whole numbers must be equal, others may differ by a relative 1e-9. Numbers marked as measurements, such as a run time, are shown and not compared. If the packages, Python or the data have changed, it says so and compares nothing. A repeat that was killed goes on where it stopped, except for a signed run.
+
+This is stricter than the check of the [second calculation](../factory/packs/research/README.md#what-makes-it-special), which another agent writes. There the tolerance of the plan counts, and without one a relative 1e-6.
 
 ## Backup and restore
 
-- **Order.** The ledger is copied first, in one step (`pages=-1`). In WAL mode that is a read snapshot: it blocks no writer, and a write by another connection does not restart it. A copy in steps restarts on every such write and may never end on a busy ledger. The files are copied after it with no lock held. A file that vanishes during the copy is skipped, and git lock files (`*.lock`) and temporary objects (`tmp_obj_*`) are never copied.
-- **Commits newer than the ledger copy.** A repo may hold one. If its run was running in the ledger copy, the reaper holds that task after a restore. A run that started and merged during the copy is in the repo but not in the ledger copy, and nothing checks for it.
-- **Low disk.** The disk counts as low when free space is below twice the size of the newest backup that holds the data store. A low backup leaves out only the data store copy, and `backup.json` names it. `prune` keeps the newest 7 and always the newest full backup.
-- **Restore** replaces a kept folder only when the backup has it, so an old backup without `results` or `signatures` leaves the live ones in place. It keeps the live data store when the backup has none, and refuses such a backup when the state has no data store. In the restored ledger the process ids of running tasks are cleared, so the reaper signals no process of this boot. A backup without `backup.json` is taken as full. When `results` is replaced, the state's checkpoint, reproduce and temporary folders go too.
+A [backup](OPERATIONS.md#backups) holds the ledger, the project repositories, the runs, the results, the signatures, the data and the list of GPU approvals that were used. It leaves out checkpoints and temporary folders. The ledger is copied first and in one step, so running tasks are not held up.
 
-## Dropped cards
-
-Cards have no status of their own. A card counts as dropped when a project of the same lab made from it has the status `dropped`. The same rule applies to the holdout-lock check of `fetch_docs` in `task_refusal`.
+- **On a nearly full disk** the data is left out. The disk counts as nearly full when less than twice the size of the newest full backup is free. The newest full backup is never deleted.
+- **A restore** needs `factory stop` first and no running task. It replaces only what the backup holds, so results or data that the backup lacks stay in place. It is refused when it would forget a run on held-back data, unless you pass `--past-confirm-mount` in your own terminal.
 
 ## Known gaps
 
+- A run that started and was merged while a backup was made is in the repository and not in the ledger of that backup. Nothing checks for it.
+- A repository is copied file by file, so a copy during a git write may be broken.
 - Two `factory reproduce` calls on one project at once share a folder.
-- A repo is copied file by file, so a copy during a git write may be broken.
-- A merge during a backup copy is not noticed.
-- The total cap has no lock, and no disk is reserved for a running sandbox task.
-- Only the heartbeat retries ledger writes.
-- Some temporary paths of the factory are under /tmp.
+- The limit of 16 GB is not checked while a script runs, and no disk space is reserved for a running script.
+- Deleted files that are still open do not count toward the 4 GB. A real limit would need root.
+- Some temporary folders of the factory are under `/tmp`.

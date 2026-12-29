@@ -2,7 +2,7 @@
 
 The core is the program in [`factory/core/`](../factory/core). It starts AI agents, limits what they can touch, checks what they return, and records it. It does not know what a study or a program is. A **team** tells it which tasks exist and what counts as good ([how teams are defined](TEAMS.md)).
 
-This page follows one task from the queue to the ledger. Then it describes each part of the core, and what the core asks from a team. The whole system in one picture is in [Architecture](ARCHITECTURE.md). Questions to the owner have [their own page](HIPS.md).
+This page follows one task from the queue to the ledger. Then it describes each part of the core, and what the core asks from a team. The whole system in one picture is in [How it works](HOW-IT-WORKS.md). Questions to the owner have [their own page](HIPS.md).
 
 All output on this page comes from real runs of this code with a stand-in for Claude Code, [`tests/fake_claude`](../tests/fake_claude/claude). The stand-in costs nothing, so the prices are not real ones. Long values are cut with `...`.
 
@@ -143,7 +143,7 @@ We killed a worker in the middle of a run. This is what the ledger said after `r
 {"id": 4, "status": "queued", "infra_retries": 1}
 ```
 
-Long analysis scripts can go on where they stopped ([checkpoints](CHECKPOINTS.md)). An agent run starts again from the beginning.
+Long analysis scripts can go on where they stopped ([checkpoints](HARDENING.md#checkpoints)). An agent run starts again from the beginning.
 
 ## The parts
 
@@ -248,7 +248,7 @@ OSError: [Errno 101] Network is unreachable
 
 **Does:** `factory digest` writes a report: what waits for you, the state of all projects, runs and costs, and a random sample of decisions that others made. `factory supervise` cleans up after dead workers, starts the pilot when work can run, and sends you a message about open questions.
 
-**Does not:** answer or close a question. The timer for the supervisor comes with the software factory only. The research factory has a [daily timer](OVERSIGHT.md) that makes a backup, an audit and the digest.
+**Does not:** answer or close a question. The timer for the supervisor comes with the software factory only. The research factory has a [daily timer](OPERATIONS.md#daily-oversight) that makes a backup, an audit and the digest.
 
 **Code:** [`digest.py`](../factory/core/digest.py), [`supervisor.py`](../factory/core/supervisor.py), [`oversight.py`](../factory/core/oversight.py).
 
@@ -266,7 +266,7 @@ OSError: [Errno 101] Network is unreachable
 
 **Does not:** limit anything until you set it. The daily limit does not stop a run that has started, so the sum can go over it.
 
-**Code:** `spent_today` and `work` in [`runner.py`](../factory/core/runner.py). [How to set limits](OPERATIONS.md#cost-limits).
+**Code:** `spent_today` and `work` in [`runner.py`](../factory/core/runner.py). [How to set limits](COSTS.md#cost-limits).
 
 **Example:** with a limit of 0.01 USD, a worker started nothing and wrote this event: `{"spent": 1.04, "cap": 0.01}`.
 

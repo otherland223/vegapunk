@@ -1,4 +1,4 @@
-"""Selfcheck, the pilot unit, owner minutes, the facts OPERATIONS.md must name.
+"""Selfcheck, the pilot unit, owner minutes, the facts the pages for operators must name.
 
 Selfcheck is tested check by check against files in a temp folder and a temp ledger. The suite step is tested
 with a stub command, never with the real suite. Nothing here reads the live state or a real planning repo.
@@ -703,10 +703,13 @@ class OwnerMinutes(unittest.TestCase):
 
 class OperationsPage(unittest.TestCase):
     def test_the_page_names_the_commands_and_limits(self):
-        text = (ROOT / "docs" / "OPERATIONS.md").read_text()
-        for word in ("factory selfcheck", "loginctl enable-linger", "factory-pilot.service", "accepted-findings.json", "DISABLE_AUTOUPDATER",
-                     "FACTORY_DAILY_USD", "25 GB", "4 GB", "--minutes", "threat model", "does not hold against a same-user shell"):
-            self.assertIn(word, text)
+        for page, words in {"OPERATIONS": ("factory selfcheck", "factory-pilot.service", "accepted-findings.json", "25 GB", "4 GB", "--minutes",
+                                           "threat model", "does not hold against a same-user shell", "A copy to another disk is your job"),
+                            "INSTALL": ("loginctl enable-linger", "DISABLE_AUTOUPDATER", "factory freeze-claude"),
+                            "COSTS": ("FACTORY_DAILY_USD", "No limit is on until you set it")}.items():
+            text = (ROOT / "docs" / f"{page}.md").read_text()
+            for word in words:
+                self.assertIn(word, text, page)
 
 
 if __name__ == "__main__":

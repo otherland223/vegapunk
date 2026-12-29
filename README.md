@@ -106,7 +106,7 @@ For the included teams, tests compare the description with the code. [Make your 
 
 It pushes and publishes nothing. But its agents use Claude Code, so what they read goes to Anthropic, and research agents search the web.
 
-[The core in detail](docs/CORE.md) follows one task from the queue to the ledger. [Architecture](docs/ARCHITECTURE.md) explains the picture. A few research parts still live in the core folder, and [this list](docs/CORE.md#where-the-line-is-not-clean-yet) names them.
+[The core in detail](docs/CORE.md) follows one task from the queue to the ledger. [How it works](docs/HOW-IT-WORKS.md) explains the picture. A few research parts still live in the core folder, and [this list](docs/CORE.md#where-the-line-is-not-clean-yet) names them.
 
 ## When you are asked
 
@@ -145,15 +145,15 @@ A core with plug-in teams is not new (Gas City has it), and neither are agents f
 ## Install
 
 > [!IMPORTANT]
-> This is an early version for one owner on one Linux machine, not a product. Expect changes in commands and files. Real runs use your Claude account. **There is no spending limit until you [set one](docs/OPERATIONS.md#cost-limits).**
+> This is an early version for one owner on one Linux machine, not a product. Expect changes in commands and files. Real runs use your Claude account. **There is no spending limit until you [set one](docs/COSTS.md#cost-limits).**
 
 It needs Linux with systemd, Python, Node, bubblewrap and Claude Code. [Install it step by step](docs/INSTALL.md), then [start your first software lab](docs/INSTALL.md#first-steps-with-a-software-lab).
 
 ## Docs
 
-**Start here:** [How it works](docs/HOW-IT-WORKS.md) · [Architecture](docs/ARCHITECTURE.md) · [The core](docs/CORE.md) · [Teams](docs/TEAMS.md) · [Human interaction points](docs/HIPS.md) · [Install](docs/INSTALL.md) · [The web page](cp/README.md) · [Comparison](docs/COMPARISON.md)
+**Start here:** [How it works](docs/HOW-IT-WORKS.md) · [The core](docs/CORE.md) · [Teams](docs/TEAMS.md) · [Human interaction points](docs/HIPS.md) · [Install](docs/INSTALL.md) · [The web page](cp/README.md) · [Comparison](docs/COMPARISON.md)
 
-**Reference:** [Rented GPU and hosting](docs/RENTED-GPU.md) · [Running the research factory](docs/OPERATIONS.md) · [Software factory](docs/SOFTWARE.md) · [Confirmatory studies](docs/CONFIRMATORY.md) · [Safety of long runs](docs/HARDENING.md) · [Checkpoints](docs/CHECKPOINTS.md) · [Daily oversight](docs/OVERSIGHT.md) · [Views](cp/views/README.md) · [Development](docs/DEVELOPMENT.md) · [Requirements](https://otherland223.github.io/vegapunk/requirements/) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
+**Reference:** [Costs](docs/COSTS.md) · [Rented GPU](docs/RENTED-GPU.md) · [Running the research factory](docs/OPERATIONS.md) · [Software factory](docs/SOFTWARE.md) · [Confirmatory studies](docs/CONFIRMATORY.md) · [Safety of long runs](docs/HARDENING.md) · [Views](cp/views/README.md) · [Development](docs/DEVELOPMENT.md) · [Requirements](https://otherland223.github.io/vegapunk/requirements/) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## How it was made
 
