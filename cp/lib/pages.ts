@@ -297,7 +297,7 @@ export class Pages {
   // ---------- all studies ----------
   studyList(by: "state" | "lab", vs = this.views()): string { const rs = this.rows(vs); return this.listed(vs, rs, this.front(vs, rs), by); }
   listed(vs: View[], rs: Row[], d: Front, by: "state" | "lab"): string {   // a project with several teams stands first, with its jobs below it
-    const ps = this.several(), ids = new Set(ps.flatMap(S.jobsOf)), top = S.group(ps, this.look(vs), (p) => studyRows(p.turns.flatMap((t) => rs.filter((r) => t.jobs.some((j) => j.id === r.id)).map((r) => ({ ...r, title: `${S.teamWord(t.team)}${t.round > 1 ? `, round ${t.round}` : ""}${r.verdict ? `: ${r.verdict}` : ""}` }))), rs, d)), rest = rs.filter((r) => !ids.has(r.id)); const labs = blocksOf(vs); return top + (top && !rest.length ? "" : studies(rest, d, by, (r) => (labs.some((l) => l.name === r.lab) ? { tone: tone(labs, r.lab), href: this.labByName(r.lab) } : null)));
+    const labs = blocksOf(vs), plate = (r: Row) => (labs.some((l) => l.name === r.lab) ? { tone: tone(labs, r.lab), href: this.labByName(r.lab) } : null), ps = this.several(), ids = new Set(ps.flatMap(S.jobsOf)), top = S.group(ps, this.look(vs), (p) => studyRows(p.turns.flatMap((t) => rs.filter((r) => t.jobs.some((j) => j.id === r.id)).map((r) => ({ ...r, title: `${S.teamWord(t.team)}${t.round > 1 ? `, round ${t.round}` : ""}${r.verdict ? `: ${r.verdict}` : ""}` }))), rs, d, plate)), rest = rs.filter((r) => !ids.has(r.id)); return top + (top && !rest.length ? "" : studies(rest, d, by, plate));
   }
   studies(view = "", study = ""): string {
     const vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs);
