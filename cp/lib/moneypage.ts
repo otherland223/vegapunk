@@ -38,7 +38,7 @@ function svg(f: Flow, slim: boolean): string {
   });
   fates.forEach((x, j) => { const box = b.boxes[j]; bars.push(`<rect class="all" x="${X[2]}" y="${n(yb + box.y)}" width="${bar}" height="${n(box.h)}"/>`); texts.push(slim ? label(X[2] - 6, yb + box.mid, x.brief, f.cents[x.key], 90, true) : label(X[2] + bar + 14, yb + box.mid, x.name, f.cents[x.key], 240)); });
   const say = `<text x="0" y="${n(slim ? 18 : y0 - 20)}" font-size="${size + 1}"><tspan class="b">All money, ${esc(dollars(f.sum / 100))}</tspan></text>`;
-  return `<svg class="${slim ? "slim" : "wide1"}" viewBox="0 0 ${W} ${n(top + H + 6)}" role="img" aria-label="The money from left to right: from the whole to ${plural(f.rows.length, "part")}, and from there to what became of it. The table below has the same numbers.">${bands.join("")}${bars.join("")}${texts.join("")}${say}</svg>`;
+  return `<svg class="${slim ? "slim" : "wide1"}" viewBox="0 0 ${W} ${n(top + H + 6)}" role="group" aria-label="The money from left to right: from the whole to ${plural(f.rows.length, "part")}, and from there to what became of it. The table below has the same numbers.">${bands.join("")}${bars.join("")}${texts.join("")}${say}</svg>`;
 }
 // The picture with its table. The table is the picture for a screen reader and for the exact amounts.
 export function picture(f: Flow, what: string, shut = ""): string {

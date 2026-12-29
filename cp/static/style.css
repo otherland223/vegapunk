@@ -60,7 +60,7 @@ h2 a,h3 a{text-decoration:none}
 h2 a:hover,h3 a:hover{text-decoration:underline;text-decoration-thickness:.06em}
 .k{color:var(--grey)}.k b{color:var(--ink)}
 .k.need b{color:var(--need)}.k.run b{color:var(--run)}
-.crumb{color:var(--grey);margin-top:2.25rem}.crumb a{text-decoration:none}.crumb a:hover{text-decoration:underline}
+.crumb{color:var(--grey);margin-top:2.25rem}.crumb a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 .top,.sid{display:flex;justify-content:space-between;align-items:flex-start;gap:2.5rem;padding:2rem 0 2.5rem}
 .top p,.sid h1+p,.sid p+p{color:var(--grey);margin-top:.7rem;max-width:60ch}
 .sid h1{margin-top:.6rem}
