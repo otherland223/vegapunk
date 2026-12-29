@@ -6,7 +6,8 @@ export const rect = (x: number, y: number, w: number, h: number, c: string, more
 export const path = (d: string, c: string) => `<path d="${d}" class="${c}"/>`;
 export const hatching = (id: string) => `<defs><pattern id="${id}hatch" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-1 8L8 -1M-1 1L1 -1M6 8L8 6" class="hatch"/></pattern></defs>`;
 export const kind = (x: Study) => ({ wait: "need", run: "run", rest: "", done: "done", ended: "over" })[x.state];
-const ASKS = { decision: "Asks you", fault: "Fault", signature: "Signature", start: "Start?" };
+// what stands on something that waits for you: the one place for these words, also for the pages (cp/lib)
+export const ASKS = { decision: "Asks you", fault: "Failed, needs you", signature: "Needs your signature", start: "Start?" };
 export const stateWord = (x: Study) => (x.state === "wait" ? ASKS[x.question?.kind || "decision"] : x.state === "run" ? "Working" : x.state === "done" ? x.answer || "Done" : x.state === "ended" ? (x.after ? "Replaced" : "Ended early") : "Idle");
 export const costWord = (x: Study) => (x.cost === null ? "$?" : money(x.cost).replace("under $1", "<$1"));
 export const open = (x: Study) => x.state === "wait" || x.state === "run";

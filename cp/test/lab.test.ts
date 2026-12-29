@@ -93,7 +93,7 @@ test("arrows start at every stage that sends work back, and no stage is open unt
 test("the page Teams: every installed team with its labs, a team with a problem, and an empty place", () => {
   const x = setup(); x.project("w1", "0-draft"); const h = new Pages([x.model(wire(TEAM(), { name: "broken", problem: EVIL }))]).teams(), t = text(h);
   assert.ok(!h.includes("<img") && h.includes('href="/lab/words"') && h.includes("docs/TEAMS.md")); for (const w of ["Translation team", "2 stages", "Broken team", "Its folder has a problem", "Your team", "runs it"]) assert.ok(t.includes(w), w);
-  const none = text(new Pages([setup().model([])]).teams()); assert.match(none, /did not say which teams are installed/); assert.match(none, /Software team/); assert.match(none, /Four risk levels .*Level 4 of 4/);
+  const none = text(new Pages([setup().model([])]).teams()); assert.match(none, /did not say which teams are installed/); assert.match(none, /Software team/); assert.match(none, /Four risk levels .*Risk level 4 of 4/);
 });
 
 // ---------- software: its questions and its results ----------

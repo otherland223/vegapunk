@@ -1,11 +1,12 @@
 // The way of one project: the name plate of its lab, one room for each stage, and the rounds of a stage as rows. What happened comes from
 // visits() in story.ts, the stages and the roles from planOf() in lab.ts. Nothing is counted here that the ledger does not hold.
 // A room is a link (?stage=), so it works without a script. static/way.js opens the rounds in place and draws the line to the card.
+import { ASKS } from "../views/kit.ts";
 import { check, rounds as asked, type Fact1 } from "./decide.ts";
-import { dollars, dur, esc, longDay, num, plural, stamp } from "./html.ts";
+import { dollars, dur, esc, longDay, num, plural, rounds, stamp } from "./html.ts";
 import type { Plan } from "./lab.ts";
 import type { Kind, Model, Proj } from "./model.ts";
-import { ago, spent } from "./now.ts";
+import { ago, roleWord, spent } from "./now.ts";
 import { lastTests } from "./rows.ts";
 import { sumCost } from "./stats.ts";
 import { cap, fold, full, gist, price, visits, who, type Entry, type Visit } from "./story.ts";
@@ -24,7 +25,7 @@ export function roomsOf(m: Model, p: Proj, plan: Plan, now = Date.now() / 1000):
     const v: Visit | null = !end ? null : vs.length === 1 ? end : { ...end, from: vs[0].from, runs, entries: vs.flatMap((x) => x.entries).sort((a, b) => b.t - a.t), notes: vs.flatMap((x) => x.notes).sort((a, b) => a.created - b.created), same: vs.map((x) => x.same).filter(Boolean).pop() || "" };
     const past = i < (p.state === "done" ? p.passed ?? plan.stops.length : at), here = i === at && p.state !== "done";
     const state: RoomState = here ? ({ you: "wait", run: "work", stop: "ended", pause: "rest", done: "done" } as const)[p.state] : past ? (v ? "done" : "out") : v ? "again" : "later";
-    return { name: s.name, state, v, time, back: v ? v.entries.filter(isBack).length : 0, role: (s.work.find((w) => w.kind === "agent") || s.reviews.find((w) => w.kind === "agent"))?.name || (s.work.length || s.checks.length ? "A program" : "") };
+    return { name: s.name, state, v, time, back: v ? v.entries.filter(isBack).length : 0, role: (s.work.find((w) => w.kind === "agent") || s.reviews.find((w) => w.kind === "agent"))?.name.replace(/^.*$/, roleWord) || (s.work.length || s.checks.length ? "A program" : "") };
   });
 }
 
@@ -85,12 +86,12 @@ export function way(m: Model, p: Proj, rooms: Room[], o: Plate & { since: number
   const one = (r: Room, i: number) => {
     const c = costs[i], since = o.since ? `, ${ago(o.since)}` : "", b = `<b>${esc(r.name)}</b>`;
     if (!r.v && ["later", "out"].includes(r.state)) return `<li class="rm ${r.state}">${b}<span class="f">${r.state === "out" ? "left out" : "not begun"}</span>${r.state === "later" && r.role ? `<span class="t">${esc(r.role)}</span>` : ""}</li>`;
-    const word = r.state === "wait" ? `<strong>${o.fault ? "Fault" : "Waits for you"}${since}</strong>` : r.state === "work" ? `<strong>Working${since}</strong>` : r.state === "rest" ? `<strong>${p.status.startsWith("paused") ? "Paused" : "Rests here"}</strong>` : r.state === "ended" ? "<strong>Ended here</strong>" : `${r.time ? esc(dur(r.time)) : "time not known"}${r.state === "again" ? ", comes again" : ""}`;
+    const word = r.state === "wait" ? `<strong>${o.fault ? ASKS.fault : "Waits for you"}${since}</strong>` : r.state === "work" ? `<strong>Working${since}</strong>` : r.state === "rest" ? `<strong>${p.status.startsWith("paused") ? "Paused" : "Rests here"}</strong>` : r.state === "ended" ? "<strong>Ended here</strong>" : `${r.time ? esc(dur(r.time)) : "time not known"}${r.state === "again" ? ", comes again" : ""}`;
     const inner = `${b}<span class="f">${c?.n ? `<em>${esc(cap(price(c)))}</em> ${plural(c.n, "run")}` : "no run yet"}</span><span class="t">${word}</span>${r.back ? `<span class="r">${rings(r.back, r.state === "wait")}<small>${back(r.back)}</small></span>` : ""}${c?.known ? bar(Math.max(2, c.known * k)) : ""}`;
     return `<li class="rm ${r.state}"${i === cur ? ' aria-current="step"' : ""}>${r.v ? `<a href="${esc(o.href)}?stage=${i + 1}#stage-${i}" data-room="${i}" aria-expanded="${i === o.open}" aria-controls="stage-${i}">${inner}</a>` : `<div>${inner}</div>`}</li>`; };
   const sum = rooms.reduce((a, r) => a + r.back, 0), done = rooms.filter((r) => r.state === "done").length, has = (...s: RoomState[]) => rooms.some((r) => s.includes(r.state)), middle = cur < 0 ? 1 : (rooms.slice(0, cur).reduce((a, r) => a + (r.state === "later" ? 0.76 : 1), 0) + 1) / (rooms.length + 0.6);
-  const facts = [p.state === "done" ? (!rooms[rooms.length - 1].v ? `All runs done, no ${rooms[rooms.length - 1].name.toLowerCase()} yet` : `All ${rooms.length} stages`) : `Stage ${cur + 1} of ${rooms.length}`, cap(spent(p.cost)), `${plural(p.runs, "run")}, ${num(p.failed)} failed`, sum ? back(sum) : "never sent back"];
-  return `<section class="wayp" id="progress" aria-label="The way of the project"><header class="npl ${o.tone}">${signOf(o.kind)}<h2>${o.lab}</h2><p><span class="mini" aria-hidden="true">${rooms.map((r, i) => `<i class="${r.state === "done" ? "d" : r.state === "out" ? "o" : i === cur ? "c" : ""}"></i>`).join("")}</span>${facts.map((x) => `<span>${esc(x)}</span>`).join("")}</p></header>
+  const facts = [p.state === "done" ? (!rooms[rooms.length - 1].v ? `All runs done, no ${rooms[rooms.length - 1].name.toLowerCase()} yet` : `All ${rooms.length} stages`) : `Stage ${cur + 1} of ${rooms.length}`, cap(spent(p.cost)), `${plural(p.runs, "run")}, ${num(p.failed)} failed`, sum ? "" : "never sent back"].filter(Boolean).map(esc); if (sum) facts.push(rounds(sum));
+  return `<section class="wayp" id="progress" aria-label="The way of the project"><header class="npl ${o.tone}">${signOf(o.kind)}<h2>${o.lab}</h2><p><span class="mini" aria-hidden="true">${rooms.map((r, i) => `<i class="${r.state === "done" ? "d" : r.state === "out" ? "o" : i === cur ? "c" : ""}"></i>`).join("")}</span>${facts.map((x) => `<span>${x}</span>`).join("")}</p></header>
     <ol class="rms${rooms.length > 7 ? " many" : ""}">${rooms.map(one).join("")}</ol><p class="keyl${middle < 0.53 ? " east" : ""}">${sum ? `<span>${rings(2, false, 4)}one ring: sent back once</span>` : ""}<span>${bar(unit * k)}cost, this long is $${num(unit)}</span>${has("later") ? `<span><i class="dsh"></i>not begun</span>` : ""}${has("ended") ? `<span><i class="hch"></i>ended early</span>` : ""}<span>Click a room to open its rounds</span></p></section>`;
 }
 
@@ -113,7 +114,7 @@ export function proof(m: Model, p: Proj | undefined, c: { point: any | null; des
 }
 
 // what a closed gate still needs (gate_status in the factory's gates.py), in plain words. What is not known here stays as it is
-const REC: Record<string, string> = { dataset: "the data set", split: "the split of the data", test_suite: "the tests", rederivation: "the second calculation", novelty: "the search for older work", card: "the question card" };
+const REC: Record<string, string> = { dataset: "the data set", split: "the split of the data", test_suite: "the tests", rederivation: "the second calculation", novelty: "the search for older work", convergence: "the weighing of the claims", card: "the question card" };
 export function needs(xs: string[], kind: Kind): string[] {
   return xs.map((s) => { const r = s.match(/^record '(\w+)' from a passed run/)?.[1];
     return r ? `${REC[r] || `the ${r.replace(/_/g, " ")}`}, on record from a passed run` : /^reviewer verdict ACCEPT/.test(s) ? "a reviewer who accepts it" : /^a passing green_check/.test(s) ? (kind === "s" ? "a check in which every test passes" : "a check in which every key number matches") : /^a passing red_check/.test(s) ? "a check of the new tests before the program is built" : /^open blocking HIP record/.test(s) ? "your answer to the open question" : /^the owner's answer .*mismatched primary number/.test(s) ? "your answer about a main number that did not match" : /^owner verdict/.test(s) ? "your signature" : s; });

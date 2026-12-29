@@ -105,7 +105,7 @@ test("one card for one study, faults first, then the oldest", () => {
   const m = x.model(), gs = group(m, m.cards()), h = asked(new Pages([m]));
   assert.deepEqual(gs.map((g) => [g.main.project, g.kind, g.also.length]), [["labA-a3", "fault", 0], ["labA-a2", "decision", 0], ["labA-a1", "decision", 1]]);
   assert.match(h, /Three need you/); assert.match(h, /Also open: First\?/);
-  assert.ok(h.includes(`href="/run/${RUN(5)}"`) && h.includes("does not say whether the cause is fixed") && !h.includes(EVIL));
+  assert.ok(h.includes(`href="/run/${RUN(5)}"`) && h.includes("do not say whether the cause is fixed") && !h.includes(EVIL));
 });
 
 test("a retired test entry is hidden, a study that was merely stopped is not, and the cost of both counts", () => {
@@ -188,7 +188,7 @@ test("the story of a study: parts with dates and cost, each send-back, each answ
   x.rec("labA-a1", "handoff", { role: "analyst", text: `The new plan is ready for the review. ${EVIL}` }, { stage: "3-design", run: RUN(3), at: t + 4 * 86400 });
   const m = x.model(), p = m.projects()[0], vs = visits(m, p), h = new Pages([m]).project("labA-a1")!;
   assert.deepEqual(vs.map((v) => [v.name, v.runs.length]), [["Design", 0], ["Analysis", 2], ["Design", 1]]);
-  for (const say of [/<b>Asked for changes\.<\/b> The second calculation did not match the first one\./, /<b>You answered: yes\.<\/b> May the plan change\? It had waited 23h/, /1 task was cancelled/, /Went back to Design, by your answer/, /Nothing ran for 4\.0 d/, /1 run failed or paused, \$1/, /Last note of the analyst:<\/span> The new plan is ready for the review\.|Latest note of the analyst:<\/span> The new plan is ready for the review\./, /<h2>Analysis<\/h2><p><b>Sent back once<\/b>/]) assert.match(h, say);
+  for (const say of [/<b>Asked for changes\.<\/b> The second calculation did not match the first one\./, /<b>You answered: yes\.<\/b> May the plan change\? It had waited 24 hours\./, /1 task was cancelled/, /Went back to Design, by your answer/, /Nothing ran for 4 days/, /1 run failed or paused, \$1/, /Last note of the analyst:<\/span> The new plan is ready for the review\.|Latest note of the analyst:<\/span> The new plan is ready for the review\./, /<h2>Analysis<\/h2><p><b>Sent back once<\/b>/]) assert.match(h, say);
   assert.ok(h.includes(`href="/run/${back}"`) && !h.includes(EVIL));
   assert.ok(["about", "now", "progress", "context"].every((a) => new Pages([m]).project("labA-a1")!.includes(`id="${a}"`)));
 });
@@ -201,7 +201,7 @@ test("the way: a room for each stage in one of its states, links that work witho
   assert.match(room(h, "Analysis"), /^wait" aria-current="step">[^]*Waits for you[^]*2× back/); assert.match(room(h, "Claims"), /^later">[^]*not begun/); assert.ok(!room(h, "Claims").includes("<a "), "nothing to open there");
   assert.match(h, /id="stage-5">/); assert.match(h, /id="stage-3" hidden>/);
   for (const [n, open, shut] of [["4", 3, 5], ["6", 5, 3], ["9", 5, 3], [EVIL, 5, 3]] as [string, number, number][]) { const g = pg.project("labA-a1", n)!; assert.ok(g.includes(`id="stage-${open}">`) && g.includes(`id="stage-${shut}" hidden>`) && !g.includes("<img"), n); }
-  assert.equal(h.split('class="point qc').length - 1, 2, "a second open question is a card of its own"); assert.match(h, /Level 2 of 4/); assert.match(h, /Level 3 of 4/);
+  assert.equal(h.split('class="point qc').length - 1, 2, "a second open question is a card of its own"); assert.match(h, /Risk level 2 of 4/); assert.match(h, /Risk level 3 of 4/);
   assert.ok(!/ style="/.test(h.split('id="money"')[0].split('id="progress"')[1]) && !h.includes("<img"));
   assert.equal(pg.projectFragment("labA-a1", "nothing"), null); for (const k of ["top", "foot", "more"]) assert.ok(pg.projectFragment("labA-a1", k), k);
 });
@@ -230,9 +230,9 @@ test("a short quote is a sentence that stands alone, without decision codes", ()
 });
 
 test("the level of a question: a sign with words, why it was raised, and who may answer", () => {
-  assert.match(sign(3), /Level 3 of 4: costly to undo/); assert.equal((sign(3).match(/class="on"/g) || []).length, 3); assert.equal(sign(0), ""); assert.match(sign(-1), /a signature/);
+  assert.match(sign(3), /Risk level 3 of 4: costly to undo/); assert.equal((sign(3).match(/class="on"/g) || []).length, 3); assert.equal(sign(0), ""); assert.match(sign(-1), /a signature/);
   const low = { importance: 3, judge_level: 2, owner_only: false, body: { importance: 3, importance_given: 1, class: "security", raised_by: "designer" } };
-  assert.equal(why(low), "The agent that asks gave it level 1. The program raised it to 3, the lowest level for a question about security. AI judges answer up to level 2 here. This one is above that line, so it is yours.");
+  assert.equal(why(low), "The agent that asks gave it risk level 1. The program raised it to 3, the lowest level for a question about security. AI judges answer up to risk level 2 here. This one is above that line, so it is yours.");
   assert.equal(why({ ...low, judge_level: 0, body: { importance: 3 } }), "You set no level for AI judges here, so every question comes to you.");   // from before both levels were kept: nothing is said about the raise
   assert.match(why({ ...low, judge_level: null, body: { importance_given: null } }), /^No agent rated this question\. 3 is .* No AI judges work for this team/);
   assert.match(why({ ...low, owner_only: true }), /always comes to you/); assert.match(why({ ...low, judge_level: 4 }), /may answer it before you/); assert.match(why({ ...low, judge_level: 4, body: { panel: "queued" } }), /at work on it/);
@@ -241,7 +241,7 @@ test("the level of a question: a sign with words, why it was raised, and who may
 
 test("the level stands on the question and in the lists, and the team page says which questions AI judges may answer", () => {
   const x = setup(); x.project("labA-a1"); x.ask("labA-a1", { importance: 3, importance_given: 1, class: EVIL, raised_by: "designer", question: "Who sees the names?", options: ["a", "b"] });
-  const pg = new Pages([x.model()]), want = /Level 3 of 4: costly to undo/; for (const [h, re] of [[pg.project("labA-a1")!, want], [pg.fragment("questions")!, want], [pg.fragment("asks")!, /Level 3: costly/], [pg.lab("labA")!, /Level 3: costly/]] as [string, RegExp][]) { assert.match(h, re); assert.ok(!h.includes(EVIL)); }
+  const pg = new Pages([x.model()]), want = /Risk level 3 of 4: costly to undo/; for (const [h, re] of [[pg.project("labA-a1")!, want], [pg.fragment("questions")!, want], [pg.fragment("asks")!, /Level 3: costly/], [pg.lab("labA")!, /Risk level 3: costly/]] as [string, RegExp][]) { assert.match(h, re); assert.ok(!h.includes(EVIL)); }
   const plug = { name: "software", purpose: "", stages: [], problem: "", inside: false, more: [], twice: false, labs: [], own: 2 }, page = (judged: string[] | null) => teamPage([{ ...plug, judged }], true);
   assert.match(page(["a step has used its rounds"]), /AI judges may answer 1 of 3 kinds[^]*a step has used its rounds/); assert.match(page([]), /This team has no AI judges/); assert.doesNotMatch(page(null), /Who answers its questions/);
 });
