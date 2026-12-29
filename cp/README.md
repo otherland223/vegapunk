@@ -39,7 +39,7 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 | **One lab** `/lab/<key>` | Its name plate, and a room for each stage: who works there, which projects are there, what is checked, when you are asked, and where work can go back to. Click a room for its rules. |
 | **Money** `/money` | Where the money went and what it bought, for 7 days, 30 days or all. Labs and projects show the same for themselves ([Costs](../docs/COSTS.md#where-the-money-went)). |
 | **Teams** `/teams` | The core with its four risk levels, the teams plugged into it, their stages and labs, and a place for your own. |
-| **All views** `/views` | The catalog of drawings. Choose which one the overview starts with and which ones are tabs. |
+| **All views** `/views` | The six drawings. Choose which one the overview starts with and which ones are tabs. |
 
 Smaller: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
 
