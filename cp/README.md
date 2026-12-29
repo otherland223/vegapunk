@@ -36,14 +36,14 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 | **A project with several teams** `/project/<name>` | Its goal, its teams and their state, the locked results, all costs against the limit, and the questions of the project and of its jobs. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
 | **One project** `/project/<id>` | What it asks, where it stands, how it got there, and its report. |
-| **One lab** `/lab/<key>` | Which team works there and its plan: for each stage who works, what is checked, when you are asked, and where work can go back to. Click a stage for its rules. |
+| **One lab** `/lab/<key>` | Its name plate, and a room for each stage: who works there, which projects are there, what is checked, when you are asked, and where work can go back to. Click a room for its rules. |
 | **Money** `/money` | Where the money went and what it bought, for 7 days, 30 days or all. Labs and projects show the same for themselves ([Costs](../docs/COSTS.md#where-the-money-went)). |
-| **Teams** `/teams` | The core as one block, the teams that are plugged into it with their stages and labs, and an empty place for your own team. |
+| **Teams** `/teams` | The core with its four risk levels, the teams plugged into it, their stages and labs, and a place for your own. |
 | **All views** `/views` | The catalog of drawings. Choose which one the overview starts with and which ones are tabs. |
 
-Smaller pages: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
+Smaller: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
 
-A new browser starts with the view Rooms (`START` in `lib/catalog.ts`). Your browser keeps your choice.
+A new browser starts with the view Rooms (`START` in `lib/catalog.ts`), and keeps your choice.
 
 Keys: N goes to the next question, the arrow keys change the study, Enter goes into the question, Escape goes back. The keys 1 to 9 point
 at an answer but do not give it.
