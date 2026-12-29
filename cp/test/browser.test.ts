@@ -117,6 +117,22 @@ test("a stop asks first, a typed name must be right, a note goes with the preset
   reply = { accept: true, promptText: "S-one " }; [last, n] = await press("start"); assert.equal(n, 5); assert.equal(last.args.typed, "S-one"); assert.equal(last.shown.study, "s-one"); assert.equal(dialogs.length, 3);
 });
 
+test("the rules of a stage open under the row of projects and on the screen, and Back, Escape and the keys work", { skip }, async () => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }); await open("/lab/labT");
+  const on = () => run(`const b = document.querySelector("[data-sheets]"), r = b.getBoundingClientRect(); return [b.hidden, b.querySelector(".sheet.on")?.dataset.sheet || "", new URLSearchParams(location.search).get("stage") || "", r.top < innerHeight - 100 && r.top >= 0, document.querySelectorAll('a[data-stage][aria-expanded="true"]').length]`), click = (n: string) => run(`document.querySelector('a[data-stage="0.${n}"]').click()`);
+  assert.deepEqual((await on()).slice(0, 3), [true, "", ""]); await click("2"); assert.deepEqual(await on(), [false, "0.2", "0.2", true, 1]); assert.ok(await run(`return !!document.querySelector("[data-sheets]").closest(".belt")`), "inside the plan, under the row");
+  await click("4"); assert.deepEqual(await on(), [false, "0.4", "0.4", true, 1]);
+  await run("history.back()"); await until(`location.search.includes("0.2") && document.querySelector('.sheet.on')?.dataset.sheet === "0.2"`); await run("history.back()"); await until(`!location.search && document.querySelector("[data-sheets]").hidden`); await run("history.forward()"); await until(`document.querySelector('.sheet.on')?.dataset.sheet === "0.2"`);
+  await run(`const a = document.querySelector('a[data-stage="0.2"]'); a.focus(); a.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))`); assert.equal(await run("return document.activeElement.dataset.stage"), "0.3");
+  await run(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`); assert.deepEqual((await on()).slice(0, 3), [true, "", ""]); assert.equal(await run("return document.activeElement.dataset.stage"), "0.2", "the focus goes to the stage that was open");
+});
+test("the page follows the light or dark setting of the system until the reader chooses, before anything is painted", { skip }, async () => {
+  const script = await send("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver((_, o) => { if (document.body) { window.firstTheme = document.documentElement.dataset.theme || "light"; o.disconnect(); } }).observe(document, { childList: true, subtree: true })` });
+  const system = (value: string) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] }), now = () => run(`return [window.firstTheme, document.documentElement.dataset.theme || "light", localStorage.getItem("theme")]`);
+  await run(`localStorage.removeItem("theme")`); await system("light"); await open("/studies"); assert.deepEqual(await now(), ["light", "light", null]); await system("dark"); await open("/teams"); assert.deepEqual(await now(), ["dark", "dark", null]);
+  await system("light"); await until(`!document.documentElement.dataset.theme`, "the page follows a change of the system at once"); await run(`document.querySelector("[data-theme-switch]").click()`); assert.deepEqual((await now()).slice(1), ["dark", "dark"]); await open("/studies"); assert.deepEqual(await now(), ["dark", "dark", "dark"], "the choice of the reader wins");
+  await run(`localStorage.removeItem("theme")`); await send("Page.removeScriptToEvaluateOnNewDocument", script); await send("Emulation.setEmulatedMedia", { features: [] });
+});
 test("a draft belongs to one question of one factory", async () => {
   const { Pages } = await import("../lib/pages.ts"), { DatabaseSync } = await import("node:sqlite");
   const key = (name: string) => { const m: any = { cfg: { name }, db: new DatabaseSync(":memory:"), one: () => undefined, all: () => [], points: () => [], labName: () => "Lab", words: {}, solved: () => ({ ok: 0, n: 0 }) }, pg = Object.create(Pages.prototype);
