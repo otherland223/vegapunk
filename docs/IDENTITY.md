@@ -1,0 +1,51 @@
+# Visual identity of Vegapunk
+
+**In one sentence:** a quiet dark workshop in which only two things have colour: whose work it is, and what waits for you.
+Professional, elegant, calm, and full of real information. Not empty, not loud.
+
+## Colours
+| Name | Dark | Light | Only for |
+|---|---|---|---|
+| Ground | #1d1f21 | #f2f2ef | behind everything |
+| Surface | #2b2d30 | #ffffff | cards, rooms, boxes |
+| Raised | #35383c | #e8e8e4 | hover, chosen, table heads |
+| Line | #43464a | #cfd0cc | rules and quiet edges |
+| Ink | #f4f4f2 | #1d1f21 | text, walls, main lines |
+| Quiet ink | #b4b6b8 | #565a5f | second text, never smaller than 12 px |
+| **Signal** | #ff9c80 | #b43c20 | ONLY what waits for a human, and the human in pictures |
+| Signal ground | #4a2c24 | #fbe5de | behind signal text |
+| **Action** | #9fd6ff on #10202c | #1f5a8a on #ffffff | the one main button, links, focus |
+
+Labs and teams have deep colours with white text, the same in dark and light: violet #6547b1, teal #13706a, blue #2457b2, ochre #8d5708, plum #9c3767, moss #4d6420.
+They are grounds for white text, never text or thin lines on the dark ground (contrast there only 2.4 to 2.8). A plate gets an ink edge there.
+In pictures about teams: Discovery violet, Research teal, Software blue, Experiments ochre. The logo keeps its three bright tones.
+Nothing else gets a colour. Done and working are shown by form and words, not by green. No gradient, no glow, no shadow, no transparent colour over text.
+
+## Type
+Bricolage Grotesque on the page and the site (own file, OFL). In SVG files a system sans of similar width.
+Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Weight 650 for headings and names, 400 for the rest. Numbers stand in columns with equal width. No capitals for whole words, no letterspacing.
+
+## Forms
+- **The room** is the basic form: a rectangle with an ink edge of 3 px in the picture and 1 px in the page, corners 4 px or none. One room, one piece of work.
+- **The name plate:** a full bar in the lab colour with sign and name. It says whose rooms these are.
+- **The ring:** one ring for each round that work was sent back. Rings are the one ornament, and each one is a fact.
+- **The small bar:** one segment for each stage, filled when done.
+- **The line:** right angles only. A signal line joins a question to its room. A line never crosses text and never runs through a room.
+- **The plug:** a team fits into the core with one stepped edge.
+- Hatching means ended early. A dashed edge means planned or outside.
+- Signs are drawn with one line of 2 px, the same family everywhere.
+
+## Space
+A grid of 8. Rooms of one lab touch each other, labs stand apart by 24 or more, blocks by 40. Edges line up across the page. An area without content is either closed or has a reason.
+**Calm but not sparse:** a room carries code, name, state, stage, cost and rounds. A reader finds six facts in it without a click, in three steps of weight. If a picture has fewer than three facts, it should be a sentence.
+
+## Pictures
+1. One claim for each picture, readable in five seconds. The details reward a second look.
+2. The largest thing is the most important one.
+3. The eye has one entry: the signal colour, or the largest name plate.
+4. Every sign, size and pattern that carries a meaning is explained in the picture, in one line.
+5. All text at least 11 px high on a phone of 390 px. All text has a contrast of at least 4.5 to 1.
+6. Dark and light are made with equal care.
+
+## What it is not
+A dashboard with glowing charts, a comic, a cosy dolls' house, a sales page. No mascots, no confetti, no decoration that carries no fact.
