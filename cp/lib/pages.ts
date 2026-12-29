@@ -29,7 +29,7 @@ import { book, PERIODS, since, type Paid } from "./money.ts";
 import { homeMoney, labMoney, moneyPage, projectMoney } from "./moneypage.ts";
 import { choice, keep, MOST, pick, place, preview, VIEWS } from "./catalog.ts";
 import { questions } from "./questions.ts";
-import { HOW, SOURCE, twice, plan, planOf, ranked, sheets, stateWord, TEAM, teamName, type Plan } from "./lab.ts";
+import { HOW, KEY, SOURCE, size, twice, plan, planOf, ranked, sheets, stateWord, TEAM, teamName, type Plan } from "./lab.ts";
 import { riskLine, sign } from "./risk.ts";
 import { DOCS, teamPage, type LabLink, type Plug } from "./teampage.ts";
 import { blocks, turns, type Lab } from "./belts.ts";
@@ -293,7 +293,7 @@ export class Pages {
   // ---------- all studies ----------
   studyList(by: "state" | "lab", vs = this.views()): string { const rs = this.rows(vs); return this.listed(vs, rs, this.front(vs, rs), by); }
   listed(vs: View[], rs: Row[], d: Front, by: "state" | "lab"): string {   // a project with several teams stands first, with its jobs below it
-    const ps = this.several(), ids = new Set(ps.flatMap(S.jobsOf)), top = S.group(ps, this.look(vs), (p) => studyRows(p.turns.flatMap((t) => rs.filter((r) => t.jobs.some((j) => j.id === r.id)).map((r) => ({ ...r, title: `${S.teamWord(t.team)}${t.round > 1 ? `, round ${t.round}` : ""}${r.verdict ? `: ${r.verdict}` : ""}` }))), rs, d)), rest = rs.filter((r) => !ids.has(r.id)); return top + (top && !rest.length ? "" : studies(rest, d, by));
+    const ps = this.several(), ids = new Set(ps.flatMap(S.jobsOf)), top = S.group(ps, this.look(vs), (p) => studyRows(p.turns.flatMap((t) => rs.filter((r) => t.jobs.some((j) => j.id === r.id)).map((r) => ({ ...r, title: `${S.teamWord(t.team)}${t.round > 1 ? `, round ${t.round}` : ""}${r.verdict ? `: ${r.verdict}` : ""}` }))), rs, d)), rest = rs.filter((r) => !ids.has(r.id)); const labs = blocksOf(vs); return top + (top && !rest.length ? "" : studies(rest, d, by, (r) => (labs.some((l) => l.name === r.lab) ? { tone: tone(labs, r.lab), href: this.labByName(r.lab) } : null)));
   }
   studies(view = "", study = ""): string {
     const vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs);
@@ -446,26 +446,30 @@ export class Pages {
   labFragment(key: string, inn: string, part: string, vs = this.views()): string | null {
     const x = this.oneLab(vs, key, inn); if (!x) return null; const { v } = x, g = part.match(/^plan([a-z])$/), k = g ? g[1].charCodeAt(0) - 97 : -1;
     if (g) return x.parts[k] ? plan(x.parts[k].plan, x.parts[k].ps, k, !!x.parts[k].l.busy, this.labAsks(x)) : null;
-    const f: Record<string, () => string> = { head: () => this.mute(v.m, this.labHead(x)), needs: () => (x.id ? this.needs(v, x.id) : ""), now: () => this.labNow(x, vs), projects: () => this.labProjects(x), results: () => this.labResults(x), costs: () => this.labCosts(x, vs), more: () => (x.id ? this.mute(v.m, this.projectMore(v, x.id)) : "") };
+    const f: Record<string, () => string> = { head: () => this.labHead(x), act: () => this.mute(v.m, this.labAct(x)), about: () => this.labAbout(x), needs: () => (x.id ? this.needs(v, x.id) : ""), now: () => this.labNow(x), projects: () => this.labProjects(x, vs), results: () => this.labResults(x), costs: () => this.labCosts(x, vs), more: () => (x.id ? this.mute(v.m, this.projectMore(v, x.id)) : "") };
     return Object.hasOwn(f, part) ? f[part]() : null;
   }
   labAsks(x: OneLab): string { const g = x.id ? x.v.asks.find((q) => q.main.project === x.id) : null; return g ? this.askOf(x.v, g.main) : ""; }
+  // the name plate: whose rooms these are, and beside it what goes on in numbers
   labHead(x: OneLab): string {
-    const { v, id, name, parts } = x, m = v.m, key = parts[0].l.key, row = id ? m.one("SELECT * FROM projects WHERE id=?", id) : null, title = String(row?.title || ""), w = m.words.labs[key], sub = w?.sub || title.split(":").slice(1).join(":").trim();
-    const button = row?.status === "active" ? `<button data-action="pause" data-project="${esc(id)}"${this.fac(m)}>Pause the lab</button>` : row?.status === "paused" ? `<button data-action="unpause" data-project="${esc(id)}"${this.fac(m)}>Take the lab up again</button>` : "";
-    const charter = id ? String(parse(m.one("SELECT body FROM records WHERE project=? AND kind='charter' ORDER BY id DESC LIMIT 1", id)?.body).text || "").trim() : "", names = [...new Set(parts.map((p) => p.plan.form?.name || (p.plan.kind === "r" ? String(m.views.overview?.pack || TEAM.r) : TEAM[p.plan.kind])))];
+    const row = x.id ? x.v.m.one("SELECT title FROM projects WHERE id=?", x.id) : null, sub = x.v.m.words.labs[x.parts[0].l.key]?.sub || String(row?.title || "").split(":").slice(1).join(":").trim(); return `<h1>${esc(x.name)}</h1>${sub ? `<p>${esc(sub)}</p>` : ""}`;
+  }
+  labAct(x: OneLab): string {
+    const { v: { m }, id } = x, row = id ? m.one("SELECT status FROM projects WHERE id=?", id) : null; return row?.status === "active" ? `<button data-action="pause" data-project="${esc(id)}"${this.fac(m)}>Pause the lab</button>` : row?.status === "paused" ? `<button data-action="unpause" data-project="${esc(id)}"${this.fac(m)}>Take the lab up again</button>` : "";
+  }
+  labAbout(x: OneLab): string {
+    const { v: { m }, id, parts } = x, charter = id ? String(parse(m.one("SELECT body FROM records WHERE project=? AND kind='charter' ORDER BY id DESC LIMIT 1", id)?.body).text || "").trim() : "", names = [...new Set(parts.map((p) => p.plan.form?.name || (p.plan.kind === "r" ? String(m.views.overview?.pack || TEAM.r) : TEAM[p.plan.kind])))];
     const why = parts.map((p) => p.plan.form?.purpose || "").filter((t, i, a) => t && a.indexOf(t) === i);
-    return `<div class="labhead"><div><h1>${esc(name)}</h1>${sub ? `<p class="lead">${esc(sub)}</p>` : ""}<p>A lab of the ${names.map((n) => `<a href="/teams#${esc(n)}">${esc(teamName(n))}</a>`).join(" and the ")}. ${esc(why.join(" "))}</p>${charter ? `<details data-key="charter"><summary>Its charter, the task you gave it</summary><p class="pre">${esc(charter)}</p></details>` : ""}</div>${button ? `<div class="act">${button}</div>` : ""}</div>`;
+    return `<p>A lab of the ${names.map((n) => `<a href="/teams#${esc(n)}">${esc(teamName(n))}</a>`).join(" and the ")}. ${esc(why.join(" "))}</p>${charter ? `<details data-key="charter"><summary>Its charter, the task you gave it</summary><p class="pre">${esc(charter)}</p></details>` : ""}`;
   }
-  labNow(x: OneLab, vs: View[]): string {
-    const live = this.front(vs).live.filter((s) => x.v.projects.some((p) => p.id === s.id && p.lab === x.parts[0].l.key)), ps = x.parts.flatMap((p) => p.ps), wait = live.filter((s) => s.need), run = live.filter((s) => !s.need), busy = x.parts.some((p) => p.l.busy), own = this.labAsks(x), last = Math.max(0, ...ps.map((p) => p.last)), n = (k: string) => ps.filter((p) => p.state === k).length;
-    const row = (s: (typeof live)[number]) => `<li><a class="ask1 ${s.need ? "need" : "run"}" href="${esc(s.href)}"><span><b>${esc(s.code)}</b> ${esc(s.short || s.title)}</span><span class="q1">${esc(s.need ? s.ask : s.stage)}${sign(s.level, true)}</span><i class="chip">${s.need ? (s.type === "fault" ? "Fault" : "Waits for you") : "Working"}</i></a></li>`;
-    const line = [n("pause") ? `${plural(n("pause"), "project")} idle` : "", n("done") ? `${n("done")} finished` : "", n("stop") ? `${n("stop")} ended early` : ""].filter(Boolean).join(", ");
-    return `<h2>Now</h2>${wait.length + run.length ? `<ol class="asks">${[...wait, ...run].map(row).join("")}</ol>` : ""}${own ? `<p><a href="#ask"><b class="needs">The lab itself waits for you.</b></a></p>` : ""}${busy ? `<p><b class="runs">The lab looks for new work.</b></p>` : ""}${!wait.length && !run.length && !own && !busy ? `<p><b>Nothing runs and nothing waits for you.</b>${last ? ` The last run was on ${longDay(last)}.` : " No run yet."}</p>` : ""}${line ? `<p class="mut">${esc(line[0].toUpperCase() + line.slice(1))}.</p>` : ps.length ? "" : `<p class="mut">This lab has no project yet.</p>`}`;
+  labNow(x: OneLab): string {
+    const ps = x.parts.flatMap((p) => p.ps), busy = x.parts.some((p) => p.l.busy), own = this.labAsks(x), last = Math.max(0, ...ps.map((p) => p.last)), n = (k: string) => ps.filter((p) => p.state === k).length, w = n("you"), r = n("run");
+    const xs = [own ? `<a href="#ask"><b>The lab itself waits for you</b></a>` : "", w ? `<b>${w} ${w === 1 ? "waits" : "wait"} for you</b>` : "", busy ? "<b>looks for new work</b>" : "", r ? `<b>${r} working</b>` : "", !own && !w && !busy && !r ? `<b>Nothing runs and nothing waits for you</b>${last ? `, last run on ${longDay(last)}` : ""}` : "", n("pause") ? `${n("pause")} idle` : "", n("done") ? `${n("done")} finished` : "", n("stop") ? `${n("stop")} ended early` : "", ps.length ? "" : "This lab has no project yet"].filter(Boolean);
+    return `<ul>${xs.map((t) => `<li>${t}</li>`).join("")}</ul>`;
   }
-  labProjects(x: OneLab): string {
-    const where = new Map(x.parts.flatMap((g) => g.ps.map((p): [string, string] => { const i = g.plan.place(p); return [p.id, p.state === "done" ? g.plan.end : g.plan.kind === "e" ? STAGES.e[p.at].name : g.plan.stops[i]?.name || p.stage]; }))), ps = ranked(x.parts.flatMap((p) => p.ps)), CLS = { you: "need", run: "run", pause: "", stop: "", done: "" };
-    return `<h2>Projects</h2>${ps.length ? `<ol class="lp">${ps.map((p) => `<li><a class="${CLS[p.state]}" href="/project/${esc(p.id)}"><b>${esc(p.code)}</b><span>${esc(p.title)}</span><small><b>${esc(stateWord(p)[0].toUpperCase() + stateWord(p).slice(1))}</b>${p.state === "done" ? "" : ` at ${esc(where.get(p.id) || "")}`}</small><em>${p.runs ? esc(spent(p.cost)) : "no run"}</em></a></li>`).join("")}</ol>` : `<p class="none">No project yet. The lab starts one when it has a question or a product that passed its review.</p>`}`;
+  labProjects(x: OneLab, vs = this.views()): string {   // each project once: where it stands, and what it asks when it waits
+    const where = new Map(x.parts.flatMap((g) => g.ps.map((p): [string, string] => { const i = g.plan.place(p); return [p.id, p.state === "done" ? g.plan.end : g.plan.kind === "e" ? STAGES.e[p.at].name : g.plan.stops[i]?.name || p.stage]; }))), live = new Map(this.front(vs).live.map((s) => [s.id, s])), ps = ranked(x.parts.flatMap((p) => p.ps)), CLS = { you: "need", run: "run", pause: "", stop: "", done: "" };
+    return `<h2>Projects</h2>${ps.length ? `<ol class="lp">${ps.map((p) => { const q = live.get(p.id), ask = q?.need ? q : null; return `<li><a class="${CLS[p.state]}" href="/project/${esc(p.id)}"><b>${esc(p.code)}</b><span>${esc(p.title)}</span><small><b>${ask?.type === "fault" ? "Fault, " : ""}${esc(ask?.type === "fault" ? stateWord(p) : stateWord(p)[0].toUpperCase() + stateWord(p).slice(1))}</b>${p.state === "done" ? "" : ` at ${esc(where.get(p.id) || "")}`}</small><em>${p.runs ? esc(spent(p.cost)) : "no run"}</em>${ask ? `<span class="q1">${esc(ask.ask)}${sign(ask.level, true)}</span>` : ""}</a></li>`; }).join("")}</ol>` : `<p class="none">No project yet. The lab starts one when it has a question or a product that passed its review.</p>`}`;
   }
   labResults(x: OneLab): string {
     const ids = new Set(x.parts.flatMap((p) => p.ps.map((q) => q.id))), rs = this.rows([x.v]).filter((r) => ids.has(r.id) && r.answer).sort((a, b) => (b.finished || b.last) - (a.finished || a.last));
@@ -477,10 +481,11 @@ export class Pages {
   }
   lab(key: string, inn = "", stage = ""): string | null {
     const vs = this.views(), x = this.oneLab(vs, key, inn); if (!x) return null; const { v, id, parts } = x, u = (p: string) => `/frag/lab/${encodeURIComponent(key)}/${p}${inn ? `?in=${encodeURIComponent(inn)}` : ""}`, part = (p: string) => this.labFragment(key, inn, p, vs) || "", want = stage.match(/^(\d)\.(lab|\d{1,2})$/), box = (p: string, cls: string) => `<section class="tile ${cls}" id="${p}" data-frag="${esc(u(p))}">${part(p)}</section>`;
-    return this.page(x.name, `<div class="labp ${this.labTone(vs, x.name)}"><p class="crumb"><a href="/">Overview</a> / ${((q) => (q ? `<a href="/project/${esc(q.project)}">${esc(q.title)}</a> / ${esc(q.team)} lab` : esc(x.name)))(v.m.partOf(parts[0].l.key))}</p><div data-frag="/frag/alarm">${this.alarm(vs)}</div><div class="lab2"><div class="tile who1" data-frag="${esc(u("head"))}">${part("head")}</div>${box("now", "now1")}</div>
-      <div class="single" id="ask" data-frag="${esc(u("needs"))}">${part("needs")}</div>${parts.map((p, i) => { const w = want && Number(want[1]) === i ? want[2] : "", n = parts.length > 1 ? `: ${p.plan.form ? teamName(p.plan.form.name) : TEAM[p.plan.kind]}${p.plan.mode && parts.some((q, j) => j !== i && q.plan.kind === p.plan.kind) ? `, ${p.plan.mode} projects` : ""}` : "";
-        return `<section class="tile way1" data-way><h2>How the work goes${esc(n)}</h2>${HOW(p.plan)}<div data-frag="${esc(u(`plan${String.fromCharCode(97 + i)}`))}">${plan(p.plan, p.ps, i, !!p.l.busy, this.labAsks(x), w)}</div>${sheets(p.plan, i, DOCS, w)}${SOURCE(p.plan)}</section>`; }).join("")}
-      ${box("projects", "")}${box("results", "")}${box("costs", "cost1")}${id ? `<section class="rows"><h2>Runs of the lab itself</h2><div data-frag="${esc(u("more"))}">${part("more")}</div></section>` : ""}</div><script src="/static/lab.js" defer></script>`);
+    const crumb = ((q) => (q ? `<a href="/project/${esc(q.project)}">${esc(q.title)}</a> / ${esc(q.team)} lab` : esc(x.name)))(v.m.partOf(parts[0].l.key)), div = (p: string, cls = "") => `<div${cls ? ` class="${cls}"` : ""} data-frag="${esc(u(p))}">${part(p)}</div>`;
+    return this.page(x.name, `<div class="labp ${this.labTone(vs, x.name)}"><div class="lab-top"><p class="crumb"><a href="/">Overview</a> / ${crumb}</p>${div("act", "act")}</div><div data-frag="/frag/alarm">${this.alarm(vs)}</div>
+      <header class="lab-plate">${div("head")}${div("now", "lab-now")}</header>${parts.map((p, i) => { const w = want && Number(want[1]) === i ? want[2] : "", n = parts.length > 1 ? `${p.plan.form ? teamName(p.plan.form.name) : TEAM[p.plan.kind]}${p.plan.mode && parts.some((q, j) => j !== i && q.plan.kind === p.plan.kind) ? `, ${p.plan.mode} projects` : ""}` : "";
+        return `<section class="way1 n${size(p.plan)}" data-way aria-label="How the work goes${n ? `: ${esc(n)}` : ""}">${n ? `<h2 class="lab-part">${esc(n)}</h2>` : ""}<div data-frag="${esc(u(`plan${String.fromCharCode(97 + i)}`))}">${plan(p.plan, p.ps, i, !!p.l.busy, this.labAsks(x), w)}</div>${sheets(p.plan, i, DOCS, w)}${KEY(p.plan)}<div class="lab-how">${i ? "" : div("about")}<div>${HOW(p.plan)}${SOURCE(p.plan)}</div></div></section>`; }).join("")}
+      <div class="single" id="ask" data-frag="${esc(u("needs"))}">${part("needs")}</div><div class="lab-two">${box("projects", "")}${box("results", "")}</div>${box("costs", "cost1")}${id ? `<section class="rows"><h2>Runs of the lab itself</h2><div data-frag="${esc(u("more"))}">${part("more")}</div></section>` : ""}</div><script src="/static/lab.js" defer></script>`);
   }
 
   // ---------- the money ----------
