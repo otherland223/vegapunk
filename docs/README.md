@@ -8,7 +8,7 @@
 | All parts in one picture | [Architecture](ARCHITECTURE.md) |
 | What the core does with a task, step by step | [The core](CORE.md) |
 | What a team is, and how to make your own | [Teams](TEAMS.md) |
-| When you are asked, and what your answer changes | [Human interaction points](HIPS.md) |
+| When you are asked, and what your answer changes | [Questions to you (HIPs)](HIPS.md) |
 | How to install it | [Install](INSTALL.md) |
 | How it compares with other agent factories | [Comparison](COMPARISON.md) |
 

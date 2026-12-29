@@ -1,331 +1,179 @@
-# Questions to you
+# Questions to you (HIPs)
 
-Sometimes the agents cannot go on, or a decision is not theirs. Then the factory asks you. We call such a question a **HIP**, a human interaction point. It is a record in the [ledger](CORE.md#ledger) that says what happened and gives choices. Most also say what each choice does.
+Sometimes the agents cannot go on, or a decision is not theirs. Then the factory asks you. Such a question is a **HIP (human interaction point)**: a record in the [ledger](CORE.md#the-parts) that says what happened and gives choices.
 
-<p align="center">
-<img src="../assets/question-life.svg" width="720" alt="A question starts in the work and waits for the owner. The work that it holds stands still and goes on when the answer becomes new tasks. Other projects go on all the time.">
-</p>
-
-Three rules hold for every question:
-
-- **No time limit.** A question waits until it is answered. Nothing is decided because time passed.
+- **No time limit.** Nothing is decided because time passed.
 - **One answer.** The first answer counts. A second one is refused.
-- **The program acts on it.** Your choice changes tasks and projects directly. No agent has to understand it first.
+- **The program acts on it.** Your choice changes tasks and projects directly.
 
-The records on this page come from real runs of this code with a stand-in for Claude Code. Long values are shortened.
+## Risk levels: who may decide what
 
-## When a question arises
-
-The program raises most questions, when a counter reaches its limit. Agents raise the others.
-
-**Every team**
-
-| Cause | What you decide |
-|---|---|
-| A task failed too often, or broke a rule | Run it again, cancel it, or stop the project. In a research lab also: let the lab head plan another way |
-| The disk is nearly full | Free space, or cancel the waiting task |
-| A stage has nothing left to do and its gate is closed | Plan more work, or stop the project |
-
-**Research team**
-
-| Cause | What you decide |
-|---|---|
-| Reviewers asked for revision 6 times at one stage (2 times in a signed study) | More rounds, or stop. After the paper review also: back to the analysis |
-| The lab head planned 15 rounds (5 in a signed study) | More rounds, or stop |
-| The lab head has a question of its own | One of its 2 to 4 choices. Each is tied to a plan |
-| The main number differs from the blind second calculation | Go on with a visible mark, or stop |
-| The main number cannot be calculated from the data | Change the plan, or stop |
-| A card fits a signed study | Whether to start it |
-| A signed study ends, or its result differs in the repeat | Release, pause or stop |
-| The factory's own auditor proposes to loosen a check | Yes or no |
-
-**Software team**
-
-| Cause | What you decide |
-|---|---|
-| An author or reviewer has a question, such as a default port | One of its choices |
-| The review rounds or repair rounds of a stage are used up | More rounds, go on with open findings, or stop |
-| The same failure comes back after two repairs | One more try, reopen an earlier stage, or stop |
-| Design, requirements and frozen tests contradict each other | Which of them is right |
-| A review is incomplete twice | Run it again, or stop |
-| The export of the requirements fails for a technical reason | Run the check again, or stop |
-| Eight checks without a saved version, or your money limit is reached | Set requirements aside, go back, one more budget, or stop |
-
-**Experiments team**
-
-| Cause | What you decide |
-|---|---|
-| The spending limit of a design is reached | A new limit, or stop |
-| Trials fail for technical reasons | Go on, or stop |
-
-Some records only inform you, for example that a project was dropped. They have the one choice "noted".
-
-## What a question contains
-
-| Field | Meaning |
-|---|---|
-| `short`, `question` | The question in a few words, and in full |
-| `happened` or `evidence` | What led to it, with places to look |
-| `options` | The choices |
-| `effects` | What each choice does. Research and core questions have it |
-| `recommendation`, `reason` | A proposal and why. It may be empty: then the program has no basis for one |
-| `if_nothing` or `do_nothing_option` | What happens while you do not answer, or the choice that changes nothing |
-| `blocking`, `blocks` | Whether work waits, and which |
-| `class`, `importance` | The kind of decision, and its weight. Used by the software team |
-| `action` | The cause, for the program |
-
-Some software questions also have a field `default`. The program does not apply it by itself.
-
-## Importance
-
-The author of a question sets its importance from 1 to 4. The runner raises it to the lowest value for its class and never lowers it. A security question marked 1 becomes 3.
-
-| Importance | Meaning | At least this for the classes |
-|:-:|---|---|
-| 1 | Small and local, cheap to undo | interpretation, information |
-| 2 | One part or one stage, can be undone | scope, plan, design, verification, targets, dispute |
-| 3 | Scope, acceptance or release, costly to undo | external, release, compliance, security, conflict |
-| 4 | Cannot be undone: data loss, money, security, effects outside | none, the author sets it |
-
-## Who answers: the judge level
-
+<a id="importance"></a><a id="who-answers-the-judge-level"></a>
 <p align="center">
-<img src="../assets/who-answers.svg" width="720" alt="The owner sets a level in a software lab. Questions above the level come to the owner. AI judges answer the ones at or below it: two advise, a third decides. Some questions come to the owner at any level, and the owner can overrule the judges.">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/risk-levels-phone.svg">
+<img src="../assets/risk-levels.svg" width="820" alt="Four risk levels, from 1, small, to 4, cannot be undone. The owner sets a line, here at 2. The owner decides above it. AI judges answer at and below it, in the software team only. The program raises a security question that an agent rated 1 to level 3. The owner can overrule the judges.">
+</picture>
 </p>
 
-**In research and experiments, every question comes to you.** Only the software team has AI judges so far.
+**What may the agents decide alone?** Their own work inside a task. AI judges answer a question only if its level is at or below the line that you set, and only in the software team. In research and experiments every question comes to you.
 
-A software lab has a **judge level** from 0 to 4. The panel of judges answers questions with an importance at or below it. The picture shows level 2. Level 0 is the default: you answer everything.
+| Level | Meaning | At least this for the classes | Who answers with the line at 2 |
+|:-:|---|---|---|
+| 1 | Small and local, cheap to undo | interpretation, information | AI judges |
+| 2 | One part or one stage, can be undone | scope, plan, design, verification, targets, dispute | AI judges |
+| 3 | Scope, acceptance or release, costly to undo | external, release, compliance, security, conflict | You |
+| 4 | Cannot be undone: data loss, money, security, effects outside | none, the author sets it | You |
 
-The panel has three agents:
+**What may they not decide?**
 
-1. One judge knows the charter and your earlier decisions.
-2. One judge sees only the question and its evidence.
-3. The adjudicator reads both and decides. It must pick one of the choices.
+- *Never an agent or a judge:* the line, overruling the judges, a signature on a study, the start of a signed study, the release of its hold, a new spending limit, a looser check, a new direction for a project.
+- *Always yours, at any line:*
+  - a task whose change reached `main` without a full record
+  - a full disk
+  - a question without choices
+  - a software project that hangs or reached your money limit
+  - a limit reached again after more rounds were allowed, or on a stage that does not get better
+  - a fourth contradiction between design, requirements and tests in one stage
+  - a review that is incomplete again after one more try
+  - a failed export of the requirements
+  - a stage that stands still again after the same question
+  - a question on which the judges failed, or chose something that the program refused
 
-From level 1, the program confirms questions that only inform. No judge runs for them.
+**Who sets the line?** You, from 0 to 4, for a lab or for one project. The project's own line wins, the newest one counts, and each change is a decision in the ledger. The start setting is 0: you answer everything.
 
-### Always yours
+> [!WARNING]
+> With the line at 4, the judges also answer questions that cannot be undone. Only what the two lists above name still comes to you.
 
-These come to you at every level:
+```
+factory-sw lab <lab> --judge-level 2 ...
+factory-sw hip-policy <project> --judge-level 3 --writer owner:cli --reason "..."
+```
 
-- a task whose change already reached `main` without a full record
-- a full disk
-- a question without choices
-- a software project that hangs, or reached your money limit
-- a limit reached again although more rounds were already allowed, or on a stage that is not getting better
-- a fourth contradiction between design, requirements and tests in one stage
-- a review that is incomplete again, after one more try was allowed
-- a failed export of the requirements
-- a stage that stands still again after the same question
-- a question on which the panel failed, or chose something that the program had to refuse
+**What if an agent rates its own risk too low?** The program raises the level to the lowest one for the class of the question. It never lowers a level. A security question rated 1 becomes 3. The record keeps both numbers, and the web page says why it was raised.
 
-### Never decided by an agent
-
-- the judge level
-- a signature on a study
-- overruling the judges
-- a new spending limit
-- the start of a signed study
-- the release of the hold on signed studies
-- a looser check
-- a new direction for a project
-
-The program refuses an owner's name as the writer inside an agent run. This holds agents of the factory. It does not hold another program with your user rights.
-
-## How you answer
-
-**On the web page.** Open the project that is marked "Needs you", read the question and press a choice. You can add a note. In a software project you can also give a new direction in your own words, and choose the stage from which the work starts again.
-
-**In the terminal.**
-
-| What | Command |
-|---|---|
-| Answer | `factory answer <record> "<choice>" --writer owner:cli` |
-| Answer with a note | add `--note "..."` |
-| Record your time for the digest | add `--minutes 5` |
-| New limit for an experiment | `factory answer <record> resume --ceiling 50 --writer owner:cli` |
-
-For a software lab, write `factory-sw` instead of `factory`.
-
-Some answers work only in the terminal: signatures, overruling, the judge level, and running a task again when its change is already on `main`.
-
-You may answer `"other: ..."` with your own text. The factory records it. If it cannot read a clear choice from it, a research project asks the same question again.
-
-## What happens to the work meanwhile
-
-| Question | What waits | What goes on |
-|---|---|---|
-| Task on hold | The later tasks of this project | Other projects |
-| Research: rounds used up, or lab head asks | The whole project | Other projects |
-| Software: an author's question that does not block | Nothing. The author goes on with its own recommendation | Everything |
-| Software: an author's question that blocks | The gate of the stage stays closed | Tasks already in the queue |
-| Software: a contradiction in the build | The work packages that it touches | The other work packages |
-| Software: the project hangs | Everything in this project. Queued tasks are cancelled | Other projects |
-| Experiment: spending limit | The trials of this project | Other projects |
-| Disk nearly full | Tasks that write large files | All other tasks |
-
-## What your answer changes
-
-The program checks first whether the choice is possible now. If not, it refuses it and the question stays open. Then it writes your decision, closes the question and carries out the choice in one step.
-
-| Choice | Effect |
-|---|---|
-| Run the task again | The task goes back into the queue, with its tries counted from zero |
-| Let the lab head plan another way | The task is cancelled and the lab head gets a task with your answer |
-| More rounds | The project is active again with a higher limit |
-| Reopen an earlier stage | The project goes back. Later stages are done again |
-| A different answer than the author assumed | A new round with your answer as a finding that must be repaired |
-| Stop the project | Waiting tasks do not start any more. All records stay |
-
-## What is recorded
-
-- **The question** gets the answer, your note, the number of the decision and the writer.
-- **A decision** is a new row with the exact words, the writer, the time and where it came from. You write as `owner:cli` or `owner:web`. The judges write as `judge:panel` and the program as `policy:auto`. A panel answer never counts as yours.
-- **An event** holds the effect.
-- **The two advising judges** each leave a record with choice, reasons and confidence.
-
-## Overrule the judges
+**How do the judges decide?** One knows the charter and your earlier decisions. One sees only the question and its evidence. A third reads both and must pick one of the choices. From line 1, the program confirms questions that only inform, without a judge. You can overrule judges and program later:
 
 ```
 factory-sw overrule <record> "<choice>" --writer owner:cli
 ```
 
-This works for answers of the panel and of the program. The first answer stays in the record. Your own answer cannot be overruled. To change your mind, give the project a new direction or start a new task.
+The first answer stays in the record. Your own answer cannot be overruled: give the project a new direction instead. The two advising judges each leave a record with choice, reasons and confidence.
 
-## Set the level
+**What is the proof?**
 
-| What | Command |
-|---|---|
-| For a new lab | `factory-sw lab <lab> --judge-level 2 ...` |
-| For one project | `factory-sw hip-policy <project> --judge-level 3 --writer owner:cli --reason "..."` |
+| Rule | Code | Test |
+|---|---|---|
+| Too low a level is raised | `importance` in [`hips.py`](../factory/core/hips.py) | `test_importance_floor` in [`test_software_units.py`](../tests/test_software_units.py) |
+| Both levels are kept, and a raised question passes no judge below its new level | `rate`, `sweep` | `test_both_levels_are_kept` |
+| No agent sets the line | `set_policy` | `test_the_line_is_not_set_by_an_agent` |
+| Some questions are always yours | `owner_only` | `test_owner_only` |
+| Judges answer up to the line, under their own name | `sweep`, `ingest` | [`test_software.py`](../tests/test_software.py), a whole project at line 4 with a fake `claude` |
+| Only you overrule, and both answers stay | `overrule` | `test_overrule` |
 
-The level of a project beats the level of its lab. The newest setting counts, and each change is a decision row.
+**What it does not do**
 
-## Reminders
+- The agent also picks the class. A question in the wrong class gets the wrong lowest level, and no program notices.
+- No class forces level 4. Only the author gives it.
+- Only questions have a level. A change that raises no question is not rated. Checks, reviews and the guard hold it.
+- The four levels are words, not a calculated risk score.
+- Nobody has measured how often judges and owner agree. All judges are the same AI model, so they can share a mistake.
+- An owner's name is refused inside an agent run. This does not hold another program with your user rights.
 
-In the software factory, the supervisor sends a message when a question first waits for you, and again after 24, 72 and 168 hours. It uses the command in `FACTORY_PUSH_CMD`, or a desktop message. A real one:
+## When a question arises
 
-```
-factory: demo-t02 waits for you (25 h)
-HIP 5: Task 1 (critic) is on hold. Answer: factory answer 5 "<option>"
-```
+| Team | Cause | What you decide |
+|---|---|---|
+| Every team | A task failed too often, or broke a rule | Run it again, cancel it, or stop. In a research lab also: let the lab head plan another way |
+| | The disk is nearly full | Free space, or cancel the waiting task |
+| | A stage has nothing left to do and its gate is closed | Plan more work, or stop |
+| Research | Reviewers asked for revision 6 times at one stage (2 in a signed study) | More rounds, or stop. After the paper review also: back to the analysis |
+| | The lab head planned 15 rounds (5 in a signed study) | More rounds, or stop |
+| | The lab head has a question of its own | One of its 2 to 4 choices, each tied to a plan |
+| | The main number differs from the blind second calculation | Go on with a visible mark, or stop |
+| | The main number cannot be calculated from the data | Change the plan, or stop |
+| | A card fits a signed study | Whether to start it |
+| | A signed study ends, or its result differs in the repeat | Release, pause or stop |
+| | The factory's own auditor proposes to loosen a check | Yes or no |
+| Software | An author or reviewer has a question | One of its choices |
+| | Review or repair rounds of a stage are used up | More rounds, go on with open findings, or stop |
+| | The same failure comes back after two repairs | One more try, reopen an earlier stage, or stop |
+| | Design, requirements and frozen tests contradict each other | Which of them is right |
+| | A review is incomplete twice | Run it again, or stop |
+| | The export of the requirements fails for a technical reason | Run the check again, or stop |
+| | Eight checks without a saved version, or your money limit is reached | Set requirements aside, go back, one more budget, or stop |
+| Experiments | The spending limit of a design is reached | A new limit, or stop |
+| | Trials fail for technical reasons | Go on, or stop |
 
-The research factory has the same command, `factory supervise`, but no timer for it. There, questions are on the web page and in the daily digest. The digest marks those older than 7 days.
+Some records only inform you. They have the one choice "noted".
 
-## Example one: a study that does not pass its review
+## How you answer
 
-**1. The cause.** Project `demo-t01` is at the design stage. The critic answers `REVISE` for the sixth time. The runner counts, sets the project to `waiting` and writes the question.
+A question says what happened, the choices, what waits, and what happens if you do nothing. Research and core questions also say what each choice does. The recommendation may be empty: then the program has no basis for one. A software question may have a `default`, which the program never applies by itself.
 
-**2. The question**, record 18:
+**On the web page.** Open the project marked "Needs you" and press a choice. You can add a note. In a software project you can also give a new direction in your own words, and choose the stage from which the work starts again.
+
+**In the terminal.** `factory answer <record> "<choice>" --writer owner:cli`, for a software lab `factory-sw`. Add `--note "..."`, `--minutes 5` (your time, for the digest) or, for an experiment, `--ceiling 50` (the new limit).
+
+Signatures, overruling, the line, and running a task again whose change is already on `main` work only in the terminal.
+
+You may answer `"other: ..."` in your own words. If a research project cannot read a clear choice from it, it asks again.
+
+## What waits, and what your answer does
+
+<p align="center">
+<img src="../assets/question-life.svg" width="680" alt="A question starts in the work and waits for the owner. The work that it holds stands still and goes on when the answer becomes new tasks. Other projects go on all the time.">
+</p>
+
+| Question | What waits | What goes on |
+|---|---|---|
+| Task on hold | The later tasks of this project | Other projects |
+| Research: rounds used up, or lab head asks | The whole project | Other projects |
+| Software: a question that does not block | Nothing. The author goes on with its own recommendation | Everything |
+| Software: a question that blocks | The gate of the stage | Tasks already in the queue |
+| Software: a contradiction in the build | The work packages that it touches | The other work packages |
+| Software: the project hangs | Everything in it. Queued tasks are cancelled | Other projects |
+| Experiment: spending limit | The trials of this project | Other projects |
+| Disk nearly full | Tasks that write large files | All other tasks |
+
+The program first checks whether the choice is possible now. If not, the question stays open. Then it writes your decision, closes the question and carries out the choice. "Stop" keeps all records. An answer that differs from what the author assumed starts a new round, with your answer as a finding that must be repaired.
+
+The decision has the exact words, the time and the writer: `owner:cli` or `owner:web` for you, `judge:panel` for the judges, `policy:auto` for the program.
+
+**Reminders.** In the software factory, you get a message when a question first waits, and after 24, 72 and 168 hours, through `FACTORY_PUSH_CMD` or on the desktop. The research factory has no timer for it: look at the web page or the daily digest, which marks questions older than 7 days.
+
+## Example: a default port
+
+From a real run of this code with a stand-in for Claude Code, shortened. The line of the lab is 2. The author of the requirements finds no port in the brief and asks, record 12:
 
 ```json
-{
- "action": "revise_limit:3-design",
- "short": "T01: do people repeat choices?: 6 REVISE verdicts at 3-design",
- "happened": "The reviewers asked for revision 6 times at stage 3-design. The project waits. Serious findings per review in this series: 1, 1, 1, 1, 1, 1.",
- "blocks": "All work of project demo-t01.",
- "options": ["allow 6 more rounds", "stop the project"],
- "effects": {
-  "allow 6 more rounds": "The project goes on. After 6 more verdicts of revise at this stage you are asked again.",
-  "stop the project": "The project ends here. All records stay."},
- "recommendation": "",
- "reason": "The number of serious findings has not fallen over these rounds. The program cannot tell whether the work or the reviews are at fault: read the last review.",
- "if_nothing": "The project waits. Nothing is lost."
-}
-```
-
-**3. Meanwhile.** No task of `demo-t01` starts. Other projects go on.
-
-**4. The answer.** You read the last review and decide that the work is worth more rounds:
-
-```
-$ factory answer 18 "allow 6 more rounds" --writer owner:cli --source terminal
-applied {'decision': 1, 'effect': 'project active again, 6 more REVISE rounds'}
-```
-
-**5. The record.** The question now also holds:
-
-```json
-{"status": "applied", "answer": "allow 6 more rounds", "note": "", "decision": 1, "writer": "owner:cli"}
-```
-
-And decision 1 says:
-
-```json
-{"id": 1, "scope": "interaction point", "affects": "record 18", "writer": "owner:cli", "source": "terminal",
- "verbatim": "T01: do people repeat choices?: 6 REVISE verdicts at 3-design: allow 6 more rounds"}
-```
-
-**6. The effect.** The project is active, and the lab head's waiting task can start. A second answer changes nothing:
-
-```
-$ factory answer 18 "stop the project" --writer owner:cli
-already {'decision': 1, 'why': 'this point is already answered'}
-```
-
-## Example two: a default port in a software project
-
-**1. The cause.** Project `labT-s01` is at the requirements stage. Its lab has judge level 2. The author finds no port in the brief and asks.
-
-**2. The question**, record 12:
-
-```json
-{
- "class": "design", "importance": 2, "raised_by": "req_author", "action": "hip",
- "short": "port default",
- "question": "Which default port?",
+{"class": "design", "importance": 2, "raised_by": "req_author", "question": "Which default port?",
  "evidence": [{"locator": "docs/requirements.md:1", "note": "no port given"}],
- "options": ["7690", "8080", "leave unset"],
- "do_nothing_option": "leave unset",
- "recommendation": "7690", "assumed": "7690",
- "blocking": false
-}
+ "options": ["7690", "8080", "leave unset"], "recommendation": "7690", "assumed": "7690", "blocking": false}
 ```
 
-**3. Meanwhile.** The question does not block. The author wrote the requirements with 7690, and the check and the reviews go on.
-
-**4. The judges.** Importance 2 is not above level 2, so the panel gets three tasks:
+The author goes on with 7690. Level 2 is not above the line, so the judges get the question. All three choose 7690:
 
 ```json
-{"kind": "hip_panel_queued", "record": 12, "importance": 2, "level": 2, "tasks": [11, 12, 13]}
+{"status": "applied", "answer": "7690", "answered_by": "judge:panel", "panel_confidence": "high", "panel_dissent": ""}
 ```
 
-Both judges choose 7690, and so does the adjudicator:
-
-```json
-{"status": "applied", "answer": "7690", "answered_by": "judge:panel", "decision": 2,
- "panel_confidence": "high", "panel_dissent": "", "note": "both agree"}
-```
-
-The author had assumed the same, so nothing has to change.
-
-**5. You see it differently.**
+You see it differently:
 
 ```
 $ factory-sw overrule 12 8080 --writer owner:cli --source terminal
 applied {'decision': 3, 'effect': 'requeued'}
 ```
 
-**6. The record** keeps both answers:
+The record keeps both answers, and the author gets a new round with yours:
 
 ```json
-{"answer": "8080", "answered_by": "owner:cli", "decision": 3,
- "overruled": {"answer": "7690", "by": "judge:panel", "decision": 2}}
+{"answer": "8080", "answered_by": "owner:cli", "overruled": {"answer": "7690", "by": "judge:panel", "decision": 2}}
+{"round": 2, "review": [{"id": "HIP-12", "severity": "major", "fix": "apply the decision: 8080"}]}
 ```
-
-**7. The effect.** The requirements stage gets round 2. The author's new task has your answer as a finding:
-
-```json
-{"round": 2, "review": [{"id": "HIP-12", "severity": "major",
-  "issue": "HIP answered differently from the assumption: 8080",
-  "fix": "apply the decision: 8080"}]}
-```
-
-After that, the check and the reviews run again.
 
 ## Known gaps
 
-- **An answer can come too late.** In a software project, some choices are checked only after your answer is written, for example when the project has moved to another stage. The effect then begins with `REFUSED`, nothing changes, and the question is closed all the same. The web page then says that the answer had no effect.
+- **An answer can come too late.** In a software project some choices are checked only after your answer is written, for example when the project moved to another stage. The effect then begins with `REFUSED`, nothing changes, and the question is closed all the same. The web page says that the answer had no effect.
 - **Research has no timer for reminders** and no judges.
 - **Planned, not built:** the HIP interviewer ([requirements](requirements/hip-interviewer.sdoc)). It lets you discuss a question in the browser, and pass named questions to an expert.

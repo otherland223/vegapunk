@@ -28,6 +28,7 @@ The first version with a number. It has one factory core and three teams.
 - **New: questions with a level.** You set how important a question must be to reach you. In the software team, a panel of AI judges answers the rest. In the research and experiment teams, a question says what happened, what each answer does, and what is recommended.
   - No project stands still in silence: when nothing is queued and nothing is asked, the factory asks what to do. An ended project takes no answer.
   - A new spend limit has its own field: `factory answer … --ceiling <USD>`, or the box on the page.
+  - Each question has one of four risk levels. The record keeps the level that its author gave and the one the program set, and the web page shows it, with the reason when it was raised.
 - **New: the control plane.** A local web page that shows projects, runs, results and open questions, for one factory or for several on one page.
 - **New: the overview.** One page with the factory as a drawing, the questions that wait, the way of the chosen project, the lab teams and the newest results.
 - **New: views.** The overview holds a drawing of the whole factory, and each drawing is a folder that plugs in. Fourteen come with it.
