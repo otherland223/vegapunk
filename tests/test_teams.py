@@ -197,8 +197,10 @@ class Contract(unittest.TestCase):
     def test_every_field_is_explained(self):
         page = (ROOT / "docs" / "TEAMS.md").read_text()
         for spec in (teams.TEAM, teams.STEP, teams.BACK, teams.ROLE, teams.QUESTION, teams.LIMIT):
-            for f in set(spec) - {"limits", "roles", "lab", "steps", "back", "questions", "mode", *teams.MODES}:
+            for f in set(spec) - {"limits", "roles", "lab", "steps", "back", "questions", "package", "mode", *teams.MODES}:
                 self.assertIn(f"`{f}`", page)
+        for f in teams.PACKAGE:
+            self.assertRegex(teams.__doc__, rf"(?m)^    {f} = ")
         for f in ("[[steps]]", "[lab]", "[[back]]", "[[questions]]", "[roles.<name>]", "[limits.<name>]", "[steps.mode.<mode>]", *teams.CORE_QUESTIONS):
             self.assertIn(f"`{f}`", page)
 
@@ -417,6 +419,36 @@ class Mistakes(unittest.TestCase):
         self.wrong('code = "again"', 'code = "agian"', "Did you mean 'again'?")
         self.wrong('limit = "rounds"', 'limit = "rounds"\nwork = ["review"]', "gives work to 'review', who does not work in step '0-translate'")
         self.wrong('limit = "rounds"', 'limit = "rounds"\nmodes = ["confirmatory"]', "names the mode 'confirmatory'")
+
+    def test_package(self):
+        """@relation(SF-PRJ-001, scope=function)"""
+        good = '[package]\ntakes = ["order"]\ngives = "text"\nrecord = "translation"\nfiles = ["translation.md"]\n\n[limits.rounds]'
+        folder = example()
+        text = (folder / "team.toml").read_text()
+        (folder / "team.toml").write_text(text.replace("[limits.rounds]", good))
+        self.assertEqual(teams.problems(folder), [])
+        for old, new, says in (('"translation"', '"translations"', "nobody in a step makes it. Did you mean 'translation'?"),
+                               ('["translation.md"]', '["other.md"]', "no step must leave it"), ('["translation.md"]', '["*.md"]', "must be the path of one file"),
+                               ('["translation.md"]', '["../translation.md"]', "must be the path of one file"), ('gives = "text"\n', "", "has 'record', but no 'gives'"),
+                               ('record = "translation"\n', "", "needs 'record'"), ('gives = "text"', 'gives = "A text"', "is no name of a package"),
+                               ("takes", "take", "[package]: unknown field 'take'. Did you mean 'takes'?")):
+            self.assertIn(old, good)
+            self.wrong("[limits.rounds]", good.replace(old, new), says)
+        self.wrong("[limits.rounds]", "[package]\n\n[limits.rounds]", "neither what the team takes nor what it gives")
+
+    def test_chain(self):
+        """@relation(SF-PRJ-001, scope=function)"""
+        root = Path(tempfile.mkdtemp(dir=TMP))
+        for n, table in (("first", 'gives = "text"\nrecord = "translation"\nfiles = ["translation.md"]'), ("second", 'takes = ["text"]'), ("third", 'takes = ["data"]')):
+            shutil.copytree(example(), root / n)
+            for f, old, new in (("team.toml", 'name = "translation"', f'name = "{n}"'), ("team.toml", "[limits.rounds]", f"[package]\n{table}\n\n[limits.rounds]")):
+                (root / n / f).write_text((root / n / f).read_text().replace(old, new))
+        self.assertEqual(teams.chain_problems(["first", "second"], root), [])
+        self.assertEqual(teams.chain_problems(["third"], root), [])
+        self.assertIn("does not take 'text', which the team 'first' gives. It takes data", teams.chain_problems(["first", "third"], root)[0])
+        self.assertIn("gives no package", teams.chain_problems(["second", "third"], root)[0])
+        self.assertIn("there is no team 'secnd'. Did you mean 'second'?", teams.chain_problems(["first", "secnd"], root)[0])
+        self.assertIn("has no lab that starts from a charter", teams.chain_problems(["experiment"])[0])
 
     def test_limits_and_code_of_a_step(self):
         self.wrong('label = "Review"', 'label = "Review"\nlimits = { tries = 2 }', "sets the limit 'tries', which is not under [limits]")
