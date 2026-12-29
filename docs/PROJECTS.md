@@ -1,0 +1,72 @@
+# Projects
+
+A **project** is something you want to reach: a goal, one spending limit, and a plan of one or more [teams](TEAMS.md) in order. The work of one team in it is a **job**.
+
+<p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/project-path-phone.svg">
+<img src="../assets/project-path.svg" width="900" alt="One project has a goal, one spending limit and a plan. The Discovery team works first: does it exist already, and what is the smallest useful version? Its result is locked. Then you decide: go on, or stop. If you go on, the Software team builds and releases it. A dashed card says: later, measure it. Below stands the plain case: one team.">
+</picture>
+</p>
+
+**State today.** The path runs from the goal to the release in a test, with a program in place of Claude. No real project has gone through it yet.
+
+## One team
+
+This is the plain case. Give a [research](OPERATIONS.md) or [software](SOFTWARE.md) lab its charter and it works on it. You need nothing else from this page. `factory-project new` also takes a single team. Then there is no question in between.
+
+## Two teams
+
+[Discovery](../factory/packs/discovery/README.md) finds out whether a thing is worth building. [Software](SOFTWARE.md) builds it. Link the command once, from the folder of the repository: `ln -s "$PWD/bin/factory-project" ~/.local/bin/`.
+
+The output below comes from the test run. Its costs are invented, and long paths are cut.
+
+```
+$ factory-project new words --goal-file goal.md --teams discovery,software --title "Word counter" --limit 50
+applied {'project': 'words', 'teams': ['discovery', 'software'], 'limit': 50.0}
+
+$ factory-project run --work
+words: step 1, the discovery team starts in lab wordss1, up to 50.00 USD
+words: the discovery team did 9 runs
+words: the discovery team is done. Question 4 waits for you
+
+$ factory-project answer 4 build --note "Only for the terminal." --writer owner:cli
+words: step 2, the software team starts in lab wordss2, up to 49.92 USD
+applied {'decision': 1, 'effect': 'the software team is next'}
+
+$ factory-project run --work
+words: the software team did 4 runs
+words: the software team did 35 runs
+words: finished. 0.40 USD spent. The result: .../software/projects/wordss2-s01
+```
+
+`run` goes one step forward, and `--work` also starts agents, which costs money. `systemd/factory-projects.timer` does both every five minutes. `status` shows where each project stands. `questions` lists the open questions of all projects and teams, each with the command that answers it.
+
+On the [web page](../cp/README.md#projects-with-several-teams) a project has its own page: its teams, the locked results, the costs and all questions.
+
+## What is handed over
+
+The core packs the main record of the finished job and the files that its team names. From Discovery these are the brief and the list of sources. It writes down the SHA-256 hash of each file, and the hash of that list goes into the ledger. The next team starts only if every hash still fits. After the last team nothing is packed: the result is in the repository of its job.
+
+## What you decide in between
+
+| Answer | What happens |
+|---|---|
+| `build` | The next team gets the package, your goal and your note |
+| `change direction` | The same team works again in a new lab. Your note says the new direction. Possible two times for each team |
+| `stop` | The project ends. All files and records stay |
+
+You are also asked when a team ends without a result, and when the money is used up. The questions of a job itself stay questions of its team.
+
+## The spending limit
+
+One limit covers all teams. Each team gets what the others have left of it. It is soft: when it is reached, no new task starts, but a running one ends first. So a project can cost a little more. To go on, answer with a higher limit: `factory-project answer <id> resume --ceiling 80 --writer owner:cli`.
+
+## What it cannot do yet
+
+- Teams work one after the other, never at the same time.
+- There is no way back to an earlier team. You would start a new project.
+- Discovery and then Software is the only order that fits today. Research can work alone in a project, but gives nothing to a next team. Experiments cannot be a step.
+- A project can be stopped, but not paused.
+- Nothing backs up the ledger of the projects by itself. `factory-project backup --out <file>` does it when you call it.
+- It has never run with real agents, so nobody knows what a project costs or how good the handover is.

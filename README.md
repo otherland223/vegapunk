@@ -47,15 +47,18 @@ git clone https://github.com/otherland223/vegapunk.git && cd vegapunk
 node cp/demo/demo.ts        # then open http://demo.localhost:7499
 ```
 
-You see 22 invented projects in five labs. A *lab* is one team at work on one field or product. Click a project, read a question, open a finished one. Your answers are not saved. Ctrl+C stops the demo and removes its data. If the port is in use, add `--port=8000` and open that one.
+You see 22 invented projects in five labs, and two more that go through two teams. A *lab* is one team at work on one field or product. Click a project, read a question, open a finished one. Your answers are not saved. Ctrl+C stops the demo and removes its data. If the port is in use, add `--port=8000` and open that one.
 
 ## Included teams
 
 | Team | From | To | State today |
 |---|---|---|---|
+| [**Discovery**](factory/packs/discovery/README.md) | an idea | a brief: does it exist, and what is the smallest useful version | Passes its stages in the tests, with a fake `claude`. No real idea has gone through it yet |
 | [**Research**](factory/packs/research/README.md) | a question | a checked report on open data | Six studies are published in [Emerald Works](https://github.com/otherland223/emerald-works), all exploratory. No study with a plan signed in advance is finished |
 | [**Software**](factory/packs/software/README.md) | a product brief | a tested release | Passes its whole life cycle in the tests, with a fake `claude`. No real product is released yet |
 | [**Experiments**](factory/packs/experiment/README.md) | a design for a trial with AI agents | a graded data set | Pilots have run. No data set is exported yet. It works inside the research factory, and commands start its steps |
+
+Discovery and Software can work on one project, one after the other, with one spending limit. You decide in between. [How projects work](docs/PROJECTS.md): no real project has gone through it yet.
 
 One real result, from [a study of the research team](https://github.com/otherland223/emerald-works/blob/main/studies/c39-agent-message-counts/SUMMARY.md): do AI agents of different vendors write different numbers of messages? On 24 benchmark problems, claude-sonnet-4 and o3 stayed within a factor of 1.5 of each other, averaged over two prompts. For a third model the two prompts did not agree. The study calls its own evidence weak.
 
