@@ -1,6 +1,6 @@
 // One row for each study, whatever its kind: what it asks, what came out, how sure that is, where it stands, what it cost.
 // The Studies list, the Results page and the findings on the home page read only this. Plain values, nothing is escaped here.
-import { check, CHECKED } from "./decide.ts";
+import { check, secondLook } from "./decide.ts";
 import { num, type Cost } from "./html.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { short, STAGES, type Kind, type Model, type Proj, type State } from "./model.ts";
@@ -52,18 +52,19 @@ export function said(m: Model, p: Proj): { text: string; plain: string; open: bo
   return { text, plain, open: !!why, ok, outcome: o === "untested" ? o : why ? "open" : ok || plain ? o : "unknown" };
 }
 
+export const unanswered = (o: Outcome) => o === "open" || o === "untested";   // no answer has no strength: "No answer" stands where the evidence would
 export function row(m: Model, p: Proj, born = Number(m.one("SELECT created FROM projects WHERE id=?", p.id)?.created || 0)): Row {
   const w = p.words, over = p.state === "done" && p.belt !== "e", s = over ? said(m, p) : null, fresh = p.fresh, answer = s ? s.text : p.belt === "e" && fresh ? w.answer || "" : "", ok = s ? s.ok : !!answer, [verdict, rest] = splitAnswer(answer), k = over ? check(m, p.id) : null;
   const next = w.replaced || (fresh && w.state?.match(/\bReplaced by ([A-Z]{1,2}\d{1,3})\b/)?.[1]) || "";
   return { id: p.id, href: `/project/${p.id}`, code: p.code, title: p.title, question: questionOf(p), topic: w.short || "", lab: m.labName(p.lab), labKey: p.lab, kind: p.belt, outside: false,
-    state: p.state, stage: STAGES[p.belt][p.at].name, at: p.at, of: STAGES[p.belt].length, count: p.count, answer, verdict, rest, why: ok ? w.why || "" : p.state === "stop" && fresh ? w.end?.head || "" : "", outcome: s ? s.outcome : "", evidence: ok && over ? w.evidence || "" : "", checked: ok,
-    check: k && { state: k.state, text: CHECKED[k.state] }, checkNote: ok ? w.check || "" : "", tests: over && p.belt === "s" ? testLine(lastTests(m, p.id)) : "", figure: ok ? w.figure || null : null, caption: ok ? w.caption || "" : "",
+    state: p.state, stage: STAGES[p.belt][p.at].name, at: p.at, of: STAGES[p.belt].length, count: p.count, answer, verdict, rest, why: ok ? w.why || "" : p.state === "stop" && fresh ? w.end?.head || "" : "", outcome: s ? s.outcome : "", evidence: ok && over && !unanswered(s!.outcome) ? w.evidence || "" : "", checked: ok,
+    check: k && { state: k.state, text: secondLook(k) }, checkNote: ok ? w.check || "" : "", tests: over && p.belt === "s" ? testLine(lastTests(m, p.id)) : "", figure: ok ? w.figure || null : null, caption: ok ? w.caption || "" : "",
     squares: (w.groups || []).map((g) => ({ label: g.label, ...m.solved(p.id, g.design, g.cells) })).filter((g) => g.n), cost: p.cost, costText: spent(p.cost), runs: p.runs, started: born, last: p.last, finished: p.reported, dateText: "", replacedBy: next, paused: p.state !== "pause" ? "" : p.status === "paused" ? "you" : String(p.status).startsWith("paused") ? "factory" : "", note: fresh ? w.state || "" : "" };
 }
 export function outsideRow(id: string, w: Other): Row {
   const answer = w.answer || "", [verdict, rest] = splitAnswer(answer);
   return { id, href: `/study/${id}`, code: w.code || id.toUpperCase(), title: w.title || "", question: questionOf({ title: w.title || "", ask: w.ask || "", full: "" }), topic: w.short || "", lab: w.lab || "", labKey: "", kind: "", outside: true, state: "done", stage: "", at: 0, of: 0, count: "", answer, verdict, rest, why: w.why || "",
-    outcome: answer ? outcomeOf(answer) : "unknown", evidence: w.evidence || "", checked: !!answer, check: null, checkNote: w.check || "", tests: "", figure: w.figure || null, caption: w.caption || "", squares: [], cost: null, costText: w.cost || "not known", runs: 0, started: 0, last: 0, finished: 0, dateText: w.date || "", replacedBy: "", paused: "", note: "" };
+    outcome: answer ? outcomeOf(answer) : "unknown", evidence: unanswered(outcomeOf(answer)) ? "" : w.evidence || "", checked: !!answer, check: null, checkNote: w.check || "", tests: "", figure: w.figure || null, caption: w.caption || "", squares: [], cost: null, costText: w.cost || "not known", runs: 0, started: 0, last: 0, finished: 0, dateText: w.date || "", replacedBy: "", paused: "", note: "" };
 }
 // all studies of all factories, and the ones from outside. What a test accident left behind is no study (Model.retired).
 export function rows(vs: { m: Model; projects: Proj[] }[], others: Record<string, Other> = {}): Row[] {

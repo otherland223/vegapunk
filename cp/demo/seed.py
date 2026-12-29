@@ -104,7 +104,7 @@ def report(s):   # the long report is written by hand, the others are put togeth
     left = "\n\nThe data were searched as planned, but the question remains open." if s.get("open") else ""
     parts = "".join(f"\n## {h}\n\n{t}\n" for h, t in s["points"])
     return (f"# {s['title']}\n\n*Demo report. The study, the data and every number are invented.*\n\nIn plain words: {s['answer']}\n\n## Question\n\n{s['card']['summary']}\n\n"
-            f"## Data\n\n{s['card']['data']}\n\n## Results\n\n{s['answer']} {s['why']}{left}\n{parts}")
+            f"## Data\n\n{s['card']['data']}\n\n## Results\n\n{s['why']}{left}\n{parts}")
 
 
 def second_look(s):   # the note of the check stage says what the ledger says about the second calculation

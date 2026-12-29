@@ -1,6 +1,6 @@
 // The parts of Home beside the drawing: what waits for you and what runs, the lab teams, the newest results, and one line of numbers.
 // They read the same state as the drawing (state.ts), so the page and the picture never say different things. Every value is escaped here.
-import { span, tone, type State, type Study } from "../views/kit.ts";
+import { ASKS, span, tone, type State, type Study } from "../views/kit.ts";
 import type { Front, Live } from "./front.ts";
 import { day, dollars, esc, plural } from "./html.ts";
 import { sign } from "./risk.ts";
@@ -22,7 +22,7 @@ export function numbers(s: State, asked = s.waiting.length): string {   // asked
 }
 const link = (id: string, href: string, key: string, cls: string, body: string, open = false) => `<a class="${cls}" href="${esc(href)}" data-study="${esc(id)}" data-code="${esc(key)}"${open ? " data-open" : ""}>${body}</a>`;
 const topic = (x: Live) => x.short || x.title;
-const WORD: Record<string, string> = { fault: "Fault. ", start: "Start. " };
+const WORD: Record<string, string> = { fault: `${ASKS.fault}. `, start: "Start. " };
 const row = (s: State, x: Live, time: string) => `<li>${link(x.id, x.href, x.key, `ask1 ${x.need ? "need" : "run"} ${tone(s.labs, x.lab)}`, `<b>${esc(topic(x))}</b><small class="t">${sign(x.level, "mini")}${esc(time)}</small><span class="q1">${WORD[x.type] ? `<i class="word">${WORD[x.type]}</i>` : ""}${esc(x.need ? x.ask : x.stage)}</span><small class="of">${esc(x.lab)}</small>`)}</li>`;
 export const MANY = 5;
 export function asks(d: Front, s: State): string {

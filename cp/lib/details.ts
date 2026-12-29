@@ -15,6 +15,6 @@ export const costWord = (p: Proj) => (blind(p) ? "Cost not known" : p.runs ? `${
 // question: the open question as HTML, or "" when there is none. now: what works at this moment, as HTML
 export function studyCard(p: Proj, lab: string, b: Brief, question: string, since = "", now = ""): string {
   const rest = question ? "" : p.state === "run" ? `<h3 class="ask">${esc(b.stage.replace(/, since .*$/, ""))}</h3>${now}` : `<p class="gap">${b.doing}</p>${b.answer ? `<p>${esc(b.answer)}</p>` : ""}`;
-  return `${route(b.steps, TONE[p.state], p.state === "you" ? `waits here ${since.replace(/^fault, /, "")}`.trim() : p.state === "run" ? `runs ${since}`.trim() : p.state === "stop" ? "ended here" : p.state === "done" ? "passed" : "rests here")}${meta(p, since)}<h2 class="ttl">${esc(b.title)}</h2>${b.ask ? `<p>${esc(b.ask)}</p>` : ""}${question || rest}
+  return `${route(b.steps, TONE[p.state], p.state === "you" ? `waits here ${since.replace(/, something failed$/, "")}`.trim() : p.state === "run" ? `runs ${since}`.trim() : p.state === "stop" ? "ended here" : p.state === "done" ? "passed" : "rests here")}${meta(p, since)}<h2 class="ttl">${esc(b.title)}</h2>${b.ask ? `<p>${esc(b.ask)}</p>` : ""}${question || rest}
     <details class="gap" data-key="about-${esc(p.id)}"><summary>About this project</summary>${b.about ? `<p>${esc(b.about.t)}</p>` : ""}${line(b.steps)}<p>${esc(b.stage)}.${b.moved ? ` ${esc(b.moved)}` : ""}</p><p>${esc(lab)}. ${esc(costWord(p))}${p.runs ? `, ${plural(p.runs, "run")}` : ""}.</p></details>${door(`/project/${p.id}`)}`;
 }

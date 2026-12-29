@@ -2,6 +2,7 @@
 // The money page and its smaller forms for the start page, one lab and one project. Every sentence here is fixed: the numbers come from lib/money.ts.
 import { average, bought, costOf, FATES, flow, groups, open, PERIODS, steps, total, unknown, type Book, type Fate, type Flow, type Paid, type Step } from "./money.ts";
 import { day, dollars, esc, longDay, num, plural, stamp, usd } from "./html.ts";
+import { costBar } from "./bar.ts";
 import { teamName } from "./lab.ts";
 import { outcome, spent, taskWord } from "./now.ts";
 import { wide } from "./type.ts";
@@ -41,10 +42,12 @@ function svg(f: Flow, slim: boolean): string {
   return `<svg class="${slim ? "slim" : "wide1"}" viewBox="0 0 ${W} ${n(top + H + 2)}" role="group" aria-label="The money from left to right: from the whole to ${plural(f.rows.length, "part")}, and from there to what became of it. The table below has the same numbers.">${bands.sort((x, y) => y.h - x.h).map((x) => x.s).join("")}${bars.join("")}${texts.join("")}${say}</svg>`;   // the thin bands last, so that a broad one never hides them
 }
 // The picture with its table. The table is the picture for a screen reader and for the exact amounts.
-export function picture(f: Flow, what: string, shut = ""): string {
-  if (f.sum <= 0) return `<p class="none">No cost is known here yet.</p>`;
+function flowTable(f: Flow, what: string): string {
   const used = FATES.filter((x) => f.cents[x.key] > 0), cell = (v: number) => (v ? cents(v) : `<span class="mut">$0</span>`);
-  const t = table(`What became of the money, by ${what.toLowerCase()}`, [what, ...used.map((x) => x.name), "Sum", "Runs"], f.rows.map((r) => [r.href ? `<a href="${esc(r.href)}">${esc(r.name)}</a>` : esc(r.name), ...used.map((x) => cell(r.cents[x.key])), `<b>${cents(r.sum)}</b>`, num(r.runs)]), ["All", ...used.map((x) => cents(f.cents[x.key])), cents(f.sum), num(f.runs)]);
+  return table(`What became of the money, by ${what.toLowerCase()}`, [what, ...used.map((x) => x.name), "Sum", "Runs"], f.rows.map((r) => [r.href ? `<a href="${esc(r.href)}">${esc(r.name)}</a>` : esc(r.name), ...used.map((x) => cell(r.cents[x.key])), `<b>${cents(r.sum)}</b>`, num(r.runs)]), ["All", ...used.map((x) => cents(f.cents[x.key])), cents(f.sum), num(f.runs)]);
+}
+export function picture(f: Flow, what: string, shut = ""): string {
+  if (f.sum <= 0) return `<p class="none">No cost is known here yet.</p>`; const t = flowTable(f, what);
   return `<div class="flow">${svg(f, false)}${svg(f, true)}</div>${shut ? fold(shut, "The same numbers as a table", t) : t}`;
 }
 export const meaning = () => `<div class="defs"><h3>What the groups mean</h3><p>Each run with a known cost counts once. It goes to the first group that fits, in this order: failed runs, checking, work outside projects, finished work, stopped projects, work in progress. So the parts add up to the whole.</p><dl>${FATES.map((x) => `<div><dt>${esc(x.name)}</dt><dd>${esc(x.text)}</dd></div>`).join("")}</dl></div>`;
@@ -64,7 +67,7 @@ export const byRole = (ps: Paid[]) => bars(by(ps, (p) => p.role), "Cost by role"
 export function checking(ps: Paid[], b: Book, from = 0, only?: Set<string>): string {
   const check = ps.filter((p) => p.checking), c = total(check), all = total(ps), ds = b.decisions.filter((d) => d.t >= from && (!only || only.has(d.project))), asked = ds.filter((d) => d.asked), known = asked.filter((d) => d.changed !== null), changed = known.filter((d) => d.changed).length, failed = total(check.filter((p) => p.failed));
   if (!all) return "";
-  return `<p><b>${share(c, all)} of the money went into checking</b>, ${esc(dollars(c))} of ${esc(dollars(all))}.${failed ? ` This share also counts checks that failed, ${esc(dollars(failed))}. The picture shows those as failed runs.` : ""}</p>${ds.length ? `<p>The checks made ${plural(ds.length, "decision")} and asked for changes in ${num(asked.length)}.${known.length ? ` After ${num(changed)} of these ${num(known.length)}, the next work at the same stage changed files.` : asked.length ? " This ledger does not say whether files changed after that." : ""}</p>` : `<p class="mut">No decision of a check is recorded here.</p>`}`;
+  return `<p><b>${share(c, all)} of the money went into checking</b>, ${esc(dollars(c))} of ${esc(dollars(all))}.${failed ? ` This share also counts checks that failed, ${esc(dollars(failed))}. The picture shows those as failed runs.` : ""}</p>${ds.length ? `<p>The checks made ${plural(ds.length, "decision")} and asked for changes in ${num(asked.length)}.${known.length ? ` After ${num(changed)} of these ${num(known.length)}, the next work at the same stage changed files.` : asked.length ? " The records do not say whether files changed after that." : ""}</p>` : `<p class="mut">No decision of a check is recorded here.</p>`}`;
 }
 // ---------- why it was expensive ----------
 export function again(ps: Paid[]): string {
@@ -80,7 +83,7 @@ export function tokens(ps: Paid[]): string {
   const known = ps.filter((p) => p.tokens), sum = (f: (t: NonNullable<Paid["tokens"]>) => number) => known.reduce((a, p) => a + f(p.tokens!), 0), fresh = sum((t) => t.fresh), cached = sum((t) => t.cached), out = sum((t) => t.out), think = sum((t) => t.think || 0), told = known.filter((p) => p.tokens!.think !== null).length, stored = sum((t) => t.stored), all = fresh + cached + out;
   if (!all) return `<p class="none">No token counts are recorded here.</p>`;
   const none = known.length - told, row = (name: string, v: number, small: string) => ({ name, v, say: share(v, all), small: `${big(v)}${small ? `, ${small}` : ""}` });
-  return `<p>${up(big(all))} tokens in ${plural(known.length, "run")}. A token is a short piece of text, often a part of a word.</p>${bars([row("Cached input", cached, "read again at each step"), row("New input", fresh, stored ? `${big(stored)} also stored in the cache` : ""), ...(told ? [row("Thinking", think, none ? `from ${num(told)} of ${plural(known.length, "run")}` : "")] : []), row("Output", out - think, told ? (none ? "with the thinking of the other runs" : "without thinking") : "with thinking, not told apart")], "Share of tokens by kind")}<p class="mut s">These are shares of tokens, not of money. The kinds have different prices, and the ledger holds one price for a whole run.</p>`;
+  return `<p>${up(big(all))} tokens in ${plural(known.length, "run")}. A token is a short piece of text, often a part of a word.</p>${bars([row("Cached input", cached, "read again at each step"), row("New input", fresh, stored ? `${big(stored)} also stored in the cache` : ""), ...(told ? [row("Thinking", think, none ? `from ${num(told)} of ${plural(known.length, "run")}` : "")] : []), row("Output", out - think, told ? (none ? "with the thinking of the other runs" : "without thinking") : "with thinking, not told apart")], "Share of tokens by kind")}<p class="mut s">These are shares of tokens, not of money. The kinds have different prices, and the records hold one price for a whole run.</p>`;
 }
 export function dearest(ps: Paid[], n = 10, inside = false): string {
   const xs = ps.filter((p) => p.usd).sort((a, b) => b.usd! - a.usd!).slice(0, n); if (!xs.length) return "";
@@ -133,8 +136,13 @@ export function labMoney(b: Book, now: number, month: number, week: number, lab:
   const done = b.projects.filter((x) => x.p.state === "done").length;
   return `<h2>Costs</h2><p><b>${esc(spent(c))}</b> in all, ${part(month)} this month, ${part(week)} in 7 days. ${plural(ps.length, "run")}, ${plural(done, "finished project")}. <a href="/money">The whole factory</a></p>${picture(flow(ps, mid, 8, "smaller projects"), "Project", "lab-flow")}<div class="m3"><div><h3>By stage</h3>${bars(byStage(ps), "Cost by stage", "lab-stages", 12)}</div><div><h3>By role</h3>${byRole(ps)}</div><div><h3>Checking</h3>${checking(ps, b)}<h3>Repeated rounds</h3>${again(ps)}</div></div>${c.unknown ? `<h3>Runs with no known cost</h3>${notKnown(ps, "lab-blind")}` : ""}`;
 }
-export function projectMoney(b: Book, tone: string, session: string): string {
+// one project: what became of its money as one bar. The costs of its stages stand in the rooms above
+const FILL: Record<Fate, "made" | "check" | "lost" | "free"> = { done: "made", work: "made", own: "free", check: "check", stop: "free", fail: "lost" };
+function fateBar(f: Flow): string {
+  return f.sum <= 0 ? `<p class="none">No cost is known here yet.</p>` : costBar(FATES.filter((x) => f.cents[x.key] > 0).map((x) => ({ name: x.name, v: f.cents[x.key], say: dollars(f.cents[x.key] / 100), fill: FILL[x.key] })), `<b>${esc(dollars(f.sum / 100))}</b> in all`) + fold("one-flow", "The numbers for each stage", flowTable(f, "Stage"));
+}
+export function projectMoney(b: Book, session: string): string {
   const ps = b.paid; if (!ps.length) return "";
-  const at = new Map(ps.map((p) => [p.stage, p.at])), f = flow([...ps].sort((x, y) => at.get(x.stage)! - at.get(y.stage)!), (p) => ({ key: p.stage, name: p.stage, tone }), 10, "smaller stages", false);
-  return `<section class="band" id="money"><h2>Costs</h2><div>${picture(f, "Stage", "one-flow")}<div class="m2"><div><h3>By role</h3>${byRole(ps)}<h3>Checking</h3>${checking(ps, b)}</div><div><h3>Repeated rounds</h3>${again(ps)}<h3>Failed runs</h3>${failed(ps, "one-fails")}</div></div>${fold("one-top", "The dearest runs, and the tokens", `${dearest(ps, 5, true)}${tokens(ps)}`)}${unknown(ps).length ? `<h3>Runs with no known cost</h3>${notKnown(ps, "one-blind")}` : ""}<p class="mut s"><a href="/money#flow">What the groups mean</a>${session ? ` ${session}` : ""}</p></div></section>`;
+  const at = new Map(ps.map((p) => [p.stage, p.at])), f = flow([...ps].sort((x, y) => at.get(x.stage)! - at.get(y.stage)!), (p) => ({ key: p.stage, name: p.stage }), 10, "smaller stages", false);
+  return `<section class="band" id="money"><h2>Costs</h2><div>${fateBar(f)}<div class="m2"><div><h3>By role</h3>${byRole(ps)}<h3>Checking</h3>${checking(ps, b)}</div><div><h3>Repeated rounds</h3>${again(ps)}<h3>Failed runs</h3>${failed(ps, "one-fails")}</div></div>${fold("one-top", "The dearest runs, and the tokens", `${dearest(ps, 5, true)}${tokens(ps)}`)}${unknown(ps).length ? `<h3>Runs with no known cost</h3>${notKnown(ps, "one-blind")}` : ""}<p class="mut s"><a href="/money#flow">What the groups mean</a>${session ? ` ${session}` : ""}</p></div></section>`;
 }

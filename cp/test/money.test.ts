@@ -74,7 +74,7 @@ test("repeated rounds start after a check asked for changes at the same stage, a
   const x = ledger(), t = NOW - 9000; x.project("p"); x.run("p", 1, { at: t, files: "[]" }); x.run("p", 1, { at: t + 10, role: "critic" }); x.says("p", "REVISE", t + 80); x.run("p", 4, { at: t + 100, files: '["a.md"]' }); x.run("p", 2, { at: t + 200, role: "critic" }); x.says("p", "REVISE", t + 270); x.run("p", 1, { at: t + 300, files: "[]" }); x.says("p", "ACCEPT", t + 400); x.run("p", 9, { at: t + 500, stage: "1-novelty" });
   const b = books(x.model()); assert.deepEqual(b.paid.filter((p) => p.again).map((p) => p.usd), [4, 2, 1]); assert.deepEqual(b.decisions.map((d) => [d.asked, d.changed]), [[true, true], [true, false], [false, null]]);
   const pg = new Pages([x.model()]); for (const h of [pg.money(), pg.lab("labA")!, pg.project("p")!]) { const s = text(h); assert.match(s, /39% of the money went into repeated rounds/); assert.match(s, /After 1 of these 2, the next work at the same stage changed files/); assert.match(s, /By role/); assert.match(s, /17% of the money went into checking/); }
-  x.db.exec("UPDATE runs SET files_changed=NULL"); assert.match(text(new Pages([x.model()]).money()), /does not say whether files changed/);
+  x.db.exec("UPDATE runs SET files_changed=NULL"); assert.match(text(new Pages([x.model()]).money()), /do not say whether files changed/);
   x.db.exec("ALTER TABLE runs DROP COLUMN files_changed; ALTER TABLE runs DROP COLUMN tokens"); assert.match(text(new Pages([x.model()]).money()), /No token counts are recorded/, "an older ledger");
 });
 test("tokens are counted by kind and never priced; a run that was cut off gives the counts it had reached", () => {
