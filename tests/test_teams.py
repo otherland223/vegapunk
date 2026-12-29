@@ -220,7 +220,9 @@ class Example(unittest.TestCase):
     def test_checker_code_and_page(self):
         folder = example()
         team = teams.load(folder)
-        self.assertIn("```toml\n" + (folder / "team.toml").read_text() + "```\n", (ROOT / "docs" / "TEAMS.md").read_text())
+        shown = re.findall(r"^```toml\n(.*?)^```", (ROOT / "docs" / "TEAMS.md").read_text(), re.M | re.S)
+        self.assertEqual([b for b in shown if b not in (folder / "team.toml").read_text()], [], "the page shows a part that is not in the file")
+        self.assertTrue(shown)
         with mock.patch.object(packs, "__path__", [str(folder.parent)]), mock.patch.dict(sys.modules):
             for m in [m for m in sys.modules if m.startswith("factory.packs.translation")]:
                 del sys.modules[m]   # not a team of the same name in factory/packs
