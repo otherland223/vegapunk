@@ -112,16 +112,18 @@ test("an experiment stands where its designs and runs say, and an accepted main 
   db.exec("UPDATE tasks SET status='done'"); assert.deepEqual(at(), [2, 2, false]);
   addRec(db, "c1", "design", { id: "main", sha, pilot: false, trials: 2 }); assert.equal(at()[0], 2, "not reviewed yet");
   addRec(db, "c1", "design_review", { design_id: "main", design_sha: "c".repeat(64), verdict: "ACCEPT" }); assert.equal(at()[0], 2, "the review of another version does not count");
-  addRec(db, "c1", "design_review", { design_id: "main", design_sha: sha, verdict: "ACCEPT" }); assert.equal(at()[0], 3);
+  addRec(db, "c1", "design_review", { design_id: "main", design_sha: sha, verdict: "ACCEPT" }); assert.equal(at()[0], 2);
   const h = asked(new Pages([m]));
   assert.ok(h.includes(`data-action="start" data-project="c1" data-item="design:main:${sha}"`) && h.includes("Start 2 runs") && h.includes('data-action="later"') && !/data-action="(sign|experiment)"/.test(h));
   writeFileSync(join(m.cfg.control, "later.json"), JSON.stringify({ [`design:main:${sha}`]: 1 }));
   const put = asked(new Pages([m])) + new Pages([m]).side("c1");
   assert.ok(/Nothing needs you/.test(put) && put.includes('data-action="back"'), "put off is still visible, with a way back");
-  trial(3, "main", "done"); assert.deepEqual(at(), [4, 1, false]);
+  trial(3, "main", "done"); assert.deepEqual(at(), [3, 1, false]);
   writeFileSync(join(m.cfg.control, "later.json"), "{}");
   assert.match(asked(new Pages([m])), /1 of 2 runs are done[^]*Run 1 run</, "the next part waits for the owner again");
-  trial(4, "main", "done"); assert.deepEqual(at(), [4, 2, true]);
+  trial(4, "main", "done"); assert.deepEqual(at(), [3, 2, true]);
+  const p = () => m.projects().find((x) => x.id === "c1")!; assert.deepEqual([p().state, p().passed], ["done", 4], "no export yet");
+  addRec(db, "c1", "export", { design_id: "main" }); assert.equal(p().passed, 5);
 });
 
 test("plain words hold only for the state they were written for", () => {

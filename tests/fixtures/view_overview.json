@@ -16,7 +16,7 @@
       "Release",
       "After"
     ],
-    "banner": "All results exploratory until the red-team criteria pass"
+    "banner": "Results are exploratory, except those of a signed confirmatory study"
   },
   "stages": {
     "exploratory": [

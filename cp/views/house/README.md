@@ -1,7 +1,7 @@
 # House
 
 A house cut open. The owner's room is the whole top floor, with a plate on the desk for each study that waits or runs. Below it each lab is
-a storey and each stage a room. A line goes from the plate down to the box of the study. The cellar holds what all labs share.
+a storey and each stage a room. Under the name of a lab stands its team. A thin line goes from the plate down to the box of the study, and the line of the chosen one is thick. The cellar holds what all labs share.
 
 **What to see first.** The red plates and their questions, the lines, the lit storeys at work. Grey storeys have nothing that waits or runs.
 

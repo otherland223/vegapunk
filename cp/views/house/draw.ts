@@ -1,13 +1,13 @@
 // The house, cut open. Top: the room of the owner with the desk. Below: a storey for each lab, a room for each stage, studies from left to
 // right. Cellar: what all labs share. README.md has the idea and how the house grows.
 import { tone, headline, money, n, plural, span, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study } from "../kit.ts";
-import { BH, box, even, key, keyW, boxW, chair, cls, label, lever, live, path, poly, rect, short, wheel, works, type Label } from "./parts.ts";
+import { BH, box, even, key, keyW, boxW, chair, cls, label, lever, live, path, poly, rect, short, team, wheel, works, type Label } from "./parts.ts";
 import { phone } from "./phone.ts";
 import { SIGN } from "./signs.ts";
 
 type R = [number, number, number, number];
 type Col = { items: Study[]; level: number; w: number; label: Label | null };
-type Floor = { lab: Lab; h: number; rows: number; name: string[]; busy: boolean; y: number; cells: Col[][] };
+type Floor = { lab: Lab; h: number; words?: number; rows: number; name: string[]; busy: boolean; y: number; cells: Col[][] };
 type Band = { floors: Floor[]; names: string[]; min: number[]; xs: number[] };
 const LANE = 4.5, BAND = 20, SLAB = 4, LINE = 13.5;
 
@@ -36,7 +36,7 @@ function plan(s: State, W: number, H: number, B0: number, B1: number, desk: Stud
   const inner = B1 - B0, groups: Band[] = [];
   for (const lab of s.labs) { const names = lab.stages.map((g) => g.name), g = groups.find((b) => b.names.join("|") === names.join("|")), f: Floor = { lab, h: 0, rows: 1, name: wrap(lab.name, B0 - 16, 13, 700), busy: lab.studies.some(live), y: 0, cells: [] }; if (g) g.floors.push(f); else groups.push({ floors: [f], names, min: [], xs: [] }); }
   const floors = groups.flatMap((b) => b.floors), rank = (x: Study) => ["wait", "run", "rest", "done", "ended"].indexOf(x.state), all = floors.flatMap((f) => f.lab.studies.map((x) => ({ x, f }))).sort((a, b) => rank(a.x) - rank(b.x));
-  const widths = (b: Band, level: Map<string, number>) => b.names.map((t, i) => Math.max(b.min[i], ...b.floors.map((f) => width(columns(f.lab.studies.filter((x) => x.stage === i), f.rows, (x) => level.get(x.id) || 0, f.h, dense), dense)))), sum = (xs: number[]) => xs.reduce((a, q) => a + q, 0);
+  const widths = (b: Band, level: Map<string, number>) => b.names.map((t, i) => Math.max(b.min[i], ...b.floors.map((f) => width(columns(f.lab.studies.filter((x) => x.stage === i), f.rows, (x) => level.get(x.id) || 0, f.words ?? f.h, dense), dense)))), sum = (xs: number[]) => xs.reduce((a, q) => a + q, 0);
   const must = (b: Band, i: number) => b.floors.some((f) => f.lab.studies.some((x) => x.stage === i && live(x)));
   let dense = false;
   // names: with air, close, and at last only where a study waits or runs
@@ -47,8 +47,8 @@ function plan(s: State, W: number, H: number, B0: number, B1: number, desk: Stud
   for (const [[cards, base, busyH, quietH, thick], min] of tries) { dense = !!thick; groups.forEach((b, i) => (b.min = [...min[i]])); const near = quietH < 32 ? 13 : 14;
     const cs = cardsOf(s, desk, cw, cards, 5), tall = Math.max(0, ...cs.map((c) => c.topic.length * 17 + (c.ask.length ? c.ask.length * 16 + 4 : 0))); if (cards > 1 && most && !cs.some((c) => c.ask.length)) continue;
     const lanes = Math.min(desk.length, 7), roomH = (tight(s, desk, cw) ? 62 : 52) + tall + 24 + 12 + lanes * LANE, fixed = 15 + roomH + groups.length * BAND + floors.length * SLAB + SLAB + (base ? base + SLAB : 0);
-    const nameH = (f: Floor, sub: boolean) => f.name.length * near + (sub ? 14 : 0) + (near < 14 ? 1 : 3);
-    for (const f of floors) { f.h = Math.max(f.busy ? busyH : quietH, nameH(f, base > 34)); f.rows = rowsOf(f.h); }
+    const nameH = (f: Floor, sub: boolean) => f.name.length * near + (sub ? (team(f.lab) ? 28 : 14) : 0) + (near < 14 ? 1 : 3);
+    for (const f of floors) { f.words = undefined; f.h = Math.max(f.busy ? busyH : quietH, nameH(f, base > 34)); f.rows = rowsOf(f.h); }
     let left = H - fixed - sum(floors.map((f) => f.h)); if (left < 0) continue; const level = new Map<string, number>(); let ok = true;
     // too many in a room: pile them, in the storey where that helps most
     const pile = (b: Band): boolean => { for (let k = 0; k < 40 && sum(widths(b, level)) > inner; k++) {
@@ -62,10 +62,14 @@ function plan(s: State, W: number, H: number, B0: number, B1: number, desk: Stud
     for (const q of all) if (live(q.x)) say(q.x, q.f, 1, true);
     for (const b of groups) b.names.forEach((t, i) => { const old = b.min[i]; b.min[i] = Math.max(old, wide(t, 12) + 8); if (sum(widths(b, level)) > inner) b.min[i] = old; });
     for (const q of all) if (live(q.x)) say(q.x, q.f, 2, true); for (const want of [1, 2]) for (const q of all) if (!live(q.x)) say(q.x, q.f, want, false);
+    for (const f of floors) f.words = f.h;
     // what is left of the height goes to the storeys at work, then to the others, then to the owner's room
     for (const [q, cap] of [[true, 112], [false, 52]] as const) { const fs = floors.filter((f) => f.busy === q && f.h < cap); if (fs.length) { const add = left / fs.length; for (const f of fs) { const a = Math.min(add, cap - f.h); f.h += a; left -= a; } } }
-    for (const f of floors) f.rows = Math.max(f.rows, Math.min(rowsOf(f.h), f.rows + 1)); const more = Math.min(left, floors.length ? 18 : 30);
-    for (const b of groups) { const w = widths(b, level), free = (inner - sum(w)) / w.length; let x = B0; b.xs = [x, ...w.map((q) => (x += q + free))]; for (const f of b.floors) f.cells = b.names.map((_, i) => columns(f.lab.studies.filter((q) => q.stage === i), f.rows, (q) => level.get(q.id) || 0, f.h, dense)); }
+    for (const f of floors) f.rows = Math.max(f.rows, Math.min(rowsOf(f.h), f.rows + 1));
+    // a higher storey has room for more words beside a box, but only if the rooms stay wide enough for their names
+    for (const b of groups) for (const f of b.floors) { const old = f.words; f.words = f.h; if (sum(widths(b, level)) > inner) f.words = old; }
+    const more = Math.min(left, floors.length ? 18 : 30);
+    for (const b of groups) { const w = widths(b, level), free = (inner - sum(w)) / w.length; let x = B0; b.xs = [x, ...w.map((q) => (x += q + free))]; for (const f of b.floors) f.cells = b.names.map((_, i) => columns(f.lab.studies.filter((q) => q.stage === i), f.rows, (q) => level.get(q.id) || 0, f.words ?? f.h, dense)); }
     return { bands: groups, cards, base, roomH: roomH + more, dense, level, H: H - left + more };
   }
   return null;
@@ -91,7 +95,7 @@ function house(s: State, size: Size, W: number, H: number): { h: number; svg: st
           for (const st of col.items) { const w = boxOf(st, p.dense), rise = col.label && live(st) ? f.h - BH - 16 : col.label && st.state === "rest" ? f.h - BH - 24 : 0, sum = st.rounds.reduce((a, q) => a + q, 0), spring = rise > 6 && sum ? Math.min(rise, 5 + Math.sqrt(sum) * 4.6) : 0, left = cxx + (col.label ? 0 : (col.w - w) / 2), d = box(st, left, base, w, spring, col.label);
             const m: Mark = { id: st.id, what: "study", x: left - (p.dense ? 2 : 3), y: d.lt - 3, w: (col.label ? col.w : w) + (p.dense ? 4 : 6), h: base - d.lt + 5 }; if (!col.label && col.items.length > 1) { m.x += 2; m.w -= 4; m.y += 2; m.h -= 4; } marks.push(m); things += `<g data-for="${st.id}" class="${cls(st)}">${d.svg}</g>`; block.push([m.x, m.y, m.x + m.w, m.y + m.h]); at.set(st.id, { x: left + w / 2, y: d.top, ceil: f.y }); base = d.top - 3; }
           cxx += col.w + gapOf(p.dense); } });
-      const k = (q: string) => f.lab.studies.filter((x) => x.state === q).length, last = f.lab.stages[f.lab.stages.length - 1]?.name.toLowerCase() || "", now = [k("wait") ? `${k("wait")} ${k("wait") === 1 ? "waits" : "wait"}` : "", k("run") ? `${k("run")} working` : ""].filter(Boolean).join(", ") || (f.lab.busy ? "Seeks ideas" : k("done") ? `${k("done")} ${last}` : "Idle"), subs = [f.lab.note, now].filter((t) => t && wide(t, 12) <= B0 - 8), fit = subs.slice(0, Math.max(0, Math.floor((f.h - 2 - f.name.length * 14) / 14)));
+      const k = (q: string) => f.lab.studies.filter((x) => x.state === q).length, last = f.lab.stages[f.lab.stages.length - 1]?.name.toLowerCase() || "", now = [k("wait") ? `${k("wait")} ${k("wait") === 1 ? "waits" : "wait"}` : "", k("run") ? `${k("run")} working` : ""].filter(Boolean).join(", ") || (f.lab.busy ? "Seeks ideas" : k("done") ? `${k("done")} ${last}` : "Idle"), subs = [team(f.lab), now].filter((t) => t && wide(t, 12) <= B0 - 8), fit = subs.slice(0, Math.max(0, Math.floor((f.h - 2 - f.name.length * 14) / 14)));
       const near = f.h < f.name.length * 14 + 3 ? 13 : 14, ty = y + Math.max(near < 14 ? 10 : 11, Math.min(18, (f.h - f.name.length * 14 - fit.length * 14) / 2 + 11)); words += rect(0, ty - 12, B0 - 8, f.name.length * near + 3, `sign ${tone(s.labs, f.lab.name)}`); f.name.forEach((t, i) => (words += text(5, ty + i * near, t, { size: 13, weight: 700, cls: "onl" }))); fit.forEach((t, i) => (words += text(0, ty + (f.name.length + i) * 14 + 1, t, { size: 12, cls: "grey" }))); y = y1; });
   });
   if (!s.labs.length) { bg += rect(B0, y, B1 - B0, 64, "idle"); words += text(B0 + 16, y + 37, "No lab has moved in yet", { size: 14, weight: 600 }); y += 64; }

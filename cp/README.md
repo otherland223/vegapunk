@@ -10,11 +10,12 @@ node cp/demo/demo.ts
 ```
 
 Open http://demo.localhost:7499/. You need Node 24.8 or later and Python 3.12 or later, and there is nothing to install or build. The demo has 22 projects in five
-labs, four of them programs of a software lab. All of them are invented, and every page says so. You can press every button, but nothing changes and no agent starts. Ctrl+C stops the demo and
+labs: two research labs (City Research Lab, Transport Research Lab), one lab for experiments (AI Agents Lab) and two software labs
+(Web Apps Lab, Developer Tools Lab). All of them are invented, and every page says so. You can press every button, but nothing changes and no agent starts. Ctrl+C stops the demo and
 removes its data. `--port=8000` takes another port, and `--live` moves one study every eight seconds.
 
-Good places to start: the question of [M01](http://demo.localhost:7499/?study=M01), the finished study
-[M03](http://demo.localhost:7499/project/moss-03) with its report, and the [results](http://demo.localhost:7499/results).
+Good places to start: the question of [C01](http://demo.localhost:7499/?study=C01), the finished study
+[T01](http://demo.localhost:7499/project/transport-01) with its report, the released [invoice app](http://demo.localhost:7499/project/web-01), and the [results](http://demo.localhost:7499/results).
 
 ## Use it with your factory
 
@@ -46,7 +47,12 @@ Or give the software team its own page with `systemd/factory-sw-cp.service` (htt
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line, what changed since yesterday, and the cost of seven days. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
 | **One project** `/project/<id>` | What it asks, where it stands, how it got there, what it stands on, and its report. |
+| **One lab** `/lab/<key>` | Which team works there, what goes on now, and the way of its work as one plan: for each stage who works, what a program checks, who reviews, how many rounds, when you are asked, and where work can go back to. Each project stands at its stage. A value that stages share stands once, with a line over them. Click a stage for its rules. Below: projects, results, costs. A lab name on the overview or above a project leads here. |
+| **Teams** `/teams` | The core as one block, the teams that are plugged into it with their stages and labs, and an empty place for your own team. |
 | **All views** `/views` | The catalog of drawings. Choose which one the overview starts with and which ones are tabs. |
+
+Teams stands in the top menu and not only on the overview, because the first thing to understand is that one core carries several teams. From
+there each lab is one click away.
 
 There are smaller ones too: one run (`/run/<id>`), older notes (`/notes`), an HTML page of your own (`/spec`, set `"spec"` in `config.json` or `FACTORY_SPEC`), and the drawing as a picture to keep
 (`/factory.svg`, with codes and names of labs only).
@@ -87,6 +93,11 @@ No dependencies and no build step: `server.ts` makes the pages, and `static/` ho
 - `lib/frame.ts` is the frame of Overview, Projects and Results, and `lib/details.ts` its right side. `lib/front.ts` sets the order of the
   questions: first what another study waits for, then faults, then the longest wait.
 - `lib/teams.ts` makes the lists beside the drawing, from the same state as the drawing.
+- `lib/mechanics.ts` turns the `team.toml` of a team ([docs/TEAMS.md](../docs/TEAMS.md)) into plain values for each stage. `lib/lab.ts` draws them
+  as the plan and the rules of a lab, `static/lab.js` opens the rules of a stage, and `lib/teampage.ts` makes the page Teams. The data comes
+  from `factory view teams --json`, which reads the team folders and never the ledger. The page asks for it at the start and then every ten
+  minutes. Without it, or for a team whose file has a problem, the page shows the names of the stages and says what is missing.
+- `team.toml` describes a team, the code in its `pack.py` runs it. The page says so, and it shows no gates for a team that has none in the core.
 - `lib/catalog.ts` finds the views and leaves out one that breaks. `lib/viewcheck.ts` is the check that every view must pass.
 - `static/tokens.css` is the only file that names a colour, a font or a size, in light and dark.
 - The buttons of a question are its `options` in the ledger, all of them and nothing else. `STATE/control/words.json` can
@@ -94,7 +105,7 @@ No dependencies and no build step: `server.ts` makes the pages, and `static/` ho
 - An answer carries the study and the text of the question that the page showed. If either is not the one in the ledger, the server refuses it.
 - A new spending limit goes through its own field, never through the note. A question that holds a study stays on the overview however old it is.
 - When the factory cannot be read, the page says so, shows the last known state with its time, and offers no answers. Only Stop works.
-- `demo/studies.py` holds the invented studies, and `demo/seed.py` writes them into a new ledger.
+- `demo/studies.py` holds the invented labs and projects, and `demo/seed.py` writes them into a new ledger.
 
 Tests: `node --test cp/test/*.test.ts`. They use invented data and their own folders.
 

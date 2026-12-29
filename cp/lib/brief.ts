@@ -16,13 +16,14 @@ function asked(m: Model, p: Proj): string {   // the whole question; the ledger'
 }
 export function sentBack(m: Model, p: Proj): Map<number, number> {   // place of a stage in the list of the factory -> how often reviewers sent the study back there
   const keys: string[] = m.views.overview?.stages?.[p.mode] || [], back = new Map<number, number>();
-  if (p.belt === "e") { if (p.design) back.set(0, Number(m.one("SELECT COUNT(*) AS n FROM records WHERE project=? AND kind='design_review' AND json_valid(body) AND json_extract(body,'$.verdict')='REVISE' AND json_extract(body,'$.design_id')=?", p.id, p.design.id)?.n || 0)); }
+  if (p.belt === "e") { const main = new Set(m.all("SELECT json_extract(body,'$.id') AS id FROM records WHERE project=? AND kind='design' AND json_valid(body) AND json_extract(body,'$.pilot')=0", p.id).map((r) => r.id));
+    for (const r of m.all("SELECT json_extract(body,'$.design_id') AS id, COUNT(*) AS n FROM records WHERE project=? AND kind='design_review' AND json_valid(body) AND json_extract(body,'$.verdict')='REVISE' GROUP BY 1", p.id)) { const i = main.has(r.id) ? 2 : 0; back.set(i, (back.get(i) || 0) + Number(r.n)); } }
   else for (const r of m.all("SELECT stage, COUNT(*) AS n FROM records WHERE project=? AND kind='verdict' AND json_valid(body) AND json_extract(body,'$.verdict')='REVISE' AND json_extract(body,'$.role') IN ('critic','adjudicator') GROUP BY stage", p.id)) back.set(keys.indexOf(r.stage), Number(r.n));
   return back;
 }
 function steps(m: Model, p: Proj): Step[] {
   const all = STAGES[p.belt], done = p.state === "done", back = sentBack(m, p);
-  return all.map((s, i) => ({ name: s.name, back: back.get(i) || 0, at: done || i < p.at ? "past" : i === p.at ? "now" : "next" }));
+  return all.map((s, i) => ({ name: s.name, back: back.get(i) || 0, at: i < (done ? p.passed ?? all.length : p.at) ? "past" : i === p.at && !done ? "now" : "next" }));
 }
 function moved(m: Model, p: Proj): string {   // an answer of the owner can send a study back to an earlier stage
   const keys: string[] = p.belt === "e" ? [] : m.views.overview?.stages?.[p.mode] || [], name = (k: unknown) => STAGES[p.belt][keys.indexOf(String(k))]?.name;
@@ -44,7 +45,7 @@ export function brief(m: Model, p: Proj, f: Pace | undefined, state: string, now
   const title = w.title || (full.startsWith(p.title.replace(/…$/, "").trim()) ? full : p.title), ask = text(w.ask) || (about ? "" : full), valid = p.belt === "e" ? p.fresh : !!w.report && w.report === m.reportSha(p.id);
   const all = STAGES[p.belt], since = p.belt === "e" ? 0 : Number(m.one("SELECT MAX(created) AS t FROM events WHERE project=? AND kind='advanced'", p.id)?.t || 0);
   return { title, ask: ask === title ? "" : ask, about, answer: p.state === "done" && valid ? text(w.answer) : "", steps: steps(m, p), moved: moved(m, p), doing: doing(m, p, f, state, now),
-    stage: p.state === "done" ? `All ${all.length} stages passed` : `${all[p.at].name}, stage ${p.at + 1} of ${all.length}${since && p.state !== "stop" ? `, since ${longDay(since)}` : ""}` };
+    stage: p.state === "done" ? (p.passed ?? all.length) < all.length ? "All runs are done, no export yet" : `All ${all.length} stages passed` : `${all[p.at].name}, stage ${p.at + 1} of ${all.length}${since && p.state !== "stop" ? `, since ${longDay(since)}` : ""}` };
 }
 
 // the way of a project: a line with a stop for each stage. What is behind is solid, what is ahead is dotted, and the large stop is where it stands

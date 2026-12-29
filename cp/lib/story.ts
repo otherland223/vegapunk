@@ -85,6 +85,7 @@ function entry(m: Model, r: Rec, p: Proj): Entry | null {   // what a record say
     return e("back", "An automatic check sent it back", fails.length ? `${plural(fails.length, "test")} failed, for example: ${short(fails[0], 140)}.` : gist(list(b.problems)[0]), all);
   }
   if (r.kind === "green_check" || r.kind === "red_check") return typeof b.cases !== "number" && !Array.isArray(b.cases) ? null : r.kind === "red_check" ? null : e(b.all_pass ? "ok" : "fault", `Tests: ${num(Number(b.cases) - Number(b.failed || 0))} of ${num(Number(b.cases))} passed`);
+  if (r.kind === "export") return e("note", `Results exported as a data set${Number(b.n_trials) ? `, ${plural(Number(b.n_trials), "test run")}` : ""}`);
   if (r.kind === "novelty") { const x = list(b.results).find((q) => q?.card === p.code) || list(b.results)[0]; return x ? e("note", `Is it new? ${str(x.verdict).replace(/^./, (c: string) => c.toUpperCase())}`, gist(x.gap), str(x.gap)) : null; }
   if (r.kind === "dataset") return e("note", `Data loaded: ${str(b.id) || str(b.key)}`, [str(b.version) && `version ${b.version}`, str(b.licence) && `licence ${b.licence}`].filter(Boolean).join(", "));
   if (r.kind === "split") return Number(b.units) ? e("note", `${num(Number(b.units))} ${people(b.unit_column, Number(b.units))} in the data${b.id ? ` ${str(b.id)}` : ""}`) : null;

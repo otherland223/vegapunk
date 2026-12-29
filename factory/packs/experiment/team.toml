@@ -1,0 +1,93 @@
+# The experiment team in the standard form (docs/TEAMS.md). tests/test_teams.py compares most of it with pack.py.
+name = "experiment"
+purpose = "Run AI agents on the same tasks under different settings, grade them by program, and export the results as a dataset."
+modes = ["exploratory"]
+starts_with = ["design"]         # `factory experiment design` writes it from the owner's file, with a new task set
+
+[limits.approval_batch]
+meaning = "trials that one start from the control plane may queue"
+value = 50
+
+[limits.small_run_usd]
+meaning = "the highest spend limit, in USD, of a small test run that starts without the owner's approval"
+value = 20
+
+[limits.small_run_week_usd]
+meaning = "the spend limits of all such small runs in 7 days, in USD"
+value = 60
+
+# All three steps share one stage in the ledger. No gate moves the project: a command starts each step, and the named
+# code checks what has to be true before it.
+
+[[steps]]
+id = "review"
+label = "Design review"
+stage = "experiment"
+work = ["design_review"]
+takes = ["design"]
+makes = ["design_review"]
+judged = ["design"]
+verdict = "ACCEPT"
+owner = "approves the exact design. A small test run within fixed limits may start without it"
+hands_over = ["design_review"]
+code = ["add_design", "design_state", "small_run_problems"]
+
+[[steps]]
+id = "trials"
+label = "Trials"
+stage = "experiment"
+work = ["trial"]
+takes = ["design", "design_review"]
+makes = ["trial"]
+hands_over = ["trial"]
+code = ["schedule", "start_design", "task_refusal", "after_run"]
+
+[[steps]]
+id = "export"
+label = "Export"
+stage = "experiment"
+work = ["export"]
+takes = ["design", "trial"]
+makes = ["export"]
+files = ["exports/**"]
+hands_over = ["export"]          # the research team fetches it as a dataset
+code = ["enqueue_export"]
+
+[[back]]
+from = ["trials"]
+by = ["trial"]
+when = "the spend limit is reached or too many trials fail for technical reasons: the trials stop until the owner says resume"
+work = ["trial"]
+code = "after_run"
+
+[[questions]]
+id = "spend_stop"
+from = ["trials"]
+when = "the trials of a design have reached its spend limit"
+code = "after_run"
+
+[[questions]]
+id = "infra_stop"
+from = ["trials"]
+when = "too many trials of one setting failed for technical reasons"
+code = "after_run"
+
+[roles.design_review]
+as = "critic"
+reviews = true
+prompt = "prompts/design_review.md"
+tools = ["Read", "Glob", "Grep"]
+records = ["design_review"]
+read_limited = true
+
+[roles.trial]
+as = "runner"
+program = "trial_task"
+records = ["trial"]
+once_per = "planned trial"
+
+[roles.export]
+as = "runner"
+program = "export_task"
+writes = ["exports/**"]
+records = ["export"]

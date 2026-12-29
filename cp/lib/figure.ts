@@ -11,7 +11,7 @@ export function squares(gs: { label: string; ok: number; n: number }[]): string 
   return gs.filter((g) => g.n).map((g) => `<div class="cell"><span>${esc(g.label)}</span><span class="dots${g.n < 9 ? " b" : ""}" aria-hidden="true">${'<i class="on"></i>'.repeat(g.ok)}${"<i></i>".repeat(g.n - g.ok)}</span><span class="n">${g.ok} of ${g.n}</span></div>`).join("");
 }
 const N = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-// a result on one line: where it lies, how sure it is (the thick bar), and what it is compared with (the upright line)
+// a result on one line: where it lies, its confidence interval (the thick bar), and what it is compared with (the upright line)
 export function figure(f?: Figure | null): string {
   if (!f || (f.type !== "ci" && f.type !== "step")) return "";
   const pos = (v: unknown) => Math.round(Math.max(0, Math.min(100, ((N(v) - N(f.min)) / (N(f.max) - N(f.min) || 1)) * 100)) * 10) / 10, ref = pos(f.ref), high = f.type === "step" || ref > 60;   // a line far to the right gets its label one row higher, and so does a figure with two labels of its own

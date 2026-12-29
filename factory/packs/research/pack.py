@@ -62,7 +62,7 @@ INPUT_KINDS_BY_STAGE = {"0-question": ("card",), "1-novelty": ("novelty",), "2-d
 NAME = "research"
 STAGE_LABELS = ["Question", "Novelty", "Data", "Design", "Access", "Analysis", "Claims", "Verify", "Write", "Review", "Release", "After"]
 INPUT_KINDS = ("card", "amendment")   # older callers; gates use INPUT_KINDS_BY_STAGE
-BANNER = "All results exploratory until the red-team criteria pass"
+BANNER = "Results are exploratory, except those of a signed confirmatory study"
 
 FORECAST = {"type": "object", "properties": {
     "statement": {"type": "string"}, "probability": {"type": "number"},
@@ -246,7 +246,7 @@ TASK_TYPES["data_plan"] = {
         "required": ["handoff", "plan_file", "datasets"]}}
 # A reader spec for a dataset without tables: the runner converts the named files into TSV
 # tables in the sandbox before the split. Paths are dotted key names from data/catalogue/<id>.schema.json.
-# `mode` is the extension point of the unit manifest (owner decision 2026-11-02): "records" maps units to records of
+# `mode` is the extension point of the unit manifest: "records" maps units to records of
 # files. A later "file" mode (unit = file or folder by a path pattern, no conversion) sits next to it, not built yet.
 READER_SPEC = {"type": "object", "properties": {
     "mode": {"type": "string", "enum": ["records"]},
@@ -411,7 +411,7 @@ def fetch_docs_task(ctx, wt):
         except Exception as e:   # one unreachable host or bad deposit does not fail the others
             skipped.append({"id": spec["id"], "record": spec["record"], "reason": f"{type(e).__name__}: {str(e)[:400]}"})
     allowed = [u["url"] for u in ctx.get("doc_urls") or []]
-    for u in ctx.get("doc_urls") or []:   # Lab A: PDFs from the owner's list, as checked text
+    for u in ctx.get("doc_urls") or []:   # PDFs from the owner's list, as checked text
         try:
             out.append(data.fetch_doc_url(u, allowed, wt))
         except Exception as e:
@@ -529,6 +529,8 @@ for _t in ("access", "run_script", "run_rederive", "simulate"):
                       "max_turns": 0, "max_budget_usd": 0,
                       "est_cost_usd": 0.0, "timeout_s": 3600,
                       "schema": {"type": "object", "properties": {"handoff": {"type": "string"}}, "required": ["handoff"]}}
+TASK_TYPES["gpu_script"] = {   # one script on a rented machine, only after the owner's approval (core/remote.py)
+    **TASK_TYPES["run_script"], "schema": {"type": "object", "properties": {"handoff": {"type": "string"}}, "required": ["handoff", "files_list", "machine"]}}
 CLAIM = {"type": "object", "properties": {
     "id": {"type": "string"}, "text": {"type": "string"}, "claim_kind": {"type": "string", "enum": ["effect", "null"]},
     "evidence_class": {"type": "string", "enum": ["DATA", "INFERENCE", "HYPOTHESIS"]},
@@ -972,6 +974,10 @@ def author_round(con, proj, tt, st, reason):
 def on_check_failure(con, proj, task, reason, run_id):
     """A sandbox script failed its check: queue one round for its author with the error (stderr tail, never
     stdout), then the stage's remaining tasks again. After the fix_rounds limit the task holds."""
+    if task["type"] == "gpu_script":
+        from ...core import remote
+        remote.failed(con, task, reason, run_id)
+        return "requeued"   # the task is over, nothing holds, and nothing is queued in its place
     if task["type"] not in ("run_script", "run_rederive", "build_report", "fetch", "simulate", "split"):
         return None
     from ...core import db as _db, gates as _gates
@@ -1291,6 +1297,9 @@ def task_timeout(con, proj, task, tt):
         return max(tt.get("timeout_s", 3000), sandbox_seconds(con, proj["id"]) * (1 + math.ceil((2 * k + 1) / SIM_WORKERS)) + 900)
     if task["type"] in ("run_script", "run_rederive"):
         return max(tt.get("timeout_s", 3000), sandbox_seconds(con, proj["id"]) + 900)
+    if task["type"] == "gpu_script":   # the job ends itself at the approved time: this is only the outer limit
+        r = con.execute("SELECT json_extract(body, '$.rental.minutes') FROM records WHERE id=?", (json.loads(task["input"]).get("request"),)).fetchone()
+        return int((r and r[0]) or 0) * 60 + 900
     return tt.get("timeout_s", 3000)
 
 
@@ -2695,7 +2704,7 @@ def after_task(ctx, wt):
 
 
 # ---- oversight: reversal check, re-verify of due sources ----
-REVERIFY_DAYS = 180   # both modes (owner default, revertible)
+REVERIFY_DAYS = 180   # both modes
 RETRY_DAYS = 1        # a source that could not be verified is tried again the day after, twice in all
 FAILED_RETRY_DAYS = 7   # a re-verify task that failed or was cancelled is tried again a week later, not after 180 days
 
@@ -2890,7 +2899,28 @@ def reverify_lines(con, now=None):
     return L or ["- nothing refuted or left unverified"]
 
 
-RUNNER_TASKS = {"fetch": fetch_task, "fetch_docs": fetch_docs_task, "split": split_task, "access": access_task, "run_script": run_script_task,
+def gpu_script_task(ctx, wt):
+    """Runner task: one approved script on a rented machine."""
+    from ...core import remote
+    return remote.job(ctx, wt)
+
+
+def gpu_grants(con, pid, names):
+    """The newest access grants of the named data sets of a project."""
+    acc = newest_runner(con, pid, "access")
+    have = {g["id"]: g for g in (json.loads(acc["body"])["grants"] if acc else [])}
+    if gone := [n for n in names if n not in have]:
+        raise ValueError(f"no access to {gone} in this project (it has {sorted(have)})")
+    return [have[n] for n in names]
+
+
+def refuse_answer(con, rec, body, choice, note, writer):
+    """The core asks this before an answer is written."""
+    from ...core import remote
+    return remote.refuse_answer(con, rec, body, choice, writer)
+
+
+RUNNER_TASKS = {"gpu_script": gpu_script_task, "fetch": fetch_task, "fetch_docs": fetch_docs_task, "split": split_task, "access": access_task, "run_script": run_script_task,
                 "run_rederive": run_rederive_task, "build_report": build_report_task, "after": after_task, "simulate": simulate_task}
 
 
@@ -2918,7 +2948,7 @@ ALLOWED_TASKS = {"0-question": ["synthesize", "verify", "scout", "critic", "lab_
                  "8-writing": ["write_report", "build_report", "lab_head"],
                  "9-paper-review": ["panel_primed", "panel_unprimed", "adjudicator", "lab_head"], "11-after": ["after"]}
 NOT_BUILT_FROM = 12         # stage index from which stages are not built (none now)
-MAX_ACTIVE_PER_LAB = 8      # exploratory projects per lab at the same time (owner decision)
+MAX_ACTIVE_PER_LAB = 8      # exploratory projects per lab at the same time
 DROP_BEFORE = 4             # a project may be dropped only before stage 4; later it needs a report
 
 
@@ -3201,6 +3231,9 @@ def apply_answer(con, rec, body, choice):
     """Act on an owner answer to a runner interaction point. Returns a short note of what changed."""
     action = body.get("action", "")
     pid = rec["project"]
+    if action == "gpu_rent":
+        from ...core import remote
+        return remote.answer(con, rec, choice)
     if action.startswith("carried_primary:"):   # a mismatched primary number
         c = chosen(body, choice)
         if c.startswith("carry"):
@@ -3535,6 +3568,9 @@ def build_prompt(con, proj, task, inp):
         def newest(kind):
             return con.execute("SELECT id, body, run FROM records WHERE project=? AND kind=? AND writer='runner' ORDER BY id DESC LIMIT 1",
                                (proj["id"], kind)).fetchone()
+        if tt == "gpu_script":
+            from ...core import remote
+            return json.dumps(remote.context(con, proj, inp, env_lock(env_name(con, proj["id"])))), [inp["request"]] if inp.get("request") else []
         if tt == "fetch_docs":
             cards, specs = {}, []
             gone = dropped_cards(con, proj)
@@ -3918,7 +3954,7 @@ def check_output(con, proj, task, out, wt):
         fc_text = " ".join(f["statement"] for f in out.get("forecasts", []))
         for c in cards:
             if c.get("new_human_data"):
-                p.append(f"card {c['id']} needs new data from human participants: out of scope until the first paper")
+                p.append(f"card {c['id']} needs new data from human participants: out of scope, this team works only with existing open data")
         for cid in ids:
             if cid not in fc_text:
                 p.append(f"card {cid} has no forecast that names it")
@@ -3944,7 +3980,7 @@ def check_output(con, proj, task, out, wt):
             if not _re.fullmatch(SLUG, d["id"]):
                 p.append(f"dataset id {d['id']!r} must be a lowercase slug")
             if d["new_human_data"]:
-                p.append(f"dataset {d['id']} needs new data from people: out of scope until the first paper")
+                p.append(f"dataset {d['id']} needs new data from people: out of scope, this team works only with existing open data")
             if d["host"] not in DATA_POLICY["hosts"]:
                 p.append(f"dataset {d['id']}: host {d['host']} has no fetch adapter yet ({DATA_POLICY['hosts']} only)")
             if d["tag"] == "V" and len(d["licence_quote"]) < 10:
@@ -4256,6 +4292,10 @@ def ingest(con, proj, task, run_id, out):
                                                 "all_pass", "files", "sandbox_seconds")})
     if task["type"] in ("analysis_script", "explore_scan"):
         rec(task["type"], {k: out[k] for k in out if k != "handoff"})
+    if task["type"] == "gpu_script":   # files with checksums. Its numbers are not in the numbers registry: `reproduce` cannot run it again here
+        rec("gpu_result", {k: v for k, v in out.items() if k != "handoff"})
+        from ...core import remote
+        remote.tell_if_left(con, run_id)
     if task["type"] == "critic_rederive":
         rec("rederive_script", {"script": out["script"], "numbers": out["numbers"], **({"not_derived": out["not_derived"]} if out.get("not_derived") else {})})
     if task["type"] in ("run_script", "run_rederive"):

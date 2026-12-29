@@ -1,4 +1,4 @@
-"""Data readers: survey, reader spec, convert, .mat, PDF text, Lab A URLs.
+"""Data readers: survey, reader spec, convert, .mat, PDF text, documents from a list of URLs.
 
 A local fake Zenodo serves fake deposits, so the tests need no network. The readers run in the real sandbox. JSON,
 JSONL and PDF tests use a venv from an empty lock (the reader uses the standard library for them). The .mat tests
@@ -710,7 +710,7 @@ class LabAUrls(unittest.TestCase):
             raise RuntimeError(f"refused: the ledger is {db.STATE}, not the test folder")
         cls.con = db.connect()
         ch = TMP / "charter.md"
-        ch.write_text("Lab A charter\n")
+        ch.write_text("Lab charter\n")
         cli.main(["lab", "labA-docs", "--title", "t", "--charter-file", str(ch)])
         cls.lab = cls.con.execute("SELECT * FROM projects WHERE id='labA-docs'").fetchone()
 

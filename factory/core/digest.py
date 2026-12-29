@@ -184,7 +184,7 @@ def write(con, pack, now=None, state=None):
     L += ["", "## Forecasts"] + forecasts.score_lines(con, now)
     if hasattr(pack, "reverify_lines"):
         L += ["", "## Re-verify"] + pack.reverify_lines(con, now)
-    L += ["", "All results are exploratory until the red-team criteria pass."]
+    L += ["", "Results are exploratory, except those of a signed confirmatory study."]
     text = "\n".join(L) + "\n"
     path = state / "digest.md"
     path.write_text(text)

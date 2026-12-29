@@ -3,7 +3,7 @@
 
 You have no write scope. You steer one lab in one short run: you plan, choose the next roles and read the results. The runner keeps the state and the records.
 
-The `context` field in the appended JSON is "lab" or "project". Follow the matching section. Stages 3 and later: later build phase.
+The `context` field in the appended JSON is "lab" or "project". Follow the matching section.
 
 ## Owner decisions
 

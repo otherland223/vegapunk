@@ -4,7 +4,7 @@ import type { Lab, Sign, Stage, State, Study } from "./kit.ts";
 const NOW = 1_800_000_000, H = 3600, D = 86400;
 const st = (...xs: (string | [string, Sign])[]): Stage[] => xs.map((x) => (typeof x === "string" ? { name: x, sign: "" } : { name: x[0], sign: x[1] }));
 const LONG = st(["Question", "desk"], ["Is it new?", "shelf"], ["Data", "cabinets"], ["Design", "board"], ["Data access", "door"], ["Analysis", "screen"], ["Claims", "cards"], ["Check", "scales"], ["Writing", "typewriter"], ["Review", "table"], ["Reported", "rest"]);
-const TEST = st(["Test planned", "board"], ["Small test runs", "flask"], ["Small test done", "paper"], ["Main study ready", "desk"], ["Main study runs", "racks"], ["Finished", "rest"]);
+const TEST = st(["Small test review", "board"], ["Small test runs", "flask"], ["Main study review", "desk"], ["Main study runs", "racks"], ["Export", "paper"], ["Finished", "rest"]);
 const SOFT = st(["Requirements", "paper"], ["Design", "board"], ["Tests", "tubes"], ["Build", "crane"], ["Verify", "scales"], ["Release", "open door"], ["Released", "rest"]);
 type Bit = Partial<Study> & { code: string };
 const study = (n: number, b: Bit): Study => ({ id: `lab-${b.code.toLowerCase()}`, short: "", title: `A longer title of ${b.code} that no drawing needs to show`, state: "rest", stage: n, rounds: [], cost: 12, question: null, since: 0, last: NOW - n * D, answer: "", after: "", ...b });

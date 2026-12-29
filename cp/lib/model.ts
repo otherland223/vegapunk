@@ -6,13 +6,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "./config.ts";
 import { DECIDES, ENDED, pointTask, Stats, triage, type Cost } from "./stats.ts";
+import type { Form } from "./mechanics.ts";
 import { loadWords, type CardWords, type ProjectWords, type Words } from "./words.ts";
 
 export type State = "you" | "run" | "pause" | "stop" | "done";
 export type Kind = "r" | "e" | "s";
 export type Proj = {
   id: string; code: string; title: string; ask: string; lab: string; kind: string; belt: Kind; status: string; stage: string; at: number; count: string; mode: string;
-  full: string; state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; view: any;
+  full: string; state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; passed?: number; view: any;   // passed: how many of its stages a finished project has behind it
 };
 export type Design = { id: string; sha: string; pilot: boolean; trials: number; accepted: boolean; signed: boolean; done: number; open: number };
 export type Card = { key: string; project: string; point: any | null; design: Design | null; words: CardWords | null; repeats: number[]; created: number };
@@ -28,7 +29,7 @@ export const TYPES: Record<Kind, { name: string; text: string; end: string }> = 
 const list = (xs: [string, string, string][]) => xs.map(([name, mark, sign]) => ({ name, mark, sign }));
 export const STAGES: Record<Kind, { name: string; mark: string; sign: string }[]> = {
   r: list([["Question", "ok", "desk"], ["Is it new?", "ok", "shelf"], ["Data", "ok", "cabinets"], ["Design", "ok", "board"], ["Data access", "", "door"], ["Analysis", "ok", "screen"], ["Claims", "ok", "cards"], ["Check", "ok", "scales"], ["Writing", "", "typewriter"], ["Review", "ok", "table"]]),
-  e: list([["Test planned", "ok", "board"], ["Small test runs", "", "flask"], ["Small test done", "", "paper"], ["Main study ready", "sign", "desk"], ["Main study runs", "", "racks"]]),
+  e: list([["Small test review", "ok", "board"], ["Small test runs", "", "flask"], ["Main study review", "sign", "desk"], ["Main study runs", "", "racks"], ["Export", "", "paper"]]),   // the team's three steps (factory/packs/experiment/team.toml), the first two once for each kind of design
   s: list([["Requirements", "ok", "paper"], ["Design", "ok", "board"], ["Tests", "ok", "tubes"], ["Build", "ok", "crane"], ["Verify", "ok", "scales"], ["Release", "ok", "open door"]]),
 };
 export const DONE: Record<Kind, string> = { r: "Reported", e: "Finished", s: "Released" };   // where a finished study stands
@@ -54,6 +55,7 @@ export class Model {
   views: { overview?: any; points?: any } = {};
   viewError = "";      // why the factory cannot be read now: `views` then holds what was known at `lastGood`, and nothing can be answered
   lastGood = 0;        // when `views` was last read without an error, 0: never
+  forms: Form[] = [];  // the teams that are installed, from `factory view teams`. Empty: an older factory, or not read yet
   answered = new Set<number>();   // questions this page has answered: closed for good, also while an older reading still lists them
   lastRead = 0;
 
@@ -110,11 +112,11 @@ export class Model {
     });
     const main = ds.filter((d) => !d.pilot), ran = (d: Design) => d.done + d.open > 0;
     const m = main.filter(ran).pop();
-    if (m) return { now: m, at: 4, finished: !m.open && m.done >= m.trials };
+    if (m) return { now: m, at: 3, finished: !m.open && m.done >= m.trials };
     const open = ds.filter((d) => d.pilot && d.open).pop();
     if (open) return { now: open, at: 1, finished: false };
     const ready = main[main.length - 1];
-    if (ready?.accepted) return { now: ready, at: 3, finished: false };
+    if (ready) return { now: ready, at: 2, finished: false };
     const did = ds.filter((d) => d.pilot && d.done).pop();
     if (did) return { now: did, at: 2, finished: false };
     if (!ds.length && count.size) { const c = [...count.values()].reduce((a, x) => ({ done: a.done + x.done, open: a.open + x.open })); return { now: null, at: c.open ? 1 : 2, finished: false }; }
@@ -131,6 +133,7 @@ export class Model {
     const per = this.stats.perProject(), words = this.words, need = new Set(cards.map((c) => c.project)), run = new Set(this.running().map((r) => r.project));
     const when = new Map(this.stats.reports().map((r) => [r.project, r.t]));
     const pack = this.views.overview?.pack, none = { known: 0, unknown: 0, open: 0, n: 0 };
+    const out = { get: (id: string) => this.one("SELECT 1 AS x FROM records WHERE project=? AND kind='export' LIMIT 1", id) };   // an experiment ends with its last run, the export comes after it
     const card = this.db.prepare("SELECT body FROM records WHERE project=? AND kind='card' ORDER BY id LIMIT 1");
     return this.ledgerProjects().filter((p) => p.kind === "project" || p.kind === "experiment").map((p) => {
       const w = words.projects[p.id] || {}, belt: Kind = p.kind === "experiment" ? "e" : pack === "software" ? "s" : "r";
@@ -138,12 +141,12 @@ export class Model {
       const stages: string[] = this.views.overview?.stages?.[p.mode] || [];
       const reported = p.status === "reported" || p.stage === "reported" || !!d?.finished;
       const at = d ? d.at : Math.max(0, Math.min(STAGES[belt].length - 1, stages.indexOf(p.stage)));
-      const n = d?.now && (d.at === 1 || d.at === 4) ? `${d.now.done}/${Math.max(d.now.trials, d.now.done + d.now.open)}` : "";
+      const n = d?.now && (d.at === 1 || d.at === 3) ? `${d.now.done}/${Math.max(d.now.trials, d.now.done + d.now.open)}` : "";
       const state: State = reported ? "done" : ["stopped", "dropped"].includes(p.status) || (fresh && w.ended) ? "stop" : need.has(p.id) ? "you" : run.has(p.id) ? "run" : "pause";
       // the ledger cuts the question of a study at 80 characters, its card has all of it
       const cut = String(p.title).replace(/^[A-Z]{1,2}\d+[: ]+/, ""), asked = p.kind === "project" ? String(parse((card.get(p.id) as any)?.body).question || "").trim() : "", full = cut && asked.startsWith(cut.trim()) ? asked : "";
       return { id: p.id, code: w.code || codeOf(p.id), title: w.title || (full ? short(full, 80) : cut), full, ask: w.ask || "", lab: this.labKey(p.lab), kind: p.kind, belt, status: p.status, stage: p.stage,
-               at, count: n, mode: p.mode, state, words: w, fresh, cost: s?.cost || none, runs: s?.n || 0, failed: s?.failed || 0, last: s?.last || 0, reported: reported ? when.get(p.id) || s?.last || 0 : 0, design: d?.now || null, view: p };
+               at, count: n, mode: p.mode, state, words: w, fresh, cost: s?.cost || none, runs: s?.n || 0, failed: s?.failed || 0, last: s?.last || 0, reported: reported ? when.get(p.id) || s?.last || 0 : 0, design: d?.now || null, passed: belt === "e" && !out.get(p.id) ? STAGES.e.length - 1 : STAGES[belt].length, view: p };
     });
   }
 
@@ -204,7 +207,7 @@ export class Model {
       if (p.kind !== "experiment" || p.status !== "active" || out.some((c) => c.project === p.id)) continue;
       const { now, at } = this.design(p.id);
       // the plan is ready, or a part of it ran and the next part waits for the owner
-      if (!now || !(at === 3 || (at === 4 && !now.open && now.done < now.trials && now.accepted))) continue;
+      if (!now || now.pilot || !now.accepted || !(at === 2 || (at === 3 && !now.open && now.done < now.trials))) continue;
       const key = `design:${now.id}:${now.sha}`;
       out.push({ key, project: p.id, point: null, design: now, words: now.done ? null : words[key] || null, repeats: [], created: 0 });
     }

@@ -182,13 +182,13 @@ def disk(con, task, free, floor, state):
     gb = 2 ** 30
     return add(con, task["project"], task["stage"], {
         "type": "conflict", "blocking": False, "raised_by": "runner", "action": "disk_floor", "task": task["id"],
-        "short": f"State disk low: {free / gb:.1f} GB free, sandbox and fetch tasks wait",
-        **memo(f"The state disk ({state}) has {free / gb:.1f} GB free, below the floor of {floor / gb:.0f} GB. No sandbox or fetch task is "
-               f"leased until space is freed (first held: task {task['id']}, {task['type']}). Other tasks go on.",
-               "Will you free space, or cancel that task?", "Every script run and every download, in all projects.",
+        "short": f"State disk low: {free / gb:.1f} GB free, tasks that write large files wait",
+        **memo(f"The state disk ({state}) has {free / gb:.1f} GB free, below the floor of {floor / gb:.0f} GB. No task that writes large files "
+               f"starts until space is freed (first held: task {task['id']}, {task['type']}). Other tasks go on.",
+               "Will you free space, or cancel that task?", "Every task that writes large files, such as a download, a script run or a build, in all projects.",
                {DISK_WAIT: "The question closes. The waiting tasks start by themselves once enough space is free. If the disk is still low after a day, you are asked again.",
-                DISK_CANCEL: f"Task {task['id']} is cancelled and the tasks behind it go on. The disk stays low, so other script runs and downloads still wait."},
-               DISK_WAIT, "Cancelling one task frees no space, so the next script run would wait for the same reason.",
+                DISK_CANCEL: f"Task {task['id']} is cancelled and the tasks behind it go on. The disk stays low, so other tasks that write large files still wait."},
+               DISK_WAIT, "Cancelling one task frees no space, so the next such task would wait for the same reason.",
                "The tasks wait until space is free. Then they start by themselves.")})
 
 
@@ -248,19 +248,20 @@ def apply(con, pack, rec, body, choice):
     if not t or choice not in (RUN, ASK, CANCEL, STOP):
         return "" if t else None
     tid, pid = t["id"], t["project"]
+    by = "panel answer" if body.get("answered_by") == "judge:panel" else "owner answer"
     if t["status"] not in ("hold", "quarantine"):
         return f"task {tid} is {t['status']} by now: nothing changed"
     if choice == RUN:
-        con.execute("UPDATE tasks SET status='queued', note='run again: owner answer', check_retries=0, budget_retries=0, infra_retries=0 WHERE id=?", (tid,))
+        con.execute("UPDATE tasks SET status='queued', note=?, check_retries=0, budget_retries=0, infra_retries=0 WHERE id=?", (f"run again: {by}", tid))
         return told(con, pid, f"task {tid} queued again")
-    con.execute("UPDATE tasks SET status='cancelled', note=? WHERE id=?", (f"owner answer: {choice}", tid))
+    con.execute("UPDATE tasks SET status='cancelled', note=? WHERE id=?", (f"{by}: {choice}", tid))
     if choice == ASK:
-        return told(con, pid, f"task {tid} cancelled, " + pack.ask_lab_head(con, t, rec["run"], body.get("happened", ""), f"owner answer record {rec['id']}"))
+        return told(con, pid, f"task {tid} cancelled, " + pack.ask_lab_head(con, t, rec["run"], body.get("happened", ""), f"{by} record {rec['id']}"))
     if choice == STOP and con.execute("SELECT status FROM projects WHERE id=?", (pid,)).fetchone()["status"] in ENDED:
         return f"task {tid} cancelled, the project had ended before"
     if choice == STOP:
-        con.execute("UPDATE tasks SET status='cancelled', note='project stopped by the owner' WHERE project=? AND status IN ('queued','ready','hold','quarantine')", (pid,))
+        con.execute("UPDATE tasks SET status='cancelled', note=? WHERE project=? AND status IN ('queued','ready','hold','quarantine')", (f"project stopped: {by}", pid))
         con.execute("UPDATE projects SET status='stopped' WHERE id=?", (pid,))
-        db.event(con, "project_stopped", pid, by=f"owner answer record {rec['id']}")
+        db.event(con, "project_stopped", pid, by=f"{by} record {rec['id']}")
         return f"task {tid} cancelled, project stopped"
     return f"task {tid} cancelled"

@@ -1534,7 +1534,7 @@ def fetch(spec, policy, wt):
     return rec
 
 
-# ---------------- documents from owner-listed URLs (Lab A) ----------------
+# ---------------- documents from owner-listed URLs ----------------
 
 DOC_URL_USE = "agent reading only, never training, eval or export"
 
@@ -1823,7 +1823,7 @@ def split_locked(key, units, policy):
         priv_tables.append({"file": t} if nh else {"file": t, "confirm_sha256": sha256(co_p)})
     person = [p for p in pub_tables if not p.get("reference")]
     index = None
-    if man:   # the unit list comes from the reader's unit index (owner decision 2026-11-02): every unit of a table is in it
+    if man:   # the unit list comes from the reader's unit index: every unit of a table is in it
         _, _, rows = iter_table(root / "tables" / man["unit_index"]["file"])
         index = {norm_unit(r[0]) for r in rows if r and norm_unit(r[0])}
         if all_units - index:

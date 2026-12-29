@@ -1,10 +1,11 @@
 // The demo as a visitor meets it: one command, no login, marked on every page, every page of every study opens, and nothing can be changed.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { get, request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -34,9 +35,23 @@ test("the demo runs on the Python it finds, for the invented data and for each p
 test("every study, its report and every view of the demo open, are marked as a demo and hold no broken value", async () => {
   const ids = [...new Set([...(await ask("/studies")).body.matchAll(/href="\/project\/([a-z0-9-]+)"/g)].map((m) => m[1]))]; assert.ok(ids.length >= 22, `${ids.length} studies`);
   for (const p of ["/studies", "/results", "/results?view=list", "/views", ...ids.map((x) => `/project/${x}`)]) { const { code, body } = await ask(p); assert.equal(code, 200, p); assert.ok(body.includes("Demo, all invented"), p); assert.ok(!/undefined|NaN|\[object/.test(body), p); }
-  const one = (await ask("/project/moss-03")).body; for (const w of ["Demo report", "/chart/moss-03/growth.png", "11 of 11", "no difference"]) assert.ok(one.includes(w), w);
-  assert.equal((await ask("/chart/moss-03/growth.png")).code, 200);
-  const tide = (await ask("/project/work-02")).body; for (const w of ["Work packages", "Built, a test fails", "24 of 26", "reopen the tests stage"]) assert.ok(tide.includes(w), w);
+  const one = (await ask("/project/transport-01")).body; for (const w of ["Demo report", "/chart/transport-01/delay.png", "11 of 11", "no difference"]) assert.ok(one.includes(w), w);
+  assert.equal((await ask("/chart/transport-01/delay.png")).code, 200);
+  const booking = (await ask("/project/web-02")).body; for (const w of ["Work packages", "Built, a test fails", "24 of 26", "reopen the tests stage", "Which stage owns them"]) assert.ok(booking.includes(w), w);
+});
+test("each lab says in its name and in one sentence what it does, and names are short enough for the drawings", async () => {
+  const { body } = await ask("/"); for (const w of ["City Research Lab", "Transport Research Lab", "AI Agents Lab", "Web Apps Lab", "Developer Tools Lab", "Builds small web apps for clubs and shops."]) assert.ok(body.includes(w), w);
+  const text = readFileSync(join(import.meta.dirname, "..", "demo", "studies.py"), "utf8");
+  for (const [, short] of text.matchAll(/ short="([^"]+)", (?:stage|ago)=/g)) assert.ok(short.length <= 20, `${short}: the drawings have room for 20 characters`);
+});
+test("no lab of the demo has more open projects than its team allows, today or on any day before", () => {
+  const limits = JSON.parse(execFileSync("python3", ["-c", "import json; from factory.packs.research import pack as r; from factory.packs.software import pack as s; print(json.dumps({'research': getattr(r, 'MAX_ACTIVE_PER_LAB', 1), 'software': getattr(s, 'MAX_ACTIVE_PER_LAB', 1)}))"], { cwd: join(import.meta.dirname, "..", ".."), env: { ...process.env, FACTORY_STATE: other }, encoding: "utf8" }));
+  const box = join(dir, readdirSync(dir).find((x) => x.startsWith("vegapunk-demo-"))!), found: string[] = []; let n = 0;
+  for (const s of ["state", "software"]) { const db = new DatabaseSync(join(box, s, "ledger.sqlite"), { readOnly: true });
+    // counted as in factory/core/lifecycle.py. The experiments are started by a command and have no limit of this kind
+    const ps = db.prepare(`SELECT p.id, p.pack, p.lab, p.created, p.status IN ('dropped','stopped','reported') AS ended, MAX((SELECT COALESCE(MAX(u.ended), 0) FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=p.id), (SELECT COALESCE(MAX(created), 0) FROM events WHERE project=p.id)) AS last FROM projects p WHERE p.kind='project' OR p.kind IS NULL`).all() as any[]; db.close(); n += ps.length;
+    for (const p of ps) { const open = ps.filter((q) => q.lab === p.lab && q.created <= p.created && (!q.ended || q.last > p.created)), now = ps.filter((q) => q.lab === p.lab && !q.ended); for (const xs of [open, now]) if (xs.length > limits[p.pack]) found.push(`${xs.map((q) => q.id)} are open together, the limit is ${limits[p.pack]}`); } }
+  assert.equal(n, 18); assert.equal(limits.software, 1); assert.deepEqual(found, []);
 });
 test("nothing in the demo can be changed", async () => {
   for (const p of ["/api/action", "/login"]) for (const m of ["POST", "PUT", "DELETE"]) { const { code, body } = await ask(p, m); assert.equal(code, 403, `${m} ${p}`); assert.match(body, /this is a demo/); }

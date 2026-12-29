@@ -156,15 +156,17 @@ def step(con, pack, pid):
                                 (pid, f'%"stage": "{p["stage"]}"%', gates.stage_entered(con, pid, p["stage"]))).fetchone()
             db.event(con, "idle", pid, stage=p["stage"], missing=g["missing"])
             if pack.stage_plan(p["stage"], p["mode"]):
+                more, does, why = (("queue a lab head round", "The lab head looks at what the gate still needs and plans the next tasks.",
+                                    "one planning round is the cheapest way to find out whether it can be reached.") if "lab_head" in pack.TASK_TYPES else
+                                   ("queue the work of this stage again", "The workers of this stage work once more.", "one more round may reach it."))
                 points.add(con, pid, p["stage"], {
                     "type": "decision", "blocking": False, "raised_by": "runner", "action": f"idle:{p['stage']}", **({"owner_only": True} if again else {}),
-                    "short": f"{p['title']}: no work planned at {p['stage']}", "default": "queue a lab head round",
+                    "short": f"{p['title']}: no work planned at {p['stage']}", "default": more,
                     **points.memo(f"The gate is closed ({'; '.join(g['missing'])}) and no task is queued.",
-                                  "Queue one more lab head round, or stop the project?", f"All of project {pid}: it has no work left to do.",
-                                  {"queue a lab head round": "The lab head looks at what the gate still needs and plans the next tasks.",
+                                  f"{more.capitalize()}, or stop the project?", f"All of project {pid}: it has no work left to do.",
+                                  {more: does,
                                    "stop the project": "The project ends here. All records stay and its place in the lab is free."},
-                                  "queue a lab head round", "What the gate still needs is known (see above), and one planning round is the cheapest "
-                                  "way to find out whether it can be reached.", "The project stands still. This question stays open.")})
+                                  more, f"What the gate still needs is known (see above), and {why}", "The project stands still. This question stays open.")})
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")
