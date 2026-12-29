@@ -402,7 +402,7 @@ i.made{background:var(--ink)}i.check{background:var(--check)}i.lost{background:r
 .side{padding:0;border:1px solid var(--ink);border-radius:0;position:relative}.side [data-side-body]>:not(.pane-hd){margin-inline:1.1rem}.side [data-side-body]{padding-bottom:1.1rem;transition:opacity .12s}
 .pane-hd{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:.6rem;min-height:44px;padding:5px 5rem 5px .8rem;margin-bottom:.7rem;background:var(--t);color:var(--lab-on);border-bottom:1px solid var(--ink)}.pane-hd.plain{background:var(--hall);color:var(--ink)}
 .pane-hd .sgn{flex:none;width:1.25rem;height:1.25rem}.side .pane-hd p{margin:0;min-width:0;line-height:1.25}.pane-hd small{display:block;font-size:13px}.pane-hd b{display:block;font-size:var(--t-body);font-weight:var(--w-h)}
-.if-first,.side[data-first-shown] .if-chosen{display:none}.side[data-first-shown] .if-first{display:inline}
+.side[data-first-shown] .pane-hd{padding-right:.8rem}.if-first,.side[data-first-shown] .if-chosen{display:none}.side[data-first-shown] .if-first{display:inline}
 .side .shut{display:block;position:absolute;top:0;right:0;z-index:4;height:44px;min-height:0;padding:0 .8rem;font-size:13px;color:var(--ink);text-decoration:underline;text-underline-offset:.2em}.side:has(.pane-hd:not(.plain)) .shut{color:var(--lab-on)}.frame .side:not(.up) .shut,.side[data-first-shown] .shut{display:none}
 @media(prefers-reduced-motion:reduce){.side [data-side-body]{transition:none}}
 .lab-pane h3{font-size:13px;font-weight:var(--w-h);color:var(--grey);margin:.85rem 0 .15rem}.lab-pane :is(ul,p){margin:0;font-size:var(--t-s);line-height:1.45}.lab-pane ul{list-style:none;padding:0}.lab-pane li+li{margin-top:.35rem}.lab-pane li a{text-decoration-color:var(--hair);text-underline-offset:.2em}.lab-pane .need small,.lab-pane .need b{color:var(--need)}.lab-pane .now1 p{font-size:13px}
@@ -424,6 +424,7 @@ i.made{background:var(--ink)}i.check{background:var(--check)}i.lost{background:r
 /* the name of a lab in a picture is a button. When a lab is chosen, the others step back: each view says how in its own style.css, else here */
 .draw .plate1 rect{pointer-events:all}.draw .plate1:hover rect{stroke:var(--lab-on);stroke-width:1.5;stroke-dasharray:none}.draw .plate1:active rect{fill:var(--ink);fill-opacity:.25}.draw .plate1.sel rect{stroke:none}.draw .plate1:focus-visible rect{stroke:var(--lab-on);stroke-width:3}
 .draw [data-for].off:not([data-for^="lab:"]){opacity:.65}
+.desk .side .risk p{display:none}.desk .side .risk{margin-top:.3rem}.desk .side .ask{line-height:1.3}.desk .side .point>p{margin-top:.4rem}.desk .side .seen{margin:.5rem 0}.desk .side .led{font-size:var(--t-xs);line-height:1.4}.desk .side .an li+li{margin-top:.25rem}.desk .side .an button{min-height:28px;padding-block:.2rem;line-height:1.25}.desk .side .an{padding-block:.45rem .5rem;margin-top:.5rem}.desk .side .seen li+li{margin-top:.15rem}
 .desk .side details{margin:.25rem 1rem 0 0;font-size:var(--t-s)}.desk .side details:not([open]){display:inline-block}.desk .side .door{margin-top:.75rem}.desk .side .seen li{padding:.15rem 0 .15rem .7rem}
 .desk .draw svg.mid{max-height:none}.desk .draw svg:is(.broad,.wide){max-height:max(32rem,calc(100vh - 10.5rem))}
 @media(min-width:1500px){.draw svg.broad{display:block}.draw svg.wide,.shot .draw svg.broad{display:none}}
@@ -597,7 +598,7 @@ i.free{background:none}
 .prj1 .studies .row{grid-template-columns:7rem minmax(0,1fr) minmax(0,12rem) 4.5rem}
 @media(max-width:1000px){.prj1 .studies .row{grid-template-columns:5.75rem minmax(0,1fr) auto}}
 /* the right side is longer than the window: a line at its lower edge says so (static/pick.js) */
-.side .below{position:sticky;bottom:0;display:block;width:100%;height:32px;min-height:0;margin:-32px 0 0;padding:0;text-align:center;border:0;border-top:1px solid var(--ink);border-radius:0;background:var(--soft);color:var(--ink);font-size:13px;font-weight:var(--w-h);z-index:2}.side .below[hidden]{display:none}
+.side .below{position:sticky;bottom:0;display:block;width:100%;height:22px;line-height:20px;min-height:0;margin:-22px 0 0;padding:0;text-align:center;border:0;border-top:1px solid var(--ink);border-radius:0;background:var(--soft);color:var(--ink);font-size:13px;font-weight:var(--w-h);z-index:2}.side .below[hidden]{display:none}
 /* the rooms of one project: the words of the waiting room never run into its rings */
 .rm.wait .t strong{white-space:normal}
 .locked .md{font-size:var(--t-s);line-height:1.5}.locked .md :is(h1,h2){font-size:var(--t-body);margin:.9rem 0 .2rem}.locked .md td,.locked .md th{padding-block:.35rem}

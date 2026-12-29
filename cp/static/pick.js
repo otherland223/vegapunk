@@ -54,7 +54,7 @@
   function hold(on) { body.inert = on; side.classList.toggle("wait", on); body.turn = (body.turn || 0) + 1; }
   // the side is longer than the window: say so at its lower edge, and go on by one window
   const below = document.createElement("button"); below.type = "button"; below.className = "below"; below.textContent = "Scroll for more"; below.hidden = true; side.append(below);
-  const more = () => { const rest = side.scrollHeight - side.clientHeight - side.scrollTop, scrolls = /auto|scroll/.test(getComputedStyle(side).overflowY); below.hidden = !scrolls || rest < 24; const foot = body.querySelector(".an,.foot1"), up = foot && getComputedStyle(foot).position === "sticky" ? foot.offsetHeight - 1 : 0; below.style.bottom = `${up}px`; };
+  const more = () => { const rest = side.scrollHeight - side.clientHeight - side.scrollTop, scrolls = /auto|scroll/.test(getComputedStyle(side).overflowY); below.hidden = !scrolls || rest < 24; const foot = body.querySelector(".an,.foot1"), up = foot && getComputedStyle(foot).position === "sticky" && foot.getBoundingClientRect().bottom > side.getBoundingClientRect().bottom - 4 ? foot.offsetHeight - 1 : 0; below.style.bottom = `${up}px`; };
   below.addEventListener("click", () => { side.scrollTop += side.clientHeight * 0.8; });
   side.addEventListener("scroll", more, { passive: true }); addEventListener("resize", more); new ResizeObserver(more).observe(body); document.addEventListener("cp:swapped", more); document.addEventListener("toggle", more, true);
   // on a phone the side comes up as a dialog: the page behind it takes no key and no click until it is closed
