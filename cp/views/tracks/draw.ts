@@ -40,10 +40,10 @@ function plan(cs: Crew[], W: number, H: number, left: number): { m: Mode; bs: Bl
     return { m, bs }; }
   return null;
 }
-// one project: its name at the left, its line, and the room that says how it stands in the column of its stage
+// one project: its name at the left, its line, solid because that work is done (only the last piece before the room of a working one moves), and the room that says how it stands in the column of its stage
 function track(s: State, p: Pen, x: Study, y: number, m: Mode, at: number[], left: number, W: number, code: number): string {
   const mid = y + m.row / 2, b = mid + 4.6, most = W - COST - left - 4, t = roomWide(x, time(s, x)) <= most ? time(s, x) : "", w = roomWide(x, t), X = Math.min((at[x.stage] ?? left) + 3, W - COST - w), high = m.row - 6; let o = p.r(2.5, y + 1.5, W - 5, m.row - 3, "lane1") + (x.code ? p.t(10, b, x.code, 13, 700, "code") : "") + p.t(x.code ? 10 + code : 10, b, x.short, 13, x.code ? 500 : 600, "topic");
-  if (x.stage) o += p.h(left + 4, X, mid, x.state === "run" ? "lane flows" : "lane"); o += p.r(X, mid - high / 2, w, high, "card"); let xx = X + 7;
+  if (x.stage) { const live = x.state === "run", cut = live ? Math.max(left + 4, X - 26) : X; o += p.h(left + 4, cut, mid, "lane") + (live ? p.h(cut + 5, X, mid, "lane going flows") : ""); } o += p.r(X, mid - high / 2, w, high, "card"); let xx = X + 7;
   if (x.state === "run") { o += p.r(xx, b - 8, 7, 7, "now beats"); xx += 12; } o += p.t(xx, b, stateWord(x), 13, 700, "state"); xx += wide(stateWord(x), 13, 700) + 5; if (t) { o += p.t(xx, b, t, 13); xx += wide(t, 13) + 5; } if (back(x)) o += p.ring(xx + 3, b, back(x), "state");
   return `<g data-for="${x.id}" class="room track ${kind(x)}">${o}${p.t(W - 10, b, costWord(x), 12, 500, "quiet", "end")}</g>`;
 }

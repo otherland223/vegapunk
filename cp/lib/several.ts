@@ -146,7 +146,9 @@ export function group(ps: Project[], look: Look, jobs: (p: Project) => string): 
 }
 export function card(p: Project, look: Look, needs: string): string {   // the right side of the overview and of the list
   const st = stateOf(p, look), first = p.goal.split(/\n\s*\n/).map((x) => x.replace(/^#+\s.*\n?/, "").trim()).find(Boolean) || "";
-  return `<p class="k ${TONE[st]}"><b>${{ you: "Waits for you", run: "At work", pause: "Between two runs", stop: "Stopped", done: "Finished" }[st]}</b> <span>${esc(spentOf(p))}</span></p><h2 class="ttl">${esc(p.title)}</h2>${first ? `<p>${esc(first.length > 260 ? `${first.slice(0, 260).replace(/\s+\S*$/, "")}…` : first)}</p>` : ""}${way(p, look)}${needs || `<p class="gap">${stand(p, look)}</p>`}<p><a class="door" href="/project/${esc(p.id)}">Open the project</a></p>`;
+  const goal = first ? `<p>${esc(first.length > 260 ? `${first.slice(0, 260).replace(/\s+\S*$/, "")}…` : first)}</p>` : "", open1 = `<p><a class="door" href="/project/${esc(p.id)}">Open the project</a></p>`, cost = esc(spentOf(p));
+  if (needs) return `${way(p, look)}${needs}<details class="gap" data-key="about-${esc(p.id)}"><summary>About this project</summary>${goal}<p>${cost} spent.</p></details>${open1}`;   // the head above (pane.ts) says its name, so the question comes first
+  return `<p class="k ${TONE[st]}"><b>${{ you: "Waits for you", run: "At work", pause: "Between two runs", stop: "Stopped", done: "Finished" }[st]}</b> <span>${cost}</span></p>${goal}${way(p, look)}<p class="gap">${stand(p, look)}</p>${open1}`;
 }
 // a question that this page cannot send, because it does not read that ledger: the text and the exact command
 export const byHand = (q: Asked, p?: Project) => `<article class="point qc decision"><h2 class="ask">${esc(p ? named(p, q.short) : q.short)}</h2>${q.options.length ? `<p>The choices: ${q.options.map((o) => `“${esc(o)}”`).join(", ")}.</p>` : ""}<p>Answer it in a terminal:</p><code class="cmd" tabindex="0">${esc(q.command)}</code></article>`;

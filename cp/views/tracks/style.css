@@ -3,7 +3,7 @@
 .plate{fill:var(--t);stroke:var(--ink);stroke-width:3}.plate.quietly{fill:var(--soft)}.name{fill:var(--lab-on)}.arrow{fill:none;stroke:var(--lab-on);stroke-width:1.8}.rule{fill:none;stroke:var(--ink);stroke-width:1.5}.shelf{fill:var(--hall)}.lane1{fill:none;stroke:none}.sign{fill:none;stroke:var(--ink);stroke-width:1.7}
 .cell{fill:var(--hall);stroke:var(--ink);stroke-width:2}.cell.full{fill:var(--ground)}
 .card{fill:var(--paper);stroke:var(--ink);stroke-width:1.5}.ground{fill:var(--paper)}.quiet{fill:var(--grey)}
-.lane{fill:none;stroke:var(--ink);stroke-width:4}.run .lane{stroke-dasharray:15 5}
+.lane{fill:none;stroke:var(--ink);stroke-width:4}.going{stroke-dasharray:6 4}
 .now{fill:var(--ink)}.work{fill:none;stroke:var(--ink);stroke-width:3;stroke-dasharray:12 8}.work.short{stroke-dasharray:4 2}.ring{fill:none;stroke:var(--grey);stroke-width:1.3}
 .past{fill:var(--grey)}.here{fill:var(--ink)}.next{fill:none;stroke:var(--ring);stroke-width:1}
 .need .card,.need .ground{fill:var(--need-g)}.need .card,.need .ring,.need .next{stroke:var(--need)}.need .code,.need .state,.need .past,.need .here{fill:var(--need)}.need .quiet,.need .topic{fill:var(--ink)}
