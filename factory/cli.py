@@ -120,6 +120,7 @@ def _main(argv=None):
     a = sub.add_parser("status"); a.add_argument("id", nargs="?", help="factory-project: only this project")
     a = sub.add_parser("new", help="factory-project: a project with one or more teams, in this order"); a.add_argument("id"); a.add_argument("--goal-file", required=True); a.add_argument("--teams", required=True, help="comma-separated, for example discovery,software")
     a.add_argument("--limit", type=float, required=True, help="a soft money limit in USD for all teams together"); a.add_argument("--title", default=""); a.add_argument("--writer", default="")
+    a.add_argument("--auto-work", action="store_true", help="the timer may start the paid work of this project. Without it you are told, and you start it")
     a = sub.add_parser("run", help="factory-project: one step forward for every project"); a.add_argument("--work", action="store_true", help="also let the teams work, until every project waits or is done. This starts agents and costs money")
     a.add_argument("--push", action="store_true", help="tell the owner about new questions")
     a = sub.add_parser("questions", help="factory-project: the open questions of all projects and all teams"); a.add_argument("--json", action="store_true")
@@ -364,9 +365,11 @@ def cmd_gpu(con, args):
 def project_cmd(con, args):
     """The commands of `factory-project` (core/missions.py). None: it is one of the shared ones."""
     if args.cmd == "new":
+        if why := owner_refusal(writer_of(args), "only the owner starts a project and sets its money limit (--writer)"):
+            out(args, {"status": "refused", "why": why})
         goal = Path(args.goal_file).read_text()
-        res = missions.new(con, args.id, args.title or goal.strip().splitlines()[0].lstrip("# ")[:80] if goal.strip() else "", goal, [t.strip() for t in args.teams.split(",") if t.strip()], args.limit, writer_of(args))
-        out(args, res)
+        title = args.title or next((t for ln in goal.splitlines() if re.search(r"\w", t := ln.strip("# \t"))), "")[:80]
+        out(args, missions.new(con, args.id, title, goal, [t.strip() for t in args.teams.split(",") if t.strip()], args.limit, writer_of(args), args.auto_work))
     if args.cmd == "project":
         if args.action != "stop":
             out(args, {"status": "refused", "why": "a project of several teams can only be stopped. Pause a job with the command of its team"})
@@ -375,12 +378,12 @@ def project_cmd(con, args):
             missions.run(con)
         out(args, res)
     if args.cmd == "run":
-        missions.run(con, args.work, args.push)
+        missions.run(con, args.work, args.push, auto=True)
     elif args.cmd == "status":
         missions.status(con, args.id)
     else:
         rows = missions.questions(con)
-        print(json.dumps(rows) if args.json else "\n".join(f"{r['project']}: {r['short']}\n  choices: {', '.join(r['options']) or 'your own words'}\n  {r['command']}" for r in rows) or "no open question")
+        print(json.dumps(rows) if args.json else "\n".join(f"{r['project']}: {r['short']}\n" + (f"  choices: {', '.join(r['options']) or 'your own words'}\n" if r["record"] else "") + f"  {r['command']}" for r in rows) or "no open question")
 
 
 def dispatch(con, args):
@@ -677,10 +680,18 @@ def dispatch(con, args):
         print(args.out)
     elif args.cmd == "stop":
         from .core import owner_actions
-        out(args, owner_actions.stop(con, runner.STOP, args.reason, writer_of(args), args.source, args.request))
+        res = owner_actions.stop(con, runner.STOP, args.reason, writer_of(args), args.source, args.request)
+        if PACK is missions:
+            held = missions.hold_all(con)   # the present teams start no new task either
+            if held and not args.json:
+                print("\n".join(held))
+        out(args, res)
     elif args.cmd == "resume":
         from .core import owner_actions
-        out(args, owner_actions.resume(con, runner.STOP, args.reason, writer_of(args), args.source, args.request))
+        res = owner_actions.resume(con, runner.STOP, args.reason, writer_of(args), args.source, args.request)
+        if PACK is missions and not from_web() and not args.json:
+            missions.run(con)   # the teams go on. From the page, the timer does it
+        out(args, res)
     elif args.cmd == "reap":
         runner.reap(con); print("reaped")
     elif args.cmd == "gpu":
