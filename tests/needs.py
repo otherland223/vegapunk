@@ -18,6 +18,11 @@ def overlay():
     return "" if r.returncode == 0 else f"no overlay in the sandbox: {r.stderr.strip()[:200]}"
 
 
+def space(folder, gib=2):
+    free = shutil.disk_usage(folder).free / (1 << 30)
+    return "" if free >= gib else f"not enough space: {folder} has {free:.1f} GiB free, and this test needs {gib}"
+
+
 def strictdoc():
     from factory.packs.software import trace
     return "" if trace.strictdoc_exe() else "StrictDoc is not installed"
