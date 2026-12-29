@@ -10,7 +10,11 @@ import type { Form } from "./mechanics.ts";
 import { loadWords, type CardWords, type ProjectWords, type Words } from "./words.ts";
 
 export type State = "you" | "run" | "pause" | "stop" | "done";
-export type Kind = "r" | "e" | "s";
+export type Kind = "r" | "e" | "s" | "d";
+const BELT: Record<string, Kind> = { software: "s", discovery: "d" };   // the team of a ledger. Another team takes the look of research, with its own stages
+export const beltOf = (m: { views: { overview?: any } }): Kind => BELT[String(m.views.overview?.pack)] || "r";
+export const SEVERAL = "mission";   // the ledger of the projects with several teams (factory/core/missions.py). The page never says this word
+export type Part = { project: string; title: string; team: string; step: number; round: number };   // the project and the turn that a lab was made for
 export type Proj = {
   id: string; code: string; title: string; ask: string; lab: string; kind: string; belt: Kind; status: string; stage: string; at: number; count: string; mode: string;
   full: string; state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; passed?: number; view: any;   // passed: how many of its stages a finished project has behind it
@@ -23,6 +27,7 @@ export const TYPES: Record<Kind, { name: string; text: string; end: string }> = 
   r: { name: "Research labs", text: "Study data that already exists. 10 stages, AI reviewers must accept 8 of them. Ends in a report.", end: "Reported" },
   e: { name: "Experiment labs", text: "Run their own tests and grade them by machine. You sign every main study. Ends in a new data set.", end: "Finished" },
   s: { name: "Software labs", text: "Turn a product brief into working software. 6 stages, each tested by machine and reviewed by AI. Ends in a release.", end: "Released" },
+  d: { name: "Discovery labs", text: "Find out whether an idea should be built. 4 stages, AI reviewers must accept the brief. Ends in a product brief.", end: "Brief ready" },
 };
 // mark: "ok" = AI reviewers must accept before the project goes on, "sign" = the owner signs
 // sign: what the stage is about, for the furniture and symbols of a drawing (SIGNS in views/kit.ts)
@@ -31,8 +36,9 @@ export const STAGES: Record<Kind, { name: string; mark: string; sign: string }[]
   r: list([["Question", "ok", "desk"], ["Is it new?", "ok", "shelf"], ["Data", "ok", "cabinets"], ["Design", "ok", "board"], ["Data access", "", "door"], ["Analysis", "ok", "screen"], ["Claims", "ok", "cards"], ["Check", "ok", "scales"], ["Writing", "", "typewriter"], ["Review", "ok", "table"]]),
   e: list([["Small test review", "ok", "board"], ["Small test runs", "", "flask"], ["Main study review", "sign", "desk"], ["Main study runs", "", "racks"], ["Export", "", "paper"]]),   // the team's three steps (factory/packs/experiment/team.toml), the first two once for each kind of design
   s: list([["Requirements", "ok", "paper"], ["Design", "ok", "board"], ["Tests", "ok", "tubes"], ["Build", "ok", "crane"], ["Verify", "ok", "scales"], ["Release", "ok", "open door"]]),
+  d: list([["Search", "", "shelf"], ["Check", "", "scales"], ["Brief", "", "typewriter"], ["Review", "ok", "table"]]),
 };
-export const DONE: Record<Kind, string> = { r: "Reported", e: "Finished", s: "Released" };   // where a finished study stands
+export const DONE: Record<Kind, string> = { r: "Reported", e: "Finished", s: "Released", d: "Brief ready" };   // where a finished study stands
 export const stageWord = (k: Kind, at: number) => { const n = STAGES[k][at].name; return n === "Is it new?" ? "the novelty check" : n.toLowerCase(); };
 const RECENT = 14 * 86400;   // an open note older than this no longer calls for the owner on the home page
 
@@ -58,6 +64,7 @@ export class Model {
   forms: Form[] = [];  // the teams that are installed, from `factory view teams`. Empty: an older factory, or not read yet
   answered = new Set<number>();   // questions this page has answered: closed for good, also while an older reading still lists them
   lastRead = 0;
+  partOf: (lab: string) => Part | null = () => null;   // set by the pages, which know the other ledgers
 
   constructor(cfg: Config, db: DatabaseSync) { this.cfg = cfg; this.db = db; this.stats = new Stats(db); }
   all(sql: string, ...p: any[]): any[] { return this.db.prepare(sql).all(...p) as any[]; }
@@ -83,13 +90,14 @@ export class Model {
   }
   labName(lab: string): string {
     const own = this.ledgerProjects().find((p) => p.kind === "lab" && p.lab === lab);
-    return this.words.labs[lab]?.name || (own ? String(own.title).split(":")[0] : lab || "No lab");
+    const part = this.partOf(lab);   // every team of a project gets a lab with the title of the project: only the team tells them apart
+    return this.words.labs[lab]?.name || (part ? `${short(part.title, 24)}, ${part.team}${part.round > 1 ? ` ${part.round}` : ""}` : own ? String(own.title).split(":")[0] : lab || "No lab");
   }
 
   stamp(p: { id: string; status: string; stage: string }): string {
     return `${p.status}|${p.stage}|${this.one("SELECT COALESCE(MAX(id), 0) AS m FROM records WHERE project=?", p.id).m}`;
   }
-  reportFile(id: string): string { return join(this.cfg.state, "projects", id, "report", "report.md"); }
+  reportFile(id: string): string { return join(this.cfg.state, "projects", id, ...(beltOf(this) === "d" ? ["brief.md"] : ["report", "report.md"])); }   // what a job leaves to read
   reportSha(id: string): string {
     try { return createHash("sha256").update(readFileSync(this.reportFile(id))).digest("hex").slice(0, 16); } catch { return ""; }
   }
@@ -132,11 +140,11 @@ export class Model {
   projects(cards = this.cards()): Proj[] {
     const per = this.stats.perProject(), words = this.words, need = new Set(cards.map((c) => c.project)), run = new Set(this.running().map((r) => r.project));
     const when = new Map(this.stats.reports().map((r) => [r.project, r.t]));
-    const pack = this.views.overview?.pack, none = { known: 0, unknown: 0, open: 0, n: 0 };
+    const own = beltOf(this), none = { known: 0, unknown: 0, open: 0, n: 0 };
     const out = { get: (id: string) => this.one("SELECT 1 AS x FROM records WHERE project=? AND kind='export' LIMIT 1", id) };   // an experiment ends with its last run, the export comes after it
     const card = this.db.prepare("SELECT body FROM records WHERE project=? AND kind='card' ORDER BY id LIMIT 1");
     return this.ledgerProjects().filter((p) => p.kind === "project" || p.kind === "experiment").map((p) => {
-      const w = words.projects[p.id] || {}, belt: Kind = p.kind === "experiment" ? "e" : pack === "software" ? "s" : "r";
+      const w = words.projects[p.id] || {}, belt: Kind = p.kind === "experiment" ? "e" : own;
       const d = belt === "e" ? this.design(p.id) : null, s = per.get(p.id), fresh = !!w.stamp && w.stamp === this.stamp(p);
       const stages: string[] = this.views.overview?.stages?.[p.mode] || [];
       const reported = p.status === "reported" || p.stage === "reported" || !!d?.finished;
@@ -144,8 +152,8 @@ export class Model {
       const n = d?.now && (d.at === 1 || d.at === 3) ? `${d.now.done}/${Math.max(d.now.trials, d.now.done + d.now.open)}` : "";
       const state: State = reported ? "done" : ["stopped", "dropped"].includes(p.status) || (fresh && w.ended) ? "stop" : need.has(p.id) ? "you" : run.has(p.id) ? "run" : "pause";
       // the ledger cuts the question of a study at 80 characters, its card has all of it
-      const cut = String(p.title).replace(/^[A-Z]{1,2}\d+[: ]+/, ""), asked = p.kind === "project" ? String(parse((card.get(p.id) as any)?.body).question || "").trim() : "", full = cut && asked.startsWith(cut.trim()) ? asked : "";
-      return { id: p.id, code: w.code || codeOf(p.id), title: w.title || (full ? short(full, 80) : cut), full, ask: w.ask || "", lab: this.labKey(p.lab), kind: p.kind, belt, status: p.status, stage: p.stage,
+      const part = this.partOf(p.lab), cut = String(p.title).replace(/^[A-Z]{1,2}\d+[: ]+/, ""), asked = p.kind === "project" ? String(parse((card.get(p.id) as any)?.body).question || "").trim() : "", full = cut && asked.startsWith(cut.trim()) ? asked : "";
+      return { id: p.id, code: w.code || (part ? `${part.project.slice(0, 4).toUpperCase()}-${part.step}` : codeOf(p.id)), title: w.title || (full ? short(full, 80) : cut), full, ask: w.ask || "", lab: this.labKey(p.lab), kind: p.kind, belt, status: p.status, stage: p.stage,
                at, count: n, mode: p.mode, state, words: w, fresh, cost: s?.cost || none, runs: s?.n || 0, failed: s?.failed || 0, last: s?.last || 0, reported: reported ? when.get(p.id) || s?.last || 0 : 0, design: d?.now || null, passed: belt === "e" && !out.get(p.id) ? STAGES.e.length - 1 : STAGES[belt].length, view: p };
     });
   }
@@ -165,6 +173,7 @@ export class Model {
     }).sort((a, b) => (b.record || 0) - (a.record || 0));
     // the factory asks a round limit again each time it hits it: the newest one stands for all of them
     // Only the software pack closes a copy without an effect: the research pack takes any free answer as "ask me again".
+    if (this.views.overview?.pack === SEVERAL) for (const p of out) if (p.live && p.status !== "active") { p.live = false; p.why = "the project stops"; }
     const newest = new Map<string, any>(), closes = this.views.overview?.pack === "software";
     for (const p of out) {
       if (!p.live || !p.record || p.body.action !== "round_limit") continue;

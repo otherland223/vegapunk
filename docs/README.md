@@ -13,6 +13,7 @@ New here? Read [how it works](HOW-IT-WORKS.md), then [install it](INSTALL.md).
 | [Questions to you (HIPs)](HIPS.md) | Risk levels, when you are asked, what an answer changes |
 | [Costs](COSTS.md) | Set a limit, and see where the money went |
 | [The web page](../cp/README.md) | Pages, settings and [drawings](../cp/views/README.md) |
+| [Projects](PROJECTS.md) | Several teams, one after the other, on one goal |
 | [Your own team](TEAMS.md) | Copy a folder, then each field of it |
 | [Daily operation](OPERATIONS.md) | Backup, trouble, data, what leaves the machine |
 | [Rented GPU](RENTED-GPU.md) | One script on a rented machine, off by default |

@@ -163,6 +163,17 @@ The core asks some questions for every team, so no `team.toml` lists them: a tas
 
 **A limit** (`[limits.<name>]`): `meaning`, and one `value` or a number for each mode.
 
+**What goes to another team** (`[package]`). Only a team that works with others in one [project](PROJECTS.md) needs it.
+
+| Field | Meaning |
+|---|---|
+| `takes` | the kinds of package it can start from. Without it: only a goal in words |
+| `gives` | the kind of package it makes. Without it: no team can follow |
+| `record` | with `gives`: the record whose newest accepted content goes along |
+| `files` | with `gives`: the files that go along. The first is the main text |
+
+A kind is a name that both teams use, for example `product_brief`. The core compares only the name.
+
 There are no conditions in the file. A rule that needs one is a function in `pack.py`, and the file only names it. Turns, time, cost limits and result forms of a worker stay in `TASK_TYPES` in `pack.py`.
 
 ## Example: a translation team

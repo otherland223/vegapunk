@@ -49,7 +49,7 @@ git clone https://github.com/otherland223/vegapunk.git && cd vegapunk
 node cp/demo/demo.ts        # then open http://demo.localhost:7499
 ```
 
-You see 22 invented projects in five labs. A *lab* is one team at work on one field or product. Answers are not saved. Ctrl+C stops the demo. If the port is in use, add `--port=8000`.
+You see 24 invented projects. Two of them go through two teams. A *lab* is one team at work on one field or product. Answers are not saved. If the port is in use, add `--port=8000`.
 
 ## Included teams
 
@@ -62,7 +62,7 @@ You see 22 invented projects in five labs. A *lab* is one team at work on one fi
 - [**Experiments**](factory/packs/experiment/README.md): from a design for a trial with AI agents to a graded data set.<br>
   *State:* pilots have run. No data set is exported yet. It works inside the research factory, and commands start its stages.
 
-A *project* can go through several teams: discovery writes the brief, you decide, software builds. This has run in the tests only.
+A *project* can go through several teams: discovery writes the brief, you decide, software builds. So far [only in tests](docs/PROJECTS.md).
 
 The page of a lab shows who does what, what is checked, and when you are asked:
 

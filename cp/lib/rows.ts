@@ -5,6 +5,7 @@ import { num, type Cost } from "./html.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { short, STAGES, type Kind, type Model, type Proj, type State } from "./model.ts";
 import { spent } from "./now.ts";
+import { brief1 } from "./story.ts";
 import { opened, plainWords } from "./study.ts";
 import type { Figure, Other } from "./words.ts";
 
@@ -44,6 +45,7 @@ const testLine = (x: ReturnType<typeof lastTests>) => (x ? `${num(x.passed)} of 
 const outcomeOf = (text: string): Outcome => { const y = text.match(/^(yes|no)(?=[.,:;!]|$)/i)?.[1].toLowerCase(); return /could not be tested/i.test(text) ? "untested" : y === "yes" || y === "no" ? y : "answered"; };
 // what a finished study says: the checked plain words, or the plain paragraph of its report. A report may also say that its question stayed open.
 export function said(m: Model, p: Proj): { text: string; plain: string; open: boolean; ok: boolean; outcome: Outcome } {
+  if (p.belt === "d") { const b = brief1(m, p.id), text = b.choice ? `It recommends: ${b.choice.toLowerCase()}. ${b.claim}`.trim() : "Finished. The brief is ready to read."; return { text, plain: "", open: false, ok: false, outcome: "" }; }   // a recommendation is no answer to a question
   const f = m.reportFile(p.id), src = existsSync(f) ? readFileSync(f, "utf8") : "", plain = plainWords(src).replace(/\*\*/g, "").replace(/^[a-z]/, (c) => c.toUpperCase()), why = opened(src), ok = !!p.words.answer && p.words.report === m.reportSha(p.id);
   const text = ok ? p.words.answer! : why ? short(why, 220) : plain ? short(plain, 220) : p.words.answer ? REVIEWED : "Finished. Its answer is not in plain words yet.", soft = p.belt === "s", o = soft ? "released" : ok ? outcomeOf(text) : "answered";
   if (soft) return { text: ok || plain ? text : "Released.", plain, open: false, ok, outcome: "released" };
