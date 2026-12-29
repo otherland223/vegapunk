@@ -1,346 +1,233 @@
-# Compared with other agent factories
+# Factory patterns: what Vegapunk covers and what it leaves out
 
-Vegapunk is [one core and teams that plug into it](CORE.md). This page compares it, feature by feature, with eight other ways to let AI agents do long work.
+A software factory here means a system in which AI agents do long work in fixed steps. We collected 45 patterns from published descriptions of such systems and checked Vegapunk against each one, in its code. State: December 2026, version 0.1.0.
 
-**In short**
+1. [The result](#the-result)
+2. The patterns: [take in work](#take-in-work) · [plan and split](#plan-and-split) · [run agents](#run-agents) · [isolate](#isolate) · [check](#check) · [ask a human](#ask-a-human) · [merge and release](#merge-and-release) · [watch and pay](#watch-and-pay) · [learn and scale](#learn-and-scale)
+3. [What it leaves out on purpose](#what-it-leaves-out-on-purpose)
+4. [What is missing](#what-is-missing)
+5. [What is not proven](#what-is-not-proven)
+6. [What is not on the list](#what-is-not-on-the-list)
+7. [Factory or control room](#factory-or-control-room)
+8. [How the list was made](#how-the-list-was-made)
+9. [All sources, system by system](COMPARISON-SOURCES.md)
 
-- Most of Vegapunk is the usual pattern. The idea of a core without roles and teams as folders is not new either: Gas City has it, needs no code for a new team, and has a registry for sharing teams.
-- Agents for research are not rare either: EvoScientist and others have them. What we found in none of the eight is one core with a full research team and a full software team, tests that are locked before the code is written, and overruling an AI judge later. Two more parts are less common: a list of files for each task, and a level that sets which questions AI judges may answer.
-- Missing in Vegapunk: more than one machine, more than one model vendor, parallel work inside a project, issue trackers, pull requests, chat, other users, and a measurement that it works better than a simpler setup.
+## The result
 
-[What is compared](#what-is-compared) · [The features](#the-features) · [What is rare here](#what-vegapunk-has-that-is-rare) · [What others have](#what-others-have-that-vegapunk-lacks) · [Size](#size) · [The usual pattern](#the-usual-pattern) · [Related work](#what-the-research-team-adds-and-who-did-it-before) · [Not proven](#what-is-missing-or-not-proven-yet)
+<p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/pattern-coverage-phone.svg">
+<img src="../assets/pattern-coverage.svg" width="900" alt="All 45 patterns in nine groups. 17 are covered, 14 partly, 3 left out on purpose and 11 missing. Most covered ones are in the groups Check, Run agents, Plan and split, and Isolate. Most missing ones are in the group Learn and scale.">
+</picture>
+</p>
 
-## What is compared
+Of 45 patterns, Vegapunk covers **17**, covers **14** partly, leaves out **3** on purpose, and **11** are missing. A count is not a quality: it does not say how well a pattern works or whether you need it.
 
-All pages were opened in December 2026. "State of" is the date of the text or of the version.
+Vegapunk is strongest at checking and weakest at everything around the agents: where work comes from, how it goes live, and what the factory learns.
 
-| System | What it is | State of | Why it is here |
-|---|---|---|---|
-| **Vegapunk** | Core and teams, for one owner on one machine | 0.1.0, December 2026 | This repository |
-| [**Gas City**][gcread] | Open source core and teams ("packs"). [Gas Town][gtread] is the older system by the same project. A cell says so if it is about Gas Town | 1.5.3, December 2026 | The nearest to the idea of Vegapunk |
-| [**Symphony**][syread] | Specification and sample program by OpenAI: one Codex agent per issue. The sample is [for evaluation only][syelix] | Post April 2026, code September 2026 | The issue tracker as the control page |
-| **StrongDM** | A company's [software factory][sdstory]. The factory is not public, its [Attractor specification][atspec] is. Most cells are about the specification | Post February 2026, specification March 2026 | No human reads the code |
-| **Stripe** | "Minions", the [coding agents inside Stripe][st1] | February 2026 | Numbers from daily use in a large company |
-| **Cursor** | Product with cloud agents, now named Grok Build, and [published tests][cu1] with very many agents | Posts January and February 2026, documentation December 2026 | The largest number of agents at once |
-| [**OpenHands**][ohread] | Open source agent platform, with a [guide for a software factory][ohfac] | 1.60.0, December 2026 | You can run it yourself, from issue to merge |
-| [**EvoScientist**][esread] | Open source research assistant with a team of agents: plan, literature, code, data analysis, writing | 0.4.9, December 2026 | The research system in this comparison, still changing daily |
-| **Claude Code** | One session of the [coding agent][ccteam] that Vegapunk itself starts, with its own options | December 2026 | The baseline: do you need a factory at all? |
+- **Covered:** built and tested in this repository.
+- **Partly:** a part is built, or it works for one team only.
+- **On purpose:** left out, and our documentation says why.
+- **Missing:** not there, and we found no written reason.
+- **Stand-in only:** tested with a program that plays the agent, never with real work. This holds for the whole software team, so we mark the rows that rest on it alone. The research team has done real studies.
 
-**Left out**
+The last column names systems that describe the pattern. A system that is not named may have it too: we only say what we read.
 
-- **[freephdlabor][x1]**, also for research, is near to our idea: users can [modify, add or remove agents][x2]. We took EvoScientist because its documentation covers more of the features. [AI Scientist-v2][x3] and [Agent Laboratory][x4] are for research too: the first works on machine learning, the second goes through three given phases.
-- **Devin, Factory (Droids), GitHub Copilot cloud agent, Codex cloud, Jules** are hosted products or services in which agents do coding tasks, in most cases up to a pull request ([Devin][x5], [Factory][x6], [Copilot][x7], [Codex][x8], [Jules][x9]). Cursor stands for this group, because it also published tests with very many agents.
-- **LangGraph and CrewAI** are libraries to build a factory with. LangGraph was a column before. It had the least to say: 29 of 51 cells were "not stated" or "you program it yourself". EvoScientist [is built on it][esagents].
-- **MetaGPT**: its last release is from April 2024.
+## Take in work
 
-## The features
-
-- **yes, partly, no**: what the source says. "Optional" means it exists and you switch it on.
-- **not stated**: we did not find it in the pages we read. It is not a "no".
-- **Each cell is a link** to its source: for Vegapunk the code or a page here, for the others a page of the maker. Exception: that Stripe uses Claude Code is written by Stripe.
-- These are the makers' own words, shortened by us. We did not run the other systems.
-
-### Organise the work
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **Splits a goal into tasks** | [yes](../factory/packs/software/pack.py) | [yes][gchow] | [if you ask][sypost] | not stated | not stated | [yes][cuproj] | [yes][ohread] | [yes][esplan] | [yes][ccteam] |
-| **Where tasks wait** | [ledger](../factory/core/db.py) | [task store][gchow] | [issue tracker][syspec] | not stated | not stated | [task board][cuproj] | [GitHub labels][ohfac] | [plan file][esprompt] | [task list][ccteam] |
-| **Tasks wait for other tasks** | [yes](../factory/core/runner.py) | [yes][gchow] | [yes][sypost] | [yes][atspec] | not stated | not stated | [yes][ohfac] | [agent decides][esprompt] | [yes][ccteam] |
-| **Several agents at once in one project** | [no, one at a time](../factory/core/runner.py) | [yes][gchow] | [yes][syspec] | [yes][atspec] | [yes][st1] | [yes][cuproj] | [yes][ohfac] | [yes][esprompt] | [yes][ccflow] |
-| **Code sets the order of steps** | [yes](../factory/core/gates.py) | [yes][gchow] | [no, agent][sypost] | [yes][atspec] | [yes][st2] | [no, agent][cuproj] | [partly][ohfac] | [no, agent][esprompt] | [optional][ccflow] |
-| **Starts work on a schedule or event** | [partly: starts when tasks wait](../factory/core/supervisor.py) | [yes][gchow] | [yes][syspec] | not stated | [partly][st1] | [yes][cuauto] | [yes][ohread] | [yes][esread] | [yes, in cloud][ccrout] |
-
-### Kinds of work and teams
-
-A team here is a set of agent roles with their steps, prompts and checks.
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **Comes ready for** | [re&shy;search, soft&shy;ware, partly experi&shy;ments](../factory/packs) | [soft&shy;ware][gcread] | [soft&shy;ware][syread] | [soft&shy;ware][sdstory] | [soft&shy;ware][st1] | [soft&shy;ware][cuproj] | [soft&shy;ware][ohfac] | [re&shy;search][esread] | [soft&shy;ware, web re&shy;search][ccflow] |
-| **Core has no built-in roles** | [partly](CORE.md#where-the-line-is-not-clean-yet) | [yes][gchow] | [yes][syspec] | [yes][atspec] | not stated | not stated | not stated | [no][esread] | not stated |
-| **Define your own team or flow** | [yes: a folder with Python and prompts](TEAMS.md) | [yes, TOML][gcfaq] | [partly, one file][syspec] | [yes, graph file][atspec] | [yes, code][st2] | [partly, agent files][cusub] | [partly, agent files][ohfile] | [partly, skill files][esexpert] | [yes, scripts][ccflow] |
-| **Install a team as a package** | [no, you copy a folder](TEAMS.md) | [yes, registry][gcpacks] | not stated | not stated | not stated | [yes, plugins][cuplug] | [yes, plugins][ohplug] | [yes, skills][esskill] | [yes, plugins][ccplug] |
-
-### Isolation and safety
-
-A worktree is a second working copy of a Git repository. A sandbox limits what a program can read, write and reach.
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **Own copy of the files per task** | [yes, work&shy;tree](../factory/core/runner.py) | [yes, work&shy;tree][gpimpl] | [yes, folder][syspec] | not stated | [yes, machine][st2] | [yes, machine][cucap] | [yes, container][ohfac] | [optional, per session][esread] | [optional, work&shy;tree][cctree] |
-| **Agent runs in a sandbox** | [partly: only its scripts and builds](../factory/core/sandbox.py) | [optional, by agent program][gcagent] | [up to you][syspec] | [optional][atloop] | [yes][st2] | [yes][cucloud] | [optional, Docker][ohdock] | [optional, shell only][essand] | [optional, shell only][ccbox] |
-| **A program checks each tool call** | [yes](../factory/core/hooks/guard.py) | not stated | [up to you][syspec] | [optional][atspec] | [partly: outside tools][st2] | [optional][cuhook] | [optional][ohhook] | [partly: shell][essec] | [optional][cchook] |
-| **List of files each task may write** | [yes](../factory/core/runner.py) | not stated | [partly: its folder][syspec] | not stated | not stated | not stated | not stated | [partly: its folder][essec] | [optional, by rule][ccperm] |
-| **Secrets kept from the agent** | [partly](../factory/core/runner.py) | [partly][gctrust] | [partly: tracker login][syspec] | [yes][atloop] | [partly: no pro&shy;duction access][st2] | [optional][cunet] | [partly][ohsecret] | not stated | [partly][ccboxset] |
-| **Network closed** | [partly: scripts and tests](../factory/core/sandbox.py) | not stated | not stated | not stated | [yes][st2] | [optional][cunet] | [optional, Enterprise][ohnet] | [no][essand] | [asks, in sandbox][ccbox] |
-
-### Checking
-
-"Not stated" in a whole row means: we did not find it in the pages we read. It does not prove that nobody does it.
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **A program must pass before work goes on** | [yes](../factory/core/gates.py) | [yes][gcform] | [up to you][sywork] | [yes][atspec] | [yes][st2] | [optional][cucap] | [yes][ohfac] | not stated | [optional][ccgoal] |
-| **Tests written first, then locked** | [yes, software](SOFTWARE.md#stages) | not stated | not stated | not stated | not stated | not stated | not stated | not stated | not stated |
-| **Acceptance tests hidden from the builder** | [no, but in experi&shy;ments](OPERATIONS.md#experiment-pack) | not stated | not stated | [yes, often][sdstory] | not stated | not stated | not stated | not stated | not stated |
-| **Another agent reviews** | [yes, most stages](CORE.md#reviews) | [yes][gcfaq] | [partly: own review][sywork] | [yes, AI judges][sdstory] | not stated | [yes][cu3] | [yes][ohfac] | [optional][esgoal] | [optional][ccbest] |
-| **The findings are judged too** | [yes, not at each research stage](CORE.md#reviews) | [partly: merged][gpgstack] | not stated | not stated | not stated | not stated | not stated | not stated | [yes, paid][ccrev] |
-| **A second agent repeats the calculation** | [yes, research](../factory/packs/research/pack.py) | not stated | not stated | not stated | not stated | not stated | not stated | not stated | [partly: sources][ccflow] |
-| **Looks at the running product** | [yes, software](../factory/packs/software/build.py) | [yes, in a pack][gpgstack] | [yes, video][sypost] | not stated | not stated | [yes][cucap] | [yes][ohqa] | not stated | [optional][ccbest] |
-
-### The human
-
-StrongDM: the cell is about its public specification, which has a gate for a human. In its own factory, [nobody reviews code][sdstory].
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **When a person is asked** | [open question, rounds used up](HIPS.md) | [you choose][gpread] | [reviews results][sypost] | [where you place a gate][atspec] | [each pull request][st1] | [plan, then result][cu3] | [optional][ohsec] | [before shell commands][esread] | [before actions][ccmode] |
-| **Questions have an importance level** | [yes, 4 levels](HIPS.md#importance) | [yes, Gas Town][gtesc] | not stated | not stated | not stated | [partly: change risk][cuappr] | [partly: action risk][ohsec] | not stated | not stated |
-| **AI answers the smaller ones** | [yes, software: you set the line](HIPS.md#who-answers-the-judge-level) | [yes, Gas Town][gtread] | not stated | not stated | not stated | [yes, low risk][cuappr] | [yes, low risk][ohsec] | not stated | [yes, tool calls][ccmode] |
-| **Overrule a recorded AI answer later** | [yes, software](HIPS.md#who-answers-the-judge-level) | not stated | not stated | not stated | not stated | not stated | not stated | not stated | not stated |
-| **Approval signed with a key** | [yes, research: none finished yet](CONFIRMATORY.md) | not stated | not stated | not stated | not stated | not stated | not stated | not stated | not stated |
-
-### State and recovery
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **Where the state is kept** | [SQLite file](../factory/core/db.py) | [Dolt database][gcread] | [tracker and files][syspec] | [files][atspec] | not stated | not stated | [files][ohdock] | [SQLite file][essess] | [files][ccsess] |
-| **After a crash** | [task starts again](../factory/core/runner.py) | [new agent takes it][gcfaq] | [reads tracker again][syspec] | [from last step][atspec] | not stated | not stated | [after planned restart][ohfac] | [you resume it][esrub] | [you resume it][ccsess] |
-| **Go back to an earlier state** | [yes, software versions](SOFTWARE.md#stages) | not stated | not stated | not stated | not stated | [yes][cuover] | [partly: chat][ohconv] | not stated | [yes][ccckpt] |
-
-### Seeing what happens
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **Web page** | [yes, local](../cp/README.md) | [yes, local][gcdash] | [optional][syspec] | [optional][atspec] | [yes][st1] | [yes][cucloud] | [yes][ohread] | [yes, local][esread] | [in the terminal][ccview] |
-| **Record of what each agent did** | [yes](../factory/core/trace.py) | [yes, events][gchow] | [yes, logs][syspec] | [yes][atspec] | [yes][st1] | [yes][cucap] | [yes][ohotel] | [yes, events][esjson] | [yes][ccotel] |
-| **Cost of each run** | [yes](../factory/core/runner.py) | [yes, estimate][gccli] | [tokens only][syspec] | not stated | not stated | not stated | [yes][ohauto] | [tokens only][esjson] | [yes, estimate][cchead] |
-| **Comes to you with news** | [digest, push in software](../factory/core/supervisor.py) | [mail, SMS, Gas Town][gtesc] | [in the tracker][sywork] | not stated | not stated | [Slack][cuauto] | [Slack][ohread] | [yes, in chat][esagents] | [terminal signal][ccview] |
-
-### Limits and learning
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **Limit on rounds** | [yes](SOFTWARE.md#stages) | [yes][gcform] | [yes][syspec] | [optional][atspec] | [yes, 2 CI runs][st1] | not stated | [yes][ohgoal] | [yes, 3 gradings][esrub] | [optional][cccli] |
-| **Limit on time** | [yes](../factory/core/runner.py) | [partly: checks][gcform2] | [yes][syspec] | [optional][atspec] | not stated | not stated | [yes][ohauto] | [partly: each command][esset] | not stated |
-| **Limit on money** | [optional, off by default](OPERATIONS.md#cost-limits) | not stated | not stated | not stated | not stated | [yes, monthly][cuprice] | [optional][ohmetric] | not stated | [optional][cccli] |
-| **Learns from mistakes** | [partly: research, proposals only](../factory/core/meta.py) | [yes, in a pack][gpcomp] | [by people][sypost] | not stated | not stated | [yes][cubug] | [optional][ohmem] | [yes][esread] | [yes, notes][ccmem] |
-
-### Scale, models and connections
-
-CI is the server that builds and tests each change.
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **Runs on several machines** | [no](INSTALL.md#what-you-need) | [yes][gcagent] | [optional][syspec] | [optional][atloop] | [yes][st2] | [yes][cucloud] | [yes][ohread] | [no, local tool][essec] | [in the cloud][ccweb] |
-| **Can be rented as a service** | [no](INSTALL.md#what-you-need) | not stated | not stated | not stated | [no, internal][st1] | [yes][cucloud] | [yes][ohread] | not stated | [yes][ccweb] |
-| **Agents at once, as stated** | [1 per project](../factory/core/runner.py) | [20 to 30, Gas Town][gtread] | [10, default][syspec] | not stated | [about 6 per person][st2] | [hun&shy;dreds, a test][cu1] | [6, example][ohfac] | not stated | [16, default][ccflow] |
-| **Models from several vendors** | [no, Claude only](../factory/core/runner.py) | [yes][gcfaq] | [no, Codex][syspec] | [yes][sdweather] | not stated | [yes][cuprice] | [yes][ohllm] | [yes][esread] | [no, Claude][ccmodel] |
-| **Another model for each role** | [possible, not used](../factory/core/runner.py) | [yes][gcagent] | not stated | [yes][sdweather] | not stated | [yes][cu1] | [yes][ohprof] | [partly: helper tasks][esset] | [yes, Claude only][ccsub] |
-| **Works from an issue tracker** | [no](HOW-IT-WORKS.md) | [yes][gpgit] | [yes, five][syelix] | not stated | [yes, internal][st1] | [yes][cucloud] | [yes][ohint] | not stated | [partly][ccrout] |
-| **Opens pull requests** | [no](HOW-IT-WORKS.md#safeguards) | [yes][gcread] | [yes, by its agents][sypost] | not stated | [yes][st1] | [yes][cucloud] | [yes][ohfac] | not stated | [yes][ccweb] |
-| **Waits for your CI** | [no, own checks](CORE.md#5-the-program-checks-the-result) | [optional][gcform2] | [yes][sypost] | not stated | [yes][st1] | [yes][cucap] | [yes][ohfac] | not stated | [yes, in cloud][ccweb] |
-| **Chat such as Slack** | [no](../factory/core/supervisor.py) | [yes, in a pack][gpslack] | not stated | not stated | [yes][st1] | [yes][cucloud] | [yes][ohint] | [yes][esread] | [yes, Team plans][cctag] |
-
-### Maturity
-
-| Feature | Vega&shy;punk | Gas City | Sym&shy;phony | Strong&shy;DM | Stripe | Cursor | Open&shy;Hands | Evo&shy;Sci&shy;en&shy;tist | Claude Code |
-|---|---|---|---|---|---|---|---|---|---|
-| **Used for real work** | [6 own studies, no soft&shy;ware release](../README.md) | not stated | [some OpenAI teams][sypost] | [by its makers][sdstory] | [yes, Stripe][st1] | [yes][cu3] | not stated | [6 accepted papers][esread] | [yes, Stripe too][st2] |
-| **Published result** | [none against a simpler setup](#what-is-missing-or-not-proven-yet) | not stated | [merges up 500%][sypost] | not stated | [1,300 merges a week][st2] | [merge rate as others][cu3] | [6 merges, example][ohfac] | [own test against 7 systems][espaper] | not stated |
-| **Licence** | [MIT](../LICENSE) | [MIT][gclic] | [Apache 2.0][syread] | [Apache 2.0, spec only][atlic] | [internal][st1] | [paid product][cuprice] | [MIT][ohlic] | [Apache 2.0][eslic] | [not open source][cclic] |
-
-## What Vegapunk has that is rare
-
-First the core and the teams. "Not stated" is again about the pages we read.
-
-1. **One core for research and for software.** Both teams use the same code for tasks, guard, gates, record and web page. Six of the eight others come ready for software, EvoScientist for research, and Claude Code for software with a ready flow for web research. A new team in Gas City could do other work, but we found no such pack described. The third team of Vegapunk, experiments, is not a module of the same kind: it works inside the research factory, commands start its steps, and it [has no gates](TEAMS.md#what-does-not-fit-well).
-2. **Tests are locked before the code is written.** In the software team one agent writes the tests, the runner freezes them, and the agent that writes the code cannot change them. None of the eight others states this. StrongDM goes further in another way: it keeps its tests outside the code.
-3. **Each task has a list of files it may write.** The guard, a program that checks every tool call, enforces it, and the runner checks the result again. In Claude Code you can write such rules by hand. Symphony and EvoScientist keep an agent in its folder.
-4. **You set which questions reach you.** Each question has one of four levels of importance, and one setting per lab decides up to which level AI judges answer. You can overrule a judge later. So far only the software team uses the judges. Near to it: Gas Town sends problems on by severity, and Cursor and OpenHands let low-risk actions pass. Overruling a recorded AI answer is not stated for any of the eight.
-
-The four additions of the research team are [further below](#what-the-research-team-adds-and-who-did-it-before).
-
-## What others have that Vegapunk lacks
-
-| Missing in Vegapunk | Who has it |
-|---|---|
-| **Many machines or a cloud.** Vegapunk runs on one Linux computer | All but EvoScientist, for some only as an option |
-| **Parallel work inside a project.** Projects run side by side, but the tasks of one project run one after the other | All eight |
-| **Models from several vendors.** Vegapunk starts only Claude Code, by default with one model for all roles. Authors and reviewers can then share blind spots | Gas City, StrongDM, Cursor, OpenHands, EvoScientist |
-| **Issue tracker, pull request, CI.** The software team ends with a tested version in a local repository. It does not push | Gas City, Symphony, Stripe, Cursor, OpenHands, Claude Code |
-| **Chat.** A push message can go out through a command that you choose, but you cannot answer in a chat | Gas City (early version), Stripe, Cursor, OpenHands, EvoScientist, Claude Code |
-| **The agent itself in a sandbox or its own machine.** In Vegapunk the scripts, builds and tests run in a sandbox. The agent process does not: it has no shell, and the guard checks its tool calls | Stripe, Cursor, Claude Code in the cloud, and as an option OpenHands and StrongDM. Gas City can switch on the sandbox of the agent program, for each agent. Claude Code and EvoScientist can put the shell commands in one |
-| **Tests that the builder cannot see**, for software | StrongDM |
-| **Teams without Python, and a place to share them** | Gas City. Cursor, OpenHands and Claude Code share plugins, EvoScientist shares skills |
-| **Learning from past work.** In Vegapunk only the research team has it, as proposals that change nothing by themselves | Gas City, Cursor, EvoScientist, Claude Code, OpenHands (optional) |
-| **A video of the running product.** The software team makes screenshots | Symphony, Cursor |
-| **Several users.** Vegapunk has one owner and no accounts | Cursor, for example, has [shared projects for teams][cuproj] |
-| **Daily use and numbers from it.** The software team has not released a real project. The research team has published six studies, all by the owner of this repository | Stripe, OpenAI for Symphony, Cursor. EvoScientist reports [six accepted papers][esread] at one conference |
-
-## Size
-
-Vegapunk is small: one owner, one machine, one agent at a time in each project. The rows "Agents at once" and "Published result" [above](#scale-models-and-connections) give the numbers of the others, up to hundreds of agents and 1,300 merged changes a week.
-
-## The usual pattern
-
-In published agent factories, a planner splits the work, isolated agents do it, and checks, a separate reviewer and a person decide what passes. "Usual" here means that at least three independent sources name the building block. We opened these: Anthropic ([1](https://www.anthropic.com/engineering/building-effective-agents), [2](https://www.anthropic.com/engineering/harness-design-long-running-apps), [3](https://www.anthropic.com/engineering/multi-agent-research-system)), OpenAI ([1](https://openai.com/index/harness-engineering/), [2](https://github.com/openai/symphony/blob/main/SPEC.md)), Cursor ([1](https://cursor.com/blog/scaling-agents), [2](https://cursor.com/blog/self-driving-codebases)), Stripe ([1](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents), [2](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2)), [StrongDM](https://factory.strongdm.ai/), [Gas Town](https://github.com/gastownhall/gastown), [Addy Osmani](https://addyosmani.com/blog/software-factories/) and two research surveys ([A](https://arxiv.org/abs/2404.04834), [B](https://arxiv.org/abs/2409.02977)).
-
-Except for the surveys, these are builders and practitioners describing their own systems or views. They show what is common, not what works best. Several pages of one company count as one source.
-
-| Building block | Usual form | Named by | In Vegapunk |
-|---|---|---|---|
-| Planner and workers | One agent splits the work, others do one part each | Anthropic, Cursor, Gas Town, surveys A and B | A lab proposes project cards, and each stage has its own author roles ([research](../factory/packs/research/pack.py), [software](../factory/packs/software/pack.py)) |
-| Small tasks | One feature or one narrow task at a time | Anthropic, OpenAI, Cursor | One task per short run, and the software build is cut into work packages ([`build.py`](../factory/packs/software/build.py)) |
-| Work queue | Tasks wait in a queue or issue tracker | OpenAI, Gas Town, Osmani | Tasks are leased from the ledger ([`lease_next`](../factory/core/runner.py)) |
-| Fixed path | Code, not the agent, sets the order of steps | Anthropic, Stripe, Osmani | Fixed stages, each with a gate ([`gates.py`](../factory/core/gates.py)) |
-| Isolation | Own copy of the code, a sandbox or a separate machine | OpenAI, Cursor, Stripe, Gas Town, Osmani | A git worktree per run, a guard on tool calls, a sandbox for scripts and builds ([`guard.py`](../factory/core/hooks/guard.py), [`sandbox.py`](../factory/core/sandbox.py)) |
-| Automatic checks | Tests, linters and builds decide first | Anthropic, OpenAI, Stripe, Osmani, survey B | The runner runs the checks and reads the results ([`build.py`](../factory/packs/software/build.py)) |
-| Separate reviewer | Another agent judges the work | Anthropic, OpenAI, Cursor (later removed), Osmani, surveys A and B | In software, reviewers with and without context, then an adjudicator. In research, one critic reviews most stages, a panel reviews the final report, and access and writing have no reviewer of their own ([software](../factory/packs/software/pack.py), [research](../factory/packs/research/pack.py)) |
-| Limits | A cap on rounds, turns, time or parallel agents | Anthropic, OpenAI, Stripe, Gas Town | Turns and time per run ([`runner.py`](../factory/core/runner.py)), rounds per stage and a "stuck" stop ([software](../factory/packs/software/pack.py)) |
-| State that survives | Work continues after a crash or a new session | Anthropic, OpenAI, Gas Town, Osmani | One SQLite ledger, and lost tasks are queued again ([`reap`](../factory/core/runner.py)) |
-| Logs and traces | You can see later what each agent did | Anthropic, OpenAI, Cursor, Gas Town | Every run, tool call and decision is recorded ([`trace.py`](../factory/core/trace.py)) |
-| Human gate | A person reviews, or is asked when agents are stuck | Anthropic, OpenAI, Stripe, Gas Town, Osmani | The owner sets per lab which questions reach them. In software, AI judges answer the rest, and the owner can overrule them ([`hips.py`](../factory/core/hips.py)). Similar: Gas Town [routes problems by severity](https://github.com/gastownhall/gastown/blob/main/docs/design/escalation.md) in a settings file, and Osmani decides per loop where a person reviews |
-
-The human gate is the point of dispute: StrongDM rules out human code review, and Cursor reports a run without any intervention.
-
-## What the research team adds, and who did it before
-
-None of these ideas is new. We found no single system that has all four, but our search was short.
-
-| Part | In Vegapunk | Done before by |
+| Pattern | Vegapunk | Described by |
 |---|---|---|
-| A second calculation | Another agent writes its own analysis from the plan, without the results of the first one, and the runner compares the numbers ([`critic_rederive`](../factory/packs/research/pack.py), [`compare`](../factory/core/analysis.py)) | [Double programming](https://www.clinicalleader.com/doc/is-double-programming-really-required-for-validation-0001) in clinical trials |
-| Numbers that can be traced | Every result in a report comes from a registered analysis run. A result typed in digits fails the build ([`report.py`](../factory/core/report.py)) | [data-to-paper](https://github.com/Technion-Kishony-lab/data-to-paper), where a number links to the code line that made it |
-| Signed plans | In a confirmatory study, held-back data opens only after the owner signs the plan with a key ([`owner.py`](../factory/core/owner.py)) | Preregistration, and for AI agents [Science Superpowers](https://arxiv.org/abs/2612.15554) (its own test found better traceability, but no measurable drop in false findings), [CONFIRM](https://arxiv.org/abs/2611.01449) and [Blinding the AI Co-Scientist](https://neurips.cc/virtual/2026/166242). StrongDM also holds tests back |
-| A test for the reviewers | Texts with planted faults, and clean copies, can measure hits and false alarms ([`scored.py`](../tests/seeded/scored.py)) | [Auditing AI peer reviewers](https://arxiv.org/abs/2611.17052), with 357 errors and twelve systems |
+| **1. Written goal.** Work starts from a text that says what is wanted. | **Covered.** You write a [charter](HOW-IT-WORKS.md#from-a-charter-to-a-result). The research team has used it for real studies | StrongDM, Factory, Augment |
+| **2. Trackers and chat.** Issues and messages become tasks, and an agent sorts them. | **Missing.** You start each lab in the terminal | Symphony, Stripe, OpenHands, Warp, Devin, GitHub |
+| **3. Schedule or event.** Work starts by itself, at a time or when something happens. | **Partly.** A [timer](../factory/core/supervisor.py) starts waiting software tasks. No outside event can create one | Warp, Devin, GitHub, Cursor, OpenHands |
+| **4. Agents propose work.** Agents suggest what to do next, not only how. | **Covered.** A lab writes cards, reviews them and starts [the accepted ones](../factory/core/lifecycle.py). Used for real studies | Symphony, Co-Scientist, AI Scientist-v2, EvoScientist |
 
-## What is missing or not proven yet
+[Sources for this group](COMPARISON-SOURCES.md#take-in-work)
 
-This is about Vegapunk itself, not about the others.
+## Plan and split
 
-- **No comparison with a simpler setup.** This repository has no measurement that shows the full process beats one agent with good tests. For software, a comparison is planned. Anthropic [published one such pair](https://www.anthropic.com/engineering/harness-design-long-running-apps) for its own setup: one agent alone took 20 minutes and 9 dollars and its main feature was broken, the full process took 6 hours and 200 dollars and worked. Later models made some of the parts unnecessary, so each part has to earn its place again.
-- **The software team is not tested on a real product.** Its whole path has run only in tests with a stand-in for the agent.
-- **The signed plan has not been used to the end.** No confirmatory study is finished.
-- **The second calculation is only partly independent.** Both scripts follow the same plan and often the same random seed. In exploratory studies the second script may read some intermediate files of the first one. All six studies that the factory has published in [Emerald Works](https://github.com/otherland223/emerald-works) had a second calculation, and none passed in full: some numbers differed, others were not computed again. Each study says which.
-- **The check for typed numbers sees digits.** A number written as a word is not caught.
-- **Reviewers may share blind spots.** Authors and reviewers use the same model by default ([`runner.py`](../factory/core/runner.py)). A [study of AI judges](https://arxiv.org/abs/2605.29800) found that, on language inference tasks, nine models gave about as much information as two independent votes.
-- **The reviewer test is easy, and no score is published yet.** It covers two research roles, the critic and the primed panel reviewer. Its faults are stated openly. It does not show that reviewers find hidden ones.
-- **No hidden acceptance tests for software.** The tests are frozen, but the implementer can read and run them.
-- **No spending limit by default.** Costs are recorded. A daily limit exists, but you must switch it on ([Operations](OPERATIONS.md#cost-limits)).
+| Pattern | Vegapunk | Described by |
+|---|---|---|
+| **5. Planner and workers.** One agent splits the work, others do the parts. | **Covered.** In research the lab head plans. In software the design cuts the build into [work packages](../factory/packs/software/build.py) | Anthropic, Cursor, Factory, Gas City, Devin |
+| **6. Path fixed in code.** A program sets the order of steps, not an agent. | **Covered.** Each team has fixed stages, and a [gate](../factory/core/gates.py) closes each one | Anthropic, Stripe, Warp, StrongDM, Gas City |
+| **7. Several tries, keep the best.** The same task runs more than once and one result wins. | **Missing.** Each task has one author at a time. Only ideas for studies compete | Anthropic, Co-Scientist, AI Scientist-v2 |
 
-[atlic]: https://github.com/strongdm/attractor/blob/fb57a55ed97372a27ac90102f436947e29f48426/LICENSE
-[atloop]: https://github.com/strongdm/attractor/blob/fb57a55ed97372a27ac90102f436947e29f48426/coding-agent-loop-spec.md
-[atspec]: https://github.com/strongdm/attractor/blob/fb57a55ed97372a27ac90102f436947e29f48426/attractor-spec.md
-[ccbest]: https://code.claude.com/docs/en/best-practices
-[ccbox]: https://code.claude.com/docs/en/sandboxing
-[ccboxset]: https://code.claude.com/docs/en/sandbox-setup
-[ccckpt]: https://code.claude.com/docs/en/checkpointing
-[cccli]: https://code.claude.com/docs/en/cli-reference
-[ccflow]: https://code.claude.com/docs/en/workflows
-[ccgoal]: https://code.claude.com/docs/en/goal
-[cchead]: https://code.claude.com/docs/en/headless
-[cchook]: https://code.claude.com/docs/en/hooks
-[cclic]: https://github.com/anthropics/claude-code/blob/main/LICENSE.md
-[ccmem]: https://code.claude.com/docs/en/memory
-[ccmode]: https://code.claude.com/docs/en/permission-modes
-[ccmodel]: https://code.claude.com/docs/en/model-config
-[ccotel]: https://code.claude.com/docs/en/monitoring-usage
-[ccperm]: https://code.claude.com/docs/en/permissions
-[ccplug]: https://code.claude.com/docs/en/plugins/overview
-[ccrev]: https://code.claude.com/docs/en/code-review
-[ccrout]: https://code.claude.com/docs/en/routines
-[ccsess]: https://code.claude.com/docs/en/sessions
-[ccsub]: https://code.claude.com/docs/en/sub-agents
-[cctag]: https://code.claude.com/docs/en/slack
-[ccteam]: https://code.claude.com/docs/en/agent-teams
-[cctree]: https://code.claude.com/docs/en/worktrees
-[ccview]: https://code.claude.com/docs/en/agent-view
-[ccweb]: https://code.claude.com/docs/en/claude-code-on-the-web
-[cu1]: https://cursor.com/blog/scaling-agents
-[cu3]: https://cursor.com/blog/long-running-agents
-[cuappr]: https://docs.grok.com/build/agents-window/approval-agents
-[cuauto]: https://docs.grok.com/build/agents-window/cloud-agent/automations
-[cubug]: https://docs.grok.com/build/agents-window/bugbot
-[cucap]: https://docs.grok.com/build/agents-window/cloud-agent/capabilities
-[cucloud]: https://docs.grok.com/build/agents-window/cloud-agent
-[cuhook]: https://docs.grok.com/build/agents-window/hooks
-[cunet]: https://docs.grok.com/build/agents-window/cloud-agent/security-network
-[cuover]: https://docs.grok.com/build/agents-window/agent/overview
-[cuplug]: https://docs.grok.com/build/agents-window/plugins
-[cuprice]: https://docs.grok.com/build/agents-window/models-and-pricing
-[cuproj]: https://docs.grok.com/build/agents-window/agent/projects
-[cusub]: https://docs.grok.com/build/agents-window/subagents
-[esagents]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/AGENTS.md
-[esexpert]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/EvoScientist/subagents/expert_container.py
-[esgoal]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/docs/guides/goal.md
-[esjson]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/docs/guides/stream-json.md
-[eslic]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/LICENSE
-[espaper]: https://arxiv.org/abs/2603.08127
-[esplan]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/EvoScientist/subagents/planner.yaml
-[esprompt]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/EvoScientist/prompts.py
-[esread]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/README.md
-[esrub]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/docs/guides/rubric.md
-[essand]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/EvoScientist/sandbox/__init__.py
-[essec]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/SECURITY.md
-[essess]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/EvoScientist/sessions.py
-[esset]: https://github.com/EvoScientist/EvoScientist/blob/e294af502cd23ce0aa7aeeb1da6e8b1aa2efe9df/EvoScientist/config/settings.py
-[esskill]: https://github.com/EvoScientist/EvoSkills/blob/3b675e74ec224737fbdb7567bcd3f916418cc805/README.md
-[gcagent]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/guides/configuring-an-agent.md
-[gccli]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/reference/cli.md
-[gcdash]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/getting-started/dashboard.md
-[gcfaq]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/getting-started/faq.md
-[gcform]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/tutorials/05-formulas.md
-[gcform2]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/reference/specs/formula-spec-v2.md
-[gchow]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/getting-started/how-gas-city-works.md
-[gclic]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/LICENSE
-[gcpacks]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/guides/understanding-packs.md
-[gcread]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/README.md
-[gctrust]: https://github.com/gastownhall/gascity/blob/855bfe3943f192a978ced80163142fbc3f5c0012/docs/reference/trust-boundaries.md
-[gpcomp]: https://github.com/gastownhall/gascity-packs/blob/d2eca32560b1669c20eca3fd1f20cdeaaf4b163c/compound-engineering/README.md
-[gpgit]: https://github.com/gastownhall/gascity-packs/blob/d2eca32560b1669c20eca3fd1f20cdeaaf4b163c/github/README.md
-[gpgstack]: https://github.com/gastownhall/gascity-packs/blob/d2eca32560b1669c20eca3fd1f20cdeaaf4b163c/gstack/README.md
-[gpimpl]: https://github.com/gastownhall/gascity-packs/blob/d2eca32560b1669c20eca3fd1f20cdeaaf4b163c/gascity/formulas/implementation-base.formula.toml
-[gpread]: https://github.com/gastownhall/gascity-packs/blob/d2eca32560b1669c20eca3fd1f20cdeaaf4b163c/gascity/README.md
-[gpslack]: https://github.com/gastownhall/gascity-packs/blob/d2eca32560b1669c20eca3fd1f20cdeaaf4b163c/slack-full/README.md
-[gtesc]: https://github.com/gastownhall/gastown/blob/c781c1204077a55db0f0a5413293d518ca69ee43/docs/design/escalation.md
-[gtread]: https://github.com/gastownhall/gastown/blob/c781c1204077a55db0f0a5413293d518ca69ee43/README.md
-[ohauto]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/agent-canvas/managing-automations.mdx
-[ohconv]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/agent-canvas/conversations.mdx
-[ohdock]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/agent-canvas/backend-setup/docker-execution.mdx
-[ohfac]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/use-cases/software-factory.mdx
-[ohfile]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/sdk/guides/agent-file-based.mdx
-[ohgoal]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/sdk/guides/convo-goal.mdx
-[ohhook]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/customization/hooks.mdx
-[ohint]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/settings/integrations-settings.mdx
-[ohlic]: https://github.com/OpenHands/OpenHands/blob/0451ea0a9d616bdd23297fc439e4b4eed999dc8a/LICENSE
-[ohllm]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/llms/llms.mdx
-[ohmem]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/sdk/guides/persistent-memory.mdx
-[ohmetric]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/sdk/guides/metrics.mdx
-[ohnet]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/enterprise/k8s-install/sandbox-network-access.mdx
-[ohotel]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/sdk/guides/observability.mdx
-[ohplug]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/sdk/guides/plugins.mdx
-[ohprof]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/agent-canvas/agent-profiles.mdx
-[ohqa]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/openhands/usage/use-cases/qa-changes.mdx
-[ohread]: https://github.com/OpenHands/OpenHands/blob/0451ea0a9d616bdd23297fc439e4b4eed999dc8a/README.md
-[ohsec]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/sdk/guides/security.mdx
-[ohsecret]: https://github.com/OpenHands/docs/blob/c7bb3021b23cc79334f814520abb9eba15ae6ab8/sdk/guides/secrets.mdx
-[sdstory]: https://factory.strongdm.ai/
-[sdweather]: https://factory.strongdm.ai/weather-report
-[st1]: https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents
-[st2]: https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2
-[syelix]: https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/elixir/README.md
-[sypost]: https://openai.com/index/open-source-codex-orchestration-symphony/
-[syread]: https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/README.md
-[syspec]: https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/SPEC.md
-[sywork]: https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/elixir/WORKFLOW.md
-[x1]: https://github.com/ltjed/freephdlabor
-[x2]: https://arxiv.org/abs/2510.15624
-[x3]: https://github.com/SakanaAI/AI-Scientist-v2
-[x4]: https://github.com/SamuelSchmidgall/AgentLaboratory
-[x5]: https://docs.devin.ai/work-with-devin/advanced-capabilities
-[x6]: https://docs.factory.com/workstreams/quickstart
-[x7]: https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-on-github
-[x8]: https://learn.chatgpt.com/docs/cloud
-[x9]: https://jules.google/docs/
+[Sources for this group](COMPARISON-SOURCES.md#plan-and-split)
+
+## Run agents
+
+| Pattern | Vegapunk | Described by |
+|---|---|---|
+| **8. Queue that survives a crash.** Tasks wait for each other, and lost ones start again. | **Covered.** Tasks are [leased from the ledger](../factory/core/runner.py). A [test](../tests/test_factory.py) loses three workers and finds each task in the queue again | Symphony, Gas City, OpenHands, StrongDM |
+| **9. New agent for each task.** Each task gets an empty context and a written handover. | **Covered.** One task, one [run](CORE.md#the-life-of-one-task), then the agent ends. The ledger carries the handover | Anthropic, Factory, Cursor |
+| **10. Many agents in one project.** Agents work at the same time on the same product. | **Left out on purpose.** One task at a time in each project, so that two agents never [write the same file](HOW-IT-WORKS.md#safeguards). Projects run side by side | Cursor, Gas Town, OpenHands, Stripe, Claude Code |
+| **11. Choice of models.** Each role gets the model that fits, also from other vendors. | **Missing.** Every role runs on Claude, by default on [one model](../factory/core/runner.py). A team can name another Claude model for a role, but no included team does | Gas City, Warp, OpenHands, StrongDM, Cursor |
+| **12. Teams that plug in.** Each kind of work has its own roles, steps and checks. | **Covered.** A team is a [folder](TEAMS.md). A [test](../tests/test_teams.py) adds one and changes no core file. A few research parts [still sit in the core](CORE.md#where-the-line-is-not-clean-yet) | Gas City, Warp, Stripe, StrongDM, BCG |
+| **13. Library of teams.** Teams or their parts are installed and updated as packages. | **Missing.** You copy a folder. There is no version and no update | Gas City, Warp, OpenHands, Cursor, Claude Code |
+
+<!--
+BEING BUILT, not in main. Switch when work/projects and work/discovery are merged. Row 12 then reads:
+| **12. Teams that plug in.** Each kind of work has its own roles, steps and checks. | **Covered.** A team is a [folder](TEAMS.md). A [test](../tests/test_teams.py) adds one and changes no core file. In a project, one team can hand its result to the next, for example Discovery to Software, with you in between | Gas City, Warp, Stripe, StrongDM, BCG |
+The Discovery team finds out whether an idea should be built. The state of the row does not change.
+-->
+
+[Sources for this group](COMPARISON-SOURCES.md#run-agents)
+
+## Isolate
+
+| Pattern | Vegapunk | Described by |
+|---|---|---|
+| **14. Own copy of the files.** No agent works in the files of another. | **Covered.** Each run gets its own [git worktree](../factory/core/runner.py) | Symphony, OpenHands, Stripe, Cursor, OpenAI |
+| **15. Agent in a closed box.** The agent itself runs in a sandbox or a separate machine. | **Partly.** Builds, tests and scripts run in a [sandbox](CORE.md#sandbox). The agent does not. It has no shell, and the guard checks its calls | Stripe, Warp, Devin, GitHub, Cursor |
+| **16. Few rights, always checked.** A program allows or blocks each tool call. | **Covered.** The [guard](CORE.md#guard) checks tool, path and task. Tests cover [blocked writes](../tests/test_factory.py) | GitHub, Warp, Cursor, OpenHands, Claude Code |
+| **17. Secrets and network closed.** Agents see no keys and reach only allowed addresses. | **Partly.** Agents get a [short list of variables](../factory/core/runner.py), and code in the sandbox has no network. Research agents can open the public web | GitHub, Stripe, Cursor, Warp, Pulumi |
+
+[Sources for this group](COMPARISON-SOURCES.md#isolate)
+
+## Check
+
+| Pattern | Vegapunk | Described by |
+|---|---|---|
+| **18. Programs decide first.** Tests, builds and linters must pass before anyone judges. | **Covered.** The runner [runs them itself](CORE.md#5-the-program-checks-the-result) and does not believe an agent's report | Stripe, OpenAI, OpenHands, Gas City, Anthropic |
+| **19. Checks before the work.** What counts as done is fixed before the code is written. | **Covered.** One agent writes the tests, and the runner [freezes them](SOFTWARE.md#stages). **Stand-in only** | Factory, Anthropic |
+| **20. Tests hidden from the builder.** The builder cannot see how it will be judged. | **Partly.** [Experiments](OPERATIONS.md#experiment-pack) hide their graders. In software the builder can read and run all tests | StrongDM, Pulumi, BCG |
+| **21. Separate reviewer.** Another agent judges the work. | **Covered.** [Most stages](CORE.md#reviews) have at least one. In software an adjudicator also judges the findings | Anthropic, OpenHands, Factory, OpenAI, Devin |
+| **22. Reviewers are tested.** Somebody measures whether the reviewing agents are right. | **Partly.** A [test with planted faults](../tests/seeded/scored.py) exists for two research roles. No score is published | The AI Scientist, Anthropic, Dash0 |
+| **23. Repairs with a limit.** Failed work goes back, but not for ever. | **Covered.** [Rounds are counted](SOFTWARE.md#stages). At the end you get a question | Stripe, Pulumi, OpenHands, Gas City, GitHub |
+| **24. Product used like a user.** An agent opens the running product and tries it. | **Partly.** The runner starts it, probes it and takes [screenshots](../factory/packs/software/build.py), which a reviewer reads. No agent clicks. **Stand-in only** | OpenAI, Anthropic, Factory, Cursor, OpenHands |
+| **25. Copies of outside services.** Imitations of other companies' services, to test against. | **Missing.** Tests run without network, so the project must bring its own | StrongDM, Pulumi |
+| **26. Claims linked to proof.** Each statement leads to the source or run behind it. | **Covered.** Numbers in a report come [from a recorded run](../factory/core/report.py), and typed digits fail. Software links requirements to tests | Kosmos, Anthropic, data-to-paper, BCG |
+
+[Sources for this group](COMPARISON-SOURCES.md#check)
+
+## Ask a human
+
+| Pattern | Vegapunk | Described by |
+|---|---|---|
+| **27. Approval at set points.** A person approves the plan or the result. | **Partly.** You sign plans of [confirmatory studies](CONFIRMATORY.md) and start experiments. Software asks only when a question is open | Warp, Cursor, Factory, Augment, Stripe, BCG |
+| **28. Help when stuck.** Agents stop and ask instead of guessing on. | **Covered.** Used-up rounds, broken rules and conflicts become [questions with choices](HIPS.md#when-a-question-arises) | Factory, Gas Town, OpenAI |
+| **29. Risk decides who looks.** Small matters pass, large ones reach a person. | **Partly.** Each question has a level, and you set [up to which level AI judges answer](HIPS.md#who-answers-the-judge-level). Software only. **Stand-in only** | Dash0, Cursor, OpenHands, Gas Town |
+| **30. Talk to a running agent.** You correct the course without starting again. | **Missing.** You can stop work or answer a question. A running agent hears nothing | Devin, Warp, freephdlabor, Gas Town |
+| **31. Reach you where you are.** News and questions come by chat, mail or phone. | **Partly.** Software can call [a command that you choose](../factory/core/supervisor.py). You cannot answer there | Stripe, Warp, Cursor, Gas Town, EvoScientist |
+
+<!--
+BEING BUILT, not in main. Switch when work/risk is merged. The state stays "partly", because only software uses the judges. Row 29 then reads:
+| **29. Risk decides who looks.** Small matters pass, large ones reach a person. | **Partly.** Each question has a named risk level that the web page shows, and you set up to which level AI judges answer. Software only. **Stand-in only** | Dash0, Cursor, OpenHands, Gas Town |
+-->
+
+[Sources for this group](COMPARISON-SOURCES.md#ask-a-human)
+
+## Merge and release
+
+| Pattern | Vegapunk | Described by |
+|---|---|---|
+| **32. Pull request and your CI.** The result arrives where people already review code. | **Left out on purpose.** The factory [never pushes](OPERATIONS.md). It ends with a tested version in a local repository | Stripe, Symphony, OpenHands, Warp, Devin, GitHub |
+| **33. One place that merges.** Changes go in one by one and are checked against the newest state. | **Covered.** Only the runner merges, and [refuses](../tests/test_factory.py) if the main version has moved | Gas Town, OpenHands, Cursor |
+| **34. Merge without a human.** Work goes in although nobody has read it. | **Partly.** Yes, but only [into a local repository](CORE.md#6-the-change-goes-in). Nothing goes live | StrongDM, OpenHands, Dash0, OpenAI |
+| **35. Release in small steps.** A new version reaches few users first and can be taken back. | **Left out on purpose.** The factory [does not act in the world](HOW-IT-WORKS.md#safeguards). A project can return to a saved version | LaunchDarkly, BCG |
+| **36. Signals from production.** Errors in the live product become new tasks. | **Missing.** Nothing is deployed, so nothing comes back | Osmani, BCG, Devin, StackGen |
+
+[Sources for this group](COMPARISON-SOURCES.md#merge-and-release)
+
+## Watch and pay
+
+| Pattern | Vegapunk | Described by |
+|---|---|---|
+| **37. Record and live view.** You can see each step, now and later. | **Covered.** Runs, tool calls and decisions are [recorded](../factory/core/trace.py) and shown on a [web page](../cp/README.md) | Gas City, Warp, Stripe, OpenHands, Anthropic |
+| **38. Cost of each result.** You see what a run, a role and a finished result cost. | **Partly.** Each [run](CORE.md#costs-and-limits), day and project has its cost. There is no view by role or by result | Warp, Dash0, OpenHands, GitHub, Claude Code |
+| **39. Limit on money.** Work stops when a sum is spent. | **Partly.** Built and tested, but [off by default](OPERATIONS.md#cost-limits), because the project wants to measure real costs first | GitHub, Devin, Warp, Cursor, Claude Code |
+
+<!--
+BEING BUILT, not in main. Switch when work/money is merged. Rows 37 and 38 then read:
+| **37. Record and live view.** You can see each step, now and later. | **Covered.** Runs, tool calls and decisions are [recorded](../factory/core/trace.py) and shown on a [web page](../cp/README.md). Each run can link to its trace in Langfuse, if you use it | Gas City, Warp, Stripe, OpenHands, Anthropic |
+| **38. Cost of each result.** You see what a run, a role and a finished result cost. | **Covered.** The page Money (link to docs/COSTS.md) shows the cost by lab, project, role, model and stage, and what became of it | Warp, Dash0, OpenHands, GitHub, Claude Code |
+Row 38 changes from "partly" to "covered". Then also change: the text under "The result" to 18 covered and 13 partly, and in assets/pattern-coverage.svg and assets/pattern-coverage-phone.svg the cell 38 (class p to c, sign #sp to #sc), the two totals and the description.
+Row 39 when work/projects is merged: add "A project with several teams has one soft limit". It stays "partly".
+-->
+
+[Sources for this group](COMPARISON-SOURCES.md#watch-and-pay)
+
+## Learn and scale
+
+| Pattern | Vegapunk | Described by |
+|---|---|---|
+| **40. Memory across projects.** What one project teaches is there for the next. | **Partly.** In research the lab head reads earlier results and [your answers](../factory/packs/research/pack.py). Software has nothing like it | EvoScientist, Devin, OpenHands, GitHub, StrongDM |
+| **41. Factory improves itself.** Failures lead to changes of prompts and rules. | **Partly.** Failures start an [audit](../factory/core/meta.py) that writes proposals. Research only, and we have no record of one that was applied | Warp, EvoScientist, BCG, Gas City |
+| **42. Regular clean-up.** Agents remove waste and old text at set times. | **Missing.** No such task exists | OpenAI, GitHub, Osmani |
+| **43. Compare with something simpler.** The setup is measured against another one on the same tasks. | **Missing.** We have not measured that the factory beats one agent with good tests | Anthropic, Warp, GitHub |
+| **44. Many machines.** Agents run in a cloud or on several computers. | **Missing.** [One Linux computer](INSTALL.md#what-you-need) | Stripe, Cursor, Warp, OpenHands, Gas City |
+| **45. Many people, with rights.** A team shares the factory, and roles limit who may do what. | **Missing.** [One owner](../SECURITY.md), no accounts | Warp, Cursor, Devin |
+
+[Sources for this group](COMPARISON-SOURCES.md#learn-and-scale)
+
+## What it leaves out on purpose
+
+| Pattern | Reason | If you need it |
+|---|---|---|
+| Many agents in one project (10) | Two agents could change the same file. The price is time: a large project takes longer | Gas City or Claude Code workflows |
+| Pull request and your CI (32) | The factory does not act in the world. You decide what leaves your computer | Push the finished repository yourself, or use OpenHands, Symphony or Warp |
+| Release in small steps (35) | The same reason: it deploys nothing | Your own release process, or a service such as LaunchDarkly |
+
+Two gaps inside other rows also have a written reason. The agent itself is not in a sandbox, because it [needs the network to reach the model](CORE.md#sandbox). There is no spending limit by default, because real costs should be measured first.
+
+## What is missing
+
+| Pattern | What this means for you | If you need it |
+|---|---|---|
+| Trackers and chat (2) | You write the goal into a file yourself and start the lab | Symphony, or OpenHands for GitHub issues |
+| Several tries, keep the best (7) | A weak first attempt is repaired, not replaced | AI Scientist-v2 for experiments |
+| Choice of models (11) | Author and reviewer can share the same blind spots | Gas City, OpenHands or Warp |
+| Library of teams (13) | A copied team gets no updates | Gas City packs |
+| Copies of outside services (25) | Software that talks to other services is tested only as far as the project brings its own | Let the project build them |
+| Talk to a running agent (30) | You stop a wrong run, or wait for its end | Devin, Warp, or Claude Code itself |
+| Signals from production (36) | An error in the live product reaches the factory only through you | Devin, or StackGen for operations |
+| Regular clean-up (42) | Waste in the code stays until you order its removal | GitHub Agentic Workflows |
+| Compare with something simpler (43) | Nobody knows yet whether the extra steps pay off | Try one agent with good tests first |
+| Many machines (44) | One computer limits how much runs at once | Cursor, Warp or OpenHands |
+| Many people, with rights (45) | A team cannot share one factory safely | Warp or Cursor |
+
+Our documents say that Vegapunk is an early version for one owner on one Linux machine. That is its present scope, not a reason, so the last two count as missing.
+
+## What is not proven
+
+- **No comparison with a simpler setup.** Anthropic [published one](https://www.anthropic.com/research/harness-design-long-running-apps) for its own process: one agent took 20 minutes and 9 dollars, and the main feature was broken. The full process took 6 hours and 200 dollars, and it worked. Later models made some of the parts unnecessary.
+- **The software team has built no real product.**
+- **The second calculation has passed no study in full.** Another agent repeats each analysis. In all six [published studies](https://github.com/otherland223/emerald-works), some numbers differed or were not computed again. Each study says which.
+- **No confirmatory study is finished.** The signed plan is built, but nobody has used it to the end.
+- **The reviewer test is easy.** Its planted faults are stated openly, and no score is published.
+- **The guard holds agents only.** It does not stop a [program with your user rights](OPERATIONS.md#known-limits).
+
+## What is not on the list
+
+These parts of Vegapunk are not patterns by our rule, because we did not find two independent factories that describe them:
+
+- **Locked tests.** The agent that writes the code cannot change the tests. Factory also writes tests first. We found no statement that they are locked.
+- **A second calculation.** Another agent writes its own analysis, and a program compares the numbers. Clinical trials have long done this with people.
+- **Overruling an AI judge later.** You can replace an answer that AI judges gave. We found none in the systems we read.
+- **Plans signed with a key**, before held-back data opens. Similar work exists [in research](COMPARISON-SOURCES.md#related-work-on-research).
+
+One core with plug-in teams is not new. Gas City has it, needs no Python for a new team, and has a registry.
+
+## Factory or control room
+
+Some products stand above the agents and do not replace them. [Dash0 AI SDLC](https://www.dash0.com/docs/dash0/ai-sdlc/overview), formerly Darkplane, calls itself a control room for a software factory (read on 29 December 2026). It reads what your coding agents and pull requests report. It shows cost by team, model and repository, and links incidents to the change behind them. Its AutoMerge scores each pull request from 0 to 100 and can approve or merge it. The coding agents stay your own.
+
+So it answers another question. Vegapunk decides how agents work. Dash0 shows many teams what their agents cost and what became of the changes. That touches patterns 36 and 38, where Vegapunk is weak. Dash0 reads Claude Code, which Vegapunk starts, but we have not tried them together.
+
+[LaunchDarkly](https://launchdarkly.com/blog/what-is-an-ai-software-factory/) stands at the release, and [StackGen](https://stackgen.com/) at operations.
+
+## How the list was made
+
+1. On 29 December 2026 we opened more than 100 pages: vendor documentation, engineering posts, open source repositories, pattern guides and papers.
+2. A pattern counts when at least two independent sources describe or use it. Several pages of one company count as one.
+3. We wrote the list from these pages. Then we looked for each pattern in our code and tests, not in our documentation.
+
+**Where it can be wrong**
+
+- AI agents of this project wrote the list and the verdicts, and knew Vegapunk before they began. The people behind the other systems have not checked it.
+- Most sources describe their own product. We ran none of them.
+- We read English pages only, and most are about software. Patterns of research systems are fewer, and for papers we read mostly the summaries.
+- We chose where one pattern ends and the next begins. Another cut gives other numbers.
+- Patterns 20 and 25 are weak: Pulumi names StrongDM as its model, so the sources are not fully independent.
+
+Something wrong or out of date? [Open an issue](https://github.com/otherland223/vegapunk/issues).
