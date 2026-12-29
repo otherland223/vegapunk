@@ -463,7 +463,8 @@ def lease_next(con, project=None, pack=None):
 def settings_file(run_dir, tools):
     # The guard hook enforces paths and scope; the allow list only names the role's tools.
     s = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
-        {"type": "command", "command": f"/usr/bin/python3 -I {GUARD}", "timeout": 10}]}]},
+        {"type": "command", "command": f"/usr/bin/python3 -I {GUARD}", "timeout": 10,
+         "onFailure": "block"}]}]},   # without it a guard that hangs or does not start would let the call through
         "permissions": {"defaultMode": "dontAsk", "allow": list(tools)}}
     p = run_dir / "settings.json"
     p.write_text(json.dumps(s))
