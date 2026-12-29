@@ -266,6 +266,7 @@ export function start(cfg: Config = loadConfig()) {
       if (path === "/") return send(res, 200, pages.overview(q("view"), q("study"), cookie(req, "cp_view"), cookie(req, "cp_tabs")));
       if (path === "/studies") return send(res, 200, pages.studies(q("view"), q("study")));
       if (path === "/results") return send(res, 200, pages.results(q("view"), q("study")));
+      if (path === "/money") return send(res, 200, pages.money(q("days")));
       if (path === "/teams") return send(res, 200, pages.teams());
       if (path === "/views") return send(res, 200, pages.catalog(cookie(req, "cp_view"), cookie(req, "cp_tabs")));
       if (path === "/views.css") return send(res, 200, styles(), "text/css", { "Cache-Control": "max-age=60" });

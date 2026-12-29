@@ -18,7 +18,7 @@ export type Config = {
   host: string;           // the one host name the server answers to (cookie scope)
   noLoginFrom: string[];  // peer addresses that skip the login. Empty by default.
   bind: string[];         // listen addresses; default loopback only. An address in a private network may be added
-  langfuseProject: string;
+  langfuseProject: string;  // the id of the project in Langfuse and the web address of its server. Only with both does a page link there
   langfuseBase: string;
   autostart: boolean;      // a watcher outside this repo starts queued research by itself; only changes what the page says
   extra: { name: string; state: string; bin: string }[];   // more factories on the same page, each with its own ledger and CLI
@@ -27,6 +27,15 @@ export type Config = {
 // the same server settings with the ledger, the runs and the CLI of another factory
 export function other(cfg: Config, e: { name: string; state: string; bin: string }): Config {
   return { ...cfg, name: e.name, state: e.state, ledger: join(e.state, "ledger.sqlite"), runs: join(e.state, "runs"), control: join(e.state, "control"), factoryBin: e.bin, autostart: false, extra: [] };
+}
+
+// an address for links: http or https, without a name or password in it
+function webAddress(s: unknown): string {
+  try { const u = new URL(String(s ?? "")); return /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.origin + u.pathname.replace(/\/+$/, "") : ""; } catch { return ""; }
+}
+// @relation(SF-MON-006, scope=function)
+export function langfuse(cfg: Config, kind: "traces" | "sessions", id: string): string {
+  return cfg.langfuseBase && cfg.langfuseProject ? `${cfg.langfuseBase}/project/${encodeURIComponent(cfg.langfuseProject)}/${kind}/${encodeURIComponent(id)}` : "";
 }
 
 export function loadConfig(): Config {
@@ -57,7 +66,7 @@ export function loadConfig(): Config {
     host: env.FACTORY_CP_HOST || file.host || "factory.localhost",
     noLoginFrom: (env.FACTORY_CP_NOLOGIN_FROM || file.noLoginFrom || "").split(",").map((x) => x.trim()).filter(Boolean),
     bind: (env.FACTORY_CP_BIND || file.bind || "127.0.0.1,::1").split(",").map((x) => x.trim()).filter(Boolean),
-    langfuseProject: file.langfuseProject || "",
-    langfuseBase: file.langfuseBase || "http://127.0.0.1:3000",
+    langfuseProject: [env.FACTORY_CP_LANGFUSE_PROJECT ?? file.langfuseProject].find((x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(x)) || "",
+    langfuseBase: webAddress(env.FACTORY_CP_LANGFUSE_URL ?? file.langfuseBase),
   };
 }
