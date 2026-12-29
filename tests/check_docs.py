@@ -4,7 +4,7 @@ links    every link and picture in a Markdown file points to a file, and every #
 length   no page has more words than LIMITS allows: what is new replaces something, it is not put on top
 figures  every SVG is well-formed XML with a size, has no script and loads nothing from outside
 patterns the counts in docs/COMPARISON.md, in its picture and in README.md are those of its tables, the page with the
-         sources has the same patterns, and each `name` in a link to a program starts a name in that program
+         sources has the same patterns with two independent sources each, and each `name` in a link to a program starts a name in that program
 private  no path of a private computer, no mail address, no reference to a record that is not published. These are only
          general shapes. Your own patterns (names, codes of studies, data sets) stand in .git/info/private-words, one
          a line. That list is private itself, so it is used where it exists and is never committed.
@@ -124,6 +124,12 @@ def patterns():
     for name in ("pattern-coverage", "pattern-coverage-phone"):
         want((ROOT / f"assets/{name}.svg").read_text() == f.MADE[name].svg(), f"assets/{name}.svg is old: run python3 assets/figures.py")
     want(re.findall(r"(?m)^\| (\d+)\. (.+?) \|", sources) == [(str(k), name) for k, name, _ in rows], "docs/COMPARISON-SOURCES.md: other patterns than the page")
+    # two sources of one company count as one
+    owner = {"Symphony": "OpenAI", "Claude Code": "Anthropic", "Gas Town": "Gas City", "The AI Scientist": "AI Scientist-v2"}
+    named = {k: re.findall(r"(?:\| |<br>)([^|<>\[\]]+): \[", line) for k, line in re.findall(r"(?m)^\| (\d+)\. .+?( \| .*)$", sources)}
+    for k, shown in re.findall(r"(?m)^\| \*\*(\d+)\. .* \| ([^|]+) \|$", page):
+        want(len({owner.get(x, x) for x in named.get(k, [])}) >= 2, f"docs/COMPARISON-SOURCES.md: pattern {k} has no two independent sources")
+        want(set(shown.split(", ")) <= set(named.get(k, [])), f"docs/COMPARISON.md: pattern {k} names a system without a source")
     want(f"[{n} factory patterns: {c['Covered']} covered, {c['Partly']} partly, {n - c['Covered'] - c['Partly']} not](docs/COMPARISON.md)" in (ROOT / "README.md").read_text(),
          "README.md: other counts of factory patterns")
     for name, path in re.findall(r"\[`(\w+)`\]\(\.\./([^)#]+\.py)\)", page):
