@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 712" width="900" height="712" role="img" aria-labelledby="title desc">
 <title id="title">Vegapunk: the whole system</title>
-<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The research, software and experiment teams plug into the core from the left with the same connector, and a fourth connector is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, web sources for the research team and an optional trace export.</desc>
+<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same connector, and a fifth connector is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, web sources for the discovery and research teams and an optional trace export.</desc>
 <style>
   text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 15px; fill: #1c2866; }
   .bg { fill: #f7ebd6; }
@@ -65,13 +65,14 @@
 <path class="h" d="M344 216L339 207L349 207Z"/>
 <path class="h" d="M344 184L349 193L339 193Z"/>
 
-<!-- the core, with four equal sockets -->
+<!-- the core, with five equal sockets -->
 <rect class="core" x="216" y="216" width="256" height="448"/>
 <text x="260" y="249" class="t on">Core</text>
-<rect class="gap" x="216" y="346" width="20" height="32"/>
-<rect class="gap" x="216" y="430" width="20" height="32"/>
-<rect class="gap" x="216" y="514" width="20" height="32"/>
-<rect class="gap" x="216" y="598" width="20" height="32"/>
+<rect class="gap" x="216" y="340" width="20" height="32"/>
+<rect class="gap" x="216" y="406" width="20" height="32"/>
+<rect class="gap" x="216" y="472" width="20" height="32"/>
+<rect class="gap" x="216" y="538" width="20" height="32"/>
+<rect class="gap" x="216" y="604" width="20" height="32"/>
 
 <!-- every part writes to the ledger -->
 <path class="lc" d="M260 288H248V605"/>
@@ -97,14 +98,16 @@
 
 <!-- teams -->
 <text x="48" y="304" class="b">Teams plug in</text>
-<path class="in" d="M48 328H176V350H232V374H176V396H48Z"/>
-<text x="112" y="367" text-anchor="middle">Research</text>
-<path class="in" d="M48 412H176V434H232V458H176V480H48Z"/>
-<text x="112" y="451" text-anchor="middle">Software</text>
-<path class="in" d="M48 496H176V518H232V542H176V564H48Z"/>
-<text x="112" y="535" text-anchor="middle">Experiments</text>
-<path class="open" d="M48 580H176V602H232V626H176V648H48Z"/>
-<text x="112" y="619" text-anchor="middle">Your own</text>
+<path class="in" d="M48 328H176V344H232V368H176V384H48Z"/>
+<text x="112" y="361" text-anchor="middle">Discovery</text>
+<path class="in" d="M48 394H176V410H232V434H176V450H48Z"/>
+<text x="112" y="427" text-anchor="middle">Research</text>
+<path class="in" d="M48 460H176V476H232V500H176V516H48Z"/>
+<text x="112" y="493" text-anchor="middle">Software</text>
+<path class="in" d="M48 526H176V542H232V566H176V582H48Z"/>
+<text x="112" y="559" text-anchor="middle">Experiments</text>
+<path class="open" d="M48 592H176V608H232V632H176V648H48Z"/>
+<text x="112" y="625" text-anchor="middle">Your own</text>
 
 <!-- where work happens -->
 <text x="528" y="304" class="b">Doing the work</text>
@@ -138,9 +141,10 @@
 <path class="l" d="M681 352L735 352"/>
 <path class="h" d="M744 352L735 347L735 357Z"/>
 <path class="h" d="M672 352L681 357L681 347Z"/>
-<rect class="in" x="744" y="392" width="132" height="48" rx="24"/>
-<text x="810" y="413" text-anchor="middle">Web</text>
-<text x="810" y="430" class="s" text-anchor="middle">research only</text>
+<rect class="in" x="744" y="392" width="132" height="64" rx="24"/>
+<text x="810" y="412" text-anchor="middle">Web</text>
+<text x="810" y="429" class="s" text-anchor="middle">research,</text>
+<text x="810" y="446" class="s" text-anchor="middle">discovery</text>
 <path class="l" d="M681 416L735 416"/>
 <path class="h" d="M744 416L735 411L735 421Z"/>
 <path class="h" d="M672 416L681 421L681 411Z"/>
