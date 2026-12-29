@@ -1,60 +1,13 @@
-/* line: outline of the building, walls between rooms, furniture. Three widths, each with one meaning */
-.gf-room { fill: var(--s-t) }
-.gf-hall { fill: var(--s-r) }
-.gf-grid { fill: none; stroke: var(--s-r); stroke-width: 1 }
-.gf-outer { fill: none; stroke: var(--ink); stroke-width: 4 }
-.gf-wall { fill: none; stroke: var(--ink); stroke-width: 2 }
-.gf-leaf { fill: none; stroke: var(--ink); stroke-width: 1 }
-.gf-swing { fill: none; stroke: var(--g-r); stroke-width: .8 }
-.gf-glass { fill: var(--s-t); stroke: var(--ink); stroke-width: .8 }
-.gf-pane { stroke: var(--ink); stroke-width: .7 }
-.gf-kit > * { fill: var(--s-t); stroke: color-mix(in srgb, var(--grey) 72%, var(--s-t)); stroke-width: .9 }
-.gf-kit .gf-deep { fill: var(--s-l) }
-.gf-kit.gf-dark > * { stroke: var(--ink) }
-.gf-plot { fill: none; stroke: var(--g-r); stroke-width: 1; stroke-dasharray: 5 4 }
-text.gf-soft { fill: var(--grey) }
-text.gf-blue { fill: var(--run) }
-text.gf-inv { fill: var(--on) }
-text.gf-on { fill: var(--on) }
-/* rooms where something waits or runs */
-.gf-asks { fill: color-mix(in srgb, var(--need) 13%, var(--s-t)) }
-.gf-works { fill: color-mix(in srgb, var(--run) 15%, var(--s-t)) }
-/* studies */
-.gf-tag { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
-.gf-rest .gf-tag { fill: color-mix(in srgb, var(--grey) 38%, var(--s-t)) }
-.gf-ended .gf-tag { stroke: var(--grey); stroke-dasharray: 3 2.4 }
-.gf-ended text { fill: var(--grey) }
-.need .gf-tag, .run .gf-tag { fill: var(--c); stroke: none }
-.need .gf-tag + text, .run .gf-tag + text { fill: var(--on) }
-.gf-who { fill: var(--s-t); stroke: var(--run); stroke-width: 1.8 }
-.gf-arm { stroke: var(--run); stroke-width: 1.6 }
-.gf-ring { fill: none; stroke: var(--g-r); stroke-width: .95 }
-.need .gf-ring, .run .gf-ring { stroke: var(--c) }
-.sel .gf-tag { stroke: var(--ink); stroke-width: 2.4 }
-.sel .gf-ring { stroke-width: 1.6 }
-/* the way from a study to your desk */
-.gf-under { fill: none; stroke: var(--s-t) }
-.gf-way { fill: none; stroke: var(--c) }
-.sel .gf-under { stroke: var(--ink) }
-/* the desk */
-.gf-desk { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.8 }
-.gf-rim { fill: none; stroke: var(--hair); stroke-width: 1 }
-.gf-well { fill: var(--s-r); stroke: var(--ink); stroke-width: 1.2 }
-.gf-chair > * { fill: none; stroke: var(--ink); stroke-width: 1.6 }
-.gf-chair circle { fill: var(--s-t) }
-.gf-chair .gf-rest { stroke-width: 3 }
-.gf-chair.gf-hot > * { stroke: var(--need) }
-.gf-sheet { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
-.gf-strip { fill: var(--need) }
-.sel .gf-sheet { stroke-width: 2.6 }
-/* what all labs share */
-.gf-core { fill: color-mix(in srgb, var(--ink) 80%, var(--paper)) }
-.gf-halted { fill: var(--s-l) }
-.gf-wheel :is(circle, path) { fill: none; stroke: var(--on); stroke-width: 1.3 }
-.gf-wheel.gf-off :is(circle, path) { stroke: var(--grey) }
-.gf-wheel.gf-off .gf-bolt { stroke: var(--ink); stroke-width: 4 }
-.gf-bar { fill: var(--g-r) }
-.gf-task { fill: var(--s-t); stroke: var(--ink); stroke-width: .9 }
-.gf-task.gf-go { fill: var(--ink) }
-.gf-plan { fill: none; stroke: var(--g-r); stroke-width: .8; stroke-dasharray: 3 4 }
-.gf-free { fill: none; stroke: var(--g-r); stroke-width: 1; stroke-dasharray: 5 4 }
+/* the forms of docs/IDENTITY.md, the same lines in every view (cp/views/forms.css). Signal only for what waits */
+.wall{stroke:var(--ink);stroke-width:3}.bare{stroke:none}.ground{fill:var(--paper)}.need .ground{fill:var(--need-g)}
+.outside,.empty{fill:none;stroke:var(--grey);stroke-width:1.5;stroke-dasharray:6 4}
+.plate{fill:var(--t);stroke:var(--ink);stroke-width:3}.plate.out{fill:var(--soft)}.plate.bare{stroke:none}.name{fill:var(--lab-on)}
+.hall{fill:var(--hall)}.quiet{fill:var(--grey)}.over .topic,.over .code,.over .state{fill:var(--grey)}
+.need .code,.need .state{fill:var(--need)}.need .quiet,.need .topic{fill:var(--ink)}
+.past{fill:var(--grey)}.here{fill:var(--ink)}.next{fill:none;stroke:var(--ring);stroke-width:1}
+.need .past,.need .here,.door{fill:var(--need)}.need .next{stroke:var(--need)}
+.work{fill:none;stroke:var(--ink);stroke-width:4;stroke-dasharray:12 8}
+.hatch{fill:none;stroke:var(--hatch);stroke-width:1.4}.clear{fill:var(--paper)}
+.key{fill:none;stroke:var(--ink);stroke-width:1.5}.key.ground{fill:var(--need-g)}.halt{fill:var(--ink)}
+.floor{fill:var(--hall)}.dark{fill:var(--ground)}.line{fill:none;stroke:var(--ink);stroke-width:3}
+.thin{stroke:var(--ink);stroke-width:1.5}.plate.thin{stroke-width:1.5}.room.sel .thin{stroke-width:4}

@@ -1,25 +1,19 @@
 # Ground floor
 
-The factory as an exact floor plan of one building. In the middle is the hall with your desk. Left and right are the wings, one for each lab. A wing has one room for each stage of the lab, in reading order: first the upper row, then the lower row. The last room holds the finished studies.
+The factory from above. Each stage of the work is a room, and the rooms lie along a hall in the order of the work, with their number. The
+projects of all labs that work through these stages stand together in one room. Each has a small plate in the colour of its lab, with the
+name of the lab beside the code. The board at the entrance names all labs.
 
-## How to read it
+**What it answers:** where does the work of all labs pile up? In House each lab has a storey of its own. Here the labs are mixed and the
+stages are kept apart, so a crowded stage is a crowded room.
 
-1. **Your desk.** Each study that waits has a red sheet on the desk with its code and how long it waits, and its question if there is room. With nothing to answer the desk is free, and the places for sheets are empty.
-2. **The red lines.** A line leads from the sheet through the corridor into the room where the study stands. A thick line has waited longer: thin under one day, medium under two weeks, thick after that. No two lines cross.
-3. **Blue rooms.** A run is going on there. Only studies that the state calls running are blue. If the factory is stopped, the runner is crossed out.
-4. **The wings.** The place of a study shows how far it is. Rings around a study count its rounds at this stage; many rings mean that it goes back again and again (at most 13 are drawn). Grey: rests. White: finished. Dashed: ended.
-5. **The shared rooms.** Data sets, runs and money of the last seven days, the runner, and the tasks: a filled square can start, an empty one is on hold.
+**Reading it.** The number at the upper right of a room counts its projects. A dark room is empty. What waits for you has the signal colour,
+and its room has a door to the hall. On the start page a line leads from the question to that door.
 
-## How it grows
+**How it grows.** `plan.ts` puts the rooms in one row above the hall, or in two rows with the hall between them, whichever is lower. A room gets
+places side by side where that makes its row lower. The facts go one after the other (`MODES`). In a full factory a project is a small box with
+its code and the number of its lab, and the board shows these numbers. So no lab is told apart by its colour alone.
 
-- Any number of labs: they fill the left side first, then the right. With few labs the rest of the ground shows the outline of a wing that is not built.
-- Any number of stages: the plan tries every way to cut them into two rows and keeps the one where most names can be read. If there is no room for all names, empty rooms lose theirs first. A room with a waiting or running study always keeps its name.
-- Any number of questions: large text for few, small text for more, then only code and time. The most important ones keep their words longest. If one column is full there are two.
-- If a plan cannot fit, the whole drawing gets a little smaller. With nine labs this starts at about twenty questions in a small window; then the text falls just under 12 px.
-- On a phone the wings lie one under the other, and one main corridor at the side leads all lines up to the desk.
+**On a phone** one room stands below the other, and empty rooms are named in one line.
 
-## What it does not show
-
-The cost of one study, its rounds at earlier stages, which study took the place of an old one, and the topic where there is no room for it. The sheets lie in the order in which the lines arrive, not by importance.
-
-`draw.ts` holds the plan, `furniture.ts` the furniture, `style.css` the paint.
+**Weak:** the size of a room follows the number of projects only roughly, because the name and the words need their place.
