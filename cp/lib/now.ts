@@ -1,6 +1,7 @@
 // What happens at this moment and what happened since yesterday, from the ledger only.
 import { broke } from "./broke.ts";
 import { count, dollars, esc, num, plural, span, stamp, usd } from "./html.ts";
+import { words } from "./mechanics.ts";
 import { STAGES, stageWord, type Model, type Proj } from "./model.ts";
 import { dayStart, PAUSED, sumCost, type Cost } from "./stats.ts";
 
@@ -12,7 +13,7 @@ const TASK: Record<string, string> = { trial: "a test run", design_review: "a re
   run_script: "the analysis script", analysis_plan: "the analysis plan", data_plan: "the data plan", fetch: "loading the data", fetch_docs: "loading documents", write_report: "writing the report", build_report: "building the report", novelty: "the novelty check",
   interpret: "reading the results", converge: "weighing the claims", verify: "checking the claims", implement: "building the software" };
 export const taskWord = (t: string) => !t ? "a task" : (/^hip_/.test(t) ? "a judgement on an open question" : TASK[t]) || `${String(t).replace(/_/g, " ")}`;
-export const roleWord = (r: unknown) => { const s = (/^hip_/.test(String(r)) ? "judge" : String(r ?? "")).replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
+export const roleWord = (r: unknown) => words(/^hip_/.test(String(r)) ? "judge" : String(r ?? ""));   // the same names as on the page of a lab
 const VERDICT: Record<string, string> = { ACCEPT: "accepted", REVISE: "asked for changes", REJECT: "rejected" };
 export function verdictOf(r: { structured?: unknown }): string { try { return VERDICT[JSON.parse(String(r.structured ?? "null"))?.verdict] || ""; } catch { return ""; } }
 // a review that asked for changes did its own work well, but nobody should read it as "passed"
@@ -44,6 +45,8 @@ export function sinceAccepted(m: Model, id: string): { t: number; cost: Cost } |
   const t = m.one("SELECT MAX(created) AS t FROM events WHERE project=? AND kind='advanced'", id)?.t;
   return t ? { t, cost: sumCost(m.all("SELECT u.cost_usd, u.ended FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND u.started>=?", id, t)) } : null;
 }
+export type Work = { role: string; type: string; started: number; beat: number };   // a run at this moment. beat: its last sign of life, 0 when none is recorded
+export const workOf = (m: Model, id: string): Work[] => m.running().filter((r) => r.project === id).map((r) => ({ role: r.role, type: r.type, started: Number(r.started), beat: beat(m, r.run) }));
 export function atWork(m: Model, p: Proj): string {
   const live = m.running().filter((r) => r.project === p.id);
   if (live.length) return live.map((r) => { const b = beat(m, r.run), quiet = b > 0 && Date.now() / 1000 - b > QUIET;
