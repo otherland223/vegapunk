@@ -61,68 +61,74 @@ This page holds the evidence for [Factory patterns](COMPARISON.md). All pages we
 | 11. Choice of models | Gas City: [a program and model for each agent][gcagent]<br>Warp: [a model and program for each worker][wconf]<br>OpenHands: [many vendors, and profiles for agents][ohprof]<br>StrongDM: [a list of models by kind of work][sdweather]<br>Cursor: [planner and worker models differ][cu1]<br>Factory: [a model for each role][faref]<br>EvoScientist: [several vendors][esread] |
 | 12. Teams that plug in | Gas City: [packs][gcpacks]<br>Warp: [a factory definition as files][wblue]<br>Stripe: [teams write their own blueprints][st2]<br>StrongDM: [a graph file for each flow][atspec]<br>BCG: [assembly lines for kinds of delivery][bcg] |
 | 13. Library of teams | Gas City: [a registry of packs][gcpacks]<br>Warp: [shared components with versions][wshare]<br>OpenHands: [plugins][ohplug]<br>Cursor: [plugins][cuplug]<br>Claude Code: [plugins][ccplug]<br>EvoScientist: [skills][esskill] |
+| 14. Time limit for a run | GitHub: [a timeout for each job][ghcost]<br>Symphony: [one hour for each turn by default][syspec]<br>OpenHands: [a timeout for each automation][ohauto]<br>StrongDM: [optional, by specification][atspec] |
+| 15. Project knowledge for agents | OpenAI: [a short AGENTS.md as a map to a folder of documents][oaharn]<br>Stripe: [rule files for parts of the code][st2]<br>Factory: [workers follow AGENTS.md][faref]<br>Devin: [reads AGENTS.md before it starts][dvag]<br>Pulumi: [an AGENTS.md for each repository as the first step][pulumi] |
 
 ## Isolate
 
 | Pattern | Sources |
 |---|---|
-| 14. Own copy of the files | Symphony: [a folder for each issue][syspec]<br>OpenHands: [a container for each run][ohfac]<br>Stripe: [a machine for each run][st2]<br>Cursor: [a machine for each agent][cucap]<br>OpenAI: [the product runs once for each worktree][oaharn]<br>Gas City: [worktrees][gpimpl] |
-| 15. Agent in a closed box | Stripe: [separate machines without production access][st2]<br>Warp: [hosted sandbox or your own runner][wsec]<br>Devin: [an isolated machine for each session][dvadv]<br>GitHub: [containers behind a firewall][gharch]<br>Cursor: [cloud machines][cucloud]<br>OpenHands: [optional, with Docker][ohdock] |
-| 16. Few rights, always checked | GitHub: [agents read, and separate jobs write][gharch]<br>Warp: [hooks can refuse a call][wfact]<br>Cursor: [hooks][cuhook]<br>OpenHands: [hooks][ohhook]<br>Claude Code: [hooks and permission rules][cchook] |
-| 17. Secrets and network closed | GitHub: [a firewall and separate write rights][gharch]<br>Stripe: [no production access and no open network][st2]<br>Cursor: [network rules, optional][cunet]<br>Warp: [limits for credentials and network][wsec]<br>Pulumi: [short-lived credentials][pulumi]<br>OpenHands: [secrets are masked][ohsecret] |
+| 16. Own copy of the files | Symphony: [a folder for each issue][syspec]<br>OpenHands: [a container for each run][ohfac]<br>Stripe: [a machine for each run][st2]<br>Cursor: [a machine for each agent][cucap]<br>OpenAI: [the product runs once for each worktree][oaharn]<br>Gas City: [worktrees][gpimpl] |
+| 17. Agent in a closed box | Stripe: [separate machines without production access][st2]<br>Warp: [hosted sandbox or your own runner][wsec]<br>Devin: [an isolated machine for each session][dvadv]<br>GitHub: [containers behind a firewall][gharch]<br>Cursor: [cloud machines][cucloud]<br>OpenHands: [optional, with Docker][ohdock] |
+| 18. Few rights, always checked | GitHub: [agents read, and separate jobs write][gharch]<br>Warp: [hooks can refuse a call][wfact]<br>Cursor: [hooks][cuhook]<br>OpenHands: [hooks][ohhook]<br>Claude Code: [hooks and permission rules][cchook] |
+| 19. Secrets and network closed | GitHub: [a firewall and separate write rights][gharch]<br>Stripe: [no production access and no open network][st2]<br>Cursor: [network rules, optional][cunet]<br>Warp: [limits for credentials and network][wsec]<br>Pulumi: [short-lived credentials][pulumi]<br>OpenHands: [secrets are masked][ohsecret] |
+| 20. Prepared work environments | Stripe: [machines warmed up in advance][st2]<br>Devin: [sessions start from a saved image][dvbp]<br>Warp: [a shared image and setup commands][wenv] |
+| 21. Outside text is screened | GitHub: [filters content by how far its author is trusted][ghinteg]<br>Claude Code: [a check of tool results, in auto mode][ccauto] |
 
 ## Check
 
 | Pattern | Sources |
 |---|---|
-| 18. Programs decide first | Stripe: [linters and tests as fixed steps][st2]<br>OpenAI: [own linters enforce the structure][oaharn]<br>OpenHands: [merges only with green checks][ohfac]<br>Gas City: [checks in formulas][gcform]<br>Anthropic: [tests keep the agents on track][ancc] |
-| 19. Checks before the work | Factory: [a validation contract first, then tests before code][faarch]<br>Anthropic: [builder and evaluator agree on a contract][anharn] |
-| 20. Tests hidden from the builder | StrongDM: [scenarios kept outside the code][sdstory]<br>Pulumi: [the generator never sees them][pulumi]<br>BCG: [scenarios outside the reach of the agents][bcg] |
-| 21. Separate reviewer | Anthropic: [an evaluator beside the generator][anharn]<br>OpenHands: [a reviewer that cannot push][ohfac]<br>Factory: [validators with a fresh context][faarch]<br>OpenAI: [agents review each other][oaharn]<br>Devin: [reviews pull requests][dvrev]<br>Gas City: [review steps][gcfaq] |
-| 22. Reviewers are tested | The AI Scientist: [validates its automated reviewer][aisci]<br>Anthropic: [tunes the evaluator against a person's judgement][anharn]<br>Dash0: [compares its decisions with those of reviewers][damerge] |
-| 23. Repairs with a limit | Stripe: [at most two CI runs][st1]<br>Pulumi: [the retries are capped][pulumi]<br>OpenHands: [a goal with a limit on turns][ohgoal]<br>Gas City: [a limit on attempts][gcform]<br>GitHub: [limits on turns and time][ghcost]<br>Symphony: [a limit on turns][syspec] |
-| 24. Product used like a user | OpenAI: [drives the product and records video][oaharn]<br>Anthropic: [the evaluator clicks through the product][anharn]<br>Factory: [validators use a browser][faarch]<br>Cursor: [agents use the product][cucap]<br>OpenHands: [a guide for testing changes][ohqa] |
-| 25. Copies of outside services | StrongDM: [copies of Okta, Jira, Slack and others][sddtu]<br>Pulumi: [advises to copy slow cloud interfaces][pulumi] |
-| 26. Claims linked to proof | Kosmos: [each statement cites code or literature][kosmos]<br>Anthropic: [an agent adds the citations][anmulti]<br>data-to-paper: [numbers lead back to code][d2p]<br>BCG: [each action leads back to a specification][bcg] |
+| 22. Programs decide first | Stripe: [linters and tests as fixed steps][st2]<br>OpenAI: [own linters enforce the structure][oaharn]<br>OpenHands: [merges only with green checks][ohfac]<br>Gas City: [checks in formulas][gcform]<br>Anthropic: [tests keep the agents on track][ancc] |
+| 23. Checks before the work | Factory: [a validation contract first, then tests before code][faarch]<br>Anthropic: [builder and evaluator agree on a contract][anharn] |
+| 24. Tests hidden from the builder | StrongDM: [scenarios kept outside the code][sdstory]<br>Pulumi: [the generator never sees them][pulumi]<br>BCG: [scenarios outside the reach of the agents][bcg] |
+| 25. Separate reviewer | Anthropic: [an evaluator beside the generator][anharn]<br>OpenHands: [a reviewer that cannot push][ohfac]<br>Factory: [validators with a fresh context][faarch]<br>OpenAI: [agents review each other][oaharn]<br>Devin: [reviews pull requests][dvrev]<br>Gas City: [review steps][gcfaq] |
+| 26. Findings are checked too | Claude Code: [checks each finding against the code][ccrev]<br>Cursor: [a second model looks for false alarms][cubugb]<br>Gas City: [one agent merges the reviews, in a pack][gpgstack] |
+| 27. Reviewers are tested | The AI Scientist: [validates its automated reviewer][aisci]<br>Anthropic: [tunes the evaluator against a person's judgement][anharn]<br>Dash0: [compares its decisions with those of reviewers][damerge] |
+| 28. Repairs with a limit | Stripe: [at most two CI runs][st1]<br>Pulumi: [the retries are capped][pulumi]<br>OpenHands: [a goal with a limit on turns][ohgoal]<br>Gas City: [a limit on attempts][gcform]<br>GitHub: [limits on turns and time][ghcost]<br>Symphony: [a limit on turns][syspec] |
+| 29. Product used like a user | OpenAI: [drives the product and records video][oaharn]<br>Anthropic: [the evaluator clicks through the product][anharn]<br>Factory: [validators use a browser][faarch]<br>Cursor: [agents use the product][cucap]<br>OpenHands: [a guide for testing changes][ohqa] |
+| 30. Copies of outside services | StrongDM: [copies of Okta, Jira, Slack and others][sddtu]<br>Pulumi: [advises to copy slow cloud interfaces][pulumi] |
+| 31. Claims linked to proof | Kosmos: [each statement cites code or literature][kosmos]<br>Anthropic: [an agent adds the citations][anmulti]<br>data-to-paper: [numbers lead back to code][d2p]<br>BCG: [each action leads back to a specification][bcg] |
 
 ## Ask a human
 
 | Pattern | Sources |
 |---|---|
-| 27. Approval at set points | Warp: [a gate for the plan][wgate]<br>Cursor: [proposes a plan and waits][cu3]<br>Factory: [you approve the plan][famiss]<br>Augment: [you approve the specification][augint]<br>Stripe: [people review each pull request][st1]<br>BCG: [a named person at each gate][bcg] |
-| 28. Help when stuck | Factory: [stops and gives control back][faarch]<br>Gas Town: [escalation to a person][gtesc]<br>OpenAI: [asks a person only for judgement][oaharn] |
-| 29. Risk decides who looks | Dash0: [a score for each pull request][damerge]<br>Cursor: [approves changes with low risk][cuappr]<br>OpenHands: [asks above a risk level][ohsec]<br>Gas Town: [routes by severity][gtesc] |
-| 30. Talk to a running agent | Devin: [messages to running sessions][dvadv]<br>Warp: [follow-up messages to a run][wfact]<br>freephdlabor: [people can step in without blocking][freephd]<br>Gas Town: [you attach to an agent][gtread] |
-| 31. Reach you where you are | Stripe: [Slack][st1]<br>Warp: [the thread or issue where work began][wfact]<br>Cursor: [Slack][cuauto]<br>Gas Town: [mail, text message and Slack][gtesc]<br>EvoScientist: [chat programs][esagents] |
+| 32. Approval at set points | Warp: [a gate for the plan][wgate]<br>Cursor: [proposes a plan and waits][cu3]<br>Factory: [you approve the plan][famiss]<br>Augment: [you approve the specification][augint]<br>Stripe: [people review each pull request][st1]<br>BCG: [a named person at each gate][bcg] |
+| 33. Help when stuck | Factory: [stops and gives control back][faarch]<br>Gas Town: [escalation to a person][gtesc]<br>OpenAI: [asks a person only for judgement][oaharn] |
+| 34. Risk decides who looks | Dash0: [a score for each pull request][damerge]<br>Cursor: [approves changes with low risk][cuappr]<br>OpenHands: [asks above a risk level][ohsec]<br>Gas Town: [routes by severity][gtesc] |
+| 35. Talk to a running agent | Devin: [messages to running sessions][dvadv]<br>Warp: [follow-up messages to a run][wfact]<br>freephdlabor: [people can step in without blocking][freephd]<br>Gas Town: [you attach to an agent][gtread] |
+| 36. Reach you where you are | Stripe: [Slack][st1]<br>Warp: [the thread or issue where work began][wfact]<br>Cursor: [Slack][cuauto]<br>Gas Town: [mail, text message and Slack][gtesc]<br>EvoScientist: [chat programs][esagents] |
 
 ## Merge and release
 
 | Pattern | Sources |
 |---|---|
-| 32. Pull request and your CI | Stripe: [ends with a pull request][st1]<br>Symphony: [watches CI until the merge][sypost]<br>OpenHands: [pull request, review and merge][ohfac]<br>Warp: [returns a pull request][wfact]<br>Devin: [pull requests][dvrev]<br>GitHub: [pull requests as a safe output][gharch] |
-| 33. One place that merges | Gas Town: [a merge queue][gtread]<br>OpenHands: [a program merges only the accepted version][ohfac]<br>Cursor: [tried an integrator role and removed it][cu1] |
-| 34. Merge without a human | StrongDM: [no person reviews code][sdstory]<br>OpenHands: [merges when the checks pass][ohfac]<br>Dash0: [merges above a score, if switched on][damerge]<br>OpenAI: [review by people is optional][oaharn] |
-| 35. Release in small steps | LaunchDarkly: [rolls back when a metric gets worse][ldgr]<br>BCG: [small first releases and quick return][bcg] |
-| 36. Signals from production | Osmani: [production signals feed the queue][osmani]<br>BCG: [an alert can lead to a repair][bcg]<br>Devin: [investigates and fixes alerts][dvonc]<br>StackGen: [agents for incidents][stackgen] |
+| 37. Pull request and your CI | Stripe: [ends with a pull request][st1]<br>Symphony: [watches CI until the merge][sypost]<br>OpenHands: [pull request, review and merge][ohfac]<br>Warp: [returns a pull request][wfact]<br>Devin: [pull requests][dvrev]<br>GitHub: [pull requests as a safe output][gharch] |
+| 38. One place that merges | Gas Town: [a merge queue][gtread]<br>OpenHands: [a program merges only the accepted version][ohfac]<br>Cursor: [tried an integrator role and removed it][cu1] |
+| 39. Merge without a human | StrongDM: [no person reviews code][sdstory]<br>OpenHands: [merges when the checks pass][ohfac]<br>Dash0: [merges above a score, if switched on][damerge]<br>OpenAI: [review by people is optional][oaharn] |
+| 40. Return to a good state | Cursor: [restore points in a session][cuover]<br>Claude Code: [restore points in a session][ccckpt]<br>Anthropic: [agents go back with Git][anlong] |
+| 41. Release in small steps | LaunchDarkly: [rolls back when a metric gets worse][ldgr]<br>BCG: [small first releases and quick return][bcg] |
+| 42. Signals from production | Osmani: [production signals feed the queue][osmani]<br>BCG: [an alert can lead to a repair][bcg]<br>Devin: [investigates and fixes alerts][dvonc]<br>StackGen: [agents for incidents][stackgen] |
 
 ## Watch and pay
 
 | Pattern | Sources |
 |---|---|
-| 37. Record and live view | Gas City: [events and a dashboard][gcdash]<br>Warp: [a factory dashboard][wdash]<br>Stripe: [a web page for each run][st1]<br>OpenHands: [traces][ohotel]<br>Anthropic: [traces of each agent][anmulti]<br>Symphony: [logs and an optional page][syspec] |
-| 38. Cost of each result | Warp: [spend by model, and cost for each merged change][wdash]<br>Dash0: [spend by model, team and repository][dacost]<br>OpenHands: [cost of each run][ohauto]<br>GitHub: [cost in the logs][ghcost]<br>Claude Code: [an estimate for each run][cchead] |
-| 39. Limit on money | GitHub: [a cap for each run][ghcost]<br>Devin: [limits for each child session][dvadv]<br>Warp: [a run fails when the budget is used up][wfact]<br>Cursor: [a monthly limit][cuprice]<br>Claude Code: [a limit as an option][cccli] |
+| 43. Record and live view | Gas City: [events and a dashboard][gcdash]<br>Warp: [a factory dashboard][wdash]<br>Stripe: [a web page for each run][st1]<br>OpenHands: [traces][ohotel]<br>Anthropic: [traces of each agent][anmulti]<br>Symphony: [logs and an optional page][syspec] |
+| 44. Cost of each result | Warp: [spend by model, and cost for each merged change][wdash]<br>Dash0: [spend by model, team and repository][dacost]<br>OpenHands: [cost of each run][ohauto]<br>GitHub: [cost in the logs][ghcost]<br>Claude Code: [an estimate for each run][cchead] |
+| 45. Limit on money | GitHub: [a cap for each run][ghcost]<br>Devin: [limits for each child session][dvadv]<br>Warp: [a run fails when the budget is used up][wfact]<br>Cursor: [a monthly limit][cuprice]<br>Claude Code: [a limit as an option][cccli] |
 
 ## Learn and scale
 
 | Pattern | Sources |
 |---|---|
-| 40. Memory across projects | EvoScientist: [memories for ideas and experiments][espaper]<br>Devin: [memory across sessions][dvmem]<br>OpenHands: [optional memory][ohmem]<br>GitHub: [memory in the repository][ghmem]<br>StrongDM: [files as memory][sdfs]<br>Gas City: [lessons from each build, in a pack][gpcomp] |
-| 41. Factory improves itself | Warp: [repeated failures become pull requests][wself]<br>EvoScientist: [an agent changes the strategies][espaper]<br>Gas City: [learning step, in a pack][gpcomp]<br>BCG: [signals from production change the rules of the factory][bcg]<br>Cursor: [review rules learned from feedback][cubug] |
-| 42. Regular clean-up | OpenAI: [agents for clean-up and old documents][oaharn]<br>GitHub: [example workflows for refactoring][ghref]<br>Osmani: [a nightly job that fixes one bad habit][osmani] |
-| 43. Compare with something simpler | Anthropic: [the full process against one agent][anharn]<br>Warp: [benchmarks on fixed tasks][wbench]<br>GitHub: [experiments with variants][ghexp] |
-| 44. Many machines | Stripe: [a fleet of machines][st2]<br>Cursor: [cloud agents][cucloud]<br>Warp: [hosted or on your own machines][whost]<br>OpenHands: [cloud][ohread]<br>Gas City: [agents on other machines][gcagent]<br>StrongDM: [optional, by specification][atloop] |
-| 45. Many people, with rights | Warp: [user, editor and admin][wsec]<br>Cursor: [projects shared in a team][cuproj]<br>Devin: [admins and members][dvout] |
+| 46. Memory across projects | EvoScientist: [memories for ideas and experiments][espaper]<br>Devin: [memory across sessions][dvmem]<br>OpenHands: [optional memory][ohmem]<br>GitHub: [memory in the repository][ghmem]<br>StrongDM: [files as memory][sdfs]<br>Gas City: [lessons from each build, in a pack][gpcomp] |
+| 47. Factory improves itself | Warp: [repeated failures become pull requests][wself]<br>EvoScientist: [an agent changes the strategies][espaper]<br>Gas City: [learning step, in a pack][gpcomp]<br>BCG: [signals from production change the rules of the factory][bcg]<br>Cursor: [review rules learned from feedback][cubug] |
+| 48. Regular clean-up | OpenAI: [agents for clean-up and old documents][oaharn]<br>GitHub: [example workflows for refactoring][ghref]<br>Osmani: [a nightly job that fixes one bad habit][osmani] |
+| 49. Compare with a simpler setup | Anthropic: [the full process against one agent][anharn]<br>Warp: [benchmarks on fixed tasks][wbench]<br>GitHub: [experiments with variants][ghexp] |
+| 50. Many machines | Stripe: [a fleet of machines][st2]<br>Cursor: [cloud agents][cucloud]<br>Warp: [hosted or on your own machines][whost]<br>OpenHands: [cloud][ohread]<br>Gas City: [agents on other machines][gcagent]<br>StrongDM: [optional, by specification][atloop] |
+| 51. Many people, with rights | Warp: [user, editor and admin][wsec]<br>Cursor: [projects shared in a team][cuproj]<br>Devin: [admins and members][dvout] |
 
 ## Eight systems, feature by feature
 
@@ -545,6 +551,7 @@ A [study of AI judges](https://arxiv.org/abs/2605.29800) is a reason to be caref
 [augint]: https://www.augmentcode.com/blog/intent-a-workspace-for-agent-orchestration
 [augpat]: https://www.augmentcode.com/guides/agentic-design-patterns
 [bcg]: https://www.bcgplatinion.com/insights/the-agentic-software-factory
+[ccauto]: https://code.claude.com/docs/en/permission-modes
 [ccbest]: https://code.claude.com/docs/en/best-practices
 [ccbox]: https://code.claude.com/docs/en/sandboxing
 [ccboxset]: https://code.claude.com/docs/en/sandbox-setup
@@ -576,6 +583,7 @@ A [study of AI judges](https://arxiv.org/abs/2605.29800) is a reason to be caref
 [cuappr]: https://docs.grok.com/build/agents-window/approval-agents
 [cuauto]: https://docs.grok.com/build/agents-window/cloud-agent/automations
 [cubug]: https://docs.grok.com/build/agents-window/bugbot
+[cubugb]: https://cursor.com/blog/building-bugbot
 [cucap]: https://docs.grok.com/build/agents-window/cloud-agent/capabilities
 [cucloud]: https://docs.grok.com/build/agents-window/cloud-agent
 [cuhook]: https://docs.grok.com/build/agents-window/hooks
@@ -591,7 +599,9 @@ A [study of AI judges](https://arxiv.org/abs/2605.29800) is a reason to be caref
 [damerge]: https://www.dash0.com/docs/dash0/ai-sdlc/automerge
 [dash]: https://www.dash0.com/docs/dash0/ai-sdlc/overview
 [dvadv]: https://docs.devin.ai/work-with-devin/advanced-capabilities
+[dvag]: https://docs.devin.ai/onboard-devin/agents-md
 [dvauto]: https://docs.devin.ai/product-guides/automations
+[dvbp]: https://docs.devin.ai/onboard-devin/environment/blueprints
 [dvmem]: https://docs.devin.ai/product-guides/memory
 [dvonc]: https://docs.devin.ai/product-guides/devin-oncall
 [dvout]: https://docs.devin.ai/cloud/outposts/overview
@@ -632,6 +642,7 @@ A [study of AI judges](https://arxiv.org/abs/2605.29800) is a reason to be caref
 [gharch]: https://github.github.com/gh-aw/introduction/architecture/
 [ghcost]: https://github.github.com/gh-aw/reference/cost-management/
 [ghexp]: https://github.github.com/gh-aw/reference/experiments/
+[ghinteg]: https://github.github.com/gh-aw/reference/integrity/
 [ghmem]: https://github.github.com/gh-aw/reference/repo-memory/
 [ghref]: https://github.github.com/gh-aw/blog/2026-01-13-meet-the-workflows-continuous-refactoring/
 [ghtri]: https://github.github.com/gh-aw/blog/2026-01-13-meet-the-workflows/
@@ -687,6 +698,7 @@ A [study of AI judges](https://arxiv.org/abs/2605.29800) is a reason to be caref
 [wblue]: https://docs.warp.dev/factories/blueprints/
 [wconf]: https://docs.warp.dev/factories/factory-agents/configuration/
 [wdash]: https://docs.warp.dev/factories/factory-dashboard/
+[wenv]: https://docs.warp.dev/factories/environments/
 [wfact]: https://docs.warp.dev/factories/
 [wgate]: https://docs.warp.dev/factories/blueprints/gates/
 [whost]: https://docs.warp.dev/factories/self-hosting/
