@@ -11,7 +11,7 @@ export const words = (n: number) => `Risk level ${n} of 4: ${RISK[n]}`;
 export const SIGNED = -1;
 export const sign = (n: number, short: boolean | "mini" = false): string => (short === "mini" ? mini(n) : n === SIGNED ? `<span class="lvl">Always yours: a signature</span>` : n ? `<span class="lvl"><i aria-hidden="true">${[1, 2, 3, 4].map((k) => `<b${k <= n ? ' class="on"' : ""}></b>`).join("")}</i>${short ? words(n).replace(" of 4", "") : words(n)}</span>` : "");
 const steps = (n: number) => `<i aria-hidden="true">${[1, 2, 3, 4].map((k) => `<b${k <= n ? ' class="on"' : ""}></b>`).join("")}</i>`;
-const mini = (n: number) => (n === SIGNED ? `<span class="vh">Always yours: a signature. </span>` : n ? `<span class="lvl">${steps(n)}<span aria-hidden="true">Level ${n}</span><span class="vh">Level ${n}: ${RISK[n]}. </span></span>` : "");   // for a narrow list
+const mini = (n: number) => (n === SIGNED ? `<span class="lvl">Always yours</span>` : n ? `<span class="lvl">${steps(n)}<span aria-hidden="true">Level ${n}</span><span class="vh">Level ${n}: ${RISK[n]}. </span></span>` : `<span class="lvl">Level not set</span>`);   // for a narrow list
 export const levelOf = (c: Card): number => (c.design || c.point?.kind === "checkpoint" ? SIGNED : riskOf(c.point));
 
 // why it has this level, where that is on record, and why it came to the owner

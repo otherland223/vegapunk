@@ -3,7 +3,7 @@
 import { back, chip, chipWide, costWord, counts, crews, esc, hatching, headline, inOrder, key, kind, nameplate, none, pen, ringWide, span, stateWord, wide, wrap, type Chip, type Crew, type Door, type Draw, type Mark, type Pen, type Size, type State, type Study } from "../kit.ts";
 
 type Mode = { row: number; bar: number; names: number; gap: number; one: boolean };   // heights. one: the older open projects of a full lab and the finished ones share a lane
-const MODES: Mode[] = [{ row: 28, bar: 25, names: 21, gap: 10, one: false }, { row: 26, bar: 24, names: 19, gap: 8, one: false }, { row: 24, bar: 23, names: 18, gap: 6, one: false }, { row: 21, bar: 21, names: 16, gap: 5, one: true }];
+const MODES: Mode[] = [{ row: 28, bar: 25, names: 21, gap: 10, one: false }, { row: 26, bar: 24, names: 19, gap: 8, one: false }, { row: 24, bar: 23, names: 18, gap: 6, one: false }, { row: 23, bar: 22, names: 17, gap: 5, one: false }, { row: 21, bar: 21, names: 16, gap: 5, one: true }];
 const MOST = 6, COST = 48, SAYS = ["The line shows the work that is done. The room at its end is the stage where the project stands now.", "The line is work that is done. The room at its end is the stage now.", "Line: work done. Room: the stage now."], NONE = "Each lab gets a block here, with a row for each project.";
 const label = (s: State) => { const h = headline(s); return `The labs with the stages of their work, and a row for each project with a line up to its stage. ${h.waits}. ${h.runs}.`; };
 const time = (s: State, x: Study) => (x.state === "wait" && x.since ? span(s.now - x.since) : "");

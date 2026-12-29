@@ -49,10 +49,11 @@ export type Study = {
 export type Question = { text: string; kind: "decision" | "fault" | "signature" | "start" };
 
 // ---------- what it gives back ----------
-export type Size = { name: "wide" | "mid" | "slim" | "large"; w: number; h: number; phone: boolean; id: string };   // every id in the drawing starts with id
+export type Size = { name: "broad" | "wide" | "mid" | "slim" | "large"; w: number; h: number; phone: boolean; id: string };   // every id in the drawing starts with id
 export const SIZES: Omit<Size, "id">[] = [
+  { name: "broad", w: 1240, h: 780, phone: false },  // a window of 1920 x 1080
   { name: "wide", w: 928, h: 704, phone: false },    // a window of 1440 x 900, scaled up with a larger one
-  { name: "mid", w: 820, h: 560, phone: false },     // a window of 1280 x 720
+  { name: "mid", w: 820, h: 690, phone: false },     // a window of 1280 x 800
   { name: "slim", w: 350, h: 0, phone: true },       // a phone: any height
   { name: "large", w: 1600, h: 900, phone: false }]; // the picture to keep; it comes without topics, questions and answers
 export type Drawing = {

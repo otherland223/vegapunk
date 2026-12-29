@@ -1,5 +1,5 @@
 /* Everything a theme may change: colours, typeface, sizes, space, corners. No other file names a colour or a font. The rules behind
-   the values stand in docs/IDENTITY.md. The page is dark first: theme.js takes data-theme="dark" away before the first paint. */
+   the values stand in docs/IDENTITY.md. The page is dark first: theme.js takes data-theme="dark" away before the first paint when the system or the reader wants light. */
 @font-face{font-family:"Bricolage Grotesque";src:url(/static/fonts/bricolage-grotesque-wght.woff2) format("woff2");font-weight:200 800;font-display:block}
 :root{
 --font:"Bricolage Grotesque",sans-serif;--mono:ui-monospace,"JetBrains Mono",monospace;
