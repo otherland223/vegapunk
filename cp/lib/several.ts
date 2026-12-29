@@ -121,7 +121,7 @@ export function costs(p: Project): string {
   return `<section class="band" id="costs"><h2>Costs</h2><div><p class="say"><b>${cents(p.spent)}</b> of ${cents(p.limit)} spent${left > 0 ? `, ${cents(left)} left` : ""}</p>
     <svg class="meter${left <= 0 ? " full" : ""}" role="img" aria-label="${esc(spentOf(p))} spent">${p.turns.filter((t) => t.spent).map((t) => { const x = at1; at1 += (t.spent! / top) * 100; return `<rect x="${x.toFixed(2)}%" width="${((t.spent! / top) * 100).toFixed(2)}%" height="100%"/>`; }).join("")}</svg>
     <table><thead><tr><th>Team</th><th class="n">Cost</th></tr></thead><tbody>${p.turns.map((t) => `<tr><td>${esc(name(t))}</td><td class="n">${t.spent === null ? "not known" : cents(t.spent)}</td></tr>`).join("")}</tbody></table>
-    <p class="mut">The limit covers all teams together. It is soft: no new run starts above it, but a run that has started ends first.${guess ? ` ${plural(guess, "run has", "runs have")} no known cost yet and ${guess === 1 ? "counts" : "count"} with the limit of the run.` : ""}</p></div></section>`;
+    <p class="mut">The limit covers all teams together. A run starts only when the most it may cost still fits, and it is ended at that amount.${guess ? ` ${plural(guess, "run has", "runs have")} no known cost yet and ${guess === 1 ? "counts" : "count"} with the limit of the run.` : ""}</p></div></section>`;
 }
 
 // ---------- the parts that other pages show ----------

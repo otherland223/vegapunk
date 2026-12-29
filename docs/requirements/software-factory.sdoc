@@ -1274,9 +1274,9 @@ STATUS: PROPOSED
 
 [REQUIREMENT]
 UID: SF-PRJ-005
-TITLE: Soft money limit of a lab
+TITLE: Money limit of a lab
 STATEMENT: >>>
-When the runs of a lab and its jobs have cost as much as the limit of the lab, no new task of it shall start, and the owner shall be told the command that raises the limit.
+A task shall start only when the most it may cost still fits into the limit of its lab, a run in such a lab shall end at that amount, and when nothing fits the owner shall be told the command that raises the limit.
 <<<
 PRIORITY: MUST
 KIND: CONSTRAINT
@@ -1284,7 +1284,7 @@ VERIFICATION: TEST
 ACCEPTANCE: >>>
 - The limit counts all runs of the lab and its jobs. A run without a cost counts with its budget or its estimate, and a task counts from the moment it is leased, so jobs side by side share the limit.
 - A limit is refused for a lab whose name shares its first part with other work.
-- Running tasks finish, so the limit is soft.
+- A run gets at most what is left as its budget, also when budgets for runs are off. A lab without a limit gets none.
 - The work goes on after the owner gives a higher limit.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams
@@ -1303,7 +1303,8 @@ ACCEPTANCE: >>>
 - A project ledger that is the ledger of a team is refused, and the other way round, and nothing is changed.
 - The ledger of an earlier version keeps its rows.
 - A lab that was not made for the project is never changed, also when it has the same name.
-- Only the owner starts a project or sets a limit.
+- Only the owner starts a project, sets its limit or lets stopped projects go on. A project sets a limit only for a lab that it made.
+- Two project ledgers with a project of the same name do not touch the labs of each other.
 - A project may have one team. Then nobody is asked between teams.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams
@@ -1321,27 +1322,30 @@ VERIFICATION: TEST
 ACCEPTANCE: >>>
 - Each command is killed before each effect in turn: the ledgers and packages afterwards are the same as without the kill.
 - A change of direction needs a note and runs the same team again, twice at most in one step.
-- A team without a result leads to a question. A stop waits for a running task.
+- A team without a result leads to a question. A stop waits for a running task, and a task whose worker died does not hold it. No lab that is made during a stop works after it.
+- A project that is not done has something that runs, can start or waits for the owner. If not, the owner is asked. An error of a pass is one question.
 - A question is settled by the program when its cause is gone. A new round starts only after the lab of the round before has stopped.
 - The last team may give several results, and all of them are listed.
 - After `factory-project stop` the present teams start no new task until `factory-project resume`.
-- The timer starts paid work only for a project that the owner made with --auto-work.
+- The timers, also those of the teams, start paid work only for a project that the owner made with --auto-work.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
 
 [REQUIREMENT]
 UID: SF-PRJ-008
-TITLE: One soft money limit for all teams
+TITLE: One money limit for all teams
 STATEMENT: >>>
-Each team shall get what the other teams of the project have left of its limit, and when it is used up no new task shall start and the owner shall be asked once.
+Each team shall get what the other teams of the project have left of its limit, and when the next task does not fit into it no new task shall start and the owner shall be asked once.
 <<<
 PRIORITY: MUST
 KIND: CONSTRAINT
 VERIFICATION: TEST
 ACCEPTANCE: >>>
 - The spending of two ledgers counts against one limit.
-- A higher limit lets the work go on.
+- The question names the limit that the next task needs, and that limit lets the work go on.
+- A lower limit that the owner sets stays, for the project and for one lab.
+- A lab that was made and is missing now leads to a question and never counts as 0 USD.
 - The lab's own limit is lowered before the owner is asked, and nobody is asked while a task still runs.
 <<<
 SOURCE: owner decision 2026-12-29, projects with several teams

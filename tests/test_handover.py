@@ -95,14 +95,14 @@ class Handover(unittest.TestCase):
     def test_the_limit_of_a_lab(self):
         """@relation(SF-PRJ-005, scope=function)"""
         h = self.fresh()
-        h.run("handover", "ideas-t1", "--to", "maker", "--limit", 0.4, team="scout")
-        h.run("pilot", team="maker")   # the first run costs 0.5: the second does not start
+        h.run("handover", "ideas-t1", "--to", "maker", "--limit", 0.7, team="scout")
+        h.run("pilot", team="maker")   # the first run costs 0.5: the second may cost as much and does not start
         self.assertEqual(len(h.rows("maker", "SELECT 1 FROM runs")), 1)
         self.assertIn("To go on: factory lab-limit ideast1tomaker", h.run("pilot", team="maker").stdout)
         self.assertEqual((len(h.rows("maker", "SELECT 1 FROM runs")), h.questions("maker")), (1, []))
         told = h.run("supervise", team="maker", FACTORY_PUSH_CMD=f"tee {h.path}/told").stdout
-        self.assertEqual(len(h.rows("maker", "SELECT 1 FROM events WHERE kind='owner_push' AND body LIKE '%idle:ideast1tomaker%'")), 1, told)
-        self.assertIn("its limit stays 0.4 USD", h.run("handover", "ideas-t1", "--to", "maker", "--limit", 9, team="scout").stdout)
+        self.assertEqual(len(h.rows("maker", "SELECT 1 FROM events WHERE kind='owner_push' AND body LIKE '%idle:ideast1tomaker-t1%'")), 1, told)
+        self.assertIn("its limit stays 0.7 USD", h.run("handover", "ideas-t1", "--to", "maker", "--limit", 9, team="scout").stdout)
         h.run("lab-limit", "ideast1tomaker", "--usd", 3, "--writer", "owner:cli", team="maker")
         h.run("pilot", team="maker")
         self.assertEqual(h.rows("maker", "SELECT status FROM projects WHERE kind='project'"), [{"status": "reported"}])

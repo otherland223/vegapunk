@@ -1,5 +1,4 @@
 """Projects with several teams (core/missions.py): two small teams, a fake claude, a temporary HOME, and SIGKILL before each effect."""
-import contextlib
 import json
 import os
 import re
@@ -13,30 +12,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 if __package__:
     from tests import needs
-    from tests.project_kit import ROOT, Home
+    from tests.project_kit import NEW, OWNER, ROOT, Home, answer, home
     from tests.test_discovery import site
 else:
     import needs
-    from project_kit import ROOT, Home
+    from project_kit import NEW, OWNER, ROOT, Home, answer, home
     from test_discovery import site
 from factory.core import db
-
-NEW = ("new", "p07", "--goal-file", "goal.md", "--teams", "scout,maker", "--title", "Word counter")
-OWNER = ("--writer", "owner:cli")
-
-
-def home(limit=80, work=True, teams="scout,maker", **more):
-    h = Home()
-    (h.path / "goal.md").write_text("Build a word counter.\n")
-    h.run(*[teams if x == "scout,maker" else x for x in NEW], "--limit", limit, **more)
-    if work:
-        h.run("run", "--work", **more)
-    return h
-
-
-def answer(h, choice, *more, code=0, **env):
-    return h.run("answer", h.questions("projects")[0]["id"], choice, *OWNER, *more, code=code, **env)
-
 
 def charter(h, team, lab):
     return json.loads(h.rows(team, "SELECT body FROM records WHERE kind='charter' AND project=? ORDER BY id", lab)[0]["body"])["text"]
@@ -44,7 +26,7 @@ def charter(h, team, lab):
 
 def picture(h):
     """All that counts, without times and temporary paths: what the three ledgers hold and which packages lie there."""
-    plain = lambda rows: re.sub(re.escape(str(h.path)) + r"(-[\w-]+)?", "HOME", json.dumps(rows))
+    plain = lambda rows: re.sub(r'(ledger\W+)[0-9a-f]{32}|( of )[0-9a-f]{8}', r"\1\2ID", re.sub(re.escape(str(h.path)) + r"(-[\w-]+)?", "HOME", json.dumps(rows)))
     folder = h.projects / "packages" / "p07"
     return {"projects": plain(h.rows("projects", "SELECT kind, body FROM records ORDER BY id")), "status": h.rows("projects", "SELECT status, stage FROM projects"),
             "packages": sorted(p.name for p in folder.iterdir() if not p.name.endswith(".partial")) if folder.exists() else [],
@@ -122,17 +104,19 @@ class TwoTeams(unittest.TestCase):
     def test_the_limit_over_two_ledgers(self):
         """@relation(SF-PRJ-008, scope=function)"""
         h = home(limit=1.2)
-        answer(h, "build")
-        self.assertIn("the money limit is reached", h.run("run", "--work").stdout)   # scout 1.00, maker 0.50: its second run does not start
-        self.assertEqual(len(h.rows("maker", "SELECT 1 FROM runs")), 1)
+        answer(h, "build")   # scout 1.00: a run of maker may cost 0.50, and 0.20 are left
+        q, = h.questions("projects") or [h.run("run", "--work") and h.questions("projects")[0]]
+        self.assertEqual((q["action"], h.questions("maker"), h.rows("maker", "SELECT 1 FROM runs")), ("spend_stop:2:1", [], []))   # one question, not one for each ledger
+        self.assertIn("a limit of at least 1.50 USD", q["happened"])
         self.assertEqual(h.run("run", "--work").stdout, "")
-        q, = h.questions("projects")
-        self.assertEqual((q["action"], h.questions("maker")), ("spend_stop:2:1", []))   # one question, not one for each ledger
         self.assertIn("needs a new limit", answer(h, "resume", code=4).stdout)
-        self.assertIn("above the 1.50 USD", answer(h, "resume", "--ceiling", 1.4, code=4).stdout)
+        self.assertIn("above the 1.00 USD", answer(h, "resume", "--ceiling", 0.9, code=4).stdout)
+        answer(h, "resume", "--ceiling", 1.5)   # the sum that the question names is enough for one task
+        h.run("run", "--work")
+        self.assertEqual((len(h.rows("maker", "SELECT 1 FROM runs")), "at least 2.00 USD" in h.questions("projects")[0]["happened"]), (1, True))
         answer(h, "resume", "--ceiling", 5)
         self.assertIn("finished. 2.00 USD", h.run("run", "--work").stdout)
-        h = home(limit=0.9)   # the first team alone uses it up
+        h = home(limit=1)   # the first team alone uses it up
         answer(h, "build")
         self.assertEqual((h.questions("projects")[0]["action"], h.rows("maker", "SELECT 1 FROM projects")), ("spend_stop:2:1", []))
 
@@ -179,249 +163,6 @@ class TwoTeams(unittest.TestCase):
         self.assertEqual(len(h.rows("scout", "SELECT 1 FROM runs")), 1)   # the second task never started
 
 
-class Repaired(unittest.TestCase):
-    """What a review broke, each as one test."""
-
-    def edit(self, h, team, *pairs):
-        f = h.path / "factory/packs" / team / "pack.py"
-        s = f.read_text()
-        for a, b in pairs:
-            self.assertIn(a, s)
-            s = s.replace(a, b)
-        f.write_text(s)
-
-    def cards(self, h, team, n, side_by_side=1):
-        self.edit(h, team, ('return [("T1", "exploratory", "the order of the owner", None)]', f'return [(f"T{{i}}", "exploratory", "o", None) for i in range(1, {n + 1})]'),
-                  ("FIRST_STAGE = ", f"MAX_ACTIVE_PER_LAB = {side_by_side}\nFIRST_STAGE = "))
-
-    def note(self, h):
-        f = h.path / "note.sh"
-        f.write_text(f'#!/bin/sh\necho "$@" >> {h.path}/told\n')
-        f.chmod(0o755)
-        return {"FACTORY_PUSH_CMD": str(f)}, lambda: (h.path / "told").read_text() if (h.path / "told").exists() else ""
-
-    def behind(self, h, *args, team=None, **env):
-        p = subprocess.Popen(["factory" if team else "factory-project", *map(str, args)], env=h.env(team, **env), cwd=h.path, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        self.addCleanup(p.communicate)
-        return p
-
-    def until(self, what):
-        end = time.time() + 40
-        while time.time() < end:
-            with contextlib.suppress(sqlite3.OperationalError):   # the ledger is just being made
-                if what():
-                    return
-            time.sleep(0.1)
-        self.fail("nothing happened")
-
-    def broken_package(self, h):
-        """The owner says build, and the package was changed: a step_failed question of step 2. Returns the repair."""
-        f = next((h.projects / "packages" / "p07").glob("*/files/brief.md"))
-        old = f.read_text()
-        f.chmod(0o644)
-        f.write_text(old + "x")
-        answer(h, "build")
-        self.assertEqual([q["action"] for q in h.questions("projects")], ["step_failed:2:1"])
-        return lambda: f.write_text(old)
-
-    def test_a_question_ends_with_its_cause(self):
-        """@relation(SF-PRJ-007, SF-PRJ-008, scope=function)"""
-        h = home(limit=2.5)
-        self.broken_package(h)()
-        h.run("run")   # repaired: the team starts, and the question is settled
-        self.assertEqual((h.questions("projects"), len(h.rows("maker", "SELECT 1 FROM projects WHERE kind='lab'"))), ([], 1))
-
-    def test_one_round_at_a_time_and_one_limit(self):
-        """@relation(SF-PRJ-007, SF-PRJ-008, scope=function)"""
-        h = home(limit=2.5)
-        answer(h, "build")
-        old = self.behind(h, "pilot", team="maker", FAKE_SLEEP="4", FAKE_USD="1.4")
-        self.until(lambda: h.rows("maker", "SELECT 1 FROM tasks WHERE status='running'"))
-        con = sqlite3.connect(h.projects / "ledger.sqlite")   # a change of direction that was answered while the team already works
-        con.execute("INSERT INTO records(project, kind, body, writer, created) SELECT project, kind, json_set(body,'$.round',2,'$.lab','p07s2r2'), writer, created FROM records WHERE kind='mission_step' ORDER BY id DESC LIMIT 1")
-        con.commit()
-        con.close()
-        self.assertIn("waits for the running task of p07s2-t1, then round 2 starts", h.run("run").stdout)
-        old.wait(60)
-        h.run("run")
-        self.assertEqual(h.rows("maker", "SELECT status FROM projects WHERE lab='p07s2'"), [{"status": "stopped"}] * 2)
-        self.assertEqual(h.rows("maker", "SELECT json_extract(body,'$.usd') usd FROM records WHERE project='p07s2r2' AND kind='lab_limit'"), [{"usd": 0.1}])   # 2.5 - 1.0 - 1.4
-
-    def test_the_limit_reaches_the_lab_before_the_question(self):
-        """@relation(SF-PRJ-008, scope=function)"""
-        h = home(limit=2.5)
-        answer(h, "build")
-        h.run("tick", team="maker")
-        h.run("lab-limit", "p07s2", "--usd", 50, *OWNER, team="maker")
-        h.run("work", team="maker", FAKE_USD="1.6")
-        self.assertIn("the money limit is reached", h.run("run").stdout)
-        h.run("pilot", team="maker")
-        self.assertEqual(len(h.rows("maker", "SELECT 1 FROM runs")), 1)
-
-    def test_jobs_side_by_side_share_the_limit(self):
-        """@relation(SF-PRJ-005, scope=function)"""
-        h = Home()
-        (h.path / "goal.md").write_text("Goal.\n")
-        self.cards(h, "scout", 3, side_by_side=3)
-        h.run("lab", "own", "--title", "x", "--charter-file", "goal.md", "--limit", 1, team="scout")
-        h.run("pilot", team="scout", FAKE_USD="5", FAKE_SLEEP="2")
-        self.assertEqual(len(h.rows("scout", "SELECT 1 FROM projects WHERE kind='project'")), 3)
-        self.assertEqual(len(h.rows("scout", "SELECT 1 FROM runs")), 1)
-
-    def test_stop_holds_the_team_and_resume_lets_it_go_on(self):
-        """@relation(SF-PRJ-007, scope=function)"""
-        h = home(work=False)
-        run = self.behind(h, "run", "--work", FAKE_SLEEP="3")
-        self.until(lambda: h.rows("scout", "SELECT 1 FROM tasks WHERE status='running'"))
-        self.assertIn("p07s1-t1 paused", h.run("stop", "--reason", "now", *OWNER).stdout)
-        run.wait(60)
-        h.run("pilot", team="scout")   # by hand or by the timer of the team
-        self.assertEqual(len(h.rows("scout", "SELECT 1 FROM runs")), 1)
-        h.run(*[x if x != "p07" else "p08" for x in NEW], "--limit", 9)
-        self.assertIn("stopped: nothing starts", h.run("run", "--work").stdout)
-        self.assertEqual(h.rows("scout", "SELECT id FROM projects WHERE id LIKE 'p08%'"), [])
-        h.run("resume", "--reason", "go", *OWNER)
-        h.run("run", "--work")
-        self.assertEqual([q["action"] for q in h.questions("projects")], ["handover:1:1"] * 2)
-
-    def test_a_pause_of_the_owner_stays(self):
-        """@relation(SF-PRJ-007, scope=function)"""
-        h = home(work=False)
-        h.run("run")
-        h.run("project", "p07s1", "pause", "--reason", "wait", *OWNER, team="scout")
-        self.assertEqual((h.run("run").stdout, h.questions("projects")), ("", []))   # paused is not failed
-        self.assertEqual(h.rows("scout", "SELECT status FROM projects"), [{"status": "paused"}])
-
-    def test_two_results_of_the_last_team(self):
-        """@relation(SF-PRJ-007, scope=function)"""
-        h = home(work=False)
-        self.cards(h, "maker", 2)
-        h.run("run", "--work")
-        answer(h, "build")
-        line = h.run("run", "--work").stdout.strip().splitlines()[-1]
-        self.assertTrue("finished" in line and line.endswith("p07s2-t2") and "p07s2-t1," in line, line)
-        h = home(work=False)
-        self.cards(h, "scout", 2)   # not the last team: the next one takes one package
-        h.run("run", "--work")
-        self.assertIn("can take only one", h.questions("projects")[0]["happened"])
-
-    def test_the_owner_hears_the_question_of_the_team(self):
-        """@relation(SF-PRJ-009, scope=function)"""
-        h = home(work=False)
-        self.edit(h, "scout", ("    return []\n\n\ndef ingest", '    return ["always wrong"]\n\n\ndef ingest'))
-        env, told = self.note(h)
-        for _ in range(2):
-            h.run("run", "--work", "--push", **env)
-        self.assertEqual((told().count("p07s1-t1 waits for you"), "is on hold" in told(), "factory answer" in told()), (1, True, True), told())
-        self.assertIn("p07s1-t1 waits for you: Task", h.run("status").stdout)
-
-    def test_the_usage_limit_is_shown_with_its_command(self):
-        """@relation(SF-PRJ-009, scope=function)"""
-        h = home(work=False)
-        env, told = self.note(h)
-        f = h.path / "fake/claude"
-        whole = f.read_text()
-        f.write_text(whole.replace("usage = {", 'print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429, "result": "limit", "total_cost_usd": 0.1})); sys.exit(1)\nusage = {', 1))
-        for _ in range(2):
-            h.run("run", "--work", "--push", **env)
-        f.write_text(whole)
-        self.assertEqual(told().count("the usage limit"), 2, told())   # one message: in its text and in its command
-        row, = json.loads(h.run("questions", "--json").stdout)
-        self.assertIn(row["command"], h.run("status").stdout)
-        self.assertEqual(subprocess.run(["sh", "-c", row["command"]], env=h.env(), capture_output=True, timeout=60).returncode, 0)
-        h.run("run", "--work")
-        self.assertEqual([q["action"] for q in h.questions("projects")], ["handover:1:1"])
-
-    def test_a_title_that_looks_like_an_option(self):
-        """@relation(SF-PRJ-006, scope=function)"""
-        h = Home()
-        (h.path / "goal.md").write_text("---\ntitle: x\n---\nBuild it.\n")
-        h.run("new", "p07", "--goal-file", "goal.md", "--teams", "scout", "--limit", 9, "--title=--by me")
-        h.run("new", "p08", "--goal-file", "goal.md", "--teams", "scout", "--limit", 9)
-        h.run("run")
-        self.assertEqual(h.rows("scout", "SELECT title FROM projects ORDER BY id"), [{"title": "--by me"}, {"title": "title: x"}])
-
-    def test_a_lab_that_cannot_be_made_is_a_question(self):
-        """@relation(SF-PRJ-007, scope=function)"""
-        h = home(work=False)
-        self.edit(h, "scout", ("def on_lab_created(con, lab):\n", "def on_lab_created(con, lab):\n    raise KeyError('broken')\n"))
-        h.run("run")
-        q, = h.questions("projects")
-        self.assertEqual((q["action"], "KeyError: 'broken'" in q["happened"], "Traceback" in q["happened"]), ("step_failed:1:1", True, False))
-
-    def test_a_message_after_each_pass(self):
-        """@relation(SF-PRJ-009, scope=function)"""
-        h = home(work=False)
-        h.run(*[x if x != "p07" else "p08" for x in NEW], "--limit", 9)
-        env, told = self.note(h)
-        run = self.behind(h, "run", "--work", "--push", FAKE_SLEEP="2", **env)
-        self.until(lambda: "p07 waits for you" in told())
-        self.assertIsNone(run.poll())   # p08 still works
-        self.assertEqual([q["project"] for q in h.rows("projects", "SELECT project FROM records WHERE kind='interaction_point'")], ["p07"])
-
-    def test_a_lab_of_somebody_else_is_not_touched(self):
-        """@relation(SF-PRJ-006, scope=function)"""
-        h = home(work=False)
-        (h.path / "other.md").write_text("Else.\n")
-        h.run("lab", "p07s1", "--title", "mine", "--charter-file", "other.md", team="scout")
-        h.run("tick", team="scout")
-        h.run("run", "--work")
-        self.assertIn("was not made for this project", h.questions("projects")[0]["happened"])
-        self.assertEqual((h.rows("scout", "SELECT 1 FROM runs"), h.rows("scout", "SELECT 1 FROM records WHERE kind='lab_limit'")), ([], []))
-        self.assertIn("p07: stopped", h.run("project", "p07", "stop", "--reason", "no", *OWNER).stdout)
-        self.assertEqual(h.rows("scout", "SELECT DISTINCT status FROM projects"), [{"status": "active"}])
-
-    def test_no_limit_question_while_a_task_runs(self):
-        """@relation(SF-PRJ-008, scope=function)"""
-        h = home(limit=3, work=False)   # the running task counts with its 3 USD
-        self.edit(h, "scout", ('"max_budget_usd": 3, "schema": OUT', '"max_budget_usd": 3, "est_cost_usd": 3.0, "schema": OUT'))
-        run = self.behind(h, "run", "--work", FAKE_SLEEP="3")
-        self.until(lambda: h.rows("scout", "SELECT 1 FROM runs WHERE tooling IS NOT NULL"))
-        self.assertEqual((h.run("run").stdout, h.questions("projects")), ("", []))
-        run.wait(60)
-        self.assertEqual([q["action"] for q in h.questions("projects", False)], ["handover:1:1"])
-
-    def test_who_may_set_a_limit(self):
-        """@relation(SF-PRJ-006, scope=function)"""
-        h = home(work=False)
-        h.run("run")
-        for more, says in ((("--writer", "builder"), "only the owner"), (OWNER, "write it as a relay")):
-            env = dict(CLAUDECODE="1", code=4)
-            self.assertIn(says, h.run("new", "x", "--goal-file", "goal.md", "--teams", "scout", "--limit", 5, "--auto-work", *more, **env).stdout)
-            self.assertIn(says, h.run("lab-limit", "p07s1", "--usd", 999, *more, team="scout", **env).stdout)
-        self.assertIn("write it as a relay", h.run("answer", 1, "x", *OWNER, team="scout", code=4, CLAUDECODE="1").stdout)
-
-    def test_a_broken_error_handler_does_not_skip_the_next_project(self):
-        """@relation(SF-PRJ-007, scope=function)"""
-        h = home(work=False)
-        h.run(*[x if x != "p07" else "p08" for x in NEW], "--limit", 9)
-        con = sqlite3.connect(h.projects / "ledger.sqlite")
-        con.execute("INSERT INTO records(project, kind, body, created) VALUES('p07', 'mission_step', 'no json', 1)")
-        con.execute("CREATE TRIGGER full BEFORE INSERT ON events WHEN NEW.kind='mission_error' BEGIN SELECT RAISE(ABORT, 'full'); END")
-        con.commit()
-        con.close()
-        self.assertIn("p07: this pass failed", h.run("run").stdout)
-        self.assertEqual(h.rows("scout", "SELECT id FROM projects"), [{"id": "p08s1"}])
-
-    def test_the_timer_works_only_where_it_may(self):
-        """@relation(SF-PRJ-007, SF-PRJ-009, scope=function)"""
-        h = home(work=False)
-        h.run(*[x if x != "p07" else "p08" for x in NEW], "--limit", 9, "--auto-work")
-        env, told = self.note(h)
-        for _ in range(2):
-            h.run("run", "--push", **env)
-        self.assertEqual(h.rows("scout", "SELECT DISTINCT p.lab FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project"), [{"lab": "p08s1"}])
-        self.assertEqual((told().count("ready, start with: factory-project run --work"), told().count("p08 waits for you")), (1, 1), told())
-        unit = (ROOT / "systemd/factory-projects.service").read_text()
-        self.assertIn("factory-project run --push\n", unit)
-
-    def test_words_when_nothing_is_left(self):
-        """@relation(SF-PRJ-008, scope=function)"""
-        q, = home(limit=0.9).questions("projects")
-        self.assertIn("only after you allow more", q["effects"]["build"])
-        self.assertNotIn("-0.1", json.dumps(q["effects"]))
-
-
 class RealTeams(unittest.TestCase):
     def test_discovery_then_software(self):
         """@relation(SF-PRJ-007, scope=function)"""
@@ -463,6 +204,8 @@ class Killed(unittest.TestCase):
         whole = h.copy(f"{self.turn}-whole")
         n = int(whole.run(*args, kill=0).stdout.split()[-1])
         self.assertGreaterEqual(n, least)
+        for _ in range(2):
+            whole.run("run")
         want = picture(whole)
 
         def one(i):
@@ -470,7 +213,8 @@ class Killed(unittest.TestCase):
             self.assertEqual(c.run(*args, kill=i, code=None).returncode, -9, i)
             again = c.run(*args, code=None)   # 0: done now. 2 or 4: it was done before the kill
             self.assertIn(again.returncode, (0, 2, 4), again.stderr)
-            c.run("run")
+            for _ in range(2):   # the lab, then its first job
+                c.run("run")
             return picture(c)
         with ThreadPoolExecutor(6) as ex:
             for i, got in enumerate(ex.map(one, range(1, n + 1)), 1):
@@ -544,11 +288,10 @@ class Ledgers(unittest.TestCase):
         """@relation(SF-PRJ-009, scope=function)"""
         h = home()
         h.run("lab", "own", "--title", "Own", "--charter-file", "goal.md", "--limit", 0.1, team="scout")
-        h.run("pilot", team="scout")
-        self.assertIn("soft limit is 0.1 USD. No new task starts. To go on: factory lab-limit own", h.run("pilot", team="scout").stdout)
+        self.assertIn("its limit is 0.1 USD. The next task may cost up to 0.50 USD, so it does not start. To go on: factory lab-limit own", h.run("pilot", team="scout").stdout)
         rows = json.loads(h.run("questions", "--json").stdout)
         self.assertEqual([(r["project"], re.split(" answer | lab-limit ", r["command"])[0].rsplit("/", 1)[-1]) for r in rows], [("p07", "factory-project"), ("own", "factory-scout factory")])
-        p = subprocess.run(["sh", "-c", rows[1]["command"].replace("<a higher limit>", "5")], env=h.env(), capture_output=True, text=True, timeout=60)   # the printed command works
+        p = subprocess.run(["sh", "-c", rows[1]["command"].replace("<0.50 or more>", "5")], env=h.env(), capture_output=True, text=True, timeout=60)   # the printed command works
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertEqual(len(json.loads(h.run("questions", "--json").stdout)), 1)
         note = h.path / "note.sh"

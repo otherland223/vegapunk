@@ -84,12 +84,13 @@ def _main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True, parser_class=WebParser)
     a = sub.add_parser("lab"); a.add_argument("id"); a.add_argument("--title", required=True); a.add_argument("--charter-file", required=True)
     a.add_argument("--judge-level", type=int, default=0, help="HIPs up to this importance (1 to 4) are answered by the model judge panel; 0 = all go to the owner")
-    a.add_argument("--limit", type=float, help="a soft money limit in USD for the lab and all its jobs: past it no new task starts")
+    a.add_argument("--limit", type=float, help="a money limit in USD for the lab and all its jobs: a task that may cost more than what is left does not start")
+    a.add_argument("--by-hand", action="store_true", help="with --limit: the timers of the team start no task of this lab, only `factory pilot` and `factory-project run --work` do")
     a.add_argument("--package", help="the folder of a package from another team"); a.add_argument("--package-sha", default=""); a.add_argument("--by", default="factory lab"); a.add_argument("--json", action="store_true")
-    a = sub.add_parser("lab-limit", help="a new soft money limit for a lab and all its jobs"); a.add_argument("lab"); a.add_argument("--usd", type=float, required=True); a.add_argument("--by", default="factory lab-limit")
+    a = sub.add_parser("lab-limit", help="a new money limit for a lab and all its jobs"); a.add_argument("lab"); a.add_argument("--usd", type=float, required=True); a.add_argument("--by", default="factory lab-limit")
     a.add_argument("--writer", default=""); a.add_argument("--json", action="store_true")
     a = sub.add_parser("handover", help="hand the result of a finished job to another team: a locked package becomes the charter of a new lab"); a.add_argument("study"); a.add_argument("--to", required=True)
-    a.add_argument("--limit", type=float, required=True, help="a soft money limit in USD for the new lab"); a.add_argument("--note", default="", help="your own words for the next team")
+    a.add_argument("--limit", type=float, required=True, help="a money limit in USD for the new lab"); a.add_argument("--note", default="", help="your own words for the next team")
     a.add_argument("--lab", default="", help="the name of the new lab"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("amend"); a.add_argument("project"); a.add_argument("--text", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory amend")
     a = sub.add_parser("overrule"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory overrule"); a.add_argument("--note", default="")
@@ -119,7 +120,7 @@ def _main(argv=None):
     a = sub.add_parser("trace"); a.add_argument("project")
     a = sub.add_parser("status"); a.add_argument("id", nargs="?", help="factory-project: only this project")
     a = sub.add_parser("new", help="factory-project: a project with one or more teams, in this order"); a.add_argument("id"); a.add_argument("--goal-file", required=True); a.add_argument("--teams", required=True, help="comma-separated, for example discovery,software")
-    a.add_argument("--limit", type=float, required=True, help="a soft money limit in USD for all teams together"); a.add_argument("--title", default=""); a.add_argument("--writer", default="")
+    a.add_argument("--limit", type=float, required=True, help="a money limit in USD for all teams together"); a.add_argument("--title", default=""); a.add_argument("--writer", default="")
     a.add_argument("--auto-work", action="store_true", help="the timer may start the paid work of this project. Without it you are told, and you start it")
     a = sub.add_parser("run", help="factory-project: one step forward for every project"); a.add_argument("--work", action="store_true", help="also let the teams work, until every project waits or is done. This starts agents and costs money")
     a.add_argument("--push", action="store_true", help="tell the owner about new questions")
@@ -375,8 +376,12 @@ def project_cmd(con, args):
             out(args, {"status": "refused", "why": "a project of several teams can only be stopped. Pause a job with the command of its team"})
         res = missions.stop(con, args.id, args.reason, writer_of(args))
         if res["status"] == "applied" and not from_web():
-            missions.run(con)
+            missions.run(con, wait=True)
         out(args, res)
+    if args.cmd == "budget":
+        if why := owner_refusal(writer_of(args), "only the owner sets a money limit (--writer)") or ("" if args.usd and 0 < args.usd < float("inf") else "--usd must be above 0"):
+            out(args, {"status": "refused", "why": why})
+        out(args, missions.budget(con, args.project, args.usd, writer_of(args)))
     if args.cmd == "run":
         missions.run(con, args.work, args.push, auto=True)
     elif args.cmd == "status":
@@ -387,7 +392,7 @@ def project_cmd(con, args):
 
 
 def dispatch(con, args):
-    if PACK is missions and args.cmd in ("new", "run", "status", "questions", "project"):
+    if PACK is missions and args.cmd in ("new", "run", "status", "questions", "project", "budget"):
         return project_cmd(con, args)
     if args.cmd in ("adopt", "env", "reproduce") and not hasattr(PACK, "ANALYSIS_LOCK"):
         raise SystemExit(f"`factory {args.cmd}` is a research-pack command (FACTORY_PACK={PACK.NAME})")
@@ -411,7 +416,7 @@ def dispatch(con, args):
             if carried and carried["gives"] not in teams.package_of(PACK.NAME).get("takes", []):
                 raise ValueError(f"the team {PACK.NAME} does not take a package '{carried['gives']}'")
             repo, done = lifecycle.make_lab(con, PACK, args.id, args.title, Path(args.charter_file).read_text(), args.judge_level, writer_of(args), carried,
-                                            {"usd": args.limit, "by": args.by} if args.limit is not None else None)
+                                            {"usd": args.limit, "by": args.by, **({"by_hand": True} if args.by_hand else {})} if args.limit is not None else None)
         except (ValueError, package.PackageError) as e:
             if args.json:
                 out(args, {"status": "refused", "why": str(e)})
@@ -425,7 +430,8 @@ def dispatch(con, args):
     elif args.cmd == "lab-limit":
         lab = con.execute("SELECT * FROM projects WHERE id=? AND kind='lab'", (args.lab,)).fetchone()
         w = writer_of(args)
-        why = "not from an agent run" if gates.in_agent() else "" if w.startswith("project ") else owner_refusal(w, "only the owner sets a money limit (--writer)")
+        theirs = w.startswith("project ") and con.execute("SELECT 1 FROM records WHERE project=? AND kind IN ('lab_limit','package') AND json_extract(body,'$.by') IN (?,?)", (args.lab, w, w.split(" of ")[0])).fetchone()
+        why = "not from an agent run" if gates.in_agent() else "" if theirs else owner_refusal(w, "only the owner sets a money limit (--writer), or the project that made the lab")
         if not why and not lab:
             why = f"no lab {args.lab}"
         elif not why and con.execute("SELECT 1 FROM projects WHERE lab=? AND kind='lab' AND id!=?", (lab["lab"], lab["id"])).fetchone():
@@ -433,7 +439,7 @@ def dispatch(con, args):
         if why or not 0 <= args.usd < float("inf"):
             out(args, {"status": "refused", "why": why or "--usd must be 0 or more"})
         con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,?,?)",
-                    (args.lab, "lab_limit", None, json.dumps({"usd": args.usd, "by": args.by}), w, time.time()))
+                    (args.lab, "lab_limit", None, json.dumps({"usd": args.usd, "by": args.by, **({"by_hand": True} if runner.by_hand(con, args.lab) else {})}), w, time.time()))
         out(args, {"status": "applied", "lab": args.lab, "usd": args.usd})
     elif args.cmd == "handover":
         from .core import package
@@ -510,7 +516,7 @@ def dispatch(con, args):
         except ValueError as e:   # a pack says no while it acts, for example a ceiling below the spend: nothing is written, and the owner hears why
             res = {"status": "refused", "why": str(e)}
         if PACK is missions and res["status"] == "applied" and not from_web() and not args.json:
-            missions.run(con)   # the answer takes effect now. From the page, the timer does it
+            missions.run(con, wait=True)   # the answer takes effect now. From the page, the timer does it
         out(args, res)
     elif args.cmd == "task":
         from .core import owner_actions
@@ -557,9 +563,9 @@ def dispatch(con, args):
             built_env(PACK.ANALYSIS_LOCK)   # the pinned environment exists before the first task is leased
         # keep one worker per project running while any work is queued (the lab head keeps adding rounds)
         while True:   # stop when a round starts no run (all waiting work is blocked or held)
-            if not runner.work_parallel(PACK, args.max, args.project):
+            if not runner.work_parallel(PACK, args.max, args.project, timer=args.writer.endswith(".service")):
                 break
-        for x in sorted({runner.limit_line(*o) for t in con.execute(runner.CANDIDATES, (args.project,) * 2).fetchall() if (o := runner.over_limit(con, t["project"]))}):
+        for x in sorted({runner.limit_line(*short) for _, short in runner.waiting(con, args.project) if short}):
             print(x)
     elif args.cmd == "start-design":
         from .packs.experiment import pack as experiment
@@ -688,9 +694,11 @@ def dispatch(con, args):
         out(args, res)
     elif args.cmd == "resume":
         from .core import owner_actions
+        if why := owner_refusal(writer_of(args), "only the owner lets stopped projects go on (--writer)" if PACK is missions else ""):
+            out(args, {"status": "refused", "why": why})
         res = owner_actions.resume(con, runner.STOP, args.reason, writer_of(args), args.source, args.request)
         if PACK is missions and not from_web() and not args.json:
-            missions.run(con)   # the teams go on. From the page, the timer does it
+            missions.run(con, wait=True)   # the teams go on. From the page, the timer does it
         out(args, res)
     elif args.cmd == "reap":
         runner.reap(con); print("reaped")
