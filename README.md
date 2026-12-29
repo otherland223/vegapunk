@@ -141,7 +141,7 @@ bin/factory teams check
 | Several machines or cloud | no | yes | yes, cloud |
 | Opens pull requests | no | yes | yes |
 
-None of the eight compared systems documents both a full research team and a full software team on one core. **Whether Vegapunk works better than one agent with good tests is not measured.** [All features, with sources](docs/COMPARISON.md) (December 2026).
+None of the eight compared systems documents both a full research team and a full software team on one core. **Whether Vegapunk works better than one agent with good tests is not measured.** [45 factory patterns: 18 covered, 13 partly, 14 not](docs/COMPARISON.md).
 
 ## Install
 

@@ -32,9 +32,8 @@ LIMITS = {
     "docs/OPERATIONS.md": 1700,    # the longest guide: daily work, what leaves the machine, known limits
     "docs/SOFTWARE.md": 1700,      # the rules of one team
     "docs/TEAMS.md": 2000,         # reference: each field of team.toml
-    # "docs/COMPARISON.md": 3000,  # many systems and features. To be switched on when the new comparison is in
+    "docs/COMPARISON.md": 3000,  # many systems and features
 }
-SWITCHED_OFF = {"docs/COMPARISON.md"}   # remove a page here when its line above is switched on
 NO_LIMIT = {"docs/COMPARISON-SOURCES.md"}   # evidence with links, for looking things up
 
 
@@ -49,7 +48,7 @@ def length():
     names = {str(p.relative_to(ROOT)): p for p in pages}
     return [f"{p}: limit for a page that does not exist" for p in LIMITS if p not in names or not names[p].is_file()] + [
         f"{n}: {w} words, at most {top}. Shorten it, or move something to the page where it belongs" for n, p in names.items()
-        if n not in SWITCHED_OFF | NO_LIMIT and p.is_file() and (w := words(p)) > (top := LIMITS.get(n, GUIDE))]
+        if n not in NO_LIMIT and p.is_file() and (w := words(p)) > (top := LIMITS.get(n, GUIDE))]
 
 
 def tracked(*patterns):

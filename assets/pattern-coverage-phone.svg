@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 1743" role="img" aria-labelledby="title desc">
+<title id="title">Which factory patterns Vegapunk covers</title>
+<desc id="desc">All 45 patterns in nine groups. 18 are covered, 13 partly, 3 left out on purpose and 11 missing. Most covered ones are in the groups Check, Run agents, Plan and split, and Isolate. Most missing ones are in the group Learn and scale.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:#1c2866}
+.bg{fill:#f7ebd6}
+.c{fill:#14d07a;stroke:#1c2866;stroke-width:2}.p{fill:#ffb02e;stroke:#1c2866;stroke-width:2}
+.o{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.m{fill:#fffaf0;stroke:#b81548;stroke-width:2.5;stroke-dasharray:7 5}
+.g{fill:none;stroke:#1c2866;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.gf{fill:#1c2866}.gm{fill:none;stroke:#b81548;stroke-width:2.2;stroke-linecap:round}
+.h{font-size:18px;font-weight:700}.n{font-size:13.5px;font-weight:600}.d{fill:#1c2866}.big{font-size:26px;font-weight:700}.l{font-size:15px;font-weight:600}
+@media (prefers-color-scheme:dark){
+text{fill:#eceef0}.bg{fill:#101215}.c,.p{stroke:#101215}.o{fill:#1d2126;stroke:#a1a9b1}.m{fill:#16191d;stroke:#ff8566}
+.d{fill:#16191d}.go{stroke:#eceef0}.gm{stroke:#ff8566}.g.k,.gf{stroke:#16191d}.gf{fill:#16191d;stroke:none}
+}
+</style>
+<defs>
+<g id="sc"><path class="g k" d="M-6,0 L-2,5 L6,-5"/></g>
+<g id="sp"><circle class="g k" r="6"/><path class="gf" d="M0,-6 A6,6 0 0 0 0,6 Z"/></g>
+<g id="so"><circle class="g go" r="6"/><path class="g go" d="M-4,4 L4,-4"/></g>
+<g id="sm"><path class="gm" d="M-5,-5 L5,5 M5,-5 L-5,5"/></g>
+</defs>
+<rect class="bg" width="360" height="1743"/>
+<g transform="translate(14,16)"><rect class="c" width="34" height="34"/><use href="#sc" x="17" y="17"/><text class="big" x="42" y="26">18</text><text class="l" x="80" y="24" style="font-size:14px">covered</text></g>
+<g transform="translate(184,16)"><rect class="p" width="34" height="34"/><use href="#sp" x="17" y="17"/><text class="big" x="42" y="26">13</text><text class="l" x="80" y="24" style="font-size:14px">partly</text></g>
+<g transform="translate(14,62)"><rect class="o" width="34" height="34"/><use href="#so" x="17" y="17"/><text class="big" x="42" y="26">3</text><text class="l" x="64" y="24" style="font-size:14px">on purpose</text></g>
+<g transform="translate(184,62)"><rect class="m" width="34" height="34"/><use href="#sm" x="17" y="17"/><text class="big" x="42" y="26">11</text><text class="l" x="80" y="24" style="font-size:14px">missing</text></g>
+<text class="h" x="14" y="138">Take in work</text>
+<g transform="translate(14,148)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Written</text><text class="n d" x="31" y="35.5">goal</text></g>
+<g transform="translate(184,148)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Trackers</text><text class="n" x="31" y="35.5">and chat</text></g>
+<g transform="translate(14,199)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Schedule</text><text class="n d" x="31" y="35.5">or event</text></g>
+<g transform="translate(184,199)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Agents</text><text class="n d" x="31" y="35.5">propose work</text></g>
+<text class="h" x="14" y="278">Plan and split</text>
+<g transform="translate(14,288)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Planner and</text><text class="n d" x="31" y="35.5">workers</text></g>
+<g transform="translate(184,288)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Path fixed</text><text class="n d" x="31" y="35.5">in code</text></g>
+<g transform="translate(14,339)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Several tries,</text><text class="n" x="31" y="35.5">keep the best</text></g>
+<text class="h" x="14" y="418">Run agents</text>
+<g transform="translate(14,428)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Queue that</text><text class="n d" x="31" y="35.5">survives a crash</text></g>
+<g transform="translate(184,428)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">New agent</text><text class="n d" x="31" y="35.5">for each task</text></g>
+<g transform="translate(14,479)"><rect class="o" width="162" height="44"/><use href="#so" x="17" y="22"/><text class="n" x="31" y="18.5">Many agents in</text><text class="n" x="31" y="35.5">one project</text></g>
+<g transform="translate(184,479)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Choice of</text><text class="n" x="31" y="35.5">models</text></g>
+<g transform="translate(14,530)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Teams that</text><text class="n d" x="31" y="35.5">plug in</text></g>
+<g transform="translate(184,530)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Library of</text><text class="n" x="31" y="35.5">teams</text></g>
+<text class="h" x="14" y="609">Isolate</text>
+<g transform="translate(14,619)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Own copy</text><text class="n d" x="31" y="35.5">of the files</text></g>
+<g transform="translate(184,619)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Agent in a</text><text class="n d" x="31" y="35.5">closed box</text></g>
+<g transform="translate(14,670)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Few rights,</text><text class="n d" x="31" y="35.5">always checked</text></g>
+<g transform="translate(184,670)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Secrets and</text><text class="n d" x="31" y="35.5">network closed</text></g>
+<text class="h" x="14" y="749">Check</text>
+<g transform="translate(14,759)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Programs</text><text class="n d" x="31" y="35.5">decide first</text></g>
+<g transform="translate(184,759)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Checks before</text><text class="n d" x="31" y="35.5">the work</text></g>
+<g transform="translate(14,810)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Tests hidden</text><text class="n d" x="31" y="35.5">from builder</text></g>
+<g transform="translate(184,810)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Separate</text><text class="n d" x="31" y="35.5">reviewer</text></g>
+<g transform="translate(14,861)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Reviewers</text><text class="n d" x="31" y="35.5">are tested</text></g>
+<g transform="translate(184,861)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Repairs with</text><text class="n d" x="31" y="35.5">a limit</text></g>
+<g transform="translate(14,912)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Product used</text><text class="n d" x="31" y="35.5">like a user</text></g>
+<g transform="translate(184,912)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Copies of</text><text class="n" x="31" y="35.5">services</text></g>
+<g transform="translate(14,963)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Claims linked</text><text class="n d" x="31" y="35.5">to proof</text></g>
+<text class="h" x="14" y="1042">Ask a human</text>
+<g transform="translate(14,1052)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Approval at</text><text class="n d" x="31" y="35.5">set points</text></g>
+<g transform="translate(184,1052)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Help when</text><text class="n d" x="31" y="35.5">stuck</text></g>
+<g transform="translate(14,1103)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Risk decides</text><text class="n d" x="31" y="35.5">who looks</text></g>
+<g transform="translate(184,1103)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Talk to a</text><text class="n" x="31" y="35.5">running agent</text></g>
+<g transform="translate(14,1154)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Reach you</text><text class="n d" x="31" y="35.5">where you are</text></g>
+<text class="h" x="14" y="1233">Merge and release</text>
+<g transform="translate(14,1243)"><rect class="o" width="162" height="44"/><use href="#so" x="17" y="22"/><text class="n" x="31" y="18.5">Pull request</text><text class="n" x="31" y="35.5">and your CI</text></g>
+<g transform="translate(184,1243)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">One place</text><text class="n d" x="31" y="35.5">that merges</text></g>
+<g transform="translate(14,1294)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Merge without</text><text class="n d" x="31" y="35.5">a human</text></g>
+<g transform="translate(184,1294)"><rect class="o" width="162" height="44"/><use href="#so" x="17" y="22"/><text class="n" x="31" y="18.5">Release in</text><text class="n" x="31" y="35.5">small steps</text></g>
+<g transform="translate(14,1345)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Signals from</text><text class="n" x="31" y="35.5">production</text></g>
+<text class="h" x="14" y="1424">Watch and pay</text>
+<g transform="translate(14,1434)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Record and</text><text class="n d" x="31" y="35.5">live view</text></g>
+<g transform="translate(184,1434)"><rect class="c" width="162" height="44"/><use href="#sc" x="17" y="22"/><text class="n d" x="31" y="18.5">Cost of each</text><text class="n d" x="31" y="35.5">result</text></g>
+<g transform="translate(14,1485)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Limit on</text><text class="n d" x="31" y="35.5">money</text></g>
+<text class="h" x="14" y="1564">Learn and scale</text>
+<g transform="translate(14,1574)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Memory across</text><text class="n d" x="31" y="35.5">projects</text></g>
+<g transform="translate(184,1574)"><rect class="p" width="162" height="44"/><use href="#sp" x="17" y="22"/><text class="n d" x="31" y="18.5">Factory</text><text class="n d" x="31" y="35.5">improves itself</text></g>
+<g transform="translate(14,1625)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Regular</text><text class="n" x="31" y="35.5">clean-up</text></g>
+<g transform="translate(184,1625)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Compare with</text><text class="n" x="31" y="35.5">a simple setup</text></g>
+<g transform="translate(14,1676)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Many</text><text class="n" x="31" y="35.5">machines</text></g>
+<g transform="translate(184,1676)"><rect class="m" width="162" height="44"/><use href="#sm" x="17" y="22"/><text class="n" x="31" y="18.5">Many people,</text><text class="n" x="31" y="35.5">with rights</text></g>
+</svg>
