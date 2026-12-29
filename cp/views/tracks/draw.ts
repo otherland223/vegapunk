@@ -1,0 +1,80 @@
+// Tracks: each lab is a block with a bar in its colour, the names of its stages below it, and a row for each open project. A thick line
+// goes as far as the work is done, and a small room at its end stands at the stage where the project is now.
+import { back, chip, chipWide, costWord, counts, crews, hatching, headline, inOrder, key, kind, nameplate, none, pen, ringWide, span, stateWord, wide, wrap, type Chip, type Crew, type Door, type Draw, type Mark, type Pen, type Size, type State, type Study } from "../kit.ts";
+
+type Mode = { row: number; bar: number; names: number; gap: number; one: boolean };   // heights. one: the older open projects of a full lab and the finished ones share a lane
+const MODES: Mode[] = [{ row: 28, bar: 25, names: 21, gap: 10, one: false }, { row: 26, bar: 24, names: 19, gap: 8, one: false }, { row: 24, bar: 23, names: 18, gap: 6, one: false }, { row: 21, bar: 21, names: 16, gap: 5, one: true }];
+const MOST = 6, COST = 48, SAYS = ["The line shows the work that is done. The room at its end is the stage where the project stands now.", "The line is work that is done. The room at its end is the stage now.", "Line: work done. Room: the stage now."], NONE = "Each lab gets a block here, with a row for each project.";
+const label = (s: State) => { const h = headline(s); return `The labs with the stages of their work, and a row for each project with a line up to its stage. ${h.waits}. ${h.runs}.`; };
+const time = (s: State, x: Study) => (x.state === "wait" && x.since ? span(s.now - x.since) : "");
+const roomWide = (x: Study, t: string) => wide(stateWord(x), 13, 700) + (t ? wide(t, 13) + 5 : 0) + (back(x) ? ringWide(x) + 8 : 0) + (x.state === "run" ? 12 : 0) + 15;
+const quiet = (c: Crew) => !c.key || !c.open.some((x) => x.state === "wait" || x.state === "run") && !c.busy;   // nothing waits and nothing works: the lab is one bar
+const titleOf = (c: Crew) => (c.note ? `${c.name}, ${c.note}` : c.name);
+
+// The columns belong to a list of stages, not to a lab, so a stage stands at the same place in all labs that have it. The names stand on
+// one line. When there are too many, only the stage of an open project and the one after it have their names, the others their numbers.
+type Cols = { at: number[]; names: (c: Crew) => { t: string; full: boolean }[] };
+function columns(s: State, cs: { c: Crew; act: Study[] }[], left: number, W: number): Cols {
+  const all = cs[0].c.stages.slice(0, -1).map((g) => g.name), room = W - left - COST, on = (act: Study[], i: number) => act.some((x) => x.stage === i || x.stage === i - 1); let w = all.map((t) => wide(t, 13, 700) + 12), few = false;
+  if (w.reduce((a, b) => a + b, 0) > room) { few = true; w = all.map((t, i) => Math.max(26, ...cs.map((q) => (on(q.act, i) ? wide(t, 13, 700) + 12 : 0)))); }
+  const need = all.map((_, i) => Math.max(0, ...cs.flatMap((q) => q.act.filter((x) => x.stage === i).map((x) => roomWide(x, time(s, x)) + 6)))); for (let i = all.length - 1, sum = 0; i >= 0; i--) { sum += w[i]; if (need[i] > sum) { w[i] += need[i] - sum; sum = need[i]; } }
+  const sum = w.reduce((a, b) => a + b, 0), k = sum > room ? room / sum : 1, more = sum < room ? (room - sum) / (w.length || 1) : 0; let x = left; const at = w.map((v) => { const a = x; x += v * k + more; return a; });
+  return { at, names: (c) => all.map((t, i) => { const act = cs.find((q) => q.c === c)?.act || [], full = !few || on(act, i); return { t: full ? t : String(i + 1), full }; }) };
+}
+type Lane = { title: string; how: Chip; from: number; lines: { x: Study; at: number; w: number }[][] };
+function lane(c: Crew, xs: Study[], title: string, from: number, W: number, end: string, crowd: boolean): Lane {   // small plates beside each other: with all they can say when that needs one line, else always with their names
+  const x0 = title ? Math.max(from, 10 + wide(title, 13, 600) + 14) : from, lay = (how: Chip): Lane => { const lines: Lane["lines"] = [[]]; let at = 0; for (const x of xs) { const w = Math.max(24, chipWide(x, how, end, c.stages[x.stage]?.name)); if (at && at + w > W - x0 - 8) { lines.push([]); at = 0; } lines[lines.length - 1].push({ x, at, w }); at += w + 6; } return { title, how, from: x0, lines }; };
+  const ways = (["full", "says", "name"] as Chip[]).map(lay), one = ways.find((l) => l.lines.length === 1); if (one) return one; if (!crowd) return ways[2]; const code = lay("code"); return code.lines.length === 1 ? code : lay("bare");
+}
+type Block = { c: Crew; act: Study[]; lanes: Lane[]; fold: boolean; h: number };
+function block(c: Crew, tracks: number, m: Mode, W: number, left: number): Block {
+  const end = c.stages[c.stages.length - 1]?.name || "", done = c.rest.filter((x) => x.state === "done");
+  if (quiet(c)) { const l = lane(c, [...c.open, ...done], "", Math.max(left, wide(titleOf(c), 14, 700) + 60), W - (c.key ? Math.max(...counts(c).map((t) => wide(t, 12))) + 14 : 0), end, m.one); return { c, act: [], lanes: [l], fold: true, h: Math.max(28, l.lines.length * (m.row - 1) + 4) }; }
+  const act = c.open.slice(0, tracks), old = c.open.slice(tracks), lanes: Lane[] = m.one && old.length ? [lane(c, [...old, ...done], `${old.length + done.length} more`, 0, W, end, true)] : [...(old.length ? [lane(c, old, `Also open, ${old.length}`, 0, W, end, m.one)] : []), ...(done.length ? [lane(c, done, `${end}, ${done.length}`, 0, W, end, m.one)] : [])];
+  return { c, act, lanes, fold: false, h: m.bar + (act.length ? m.names : 0) + act.length * m.row + lanes.reduce((a, f) => a + f.lines.length * m.row, 0) + 2 };
+}
+function plan(cs: Crew[], W: number, H: number, left: number): { m: Mode; bs: Block[] } | null {
+  for (const m of MODES) { const k = cs.map((c) => Math.min(MOST, c.open.length)), high = (bs: Block[]) => bs.reduce((a, b) => a + b.h + m.gap, -m.gap), bs = cs.map((c, i) => block(c, k[i], m, W, left));
+    if (high(bs) <= H) return { m, bs }; if (!m.one) continue;
+    while (high(bs) > H) { let at = -1; const cost = (i: number) => (!bs[i].fold && k[i] ? (["wait", "run"].includes(cs[i].open[k[i] - 1].state) ? 0 : 100) + k[i] : -1); k.forEach((_, i) => { if (cost(i) > 0 && (at < 0 || cost(i) > cost(at))) at = i; }); if (at < 0) return null; k[at]--; bs[at] = block(cs[at], k[at], m, W, left); }   // the oldest rows go first, what waits or works last
+    return { m, bs }; }
+  return null;
+}
+// one project: its name at the left, its line, and the room that says how it stands in the column of its stage
+function track(s: State, p: Pen, x: Study, y: number, m: Mode, at: number[], left: number, W: number, code: number): string {
+  const mid = y + m.row / 2, b = mid + 4.6, most = W - COST - left - 4, t = roomWide(x, time(s, x)) <= most ? time(s, x) : "", w = roomWide(x, t), X = Math.min((at[x.stage] ?? left) + 3, W - COST - w), high = m.row - 6; let o = p.r(2.5, y + 1.5, W - 5, m.row - 3, "lane1") + (x.code ? p.t(10, b, x.code, 13, 700, "code") : "") + p.t(x.code ? 10 + code : 10, b, x.short, 13, x.code ? 500 : 600, "topic");
+  if (x.stage) o += p.h(left + 4, X, mid, x.state === "run" ? "lane flows" : "lane"); o += p.r(X, mid - high / 2, w, high, "card"); let xx = X + 7;
+  if (x.state === "run") { o += p.r(xx, b - 8, 7, 7, "now beats"); xx += 12; } o += p.t(xx, b, stateWord(x), 13, 700, "state"); xx += wide(stateWord(x), 13, 700) + 5; if (t) { o += p.t(xx, b, t, 13); xx += wide(t, 13) + 5; } if (back(x)) o += p.ring(xx + 3, b, back(x), "state");
+  return `<g data-for="${x.id}" class="room track ${kind(x)}">${o}${p.t(W - 10, b, costWord(x), 12, 500, "quiet", "end")}</g>`;
+}
+const draw: Draw = (s, size) => {
+  if (!s.labs.length && !s.outside.length) return none(size, s, NONE, label(s)); if (size.phone) return phone(s, size);
+  const cs = crews(s), few = cs.reduce((a, c) => a + c.studies.length, 0), us = size.name === "large" ? [1.7, 1.5, 1.3, 1.15, 1] : few < 9 ? [1.25, 1.12, 1] : [1], M = 2, xs = cs.filter((c) => !quiet(c)).flatMap((c) => c.open), code = Math.max(...xs.map((x) => wide(x.code, 13, 700)), 20) + 9; let u = 1, got: ReturnType<typeof plan> = null, W = 0, left = 0, low = 0;
+  for (const v of us) { u = v; W = (size.w - 2 * M) / u; left = Math.min(W * 0.3, Math.max(...xs.map((x) => (x.code ? code : 0) + wide(x.short, 13, 600)), 120) + 24); low = key(s, pen(u, M), SAYS, 0, 0, W, size.id).h + 2; got = plan(cs, W, (size.h - 2 * M) / u - low, left); if (got && !got.m.one) break; }
+  if (!got) return { h: 40, label: label(s), svg: "", marks: [] };
+  const { m, bs } = got, p = pen(u, M), marks: Mark[] = [], doors: Door[] = [], id = size.id, same = (c: Crew) => c.stages.map((g) => g.name).join("|"), cols = new Map<string, Cols>(); for (const b of bs) if (!b.fold && !cols.has(same(b.c))) cols.set(same(b.c), columns(s, bs.filter((q) => !q.fold && same(q.c) === same(b.c)), left, W));
+  let y = M / u, o = hatching(id) + key(s, p, SAYS, 0, y, W, id).svg; y += low;
+  for (const b of bs) { const y0 = y, end = b.c.stages[b.c.stages.length - 1]?.name || "", bar = b.fold ? b.h : m.bar; let g = p.r(0, y, W, b.h, "bed"), front = "", old = "";
+    if (b.act.length) { const { at, names } = cols.get(same(b.c))!, ns = names(b.c); y += bar; g += p.r(0, y, W, m.names, "hall"); ns.forEach((q, i) => { const on = b.act.some((x) => x.stage === i); g += `<g>${p.t(at[i] + 4, y + m.names / 2 + 4.6, q.t, q.full ? 13 : 12, on ? 700 : 500, on ? "" : "quiet")}<title>${named(b.c.stages[i].name)}</title></g>`; if (i) g += p.v(at[i], y + m.names, y + m.names + b.act.length * m.row, "thin"); }); y += m.names;
+      for (const x of b.act) { g += p.h(0, W, y, "thin"); front += track(s, p, x, y, m, at, left, W, code); const box = { id: x.id, ...p.box(3, y + 1.5, W - 6, m.row - 3) }; marks.push({ ...box, what: "study" }); if (x.state === "wait") { marks.push({ ...box, what: "question" }); doors.push({ id: x.id, x: box.x, y: box.y + box.h / 2, lane: box.y + box.h / 2 }); } y += m.row; } } else y += b.fold ? Math.max(0, (b.h - b.lanes[0].lines.length * (m.row - 1)) / 2) : bar;
+    for (const f of b.lanes) { const row = b.fold ? m.row - 1 : m.row, air = row > 22 ? 3 : 1.5; if (!b.fold) { g += p.r(1.5, y, W - 3, f.lines.length * row, "shelf") + p.h(0, W, y, "rule"); old += p.t(10, y + row / 2 + 4.6, f.title, 13, 600); }
+      for (const l of f.lines) { for (const q of l) { const box = { id: q.x.id, ...p.box(f.from + q.at, y + air, q.w, row - 2 * air) }; old += chip(p, q.x, f.from + q.at, y + 3, q.w, row - 6, f.how, end, id, b.c.stages[q.x.stage]?.name); marks.push({ ...box, what: "study" }); if (q.x.state === "wait") { marks.push({ ...box, what: "question" }); doors.push({ id: q.x.id, x: box.x, y: box.y + box.h / 2, lane: box.y + box.h / 2 }); } } y += row; } }
+    y = y0 + b.h; const wideBar = b.fold ? b.lanes[0].from - 8 : W, says = counts(b.c), say = b.fold && b.c.key ? p.t(W - 10, y0 + b.h / 2 + 4.4, says[0], 12, 500, "quiet", "end") : "";
+    o += `<g${b.c.key ? ` data-for="lab:${b.c.key}"` : ""} class="block">${g}${front}<g class="old">${old}</g>${say}${p.r(0, y0, W, b.h, "frame")}${nameplate(p, b.c, 0, y0, wideBar, bar, b.fold ? 14 : 15, [titleOf(b.c)], !b.fold)}</g>`; if (b.c.key) marks.push({ id: `lab:${b.c.key}`, what: "lab", ...p.box(0, y0, wideBar, bar) }); y += m.gap; }
+  return { h: (y - m.gap) * u + M, label: label(s), svg: o, marks: inOrder(s, marks), doors };
+};
+const named = (t: string) => t.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+// a phone: each project has its name, and below it a bar with one part for each stage
+function phone(s: State, size: Size): ReturnType<Draw> {
+  const M = 2, W = size.w - 2 * M, p = pen(1, M), marks: Mark[] = [], id = size.id, l = key(s, p, ["The bar shows how many of its stages are done."], 0, M, W, id); let y = M + l.h + 4, o = hatching(id) + l.svg;
+  for (const c of crews(s)) { const y0 = y, title = wrap(titleOf(c), W - (c.shared ? 62 : 40), 15, 700), head = title.length * 16 + 28 - (c.key ? 0 : 17), end = c.stages[c.stages.length - 1]?.name || ""; let g = "", front = ""; y += head;
+    for (const x of c.open) { const k = Math.max(1, c.stages.length - 1), stage = c.stages[x.stage]?.name || "", b = y + 18, t = time(s, x), says = roomWide(x, t), three = wide(stage, 12) + 118 + says > W - 14, h = three ? 66 : 48; let q = (x.code ? p.t(9, b, x.code, 14, 700, "code") : "") + p.t(x.code ? 9 + wide(x.code, 14, 700) + 8 : 9, b, x.short, 13, x.code ? 500 : 600, "topic") + p.t(W - 9, b, costWord(x), 12, 500, "quiet", "end");
+      for (let i = 0; i < k; i++) q += p.r(9 + (i * 96) / k, b + 13, 96 / k - 2, 6, i < x.stage ? "past" : "next") + (i === x.stage ? p.r(9 + (i * 96) / k, b + 13, (96 / k - 2) / 2, 6, "here") : ""); q += p.t(113, b + 20, stage, 12, 500, "quiet"); const yy = three ? b + 39 : b + 20; let xx = three ? 9 : W - says + 6;
+      if (x.state === "run") { q += p.r(xx, yy - 8, 7, 7, "now beats"); xx += 12; } q += p.t(xx, yy, stateWord(x), 13, 700, "state"); xx += wide(stateWord(x), 13, 700) + 5; if (t) { q += p.t(xx, yy, t, 13); xx += wide(t, 13) + 5; } if (back(x)) q += p.ring(xx + 3, yy, back(x), "state");
+      front += `<g data-for="${x.id}" class="room ${kind(x)}">${p.r(1.5, y + 0.5, W - 3, h - 1, "ground")}${q}</g>`; g += p.h(0, W, y, "thin"); const box = { id: x.id, x: M + 2, y: y + 1, w: W - 4, h: h - 2 }; marks.push({ ...box, what: "study" }); if (x.state === "wait") marks.push({ ...box, what: "question" }); y += h; }
+    const done = c.rest.filter((x) => x.state === "done"); if (done.length) { if (c.key) { g += p.h(0, W, y, "rule") + p.t(9, y + 19, `${end}, ${done.length}`, 13, 600); y += 27; } else y += 5; const lines: Lane["lines"] = [[]], how = (x: Study): Chip => (["full", "says", "name"] as Chip[]).find((q) => chipWide(x, q, end) <= W - 18) || "code"; let at = 0; for (const x of done) { const w = chipWide(x, how(x), end); if (at && at + w > W - 18) { lines.push([]); at = 0; } lines[lines.length - 1].push({ x, at, w }); at += w + 6; }
+      for (const l of lines) { for (const q of l) { front += chip(p, q.x, 9 + q.at, y, q.w, 26, how(q.x), end, id); marks.push({ id: q.x.id, what: "study", x: M + 9 + q.at, y, w: q.w, h: 26 }); } y += 31; } y += 3; }
+    o += `<g${c.key ? ` data-for="lab:${c.key}"` : ""} class="block">${p.r(0, y0, W, y - y0, "bed")}${g}${front}${p.r(0, y0, W, y - y0, "frame")}${nameplate(p, c, 0, y0, W, head, 15, title, true, true)}</g>`; if (c.key) marks.push({ id: `lab:${c.key}`, what: "lab", x: M, y: y0, w: W, h: head }); y += 12; }
+  return { h: y - 10 + M, label: label(s), svg: o, marks: inOrder(s, marks) };
+}
+export default draw;

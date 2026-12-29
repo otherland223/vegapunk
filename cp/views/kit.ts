@@ -5,6 +5,7 @@ import { wide } from "../lib/type.ts";
 export { wide };
 export * from "./forms.ts";   // room, name plate, bar, hatching and legend, drawn as docs/IDENTITY.md says
 export * from "./grid.ts";    // rows of labs and columns that they share
+export * from "./lines.ts";   // projects as plates on lines or in rooms, for the two start views
 
 // ---------- what a visualization gets ----------
 // Where a word is "" or a number is null, the ledger does not say. Times are seconds since 1970, money is US dollars.
@@ -14,7 +15,6 @@ export type State = {
   labs: Lab[];            // the order never changes for another reason than a new lab
   outside: Study[];       // made by hand, outside the factory and in no lab: all of them are finished
   waiting: string[];      // the ids of the studies that wait for the owner, the most important first
-  above?: number;         // more questions for the owner, about a project that several labs work on: they have no place in a lab, only the headline counts them
   running: string[];      // the ids of the studies on which an agent works now
   queue: { ready: number; held: number };       // tasks that can start now, and tasks that wait for something else
   record: { runs: number; data: number | null; days: number[]; month: number };   // runs ever, data sets, dollars of the last seven days (the last one is today), dollars of this month
@@ -23,6 +23,7 @@ export type Lab = {
   key: string; name: string;
   note: string;           // what tells it from a lab with the same name, such as "Experiments"
   busy: boolean;          // the lab works on ideas of its own, without a study
+  shared?: boolean;       // no lab: the projects on which several teams work, one after the other. Its stages are the teams and your decisions between them. It has no colour
   stages: Stage[];        // in their order; the last one is where finished studies stand. Any number, any names
   studies: Study[];
 };
@@ -32,7 +33,7 @@ export const SIGNS = ["desk", "shelf", "cabinets", "board", "door", "screen", "c
 export type Sign = (typeof SIGNS)[number] | "";
 export type Study = {
   id: string;             // the name of the study for marks and data-for; never shown
-  code: string;           // "M30", at most 6 letters
+  code: string;           // "M30", at most 6 letters. "" for a project of several teams, which has only its name
   short: string;          // its topic, at most 24 letters, or ""
   title: string;
   state: "wait" | "run" | "rest" | "done" | "ended";   // waits for the owner, an agent works, nothing happens, finished, ended early or replaced
@@ -62,7 +63,7 @@ export type Drawing = {
   doors?: Door[];         // where a line from a question beside the drawing may come in. Without them the start page draws no lines
 };
 export type Door = { id: string; x: number; y: number; lane: number };   // the line comes from the left at the height lane, turns at x and ends at y
-export type Mark = { id: string; what: "study" | "question"; x: number; y: number; w: number; h: number };
+export type Mark = { id: string; what: "study" | "question" | "lab"; x: number; y: number; w: number; h: number };
 export type Draw = (s: State, size: Size) => Drawing;
 
 // ---------- helpers ----------
@@ -89,6 +90,6 @@ const WORD = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eigh
 export const count = (k: number) => WORD[k] || k.toLocaleString("en-US");
 // "Four studies wait for you. One runs."
 export function headline(s: State): { waits: string; runs: string } {
-  const w = s.waiting.length + (s.above || 0), r = s.running.length;
+  const w = s.waiting.length, r = s.running.length;
   return { waits: w ? `${count(w)} ${w === 1 ? "waits" : "wait"} for you` : "Nothing waits for you", runs: s.stopped ? "The factory is stopped" : r ? `${count(r)} ${r === 1 ? "runs" : "run"}` : "Nothing runs" };
 }
