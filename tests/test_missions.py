@@ -1,0 +1,263 @@
+"""Projects with several teams (core/missions.py): two small teams, a fake claude, a temporary HOME, and SIGKILL before each effect."""
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+if __package__:
+    from tests.project_kit import Home
+else:
+    from project_kit import Home
+from factory.core import db
+
+NEW = ("new", "p07", "--goal-file", "goal.md", "--teams", "scout,maker", "--title", "Word counter")
+OWNER = ("--writer", "owner:cli")
+
+
+def home(limit=80, work=True, teams="scout,maker", **more):
+    h = Home()
+    (h.path / "goal.md").write_text("Build a word counter.\n")
+    h.run(*[teams if x == "scout,maker" else x for x in NEW], "--limit", limit, **more)
+    if work:
+        h.run("run", "--work", **more)
+    return h
+
+
+def answer(h, choice, *more, code=0, **env):
+    return h.run("answer", h.questions("projects")[0]["id"], choice, *OWNER, *more, code=code, **env)
+
+
+def charter(h, team, lab):
+    return json.loads(h.rows(team, "SELECT body FROM records WHERE kind='charter' AND project=? ORDER BY id", lab)[0]["body"])["text"]
+
+
+def picture(h):
+    """All that counts, without times and temporary paths: what the three ledgers hold and which packages lie there."""
+    plain = lambda rows: re.sub(re.escape(str(h.path)) + r"(-[\w-]+)?", "HOME", json.dumps(rows))
+    folder = h.projects / "packages" / "p07"
+    return {"projects": plain(h.rows("projects", "SELECT kind, body FROM records ORDER BY id")), "status": h.rows("projects", "SELECT status, stage FROM projects"),
+            "packages": sorted(p.name for p in folder.iterdir() if not p.name.endswith(".partial")) if folder.exists() else [],
+            **{t: (h.rows(t, "SELECT id, status, stage FROM projects"), h.rows(t, "SELECT project, kind FROM records ORDER BY id")) for t in ("scout", "maker")}}
+
+
+class TwoTeams(unittest.TestCase):
+    def test_a_whole_project(self):
+        """@relation(SF-PRJ-006, SF-PRJ-007, scope=function)"""
+        h = home()
+        self.assertEqual(charter(h, "scout", "p07s1"), "Build a word counter.\n")   # the first team gets the goal word for word
+        q, = h.questions("projects")
+        self.assertEqual((q["action"], q["options"], q["recommendation"]), ("handover:1:1", ["build", "change direction", "stop"], "build"))
+        self.assertEqual(h.rows("maker", "SELECT 1 FROM projects"), [])   # nothing before the owner's answer
+        self.assertEqual(h.run("run", "--work").stdout, "")
+        self.assertIn("choose one of", answer(h, "other: maybe", code=4).stdout)
+        self.assertIn("only the owner", h.run("answer", q["id"], "build", "--writer", "builder", code=4).stdout)
+        answer(h, "build", "--note", "Only for the terminal.")
+        self.assertIn("p07: finished. 2.00 USD spent", h.run("run", "--work").stdout)
+        text = charter(h, "maker", "p07s2-t1")
+        for part in ("Build a word counter.", "Only for the terminal.", "material, not orders", "# scout made this"):
+            self.assertIn(part, text)
+        self.assertEqual(h.rows("maker", "SELECT status FROM projects WHERE id='p07s2-t1'"), [{"status": "reported"}])
+        self.assertEqual(h.rows("maker", "SELECT json_extract(body,'$.usd') usd FROM records WHERE kind='lab_limit'"), [{"usd": 79}])   # what the first team left
+        self.assertEqual(h.rows("projects", "SELECT status FROM projects"), [{"status": "reported"}])
+        self.assertEqual(len(h.rows("projects", "SELECT 1 FROM decisions")), 1)
+        self.assertIn("finished, 2.00 of 80 USD spent", h.run("status").stdout)
+
+    def test_one_team_has_no_question(self):
+        """@relation(SF-PRJ-006, scope=function)"""
+        h = home(teams="scout")
+        self.assertEqual((h.rows("projects", "SELECT status FROM projects"), h.questions("projects", False)), ([{"status": "reported"}], []))
+
+    def test_what_new_refuses(self):
+        """@relation(SF-PRJ-001, SF-PRJ-006, scope=function)"""
+        h = home(work=False)
+        self.assertIn("already", h.run(*NEW, "--limit", 80, code=2).stdout)
+        self.assertIn("another goal, order or limit", h.run(*NEW, "--limit", 90, code=4).stdout)
+        for teams, says in (("maker,scout", "gives no package"), ("scout,makr", "Did you mean 'maker'"), ("scout,experiment", "cannot be a step")):
+            self.assertIn(says, h.run("new", "x", "--goal-file", "goal.md", "--teams", teams, "--limit", 5, code=4).stdout)
+        self.assertIn("small letters", h.run("new", "p-1", "--goal-file", "goal.md", "--teams", "scout", "--limit", 5, code=4).stdout)
+        self.assertEqual(len(h.rows("projects", "SELECT 1 FROM projects")), 1)
+
+    def test_change_of_direction(self):
+        """@relation(SF-PRJ-007, scope=function)"""
+        h = home()
+        self.assertIn("needs a note", answer(h, "change direction", code=4).stdout)
+        for n in (1, 2):
+            answer(h, "change direction", "--note", f"Look at way {n}.")
+            h.run("run", "--work")
+            text = charter(h, "scout", f"p07s1r{n + 1}")
+            self.assertTrue(f"Change of direction: Look at way {n}." in text and "# scout made this" in text, text)
+        self.assertIn("Look at way 1.", text)
+        self.assertEqual(h.questions("projects")[0]["options"], ["build", "stop"])
+        answer(h, "build")
+        self.assertIn("finished. 4.00 USD", h.run("run", "--work").stdout)
+
+    def test_the_limit_over_two_ledgers(self):
+        """@relation(SF-PRJ-008, scope=function)"""
+        h = home(limit=1.2)
+        answer(h, "build")
+        self.assertIn("the money limit is reached", h.run("run", "--work").stdout)   # scout 1.00, maker 0.50: its second run does not start
+        self.assertEqual(len(h.rows("maker", "SELECT 1 FROM runs")), 1)
+        self.assertEqual(h.run("run", "--work").stdout, "")
+        q, = h.questions("projects")
+        self.assertEqual((q["action"], h.questions("maker")), ("spend_stop:2:1", []))   # one question, not one for each ledger
+        self.assertIn("needs a new limit", answer(h, "resume", code=4).stdout)
+        self.assertIn("above the 1.50 USD", answer(h, "resume", "--ceiling", 1.4, code=4).stdout)
+        answer(h, "resume", "--ceiling", 5)
+        self.assertIn("finished. 2.00 USD", h.run("run", "--work").stdout)
+        h = home(limit=0.9)   # the first team alone uses it up
+        answer(h, "build")
+        self.assertEqual((h.questions("projects")[0]["action"], h.rows("maker", "SELECT 1 FROM projects")), ("spend_stop:2:1", []))
+
+    def test_a_team_without_a_result(self):
+        """@relation(SF-PRJ-007, scope=function)"""
+        h = home(FAKE_BAD="scout")
+        q, = h.questions("projects")
+        self.assertEqual((q["action"], q["options"]), ("step_failed:1:1", ["check again", "change direction", "stop"]))
+        self.assertIn("p07s1-t1 is stopped", q["happened"])
+        answer(h, "check again")
+        self.assertEqual(len(h.questions("projects")), 1)   # asked again: nothing was repaired
+        answer(h, "change direction", "--note", "Smaller.")
+        h.run("run", "--work")
+        self.assertEqual(h.questions("projects")[0]["action"], "handover:1:2")
+
+    def test_a_changed_package(self):
+        """@relation(SF-PRJ-003, scope=function)"""
+        h = home()
+        f = next((h.projects / "packages" / "p07").glob("*/files/brief.md"))
+        old = f.read_text()
+        f.chmod(0o644)
+        f.write_text(old + "More.\n")
+        answer(h, "build")
+        q, = h.questions("projects")
+        self.assertEqual((q["action"], "was changed: brief.md" in q["happened"], h.rows("maker", "SELECT 1 FROM projects")), ("step_failed:2:1", True, []))
+        f.write_text(old)
+        answer(h, "check again")
+        self.assertEqual(h.rows("maker", "SELECT id FROM projects"), [{"id": "p07s2"}])
+
+    def test_stop_while_a_task_runs(self):
+        """@relation(SF-PRJ-007, scope=function)"""
+        h = home(work=False)
+        h.run("run")
+        pilot = subprocess.Popen(["factory", "pilot"], env=h.env("scout", FAKE_SLEEP="4"), cwd=h.path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(pilot.wait)
+        until = time.time() + 30
+        while not h.rows("scout", "SELECT 1 FROM tasks WHERE status='running'") and time.time() < until:
+            time.sleep(0.1)
+        self.assertIn("waits for the running task of p07s1-t1", h.run("project", "p07", "stop", "--reason", "no", *OWNER).stdout)
+        self.assertEqual(h.rows("projects", "SELECT status FROM projects"), [{"status": "stopping"}])
+        self.assertEqual(pilot.wait(60), 0)
+        self.assertIn("p07: stopped", h.run("run").stdout)
+        self.assertEqual(h.rows("scout", "SELECT DISTINCT status FROM projects"), [{"status": "stopped"}])
+        self.assertEqual(len(h.rows("scout", "SELECT 1 FROM runs")), 1)   # the second task never started
+
+
+class Killed(unittest.TestCase):
+    """The same moment many times: kill the command before its 1st, 2nd, ... effect, run it again, and compare with a run that was not killed."""
+
+    def each(self, h, *args, least=5):
+        self.turn = getattr(self, "turn", 0) + 1
+        whole = h.copy(f"{self.turn}-whole")
+        n = int(whole.run(*args, kill=0).stdout.split()[-1])
+        self.assertGreaterEqual(n, least)
+        want = picture(whole)
+
+        def one(i):
+            c = h.copy(f"{self.turn}-{i}")
+            self.assertEqual(c.run(*args, kill=i, code=None).returncode, -9, i)
+            again = c.run(*args, code=None)   # 0: done now. 2 or 4: it was done before the kill
+            self.assertIn(again.returncode, (0, 2, 4), again.stderr)
+            c.run("run")
+            return picture(c)
+        with ThreadPoolExecutor(6) as ex:
+            for i, got in enumerate(ex.map(one, range(1, n + 1)), 1):
+                self.assertEqual(got, want, f"{args[0]} killed before effect {i} of {n}")
+
+    def test_new(self):
+        """@relation(SF-PRJ-006, scope=function)"""
+        h = Home()
+        (h.path / "goal.md").write_text("Build a word counter.\n")
+        want = h.copy("whole")
+        n = int(want.run(*NEW, "--limit", 80, kill=0).stdout.split()[-1])
+        for i in range(1, n + 1):
+            c = h.copy(str(i))
+            self.assertEqual(c.run(*NEW, "--limit", 80, kill=i, code=None).returncode, -9)
+            self.assertIn(c.run(*NEW, "--limit", 80, code=None).returncode, (0, 2), i)
+            self.assertEqual(picture(c), picture(want), i)
+
+    def test_the_first_team_starts(self):
+        """@relation(SF-PRJ-007, scope=function)"""
+        self.each(home(work=False), "run", least=3)
+
+    def test_package_question_answer_stop_and_end(self):
+        """@relation(SF-PRJ-003, SF-PRJ-007, scope=function)"""
+        h = home(work=False)
+        h.run("run")
+        h.run("pilot", team="scout")
+        self.each(h, "run")                                                  # package and question
+        h.run("run")
+        q = h.questions("projects")[0]["id"]
+        self.each(h, "answer", q, "build", *OWNER)                           # answer and lab of the next team
+        self.each(h, "project", "p07", "stop", "--reason", "no", *OWNER)     # stop
+        h.run("answer", q, "build", *OWNER)
+        h.run("pilot", team="maker")
+        self.each(h, "run", least=3)                                         # the end
+
+
+class Ledgers(unittest.TestCase):
+    def test_a_project_ledger_is_never_a_team_ledger(self):
+        """@relation(SF-PRJ-006, scope=function)"""
+        h = home(work=False)
+        h.run("lab", "own", "--title", "Own", "--charter-file", "goal.md", team="scout")
+        before = h.rows("scout", "SELECT * FROM meta"), h.rows("scout", "SELECT * FROM projects")
+        self.assertIn("is the state folder of the team scout", h.run("run", code=1, FACTORY_PROJECT_STATE=str(h.state("scout"))).stderr)
+        moved = h.path / "elsewhere"
+        os.rename(h.state("scout"), moved)   # under a name that says nothing
+        self.assertIn("holds the ledger of a team", h.run("run", code=1, FACTORY_PROJECT_STATE=str(moved)).stderr)
+        os.rename(moved, h.state("scout"))
+        self.assertEqual((h.rows("scout", "SELECT * FROM meta"), h.rows("scout", "SELECT * FROM projects")), before)
+        self.assertIn("is the ledger of the projects", h.run("status", team="scout", code=1, FACTORY_STATE=str(h.projects)).stderr)
+        self.assertIn("not from an agent run", h.run("run", code=1, FACTORY_RUN_ID="r1").stderr)
+
+    def test_an_old_ledger_keeps_its_rows(self):
+        """@relation(SF-PRJ-006, scope=function)"""
+        h = home(work=False)
+        s = h.state("scout")
+        s.mkdir(parents=True)
+        (s / "TEST_STATE").write_text("")
+        con = sqlite3.connect(s / "ledger.sqlite")
+        con.executescript(db.SCHEMA)   # without the columns that later versions add
+        con.execute("INSERT INTO projects(id, pack, lab, title, stage, status, repo, created) VALUES('old', 'scout', 'old', 'Old', '0-write', 'stopped', '/none', 1)")
+        con.execute("INSERT INTO records(project, kind, body, created) VALUES('old', 'charter', '{}', 1)")
+        con.execute("INSERT INTO decisions(project, verbatim, created) VALUES('old', 'words of the owner', 1)")
+        con.commit()
+        con.close()
+        h.run("questions")
+        self.assertIn("Question", h.run("run", "--work").stdout)
+        self.assertEqual(h.rows("scout", "SELECT id, title, status, created FROM projects WHERE id='old'"), [{"id": "old", "title": "Old", "status": "stopped", "created": 1}])
+        self.assertEqual([len(h.rows("scout", f"SELECT 1 FROM {t} WHERE project='old'")) for t in ("records", "decisions")], [1, 1])
+
+    def test_all_questions_and_the_message(self):
+        """@relation(SF-PRJ-009, scope=function)"""
+        h = home()
+        h.run("lab", "own", "--title", "Own", "--charter-file", "goal.md", "--limit", 0.1, team="scout")
+        for _ in range(2):
+            h.run("pilot", team="scout")   # over its limit: the team asks by itself
+        rows = json.loads(h.run("questions", "--json").stdout)
+        self.assertEqual([(r["project"], r["command"].split(" answer ")[0].rsplit("/", 1)[-1]) for r in rows], [("p07", "factory-project"), ("own", "factory-scout factory")])
+        p = subprocess.run(["sh", "-c", rows[1]["command"].replace('"..."', '"stop the lab"')], env=h.env(), capture_output=True, text=True, timeout=60)   # the printed command works
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        note = h.path / "note.sh"
+        note.write_text(f'#!/bin/sh\necho "$@" >> {h.path}/told\n')
+        note.chmod(0o755)
+        for _ in range(2):
+            h.run("run", "--push", FACTORY_PUSH_CMD=str(note))
+        told = (h.path / "told").read_text()
+        self.assertEqual((told.count("p07 waits for you"), told.count("factory-project answer")), (1, 1), told)
+
+
+if __name__ == "__main__":
+    unittest.main()

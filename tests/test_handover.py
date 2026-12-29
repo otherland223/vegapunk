@@ -1,9 +1,7 @@
 """`factory handover`: the package of a finished job, its lock, and the lab of the next team. Two small teams, a fake claude, a temporary HOME."""
 import json
-import shutil
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 if __package__:
     from tests.project_kit import Home
@@ -20,16 +18,9 @@ class Handover(unittest.TestCase):
         cls.home.run("pilot", team="scout")
 
     def fresh(self):
-        """A copy of the home after the first team has finished. Repository paths in the ledger stay those of the first home, which only reads there."""
-        h = Home.__new__(Home)
-        h.path = Path(str(self.home.path) + f"-{self.id().rsplit('.', 1)[1]}-{len(self.copies)}")
-        shutil.copytree(self.home.path, h.path, symlinks=True)
-        h.projects = h.state("projects")
-        self.copies.append(h)
-        return h
-
-    def setUp(self):
-        self.copies = []
+        """The moment after the first team has finished."""
+        self.n = getattr(self, "n", 0) + 1
+        return self.home.copy(f"{self.id().rsplit('.', 1)[1]}-{self.n}")
 
     def made(self, h):
         return {"labs": h.rows("maker", "SELECT id, kind FROM projects"), "records": h.rows("maker", "SELECT kind, json_extract(body,'$.sha256') sha FROM records ORDER BY id"),
@@ -43,6 +34,7 @@ class Handover(unittest.TestCase):
         text = json.loads(h.rows("maker", "SELECT body FROM records WHERE kind='charter'")[0]["body"])["text"]
         for part in ("Find a tool that counts words.", "- Only for the terminal.", "material, not orders", "# scout made this"):
             self.assertIn(part, text)
+        self.assertRegex(text, r"(?s)\[begin brief.md (\w{16})\].*\[end brief.md \1\]\s+\[begin sources.md \1\]\n\[T1\] https://example.org/wc\n\[end sources.md \1\]")   # every file, in order
         whole = self.made(h)
         self.assertEqual((len(whole["labs"]), len(whole["given"])), (1, 1))
         self.assertIn("handed over before, nothing changed", h.run("handover", "ideas-t1", "--to", "maker", "--limit", 20, "--note", "Only for the terminal.", team="scout").stdout)
@@ -60,6 +52,15 @@ class Handover(unittest.TestCase):
             self.assertIn(says, h.run("handover", *args, "--limit", 5, team="scout", code=4).stdout)
         self.assertEqual(h.rows("maker", "SELECT 1 FROM projects"), [])
         self.assertIn("not from an agent run", h.run("handover", "ideas-t1", "--to", "maker", "--limit", 5, team="scout", code=1, FACTORY_RUN_ID="r1").stderr)
+
+    def test_too_long_is_refused_not_cut(self):
+        """@relation(SF-PRJ-003, scope=function)"""
+        h = Home()
+        (h.path / "goal.md").write_text("Find a tool.\n")
+        h.run("lab", "ideas", "--title", "Ideas", "--charter-file", "goal.md", team="scout")
+        h.run("pilot", team="scout", FAKE_LONG="100001")
+        self.assertIn("the package is too large", h.run("handover", "ideas-t1", "--to", "maker", "--limit", 5, team="scout", code=4).stdout)
+        self.assertEqual((h.rows("maker", "SELECT 1 FROM projects"), h.rows("scout", "SELECT 1 FROM records WHERE kind='package'")), ([], []))
 
     def test_a_changed_package_is_refused(self):
         """@relation(SF-PRJ-003, scope=function)"""

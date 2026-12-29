@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .core import db, gates, runner, teams
+from .core import db, gates, missions, runner, teams
 from .packs.research import pack as research
 from .packs.software import pack as software
 
@@ -21,9 +21,9 @@ from .packs.software import pack as software
 # a team.toml is one (docs/TEAMS.md). The software factory runs with its own FACTORY_STATE, so the two ledgers never mix.
 # `factory teams` reads the folders and needs no team: it must also work while one is broken or has just got another name.
 _name = "research" if sys.argv[1:2] == ["teams"] else os.environ.get("FACTORY_PACK", "research")
-if _name not in teams.startable():
+if _name != missions.NAME and _name not in teams.startable():
     raise SystemExit(f"FACTORY_PACK must be one of {teams.startable()}. `factory teams check` says what is wrong with a team folder")
-PACK = importlib.import_module(f"{__package__}.packs.{_name}.pack")
+PACK = missions if _name == missions.NAME else importlib.import_module(f"{__package__}.packs.{_name}.pack")   # `factory-project` has no team: core/missions.py
 PACKS = {"research": research, "software": software, PACK.NAME: PACK}
 
 
@@ -116,7 +116,12 @@ def _main(argv=None):
     a = sub.add_parser("doc-url", help="add a document URL for a lab (the owner, or relayed on the owner's word; https)"); a.add_argument("lab"); a.add_argument("url"); a.add_argument("--licence", required=True, help="the licence or terms as you saw them"); a.add_argument("--note", default="")
     a.add_argument("--writer", default=""); a.add_argument("--source", default="", help="where the owner asked for it; needed when it is relayed")
     a = sub.add_parser("trace"); a.add_argument("project")
-    sub.add_parser("status")
+    a = sub.add_parser("status"); a.add_argument("id", nargs="?", help="factory-project: only this project")
+    a = sub.add_parser("new", help="factory-project: a project with one or more teams, in this order"); a.add_argument("id"); a.add_argument("--goal-file", required=True); a.add_argument("--teams", required=True, help="comma-separated, for example discovery,software")
+    a.add_argument("--limit", type=float, required=True, help="a soft money limit in USD for all teams together"); a.add_argument("--title", default=""); a.add_argument("--writer", default="")
+    a = sub.add_parser("run", help="factory-project: one step forward for every project"); a.add_argument("--work", action="store_true", help="also let the teams work, until every project waits or is done. This starts agents and costs money")
+    a.add_argument("--push", action="store_true", help="tell the owner about new questions")
+    a = sub.add_parser("questions", help="factory-project: the open questions of all projects and all teams"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("gate"); a.add_argument("project")
     a = sub.add_parser("advance"); a.add_argument("project")
     a = sub.add_parser("sign"); a.add_argument("project"); a.add_argument("stage"); a.add_argument("item"); a.add_argument("verdict", choices=["approve", "reject", "veto", "correct"]); a.add_argument("--note", default="")
@@ -165,6 +170,12 @@ def _main(argv=None):
         if why:
             out(args, {"status": "refused", "why": why})
         args.writer, args.source = "owner:web", "control-plane"   # attribution is forced, whatever the arguments say
+    if (PACK is missions and args.cmd not in missions.COMMANDS) or (PACK is not missions and args.cmd in ("new", "run", "questions")):
+        raise SystemExit(f"`{args.cmd}` is a command of " + ("a team: use `factory` or `factory-sw`" if PACK is missions else "`factory-project`"))
+    if PACK is missions:
+        missions.refuse_ledger(db.STATE)
+        if gates.in_agent():
+            raise SystemExit("factory-project refused: not from an agent run")
     if args.cmd == "teams":   # reads files, never the ledger
         return teams.main(args.action, args.folder, args.json)
     if args.cmd == "stop":   # the STOP file first: stopping must work while the ledger is busy
@@ -201,6 +212,10 @@ def _main(argv=None):
               else forecast_rules.report(answers, rest, args.apply))
         return
     con = db.connect()
+    if PACK is missions:
+        missions.mark(con)
+    elif missions.is_project_ledger(con):
+        raise SystemExit(f"{db.STATE} is the ledger of the projects, not of a team: use `factory-project`")
     try:
         try:
             rc = dispatch(con, args)
@@ -339,7 +354,31 @@ def cmd_gpu(con, args):
         raise SystemExit(f"gpu refused: {e}")
 
 
+def project_cmd(con, args):
+    """The commands of `factory-project` (core/missions.py). None: it is one of the shared ones."""
+    if args.cmd == "new":
+        goal = Path(args.goal_file).read_text()
+        res = missions.new(con, args.id, args.title or goal.strip().splitlines()[0].lstrip("# ")[:80] if goal.strip() else "", goal, [t.strip() for t in args.teams.split(",") if t.strip()], args.limit, writer_of(args))
+        out(args, res)
+    if args.cmd == "project":
+        if args.action != "stop":
+            out(args, {"status": "refused", "why": "a project of several teams can only be stopped. Pause a job with the command of its team"})
+        res = missions.stop(con, args.id, args.reason, writer_of(args))
+        if res["status"] == "applied" and not from_web():
+            missions.run(con)
+        out(args, res)
+    if args.cmd == "run":
+        missions.run(con, args.work, args.push)
+    elif args.cmd == "status":
+        missions.status(con, args.id)
+    else:
+        rows = missions.questions(con)
+        print(json.dumps(rows) if args.json else "\n".join(f"{r['project']}: {r['short']}\n  choices: {', '.join(r['options']) or 'your own words'}\n  {r['command']}" for r in rows) or "no open question")
+
+
 def dispatch(con, args):
+    if PACK is missions and args.cmd in ("new", "run", "status", "questions", "project"):
+        return project_cmd(con, args)
     if args.cmd in ("adopt", "env", "reproduce") and not hasattr(PACK, "ANALYSIS_LOCK"):
         raise SystemExit(f"`factory {args.cmd}` is a research-pack command (FACTORY_PACK={PACK.NAME})")
     if args.cmd == "amend":
@@ -450,6 +489,8 @@ def dispatch(con, args):
                                        args.writer, args.source, args.note, args.request, args.expect_body_sha, args.ceiling)
         except ValueError as e:   # a pack says no while it acts, for example a ceiling below the spend: nothing is written, and the owner hears why
             res = {"status": "refused", "why": str(e)}
+        if PACK is missions and res["status"] == "applied" and not from_web() and not args.json:
+            missions.run(con)   # the answer takes effect now. From the page, the timer does it
         out(args, res)
     elif args.cmd == "task":
         from .core import owner_actions

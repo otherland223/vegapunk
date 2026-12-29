@@ -1,0 +1,5 @@
+#!/bin/sh
+# Projects with several teams, one after the other: the factory core on the ledger of the projects (factory/core/missions.py).
+export FACTORY_PACK=mission
+export FACTORY_STATE="${FACTORY_PROJECT_STATE:-$HOME/.local/share/factory-projects}"
+exec "${FACTORY_PYTHON:-/usr/bin/python3}" -I -c "import sys; sys.path.insert(0, '$(dirname "$(dirname "$(readlink -f "$0")")")'); from factory.cli import main; raise SystemExit(main(sys.argv[1:]))" "$@"

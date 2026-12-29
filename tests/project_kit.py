@@ -2,7 +2,7 @@
 
 Home() is a temporary HOME with its own copy of the factory, both teams in factory/packs, and a fake `claude`. Each team has one step
 with a writer and a critic. The fake writes what it was ordered into its file, so a test can see what reached the agent.
-FAKE_USD is the cost of one run. FAKE_BAD=<team> makes that team's critic refuse, and then the job stops.
+FAKE_USD is the cost of one run, FAKE_SLEEP its seconds, FAKE_LONG makes the list of sources long. FAKE_BAD=<team> makes that team's critic refuse, and then the job stops.
 """
 import json
 import os
@@ -34,14 +34,14 @@ label = "Write"
 work = ["write", "review"]
 takes = ["card"]
 makes = ["{record}"]
-files = ["{file}"]
+files = ["{file}"{more}]
 verdict = "ACCEPT"
 
 [roles.write]
 as = "writer"
 prompt = "prompts/write.md"
 tools = ["Write"]
-writes = ["{file}"]
+writes = ["{file}"{more}]
 records = ["{record}"]
 
 [roles.review]
@@ -61,7 +61,7 @@ FIRST_STAGE = "0-write"
 STAGE_LABELS = ["Write"]
 STAGES = {{"0-write": {{"next": "reported", "needs": [RECORD, "verdict:ACCEPT"]}}}}
 OUT = {{"type": "object", "properties": {{"handoff": {{"type": "string"}}}}, "required": ["handoff"]}}
-TASK_TYPES = {{"write": {{"role": "writer", "tools": ["Write"], "scope": [FILE], "max_turns": 9, "max_budget_usd": 3, "schema": OUT}},
+TASK_TYPES = {{"write": {{"role": "writer", "tools": ["Write"], "scope": [FILE{more}], "max_turns": 9, "max_budget_usd": 3, "schema": OUT}},
               "review": {{"role": "critic", "tools": ["Read"], "scope": [], "max_turns": 9, "max_budget_usd": 3,
                          "schema": {{"type": "object", "properties": {{"handoff": {{"type": "string"}}, "verdict": {{"type": "string"}}}}, "required": ["handoff", "verdict"]}}}}}}
 
@@ -106,7 +106,7 @@ def ingest(con, proj, task, run_id, out):
 '''
 FAKE = '''#!/usr/bin/python3
 """factory-fake-claude: the agents of the test teams. It asks the real guard before it writes, like Claude Code."""
-import json, os, shlex, subprocess, sys
+import json, os, shlex, subprocess, sys, time
 from pathlib import Path
 if "--version" in sys.argv:
     print("VERSION (Claude Code)"); sys.exit(0)
@@ -116,7 +116,10 @@ task = dict(kv.split("=", 1) for kv in os.environ["OTEL_RESOURCE_ATTRIBUTES"].sp
 hooks = json.loads(Path(sys.argv[sys.argv.index("--settings") + 1]).read_text())["hooks"]["PreToolUse"]
 call = json.dumps({"tool_name": "Write" if task == "write" else "Read", "tool_input": {"file_path": str(Path.cwd() / ctx["file"]), "content": "x"}})
 assert all(subprocess.run(shlex.split(h["command"]), input=call, text=True).returncode != 2 for m in hooks for h in m["hooks"])
+time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
 if task == "write":
+    if ctx["team"] == "scout":
+        Path("sources.md").write_text("[T1] https://example.org/wc\\n" + "x" * int(os.environ.get("FAKE_LONG", "0")))
     Path(ctx["file"]).write_text(f"# {ctx['team']} made this\\n\\nOrdered:\\n{ctx['order']}\\n")
     out = {"handoff": "written", "recommendation": "build"}
 else:
@@ -126,8 +129,8 @@ print(json.dumps({"type": "assistant", "message": {"id": "m", "usage": usage}}))
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1, "total_cost_usd": float(os.environ.get("FAKE_USD", "0.5")), "usage": usage,
                   "modelUsage": {}, "session_id": "fake", "permission_denials": [], "structured_output": out}))
 '''
-TEAMS = {"scout": dict(package='gives = "product_brief"\nrecord = "brief"\nfiles = ["brief.md"]', record="brief", file="brief.md"),
-         "maker": dict(package='takes = ["product_brief"]', record="product", file="product.md")}
+TEAMS = {"scout": dict(package='gives = "product_brief"\nrecord = "brief"\nfiles = ["brief.md", "sources.md"]', record="brief", file="brief.md", more=', "sources.md"'),
+         "maker": dict(package='takes = ["product_brief"]', record="product", file="product.md", more="")}
 
 
 class Home:
@@ -153,6 +156,14 @@ class Home:
         (self.path / "fake" / "claude").write_text(FAKE.replace("VERSION", version))
         (self.path / "fake" / "claude").chmod(0o755)
         self.projects = self.state("projects")
+
+    def copy(self, name):
+        """The same moment again, for one more try. Folders in the ledgers stay those of the first home, so no old job may work on in a copy."""
+        h = Home.__new__(Home)
+        h.path = Path(f"{self.path}-{name}")
+        shutil.copytree(self.path, h.path, symlinks=True)
+        h.projects = h.state("projects")
+        return h
 
     def state(self, team):
         return self.path / ".local/share" / f"factory-{team}"
