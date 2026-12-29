@@ -1,0 +1,10 @@
+# Ubuntu 23.10 and later let a program make a user namespace only when an AppArmor profile allows it.
+# This one allows it for bubblewrap, the sandbox of the factory, and for nothing else. docs/ubuntu/bubblewrap.sh installs it.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/{local/,}bin/bwrap flags=(unconfined) {
+  userns,
+
+  include if exists <local/bwrap>
+}

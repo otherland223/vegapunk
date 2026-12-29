@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64">
+<title>Vegapunk</title>
+<rect width="512" height="512" rx="112" fill="#0d1b4a"/>
+<path d="M216 72 C300 72 352 222 352 300 C352 380 292 436 216 436 C140 436 80 380 80 300 C80 222 132 72 216 72 Z" fill="#f4f7fb"/>
+<g stroke="#0d1b4a" stroke-width="16">
+  <rect x="246" y="122" width="210" height="84" rx="42" fill="#14d07a"/>
+  <rect x="246" y="214" width="210" height="84" rx="42" fill="#5b8cff"/>
+  <rect x="246" y="306" width="210" height="84" rx="42" fill="#ffb02e"/>
+</g>
+</svg>

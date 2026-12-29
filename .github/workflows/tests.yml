@@ -1,0 +1,49 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:      # a release runs them too
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}      # a run on main is never stopped by the next push
+jobs:
+  checks:
+    name: Quick checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+      - run: tests/check.sh
+  tests:
+    name: Full tests, ${{ matrix.part }} of 8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+      - run: .github/setup.sh
+      - run: python3 tests/parts.py ${{ matrix.part }}/8 -j 3      # skipped tests are named at the end and on the page of the run
+  page:
+    name: Control plane
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+      - run: .github/setup.sh
+      - run: node --test cp/test/*.test.ts

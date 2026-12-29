@@ -1,0 +1,4 @@
+name = "Cabinets"
+what = "Each lab is a cabinet, each stage a drawer from the bottom to the top, finished studies lie on the open shelf, and a red cable runs from every study that waits to a sheet on your desk."
+shows = "Which drawer each study is in, how often it was sent back there, what waits for you and how long, what runs, which labs rest, and the answers of finished studies."
+lacks = "The cost of a study, its past rounds at other stages, and which study took the place of an old one."

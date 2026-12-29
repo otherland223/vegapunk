@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 36 980 284" width="980" height="284" role="img" aria-labelledby="title desc">
+<!-- figure-style:start v1 (managed: edit ~/.claude/skills/figure-style/style-block.svg, then run apply_style.py) -->
+<style>
+  /* Roles: blue = AI agents, amber = humans, green = automatic or passed, neutral = code and infrastructure, grey dashed = planned or optional */
+  .bg { fill: #ffffff; }
+  .grp { fill: #f4f6fb; stroke: #c9d1e3; stroke-width: 1.5; }
+  .box { fill: #ffffff; stroke: #c9d1e3; stroke-width: 1.5; }
+  .gate { fill: #ffffff; stroke: #0d1b4a; stroke-width: 1.5; }
+  .store { fill: #ffffff; stroke: #0d1b4a; stroke-width: 1.5; }
+  .agent { fill: #e6edff; stroke: #2f62e8; stroke-width: 1.5; }
+  .agent-in { fill: #ffffff; stroke: #2f62e8; stroke-width: 1.2; }
+  .human { fill: #fff1d9; stroke: #b86a00; stroke-width: 1.5; }
+  .ok { fill: #dcf7ea; stroke: #0b8f55; stroke-width: 1.5; }
+  .plan { fill: none; stroke: #8a93ab; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #0d1b4a; }
+  .t { font-size: 13px; }
+  .b { font-size: 14px; font-weight: 600; }
+  .h1 { font-size: 16px; font-weight: 700; }
+  .s { font-size: 11.5px; fill: #566180; }
+  .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; fill: #566180; }
+  .c-agent { fill: #2f62e8; } .c-human { fill: #b86a00; } .c-ok { fill: #0b8f55; } .c-plan { fill: #8a93ab; }
+  .a { stroke: #0d1b4a; stroke-width: 1.5; fill: none; }
+  .a-agent { stroke: #2f62e8; stroke-width: 1.8; fill: none; }
+  .a-human { stroke: #b86a00; stroke-width: 1.8; fill: none; }
+  .a-ok { stroke: #0b8f55; stroke-width: 1.8; fill: none; }
+  .a-plan { stroke: #8a93ab; stroke-width: 1.5; fill: none; }
+  .dash { stroke-dasharray: 5 4; }
+  .hd { fill: #0d1b4a; } .hd-agent { fill: #2f62e8; } .hd-human { fill: #b86a00; } .hd-ok { fill: #0b8f55; } .hd-plan { fill: #8a93ab; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0d1117; }
+    .grp { fill: #151b2e; stroke: #30363d; }
+    .box, .gate, .store, .agent-in { fill: #0d1117; }
+    .box { stroke: #30363d; }
+    .gate, .store { stroke: #e6edf3; }
+    .agent { fill: #172554; stroke: #82a6ff; } .agent-in { stroke: #82a6ff; }
+    .human { fill: #3a2a0c; stroke: #ffbf55; }
+    .ok { fill: #0f3a2a; stroke: #3ee39a; }
+    .plan { stroke: #7480a3; }
+    text { fill: #e6edf3; }
+    .s, .m { fill: #9ba7c0; }
+    .c-agent { fill: #82a6ff; } .c-human { fill: #ffbf55; } .c-ok { fill: #3ee39a; } .c-plan { fill: #7480a3; }
+    .a { stroke: #e6edf3; } .a-agent { stroke: #82a6ff; } .a-human { stroke: #ffbf55; } .a-ok { stroke: #3ee39a; } .a-plan { stroke: #7480a3; }
+    .hd { fill: #e6edf3; } .hd-agent { fill: #82a6ff; } .hd-human { fill: #ffbf55; } .hd-ok { fill: #3ee39a; } .hd-plan { fill: #7480a3; }
+  }
+</style>
+<defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd"/></marker>
+  <marker id="ah-agent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-agent"/></marker>
+  <marker id="ah-human" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-human"/></marker>
+  <marker id="ah-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-ok"/></marker>
+  <marker id="ah-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-plan"/></marker>
+</defs>
+<!-- figure-style:end -->
+
+<title id="title">How it works</title>
+<desc id="desc">A lab writes cards. A review, by one critic or by two reviewers and an adjudicator, accepts some. Each accepted card becomes a project with its own git repo. Its stages write to the ledger. An open question becomes a HIP. In software labs a judge panel answers it at or below the judge level. The owner answers the rest. The answer goes back to the stages.</desc>
+<rect class="bg" x="0" y="36" width="980" height="284" rx="12"/>
+
+<rect class="box" x="20" y="58" width="140" height="74" rx="12"/>
+<text class="b" x="36" y="88">Lab</text>
+<text class="s" x="36" y="107">charter and</text>
+<text class="s" x="36" y="122">judge level</text>
+<line class="a" x1="160" y1="95" x2="198" y2="95" marker-end="url(#ah)"/>
+<text class="s" x="179" y="86" text-anchor="middle">cards</text>
+
+<rect class="agent" x="200" y="58" width="176" height="74" rx="12"/>
+<text class="b c-agent" x="216" y="88">Review</text>
+<text class="s" x="216" y="107">critic, or two reviewers</text>
+<text class="s" x="216" y="122">and an adjudicator</text>
+<line class="a" x1="376" y1="95" x2="438" y2="95" marker-end="url(#ah)"/>
+<text class="s" x="407" y="86" text-anchor="middle">accepted</text>
+
+<rect class="box" x="440" y="58" width="130" height="74" rx="12"/>
+<text class="b" x="456" y="88">Project</text>
+<text class="s" x="456" y="107">own git repo</text>
+<line class="a" x1="570" y1="95" x2="598" y2="95" marker-end="url(#ah)"/>
+
+<rect class="agent" x="600" y="58" width="140" height="74" rx="12"/>
+<text class="b c-agent" x="616" y="88">Stages</text>
+<text class="s" x="616" y="107">one task per</text>
+<text class="s" x="616" y="122">agent run</text>
+<line class="a" x1="740" y1="95" x2="778" y2="95" marker-end="url(#ah)"/>
+<text class="s" x="759" y="86" text-anchor="middle">writes</text>
+
+<ellipse class="store" cx="860" cy="66" rx="78" ry="12"/>
+<path class="store" d="M782,66 V122 A78,12 0 0 0 938,122 V66"/>
+<text class="b" x="860" y="102" text-anchor="middle">Ledger</text>
+<text class="m" x="860" y="119" text-anchor="middle">SQLite</text>
+
+<line class="a dash" x1="670" y1="132" x2="670" y2="178" marker-end="url(#ah)"/>
+<text class="s" x="677" y="150">open</text>
+<text class="s" x="677" y="164">question</text>
+
+<polygon class="gate" points="670,180 717,215 670,250 623,215"/>
+<text class="b" x="670" y="220" text-anchor="middle">HIP</text>
+
+<path class="a-agent" d="M623,215 H562 V265 H532" marker-end="url(#ah-agent)"/>
+<text class="s c-agent" x="552" y="205" text-anchor="end">importance ≤ judge level</text>
+<rect class="agent" x="330" y="235" width="200" height="62" rx="12"/>
+<text class="b c-agent" x="346" y="262">Judge panel</text>
+<text class="s" x="346" y="281">software labs only so far</text>
+
+<path class="a-human" d="M717,215 H770 V265 H798" marker-end="url(#ah-human)"/>
+<text class="s c-human" x="778" y="205">all other questions</text>
+<rect class="human" x="800" y="235" width="160" height="62" rx="12"/>
+<text class="b c-human" x="816" y="262">Owner</text>
+<text class="s" x="816" y="281">answers or overrules</text>
+
+<path class="a-agent" d="M350,235 V174 H614 V134" marker-end="url(#ah-agent)"/>
+<text class="s c-agent" x="360" y="168">answer</text>
+<path class="a-human" d="M940,235 V174 H728 V134" marker-end="url(#ah-human)"/>
+<text class="s c-human" x="930" y="168" text-anchor="end">answer</text>
+</svg>

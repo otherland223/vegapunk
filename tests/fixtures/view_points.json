@@ -1,0 +1,21 @@
+{
+  "contract": 1,
+  "points": [
+    {
+      "id": "p962791613d6d",
+      "record": 2,
+      "project": "fx-lab",
+      "title": "Fixture lab",
+      "kind": "decision",
+      "short": "q",
+      "question": "q?",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "default": "no",
+      "body_sha": "7bb95feaf04166d5ba142da1b34a8b30d8cbb8dd5941dd7a7402c7b6fde4eb6c",
+      "sign_command": null
+    }
+  ]
+}

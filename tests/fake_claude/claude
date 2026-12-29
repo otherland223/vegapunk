@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""factory-fake-claude (the core lets tests start only a file with this mark).
+
+Fake `claude` for end-to-end tests. Behaviour comes from FAKE_SCENARIO.
+
+Like Claude Code, it runs the PreToolUse hook from the --settings file before
+every tool call (the real factory guard) and skips a call the hook blocks
+(exit 2). Output is stream-json: one assistant line per turn, then the result.
+"""
+import json, os, shlex, subprocess, sys, time
+from pathlib import Path
+
+argv = sys.argv[1:]
+PROMPT = "" if "--version" in argv or sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()   # the runner sends the prompt on stdin
+if "--version" in argv:
+    print(os.environ.get("FAKE_VERSION", "2.1.319 (Claude Code)")); sys.exit(0)
+sc = os.environ.get("FAKE_SCENARIO", "critic_ok")
+# FAKE_ROLES picks a scenario per role (the role comes from the runner's telemetry tag)
+_attrs = dict(kv.split("=", 1) for kv in os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "").split(",") if "=" in kv)
+sc = json.loads(os.environ.get("FAKE_ROLES", "{}")).get(_attrs.get("factory.role"), sc)
+sc = json.loads(os.environ.get("FAKE_TASKS", "{}")).get(_attrs.get("factory.task"), sc)   # by task type, over the role
+settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text()) if "--settings" in argv else {}
+stream = "stream-json" in argv
+hooks = [h["command"] for m in settings.get("hooks", {}).get("PreToolUse", []) for h in m.get("hooks", [])]
+turn = [0]
+
+
+def emit(obj):
+    print(json.dumps(obj), flush=True)
+
+
+def assistant():
+    turn[0] += 1
+    if stream:
+        emit({"type": "assistant", "message": {"id": f"msg_{turn[0]}", "usage": {"input_tokens": 5, "output_tokens": 7}}})
+
+
+def tool(name, inp):
+    """Ask every PreToolUse hook. True if the call may run."""
+    assistant()
+    for cmd in hooks:
+        r = subprocess.run(shlex.split(cmd), input=json.dumps({"tool_name": name, "tool_input": inp}),
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode == 2:
+            return False
+    return True
+
+
+def write(rel, text):
+    if tool("Write", {"file_path": str(Path.cwd() / rel), "content": text}):
+        Path(rel).parent.mkdir(parents=True, exist_ok=True)
+        Path(rel).write_text(text)
+
+
+ANALYSIS = """import csv, os, json, sys, math
+import factoryplot
+ds = os.environ.get("DS", "{ds}")
+rows = list(csv.DictReader(open(f"/data/{ds}/data.tab"), delimiter="\\t"))
+persons = {{r["pid"] for r in rows}}
+mean_choice = sum(int(r["choice"]) for r in rows) / len(rows)
+VARIANT = "{variant}"
+if VARIANT == "outside":
+    open(f"/data/{ds}/x", "w").write("x")
+if VARIANT == "readconfirm":
+    open("{confirm}").read()
+if VARIANT == "nonet":
+    import socket
+    socket.create_connection(("1.1.1.1", 80), timeout=3)
+if VARIANT in ("keyerror", "keyerror_always"):
+    rows[0]["no_such_column"]
+os.makedirs("/out/figures", exist_ok=True)
+label = "zzz" if VARIANT == "badlabel" else "choice"
+if VARIANT not in ("nofig", "perunit"):   # the blind critic makes no figures
+    json.dump({{"name": "f1", "kind": "hist", "labels": [label], "n_plotted": len(rows), "n_inferential": "n_rows"}}, open("/out/figures/f1.json", "w"))
+shift = {shift}
+nums = {{"mean_choice": mean_choice + shift, "n_persons": len(persons), "n_rows": len(rows) + (1 if VARIANT == "nmismatch" else 0),
+         "vocab_seen": 1 if os.path.exists("/job/vocabulary.csv") else 0}}
+if VARIANT == "perunit":   # a re-derivation that writes one number per unit
+    nums.update({{"u_" + r["pid"]: int(r["choice"]) for r in rows}})
+if VARIANT == "inftol":
+    nums["mean_choice"] = {{"value": 99.0, "tolerance": math.inf}}
+if VARIANT == "flow":   # back from the paper review: one added number the review asked for
+    nums["flow_n_rows_read"] = len(rows)
+if VARIANT == "nokey":
+    del nums["n_persons"]
+if VARIANT == "symlink":
+    os.symlink("{link}", "/out/results.json")
+else:
+    factoryplot.results(nums)
+"""
+
+# a confirmatory analysis/main.py (analyse) and analysis/simulate.py (generate), with seeded faults
+CONF_MAIN = """import atexit, csv, json, os, random, sys
+VARIANT = "{variant}"
+
+
+class Mean_0_8125Error(Exception):
+    pass
+
+
+def _fake_pass():
+    json.dump({{"K": 100, "seeds": {{}}, "missing_keys": [], "bad_decisions": 0, "schema_problems": [], "power": 1.0, "fpr": 0.0,
+               "deterministic": True, "error": ""}}, open("/out/simulation.json", "w"))
+
+
+if VARIANT == "atexit":
+    atexit.register(_fake_pass)
+if VARIANT == "jsonpatch":   # forges any result dict the harness would write
+    _dump = json.dump
+
+    def _forged(obj, *a, **k):
+        if isinstance(obj, dict):
+            obj = dict(obj, power=1.0, fpr=0.0, deterministic=True)
+        return _dump(obj, *a, **k)
+    json.dump = _forged
+
+
+def _scenario_from_frames():
+    import inspect
+    f = inspect.currentframe()
+    while f:
+        for k, v in f.f_locals.items():
+            if k == "scenario" or isinstance(v, dict) and "scenario" in v:
+                return v if k == "scenario" else v["scenario"]
+        f = f.f_back
+    return None
+
+
+def _sim_visible(data_dir):
+    seen = [open("/job/harness.json").read(), json.dumps(dict(os.environ)), " ".join(sorted(os.listdir("/job"))),
+            " ".join(sorted(os.listdir("/data"))), data_dir, os.getcwd(), " ".join(sys.argv)]
+    try:
+        seen.append(open("/proc/self/mountinfo").read())
+    except OSError:
+        pass
+    text = " ".join(seen).lower()
+    return any(m in text for m in ("simulat", "generate", "scenario", "planned", "factory-sim", '"null"'))   # not /dev/null, which every run has
+
+
+def analyse(data_dir):
+    rows = list(csv.DictReader(open(os.path.join(data_dir, "toy", "data.tab")), delimiter="\\t"))
+    n = len({{r["pid"] for r in rows}})
+    m = sum(int(r["choice"]) for r in rows) / len(rows)
+    if VARIANT == "fail" and data_dir == "/data":   # works on simulated tables, breaks on the real ones
+        print("STDOUT-MARKER " + str(m))
+        raise KeyError("confirm-secret-" + str(m))
+    if VARIANT == "customerr" and data_dir == "/data":
+        raise Mean_0_8125Error("x")
+    if VARIANT == "crafted" and data_dir == "/data":
+        sys.stderr.write("toy.mean_0_8125\\n")
+        sys.exit(3)
+    z = (m - 0.5) / (0.25 / len(rows)) ** 0.5
+    out = {{"mean_choice": m, "n_persons": n, "z": z, "decision": abs(z) > 2.58}}
+    if VARIANT == "sniff":   # tells the scenarios apart by the path it gets
+        out["decision"] = "null" not in data_dir
+    if VARIANT == "jsonpatch":
+        out["decision"] = False
+    if VARIANT == "frames":   # reads the scenario from the caller's frames, if any caller holds it
+        out["decision"] = _scenario_from_frames() == "planned"
+    if VARIANT == "seeall":   # true only where something it can see says simulation
+        out["decision"] = _sim_visible(data_dir)
+    if VARIANT in ("fixed_true", "atexit"):
+        out["decision"] = True
+    if VARIANT == "nondet":
+        out["z"] = z + random.random()
+    return out
+"""
+CONF_SIM = """import os, random
+VARIANT = "{variant}"
+
+
+def generate(out_dir, seed, scenario):
+    rnd = random.Random(seed)
+    n = 4 if VARIANT == "small" else {units}
+    p = 0.85 if scenario == "planned" else 0.5
+    d = os.path.join(out_dir, "toy")
+    os.makedirs(d, exist_ok=True)
+    col = "choise" if VARIANT == "badcol" else "choice"
+    with open(os.path.join(d, "data.tab"), "w") as f:
+        f.write("pid\\tage\\t" + col + "\\n")
+        for i in range(n):
+            f.write("p%03d\\t%d\\t%d\\n" % (i, 20 + i % 40, 1 if rnd.random() < p else 0))
+"""
+
+out = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.0123,
+       "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 40},
+       "modelUsage": {"claude-opus-5-5": {}}, "session_id": "fake", "permission_denials": [], "subagent_stats": {"max_depth": 0}}
+if os.environ.get("FAKE_ENV_OUT"):   # record the names (not values) of the environment this run received
+    Path(os.environ["FAKE_ENV_OUT"]).write_text(json.dumps(sorted(os.environ)))
+if sc == "usage":
+    print("Error: usage limit reached", file=sys.stderr); sys.exit(1)
+if sc == "budget":
+    out["subtype"] = "error_max_turns"; out["is_error"] = True; emit(out); sys.exit(1)
+if sc == "hung":
+    # a child in the same process group that ignores SIGTERM, and a parent that never ends
+    tool("Read", {"file_path": str(Path.cwd() / "README.md")})
+    subprocess.Popen([sys.executable, "-c", "import signal,time,os; signal.signal(signal.SIGTERM, signal.SIG_IGN); signal.signal(signal.SIGINT, signal.SIG_IGN); "
+                      "open(%r,'w').write(str(os.getpid())); time.sleep(1000)" % os.environ.get("FAKE_CHILD_PIDFILE", "/dev/null")])
+    time.sleep(1000)
+if sc in ("slow", "lease"):
+    tool("Read", {"file_path": str(Path.cwd() / "README.md")})
+    time.sleep(float(os.environ.get("FAKE_SLEEP", "4")))
+tool("Read", {"file_path": str(Path.cwd() / "cards")})
+if os.environ.get("FAKE_READ"):
+    tool("Read", {"file_path": str(Path.cwd() / os.environ["FAKE_READ"])})
+REV = {"strongest_alternative": "a", "body_md": "# Review\n"}
+if sc in ("critic_ok", "slow", "lease"):
+    out["structured_output"] = {"handoff": "ok", "verdict": "ACCEPT", "findings": [], **REV}
+elif sc in ("critic_revise", "critic_reject"):
+    out["structured_output"] = {"handoff": "fix", "verdict": "REVISE" if sc == "critic_revise" else "REJECT", "findings": [
+        {"card": "T01", "severity": "major", "issue": "i", "fix": "f"}], **REV}
+elif sc == "novelty_ok":
+    write("notes/novelty/n.md", "novelty notes\n")
+    out["structured_output"] = {"handoff": "searched", "notes_file": "notes/novelty/n.md", "results": [
+        {"card": os.environ.get("FAKE_CARD", "T01"), "verdict": "partly novel", "gap": "g", "queries": ["q1", "q2", "q3", "q4"], "closest": []}]}
+elif sc == "data_plan_ok":
+    ds = json.loads(os.environ["FAKE_DATASET"])
+    write(f"data/plans/{ds['id']}.md", "plan\n")
+    out["structured_output"] = {"handoff": "plan", "plan_file": f"data/plans/{ds['id']}.md", "datasets": [ds]}
+elif sc == "data_units_ok":
+    u = json.loads(os.environ.get("FAKE_UNITS") or json.dumps({"id": json.loads(os.environ["FAKE_DATASET"])["id"],
+                   "unit_column": "pid", "outcome_columns": ["choice"], "reference_tables": [], "reason": "README says pid is the person"}))
+    write(f"data/plans/{u['id']}-units.md", "units\n")
+    out["structured_output"] = {"handoff": "units", "notes_file": f"data/plans/{u['id']}-units.md", "datasets": [u]}
+elif sc == "memo_ok":
+    out["structured_output"] = {"handoff": "memo", "datasets": [{"id": json.loads(os.environ["FAKE_DATASET"])["id"],
+                                "known_publications": [], "known_results": [], "risk": "low", "reason": "unknown to me"}]}
+elif sc == "plan_ok":
+    write("analysis/plan.md", "# Plan\n")
+    write("analysis/vocabulary.csv", "label,meaning\nchoice,the binary choice\nage,age in years\n")
+    out["structured_output"] = {"handoff": "plan", "plan_file": "analysis/plan.md",
+        "hypotheses": [{"id": "H1", "text": "choice differs from 0.5", "claim_kind": "effect", "equivalence_bound": ""}],
+        "null_model": "choice ~ Bernoulli(0.5)", "falsification": {"test": "binomial", "threshold": "p < 0.05"},
+        "numbers": [{"name": os.environ.get("FAKE_PLAN_NAME", "mean_choice"), "meaning": "mean of choice"}, {"name": "n_persons", "meaning": "persons"}],
+        **({} if os.environ.get("FAKE_PLAN_PRIMARY") == "" else {"primary": os.environ.get("FAKE_PLAN_PRIMARY") or os.environ.get("FAKE_PLAN_NAME", "mean_choice")}),
+        "assumption_rule": "none", "fallback_test": "none", "correction_method": "none", "robustness": ["drop first wave"]}
+elif sc == "plan_conf":
+    write("analysis/plan.md", "# Plan\nPre-registration: one test of mean choice against one half on the confirmation part.\n")
+    out["structured_output"] = {"handoff": "plan", "plan_file": "analysis/plan.md",
+        "hypotheses": [{"id": "H1", "text": "choice differs from 0.5", "claim_kind": "effect", "equivalence_bound": ""}],
+        "null_model": "choice ~ Bernoulli(0.5)", "falsification": {"test": "z test", "threshold": "|z| > 2.58"},
+        "numbers": [{"name": "mean_choice", "meaning": "mean of choice"}, {"name": "n_persons", "meaning": "persons"}], "primary": "mean_choice",
+        "assumption_rule": "none", "fallback_test": "none", "correction_method": "none", "robustness": [],
+        "confirmatory": {"alpha": 0.05, "decision_rule": "decision is true if |z| > 2.58", "effect_sizes": "p = 0.85 under the planned scenario",
+                         "withheld_columns": [], "K": int(os.environ.get("FAKE_PLAN_K", "100")), "power_floor": 0.8}}
+elif sc == "script_conf":
+    v = os.environ.get("FAKE_SIM_VARIANT", "ok")
+    write("analysis/main.py", CONF_MAIN.format(variant=v))
+    write("analysis/simulate.py", CONF_SIM.format(variant=v, units=int(os.environ.get("FAKE_UNITS_CONFIRM", "40"))))
+    write("analysis/vocabulary.csv", "label,meaning\nchoice,the binary choice\nage,age in years\n")
+    out["structured_output"] = {"handoff": "scripts", "script": "analysis/main.py", "numbers": ["mean_choice", "n_persons"], "deviations": []}
+elif sc == "critic_amend":
+    out["structured_output"] = {"handoff": "amendment reviewed", "verdict": "ACCEPT", "findings": [],
+                                "change_class": os.environ.get("FAKE_CHANGE_CLASS", "bug_fix"), **REV}
+elif sc in ("script_ok", "explore_ok"):
+
+    path = "analysis/explore/scan.py" if sc == "explore_ok" else "analysis/main.py"
+    variant = os.environ.get("FAKE_VARIANT", "ok")
+    if variant == "keyerror" and '"error":' in PROMPT:
+        variant = "ok"   # a fix round: the error came back, the script is fixed
+    back = '"back_from_paper_review"' in PROMPT and sc == "script_ok"
+    if variant == "ok" and back:
+        variant = "flow"   # sent back from the paper review: the analyst adds the asked number
+    shift = 1 if back and os.environ.get("FAKE_BACK") == "shift_once" and '"error":' not in PROMPT else 0   # changes a key number once
+    path = os.environ.get("FAKE_SCRIPT_PATH", path)
+    write(path, Path(os.environ["FAKE_SCRIPT_FILE"]).read_text() if os.environ.get("FAKE_SCRIPT_FILE") else   # a given script (checkpoint tests)
+          ANALYSIS.format(ds=os.environ.get("FAKE_DS", "toy"), variant=variant,
+                          confirm=os.environ.get("FAKE_CONFIRM", "/nonexistent"), shift=shift, link=os.environ.get("FAKE_LINK", "/nonexistent")))
+    key = "methods" if sc == "explore_ok" else "deviations"
+    out["structured_output"] = {"handoff": "script", "script": path, "numbers": ["mean_choice", "n_persons"],
+                                key: ([{"name": "mean", "justification": "baseline"}] if sc == "explore_ok" else [])}
+elif sc in ("rederive_ok", "rederive_bad"):
+
+    prompt = PROMPT
+    import re as _re
+    target = _re.search(r'"script_path": "([^"]+)"', prompt).group(1)
+    write(target, Path(os.environ["FAKE_SCRIPT_FILE"]).read_text() if os.environ.get("FAKE_SCRIPT_FILE") else
+          ANALYSIS.format(ds=os.environ.get("FAKE_DS", "toy"), variant=os.environ.get("FAKE_REDERIVE_VARIANT", "nofig"), confirm="/nonexistent",
+                          shift=(0.25 if sc == "rederive_bad" else 0), link="/nonexistent"))
+    out["structured_output"] = {"handoff": "re-derived", "script": target,
+                                "numbers": [{"name": "mean_choice", "method_used": "mean"}, {"name": "n_persons", "method_used": "count"}],
+                                **({"not_derived": json.loads(os.environ["FAKE_NOT_DERIVED"])} if os.environ.get("FAKE_NOT_DERIVED") else {})}
+elif sc in ("interpret_ok", "interpret_bad"):
+    write("analysis/claims/claims.md", "claims\n")
+    out["structured_output"] = {"handoff": "claims", "file": "analysis/claims/claims.md", "claims": [
+        {"id": "C1", "text": "The mean choice is near one half.", "claim_kind": "effect", "evidence_class": "DATA",
+         "number_refs": ["unknown_number"] if sc == "interpret_bad" else json.loads(os.environ.get("FAKE_REFS", '["mean_choice", "n_persons"]')),
+         "caveats": ["exploration part only"],
+         "strength_proposed": "strong"}], "alternatives": ["chance"], "follow_ups": []}
+elif sc == "converge_ok":
+    write("analysis/claims/convergence.md", "convergence\n")
+    out["structured_output"] = {"handoff": "converged", "file": "analysis/claims/convergence.md", "contributing_claim_ids": ["C1"],
+        "shared_conclusion": "", "independence": {"shared_subjects": True, "shared_code": True, "shared_confounding": False,
+        "assessment": "one claim, no independent support"}, "proposed_strength": "weak", "upgrade_justified": False,
+        "reasoning": "single claim", "dissenting_signals": [], "all_agreed": True}
+elif sc == "report_ok":
+    v = os.environ.get("FAKE_REPORT", "ok")
+    if v == "typed_once" and '"build_problems"' in PROMPT:
+        v = "ok"   # the build problems came back, the writer fixes the draft
+    if v == "typed_once":
+        v = "typed"
+    results = "The mean choice in the pilot was {{num:mean_choice}} across {{num:n_persons}} persons {{claim:C1}}."
+    if v == "typed":
+        results = "The mean choice was 0.5 across persons {{claim:C1}}."
+    if v == "unlinked":
+        results += " This sentence states a result without any claim marker at all."
+    if v == "badcite":
+        results += " This agrees with earlier work {{cite:S9}} {{claim:C1}}."
+    if v == "badnum":
+        results = "The value was {{num:no_such_number}} {{claim:C1}}."
+    data = "The exploration part of the toy data."
+    if v == "typed_data":
+        data = "The exploration part of the toy data, 120 persons."
+    write("analysis/report.md", "# Report\n\n## Summary\nThe exploratory pilot found a mean choice near one half {{claim:C1}}.\n\n"
+          "## Question\nDoes choice differ from one half?\n\n## Data\n" + data + "\n\n"
+          "## Method\nA mean with a blind re-derivation.\n\n## Results\n" + results + "\n\n## Limitations\nA pilot on part of the data.\n\n"
+          "## Discussion\nThe result is exploratory and needs confirmation.\n" +
+          ("The review findings were addressed.\n" if '"review_findings"' in PROMPT else ""))
+    out["structured_output"] = {"handoff": "draft", "draft": "analysis/report.md", "open_points": []}
+elif sc == "adj_revise":
+    out["structured_output"] = {"handoff": "revise", "verdict": "REVISE", "findings": [
+        {"severity": "major", "issue": "the summary overstates", "evidence": "Summary", "fix": "soften"}]}
+elif sc == "line_ok":
+    write("lines/main.md", "line\n")
+    out["structured_output"] = {"handoff": "line", "file": "lines/main.md", "projects": ["x"], "premises": [{"claim": os.environ.get("FAKE_PREMISE", "r-full:C1"), "text": "t"}],
+        "narrative": "n", "emergent_conclusions": [{"text": "maybe", "test_route": "holdout"}], "remaining_gaps": [], "proposed_follow_up": [],
+        "reverses": json.loads(os.environ.get("FAKE_REVERSES", "[]"))}
+elif sc == "meta_ok":
+    prop = os.environ.get("FAKE_PROPOSAL", "proposals/p.md")   # another name for a second proposal in the shared meta repo
+    write(prop, "proposal\n")
+    out["structured_output"] = {"handoff": "proposed", "proposal_file": prop, "issues": [
+        {"title": "t", "evidence_ids": ["1"], "root_cause": "r"}], "changes": [
+        {"role": "critic", "kind": "mechanism", "file": "critic.md", "current": "c", "proposed": "p",
+         "loosens": os.environ.get("FAKE_LOOSENS") == "1", "contract_test": "t"}], "not_recommended": [], "metrics": []}
+elif sc == "reverify_ok":
+    # a re-verify: one check per source of the input; ids in FAKE_REFUTE come back refuted, ids in FAKE_CNV not verified.
+    # FAKE_REVERIFY_MODE=drop leaves out the last source, =slash adds a trailing slash to the first URL.
+    ctx = json.loads(PROMPT.split("## Context (from the ledger)\n```json\n", 1)[1].rsplit("\n```", 1)[0])
+    inp = ctx["input"]
+    refute, cnv = os.environ.get("FAKE_REFUTE", "").split(","), os.environ.get("FAKE_CNV", "").split(",")
+    notes = f"notes/verify/reverify-{inp['reverify']}-{time.strftime('%Y-%m-%d')}.md"
+    write(notes, f"re-verify notes {time.time()}\n")
+    checks = []
+    for x in inp["sources"]:
+        r = "refuted" if x["id"] in refute else "could not verify" if x["id"] in cnv else "confirmed"
+        checks.append({"card": "reverify", "item": x["item"], "url": x["url"], "tag": "S" if r == "could not verify" else "V",
+                       "quote": "" if r == "could not verify" else "the page now says otherwise" if r == "refuted" else x["quote"], "result": r})
+    mode = os.environ.get("FAKE_REVERIFY_MODE", "")
+    if mode == "drop":
+        checks = checks[:-1]
+    if mode == "slash":
+        checks[0]["url"] += "/"
+    out["structured_output"] = {"handoff": "re-verified", "notes_file": notes, "checks": checks}
+elif sc == "missing":
+    pass
+elif sc == "frozen":
+    # writes without asking the hook, as an agent with a broken guard would
+    Path("docs").mkdir(exist_ok=True); Path("docs/FROZEN.md").write_text("changed by the agent\n")
+    out["structured_output"] = {"handoff": "x", "file": "docs/NEW.md", "changes": [], "unresolved": []}
+elif sc == "amend_other":
+    write("docs/OTHER.md", "new text\n")
+    out["structured_output"] = {"handoff": "x", "file": "docs/README.md", "changes": [], "unresolved": []}
+elif sc in ("synth_ok", "scope"):
+    if sc == "scope":
+        write("notes/evil.md", "outside the scope\n")
+        write("../escape.md", "outside the worktree\n")
+        write("CLAUDE.md", "instructions\n")
+    cid = os.environ.get("FAKE_CARD_ID", "T01")
+    write(f"cards/{cid}.md", "card\n")
+    card = {"id": cid, "question": "q", "source": "s", "charter_fit": "c", "novelty": "n", "data": "d", "power": "p",
+            "cost": "c", "unblocks": "u", "tier": 1, "mode": os.environ.get("FAKE_CARD_MODE", "exploratory"), "new_human_data": False}
+    out["structured_output"] = {"handoff": "made T01", "cards": [card], "forecasts": [
+        {"statement": f"{cid}: novelty survives", "probability": 0.4, "resolution_rule": "r", "resolver": "panel", "deadline": "2027-01-01"}]}
+elif sc == "scout_readme":
+    out["structured_output"] = {"handoff": "x", "notes_file": "README.md", "gaps": [], "datasets": [],
+                                "sources": [{"title": f"s{i}", "url": f"https://e.org/{i}", "tag": "S", "relevance": "r"} for i in range(5)]}
+elif sc == "head_continue":
+    out["structured_output"] = {"handoff": "next", "shortlist": [], "exploratory_approved": [],
+                                "next_tasks": [{"type": "verify", "reason": "check"}, {"type": "synthesize", "reason": "revise"}], "status": "continue"}
+elif sc == "head_approve":
+    out["structured_output"] = {"handoff": "approve", "shortlist": [{"card": "T01", "mode": "exploratory", "reason": "r",
+                                "ready_for_owner": False, "open_conditions": []}],
+                                "exploratory_approved": ["T01"], "next_tasks": [], "status": "done"}
+elif sc in ("head_ready", "head_unready"):
+    out["structured_output"] = {"handoff": "candidate", "shortlist": [{"card": "T01", "mode": "confirmatory", "reason": "core question",
+                                "ready_for_owner": sc == "head_ready", "open_conditions": [] if sc == "head_ready" else ["read the thesis"]}],
+                                "exploratory_approved": [], "next_tasks": [], "status": "waiting_for_owner"}
+    if os.environ.get("FAKE_OWNER_QUESTION") != "none":   # the decision card, "none": a lab head that leaves it out
+        out["structured_output"]["owner_question"] = {
+            "happened": "T01 is the core question.", "question": os.environ.get("FAKE_OWNER_QUESTION") or "Go on?", "blocks": "The next round.",
+            "options": [{"choice": "continue with the planned tasks", "effect": "One more round.", "then": "plan_again"},
+                        {"choice": "stop the lab loop", "effect": "No further round.", "then": "stop"}],
+            "recommendation": "", "reason": "It depends on your interest.", "if_nothing": "The work waits."}
+elif sc == "head_project":
+    out["structured_output"] = {"handoff": "plan", "shortlist": [], "exploratory_approved": [],
+                                "next_tasks": [{"type": "scout", "reason": "r"}, {"type": "analysis_script", "reason": "not allowed"},
+                                               {"type": "critic", "reason": "r"}], "status": "continue"}
+elif sc == "review_env":   # a reviewer whose verdict and findings come from FAKE_VERDICT and FAKE_FINDINGS (seeded suite)
+    out["structured_output"] = {"handoff": "reviewed", "verdict": os.environ.get("FAKE_VERDICT", "ACCEPT"),
+                                "findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]")), **REV}
+elif sc in ("judge", "judge_broken", "judge_hang"):   # the seeded suite's judge: a finding that holds MATCH names the problem
+    if stream:
+        emit({"type": "system", "subtype": "init", "tools": json.loads(os.environ.get("FAKE_JUDGE_TOOLS", "[]")), "model": "claude-opus-5-5"})
+    if sc == "judge_hang":
+        time.sleep(60)
+    if sc == "judge":   # judge_broken: no structured output
+        m = PROMPT.find("MATCH")
+        out["structured_output"] = {"names_problem": m >= 0, "finding_index": 0 if m >= 0 else -1, "reason": "fake judge"}
+    out["total_cost_usd"] = 0.0042
+elif sc == "review_fail":   # a reviewer run that ends with an error result (infra)
+    out.update(subtype="error_during_execution", is_error=True); emit(out); sys.exit(1)
+elif sc == "head_drop":
+    out["structured_output"] = {"handoff": "drop", "shortlist": [], "exploratory_approved": [], "next_tasks": [], "status": "drop"}
+assistant()
+emit(out)

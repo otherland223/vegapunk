@@ -1,0 +1,53 @@
+[DOCUMENT]
+TITLE: Verification trace
+UID: DOC-VERIFY-TRACE
+OPTIONS:
+  MARKUP: Text
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[TEXT]
+STATEMENT: >>>
+Composed by the factory runner from the runner's requirement matrix (JUnit) and the verifier's report.
+<<<
+
+[VERIFICATION]
+UID: VR-REQ-001
+TITLE: Verification of REQ-001
+STATEMENT: >>>
+plan: unit-test: POST /loans, then GET /tools, in tests/api.test.ts
+runner: 2 of 2 cited tests passed
+verifier: verified by test; evidence: verify_check matrix: 2 of 2 cited tests passed; smoke probe: 201
+<<<
+VERDICT: VERIFIED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+
+[VERIFICATION]
+UID: VR-REQ-002
+TITLE: Verification of REQ-002
+STATEMENT: >>>
+plan: unit-test: two POST /loans for one tool in tests/api.test.ts; the second gets 409
+plan: smoke: tests/probe.mjs lends the drill twice from the running service
+runner: 2 of 2 cited tests passed
+verifier: verified by test; evidence: verify_check matrix: 2 of 2 cited tests passed; smoke probe: 409 for the second loan
+<<<
+VERDICT: VERIFIED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-002
+
+[VERIFICATION]
+UID: VR-REQ-003
+TITLE: Verification of REQ-003
+STATEMENT: >>>
+plan: code-inspection: read every log statement under src/ and what it receives
+verifier: verified by inspection; evidence: src/server/server.ts:35 is the only log statement; it gets method, path without query, and status
+<<<
+VERDICT: VERIFIED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-003
+

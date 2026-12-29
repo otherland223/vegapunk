@@ -1,0 +1,24 @@
+{
+  "handoff": "Five cases in two files, plus the smoke probe.",
+  "hips": [],
+  "not_verified": [],
+  "tests": [
+    {
+      "file": "tests/shelf.test.ts",
+      "reqs": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "cases": 2
+    },
+    {
+      "file": "tests/api.test.ts",
+      "reqs": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "cases": 3
+    }
+  ],
+  "fixtures": []
+}

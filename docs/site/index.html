@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vegapunk: AI agents work, code and other agents check</title>
+<meta name="description" content="A small factory for long AI jobs on your own Linux machine. No agent may declare its own work finished. You decide when they are stuck.">
+<meta property="og:title" content="Vegapunk">
+<meta property="og:description" content="AI agents do the work. Code and other agents check it. You decide when they are stuck.">
+<meta property="og:image" content="https://otherland223.github.io/vegapunk/img/og.png">
+<meta property="og:url" content="https://otherland223.github.io/vegapunk/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/vegapunk-icon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"Space Grotesk";src:url(img/space-grotesk-wght.woff2) format("woff2");font-weight:300 700;font-display:swap}
+:root{color-scheme:light dark;--ground:#f7ebd6;--paper:#fffaf0;--ink:#1c2866;--grey:#4d568a;--hair:#d8cdc0;--need:#b81548;--ok:#0f6b63;--on:#fff;--core:#1c2866}
+@media(prefers-color-scheme:dark){:root{--ground:#101215;--paper:#16191d;--ink:#eceef0;--grey:#a1a9b1;--hair:#2f353c;--need:#ff8566;--ok:#6fcfc0;--on:#1a1020;--core:#eceef0}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--ground);color:var(--ink);font:400 1.125rem/1.5 "Space Grotesk",sans-serif}
+main,header,footer{width:min(100% - 2.5rem,76rem);margin:0 auto}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--need);outline-offset:3px}
+.skip{position:absolute;left:-99rem}.skip:focus{left:1rem;top:1rem;background:var(--paper);padding:.5rem 1rem}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.6rem;padding:1.6rem 0}
+header strong{font-size:1.6rem;letter-spacing:-.02em;display:flex;align-items:center;gap:.7rem;margin-right:auto}
+.logo{width:3.4rem;height:3.4rem}.logo .core{fill:var(--core)}.logo rect{stroke:var(--ground);stroke-width:12}
+h1{font-size:clamp(2.4rem,6.4vw,5.2rem);line-height:1;letter-spacing:-.04em;font-weight:700;max-width:17ch;padding:clamp(1.5rem,5vw,4rem) 0 1.4rem}
+h1 em{font-style:normal;color:var(--need)}
+.lead{max-width:44rem;font-size:1.3rem;line-height:1.45}
+.go{display:flex;flex-wrap:wrap;gap:1rem;margin:2rem 0 3rem}
+.btn{display:inline-block;padding:.7rem 1.2rem;border:2px solid var(--ink);background:var(--paper);font-weight:600;text-decoration:none;box-shadow:5px 5px 0 var(--ink)}
+.btn.main{background:var(--need);color:var(--on)}.btn:hover{transform:translate(2px,2px);box-shadow:3px 3px 0 var(--ink)}
+@media(prefers-reduced-motion:reduce){.btn:hover{transform:none}}
+figure{margin:0}figure img{display:block;width:100%;height:auto;border:2px solid var(--ink);box-shadow:10px 10px 0 var(--need)}
+figcaption{color:var(--grey);font-size:1rem;margin-top:1.4rem}
+h2{font-size:clamp(1.8rem,3.6vw,2.8rem);line-height:1.1;letter-spacing:-.03em;margin:clamp(4rem,9vw,7rem) 0 .8rem;max-width:22ch}
+h2+p{max-width:44rem}
+.way{list-style:none;padding:0;margin:3rem 0 0;display:grid;grid-template-columns:repeat(5,1fr)}
+.way li{position:relative;padding:3.2rem 1.4rem 0 0}
+.way li::before{content:"";position:absolute;top:.95rem;left:0;right:0;border-top:.35rem solid var(--ink)}
+.way li:last-child::before{right:auto;width:1rem}
+.way li::after{content:"";position:absolute;top:0;left:0;width:2.2rem;height:2.2rem;border-radius:50%;background:var(--paper);border:.35rem solid var(--ink)}
+.way .stop::after{background:var(--need);border-color:var(--need)}.way .stop::before{border-top-style:dotted;border-color:var(--need)}
+.way .end::after{background:var(--ok);border-color:var(--ok)}
+.way h3{font-size:1.15rem;line-height:1.2;margin-bottom:.4rem}.way p{color:var(--grey);font-size:1rem;line-height:1.4}
+.num{display:block;font-size:2.1rem;font-weight:700;letter-spacing:-.03em;color:var(--ink);line-height:1.1;margin:.3rem 0}.stop .num{color:var(--need)}.end .num{color:var(--ok)}
+.two{display:grid;grid-template-columns:1.1fr 1fr;gap:3rem;align-items:start;margin-top:clamp(4rem,9vw,7rem)}.two h2{margin-top:0}.two p+p{margin-top:1rem}.two figure img{box-shadow:none;border:0}
+.box{background:var(--paper);border:2px solid var(--ink);padding:clamp(1.2rem,3vw,2.4rem);margin-top:clamp(4rem,9vw,7rem)}.box h2{margin-top:0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ground);border:1px solid var(--hair);padding:1rem;margin:1.2rem 0;font:1rem/1.6 ui-monospace,monospace}
+footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:var(--grey)}
+@media(max-width:60rem){.two{grid-template-columns:1fr}.way{grid-template-columns:1fr}.way li{padding:0 0 2rem 3.6rem}.way li::before{top:0;bottom:0;left:.93rem;right:auto;border-top:0;border-left:.35rem solid var(--ink)}.way .stop::before{border-left:.35rem dotted var(--need)}.way li:last-child::before{display:none}figure img{box-shadow:5px 5px 0 var(--need)}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><strong><svg class="logo" viewBox="76 68 370 372" aria-hidden="true"><path class="core" d="M216 72C300 72 352 222 352 300C352 380 292 436 216 436C140 436 80 380 80 300C80 222 132 72 216 72Z"/><rect x="246" y="126" width="196" height="80" rx="40" fill="#14d07a"/><rect x="246" y="216" width="196" height="80" rx="40" fill="#5b8cff"/><rect x="246" y="306" width="196" height="80" rx="40" fill="#ffb02e"/></svg>Vegapunk</strong>
+<a href="https://github.com/otherland223/vegapunk">GitHub</a><a href="https://github.com/otherland223/vegapunk/tree/main/docs">Docs</a><a href="requirements/">Requirements</a></header>
+<main id="main">
+<h1>“Done”, says the agent. <em>Is it?</em></h1>
+<p class="lead">Vegapunk is a small factory for long AI jobs on your own Linux machine. It cuts the work into short tasks. No agent may declare its own work finished: a program checks it, another agent reviews it, and you decide when they are stuck.</p>
+<p class="go"><a class="btn main" href="#try">Try the demo</a><a class="btn" href="https://github.com/otherland223/vegapunk#readme">Read more on GitHub</a></p>
+<figure><picture><source media="(max-width:600px) and (prefers-color-scheme: dark)" srcset="img/page-phone-dark.png" width="624" height="1120"><source media="(max-width:600px)" srcset="img/page-phone-light.png" width="624" height="1120"><source media="(prefers-color-scheme: dark)" srcset="img/page-overview-dark.png"><img src="img/page-overview-light.png" width="2176" height="1888" alt="The overview page. A house in cross-section has one floor for each lab and one room for each stage of the work. Lines lead from ten projects to the desk of the owner. Beside it are the five questions that wait for an answer."></picture>
+<figcaption>The page where you follow the work. Each floor is a lab, each room is a stage, and the desk on top is yours. All projects in this picture are invented.</figcaption></figure>
+
+<h2>What that looks like in a real study</h2>
+<p>A study on <a href="https://github.com/otherland223/emerald-works/blob/main/studies/b22-new-id-mood-prediction/SUMMARY.md">predicting how happy people say they are</a> needed one main number.</p>
+<ol class="way">
+<li><h3>An agent calculates</h3><p><span class="num">0.6228</span>Its script runs, and it looks finished.</p></li>
+<li><h3>Another one starts again</h3><p><span class="num">0.6180</span>Same plan, its own script. It does not see the first result.</p></li>
+<li class="stop"><h3>The program compares</h3><p><span class="num">Not equal</span>While the main number differs, it may support no claim.</p></li>
+<li><h3>The cause is found</h3><p>The two had read one rule of the plan differently. Two AI agents, a reviewer and the lead of the lab, settled it from the text of the plan.</p></li>
+<li class="end"><h3>The report uses the settled rule</h3><p><span class="num">0.6180</span>The change is small, and it is written down in the study.</p></li>
+</ol>
+
+<section class="two"><div>
+<h2>You answer questions, not chats</h2>
+<p>When agents disagree too often, something fails, or money is needed, you get one question with choices. In research it says what happened, what each choice does, and what happens if you do nothing.</p>
+<p>In software labs you set how important a question must be to reach you. A panel of AI judges answers the others, and you can overrule every answer.</p>
+<p>Three teams plug into the same core: research, software and experiments. A new team is a new folder.</p>
+</div><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/page-question-dark.png"><img src="img/page-question-light.png" width="765" height="1526" loading="lazy" alt="A question of the demo: give a project four more rounds, which is recommended and costs about 4 dollars a round, or stop it and keep all records."></picture></figure></section>
+
+<section class="box" id="try"><h2>Try the demo</h2>
+<p>The demo needs Node 24.8 and Python 3.12 or later. Nothing is installed and nothing costs money.</p>
+<pre tabindex="0"><code>git clone https://github.com/otherland223/vegapunk.git
+cd vegapunk
+node cp/demo/demo.ts</code></pre>
+<p>Then open <code>http://demo.localhost:7499</code>. Real work needs the <a href="https://github.com/otherland223/vegapunk#install">full install</a> and a Claude account.</p></section>
+
+<h2>What it cannot do yet</h2>
+<p>This is an early version for one owner on one machine. The research team has published <a href="https://github.com/otherland223/emerald-works">six exploratory studies</a>, all with open limits. The software team has not released a real project. Nobody has measured yet that the factory beats one agent with good tests. <a href="https://github.com/otherland223/vegapunk/blob/main/docs/COMPARISON.md">What is usual, what is added, and what is not proven</a>.</p>
+</main>
+<footer><span>MIT licence</span><a href="https://github.com/otherland223/vegapunk/releases">Releases</a><a href="https://github.com/otherland223/vegapunk/blob/main/SECURITY.md">Security</a><span>One person decided and tested. AI agents wrote the code and this page.</span></footer>
+</body>
+</html>

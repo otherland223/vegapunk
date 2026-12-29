@@ -1,0 +1,12 @@
+#!/bin/sh
+# factory-cp serve | open : start the control plane, or open a logged-in browser tab (one-time token).
+HERE="$(dirname "$(readlink -f "$0")")"
+case "$1" in
+  serve) exec node "$HERE/server.ts" ;;
+  open)
+    TOKEN=$(node --input-type=module -e "import { newToken } from '$HERE/server.ts'; import { loadConfig } from '$HERE/lib/config.ts'; process.stdout.write(newToken(loadConfig()))")
+    HOSTPORT=$(node --input-type=module -e "import { loadConfig } from '$HERE/lib/config.ts'; const c = loadConfig(); process.stdout.write(c.host + ':' + c.port)")
+    URL="http://$HOSTPORT/login#t=$TOKEN"
+    if command -v firefox >/dev/null 2>&1; then firefox --new-tab "$URL" >/dev/null 2>&1 & else echo "$URL"; fi ;;
+  *) echo "usage: factory-cp serve | open" >&2; exit 2 ;;
+esac

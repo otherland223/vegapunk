@@ -1,0 +1,12 @@
+// The one arrangement of Home, Studies and Results: a line of views, the view on the left, the chosen study on the right.
+// static/pick.js switches the view and the study. View and study stand in the address (?view=questions&study=M30).
+import { esc } from "./html.ts";
+
+export type View1 = { id: string; name: string; frag: string; html: string; list?: boolean; lazy?: boolean };   // lazy: read when it is first shown. list: on a phone its right side is hidden until something is chosen
+export function frame(o: { label: string; views: View1[]; view: string; side: string; study: string; url: string; under?: string; more?: string; side1?: string; side2?: string; below?: string }): string {   // url: the fragment of the right side; study: the id shown there
+  const now = o.views.find((v) => v.id === o.view) || o.views[0], first = o.views[0].id;
+  return `<div class="frame" data-frame data-first="${esc(first)}"${now.list ? ' data-list=""' : ""}>
+    <div class="col"><div class="left"><nav class="sw" aria-label="${esc(o.label)}">${o.views.map((v) => `<a href="?view=${esc(v.id)}" data-v="${esc(v.id)}" data-l="${esc(v.name)}"${v === now ? ' aria-current="true"' : ""}>${esc(v.name)}</a>`).join("")}${o.more || ""}</nav>
+    ${o.views.map((v) => `<section class="view v-${esc(v.id)}" data-view="${esc(v.id)}"${v.list ? " data-long" : ""} aria-label="${esc(v.name)}"${v === now ? "" : " hidden"}><div data-${v.lazy && v !== now ? "lazy" : "frag"}="${esc(v.frag)}">${v.lazy && v !== now ? "" : v.html}</div></section>`).join("")}${o.under || ""}</div>${o.below || ""}</div>
+    <div class="col">${o.side1 || ""}<aside class="side" data-side data-id="${esc(o.study)}" tabindex="-1" aria-label="The chosen study"><button type="button" class="ln shut" data-shut>Close</button><div data-side-body data-frag="${esc(o.url)}">${o.side}</div></aside>${o.side2 || ""}</div></div>`;
+}

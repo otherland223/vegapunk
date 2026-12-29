@@ -1,0 +1,80 @@
+[DOCUMENT]
+TITLE: Design trace
+UID: DOC-DESIGN-TRACE
+OPTIONS:
+  MARKUP: Text
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[TEXT]
+STATEMENT: >>>
+Composed by the factory runner from the accepted design record: each design element and work package with the requirements it serves. docs/design.md holds the design.
+<<<
+
+[DESIGN_ELEMENT]
+UID: DE-C-C1
+TITLE: Shelf
+STATEMENT: >>>
+Knows the tools and who has them. The only place that decides whether a tool is free.
+Interfaces: lend(tool, borrower); list(); borrower(tool)
+<<<
+KIND: COMPONENT
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+- TYPE: Parent
+  VALUE: REQ-002
+
+[DESIGN_ELEMENT]
+UID: DE-C-C2
+TITLE: HTTP server
+STATEMENT: >>>
+Turns requests into shelf calls and answers. Logs method, path and status.
+Interfaces: GET /tools; POST /loans
+<<<
+KIND: COMPONENT
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+- TYPE: Parent
+  VALUE: REQ-002
+- TYPE: Parent
+  VALUE: REQ-003
+
+[DESIGN_ELEMENT]
+UID: DE-D-D1
+TITLE: Keep loans in memory
+STATEMENT: >>>
+The card asks for no history.
+<<<
+KIND: DECISION
+
+[DESIGN_ELEMENT]
+UID: DE-WP-WP-01
+TITLE: Shelf
+STATEMENT: >>>
+Write scope: src/shelf/**
+<<<
+KIND: WORK_PACKAGE
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+- TYPE: Parent
+  VALUE: REQ-002
+
+[DESIGN_ELEMENT]
+UID: DE-WP-WP-02
+TITLE: HTTP server
+STATEMENT: >>>
+Write scope: src/server/**
+<<<
+KIND: WORK_PACKAGE
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+- TYPE: Parent
+  VALUE: REQ-002
+- TYPE: Parent
+  VALUE: REQ-003
+

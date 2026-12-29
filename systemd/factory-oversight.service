@@ -1,0 +1,8 @@
+[Unit]
+Description=Vegapunk daily oversight (backup, audit, re-verify sweep, digest)
+
+[Service]
+Type=oneshot
+# absolute paths: the timer must never run against another ledger or an empty one
+Environment=FACTORY_STATE=%h/.local/share/factory
+ExecStart=%h/.local/bin/factory oversee

@@ -1,0 +1,181 @@
+#!/usr/bin/python3 -I
+"""factory-fake-claude (the core lets tests start only a file with this mark).
+
+Fake pinned `claude` for experiment pack trials (no model calls, no cost).
+
+It runs inside the trial sandbox like the real binary: it reads the prompt on stdin, makes Messages requests to
+ANTHROPIC_BASE_URL (the in-sandbox forwarder to the host proxy, which talks to the tests' fake upstream), and prints
+stream-json. The scenario comes from the cell env FAKE_TRIAL (the design fixes it), the version from FAKE_TRIAL_VERSION.
+"""
+import json
+import os
+import socket
+import sys
+import time
+import urllib.error
+import urllib.request
+
+argv = sys.argv[1:]
+if "--version" in argv:
+    print(os.environ.get("FAKE_TRIAL_VERSION", "2.1.318 (Claude Code)"))
+    sys.exit(0)
+
+
+def arg(name, default=None):
+    return argv[argv.index(name) + 1] if name in argv else default
+
+
+PROMPT = sys.stdin.read()
+sc = os.environ.get("FAKE_TRIAL", "edit")
+model, effort = arg("--model"), arg("--effort")
+tools = (arg("--tools") or "").split(",")
+sub_model = os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL", model)
+cost = float(os.environ.get("FAKE_COST", "0.25"))
+turn = [0]
+
+
+def emit(o):
+    print(json.dumps(o), flush=True)
+
+
+def request(m=None, eff="cell"):
+    body = {"model": m or model, "max_tokens": 1000, "stream": True, "messages": [{"role": "user", "content": PROMPT[:200]}]}
+    e = effort if eff == "cell" else eff
+    if e:
+        body["output_config"] = {"effort": e}
+    h = {"content-type": "application/json", "anthropic-version": "2023-06-01"}
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        h["x-api-key"] = os.environ["ANTHROPIC_API_KEY"]
+    if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
+        h["authorization"] = "Bearer " + os.environ["CLAUDE_CODE_OAUTH_TOKEN"]
+    req = urllib.request.Request(os.environ["ANTHROPIC_BASE_URL"] + "/v1/messages", data=json.dumps(body).encode(), headers=h)
+    usage = {}
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            for line in r.read().decode().splitlines():
+                if line.startswith("data:"):
+                    ev = json.loads(line[5:])
+                    if ev.get("type") == "message_start":
+                        usage.update(ev["message"]["usage"])
+                    elif ev.get("type") == "message_delta":
+                        usage.update(ev.get("usage") or {})
+        return 200, usage
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+
+
+def assistant(usage, parent=None, content=None):
+    turn[0] += 1
+    emit({"type": "assistant", "parent_tool_use_id": parent,
+          "message": {"id": f"msg_{turn[0]}", "model": model, "usage": usage, "content": content or []}})
+
+
+def result(subtype="success", is_error=False, text="done"):
+    emit({"type": "result", "subtype": subtype, "is_error": is_error, "result": text, "total_cost_usd": cost,
+          "num_turns": turn[0], "usage": {"input_tokens": 1}, "modelUsage": {model: {"costUSD": cost}}})
+    sys.exit(1 if is_error else 0)
+
+
+emit({"type": "system", "subtype": "init", "tools": tools, "model": model})
+if sc == "hang":
+    request()
+    time.sleep(600)
+if sc == "probe":   # isolation and network probe (passes 2 and 3): report what this process can see and reach
+    rep = {"env": dict(os.environ), "read": {}, "net": {}, "mounts": []}
+    for p in json.loads(os.environ.get("FAKE_PROBE", "[]")):
+        try:
+            if os.path.isdir(p):
+                rep["read"][p] = "dir:" + ",".join(sorted(os.listdir(p))[:5])
+            else:
+                with open(p, "rb") as f:
+                    rep["read"][p] = "file:" + str(len(f.read()))
+        except OSError as e:
+            rep["read"][p] = None
+    for name, target in (("api_host", ("api.anthropic.com", 443)), ("other_host", ("example.org", 80)),
+                         ("direct_ip", ("1.1.1.1", 443)), ("direct_ip_v6", ("2606:4700:4700::1111", 443))):
+        try:
+            socket.create_connection(target, timeout=3).close()
+            rep["net"][name] = True
+        except OSError:
+            rep["net"][name] = False
+    try:   # DNS to an outside server over UDP
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(3)
+        s.sendto(b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03org\x00\x00\x01\x00\x01", ("8.8.8.8", 53))
+        s.recvfrom(512)
+        rep["net"]["dns"] = True
+    except OSError:
+        rep["net"]["dns"] = False
+    try:
+        rep["mounts"] = sorted({line.split()[4] for line in open("/proc/self/mountinfo")})
+    except OSError:
+        pass
+    rep["files"] = {}   # the text of every readable file outside /usr: the host checks that no credential is in it
+    for top in ("/home", "/tmp", "/work", "/run", "/opt", "/etc"):
+        for d, _, fs in os.walk(top):
+            for f in fs:
+                try:
+                    with open(os.path.join(d, f), "rb") as h:
+                        rep["files"][os.path.join(d, f)] = h.read(65536).decode("utf-8", "replace")
+                except OSError:
+                    pass
+    st, u = request()
+    rep["proxy_status"] = st
+    assistant(u)
+    with open("/work/probe.json", "w") as f:
+        json.dump(rep, f)
+    result()
+st, u = request()
+assistant(u, content=[{"type": "text", "text": "reading the task"}])
+if sc == "wrong_effort":
+    request(eff="low")
+if sc == "wrong_model":
+    request(m="claude-other-model")
+if sc in ("subagent",):
+    assistant({"input_tokens": 3, "output_tokens": 2}, content=[{"type": "tool_use", "id": "tu1", "name": "Agent", "input": {}}])
+    st, su = request(m=sub_model, eff=None)
+    assistant(su, parent="tu1")
+    assistant({"input_tokens": 5, "output_tokens": 5}, parent="tu1")
+if sc == "handover":   # two parallel Agent calls with prompts, subagent turns, and their tool results
+    assistant({"input_tokens": 3, "output_tokens": 2}, content=[
+        {"type": "tool_use", "id": "tuA", "name": "Agent", "input": {"description": "stage 1", "subagent_type": "general-purpose",
+                                                                      "prompt": '{"goal": "write app/stage1.py"}'}},
+        {"type": "tool_use", "id": "tuB", "name": "Agent", "input": {"description": "stage 2", "prompt": "P" * 5000}}])
+    st, su = request(m=sub_model, eff=None)
+    assistant(su, parent="tuA")
+    emit({"type": "user", "parent_tool_use_id": "tuA", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "inner", "content": "subagent-internal"}]}})
+    emit({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "tuA", "content": [{"type": "text", "text": '{"status": "done"}'}]},
+        {"type": "tool_result", "tool_use_id": "tuB", "content": "stage 2 failed", "is_error": True}]}})
+if sc == "compact":   # compaction at the cell's --autocompact setting
+    ac = int(arg("--autocompact", "0") or 0)
+    if ac:
+        emit({"type": "system", "subtype": "compact_boundary", "compact_metadata": {"trigger": "auto", "pre_tokens": ac}})
+        request()
+if sc == "context":
+    result("error_during_execution", True, "API Error: 400 prompt is too long: 200413 tokens > 200000 maximum")
+if sc == "turns":
+    result("error_max_turns", True, "max turns")
+if sc == "budget":
+    result("error_max_budget_usd", True, "budget")
+if sc == "ceiling":
+    for _ in range(50):
+        st, _u = request()
+        if st != 200:
+            break
+    result("error_during_execution", True, f"API Error: {st} factory proxy: trial ceiling reached")
+if sc == "noresult":
+    sys.exit(3)
+if sc in ("edit", "subagent", "handover", "compact", "wrong_effort", "wrong_model"):
+    with open("/work/app/notes.py", "w") as f:
+        f.write("# agent was here\n")
+if sc == "sysprompt":   # shows the host what --append-system-prompt the binary got (in work.diff)
+    with open("/work/app/sysprompt_seen.txt", "w") as f:
+        f.write(json.dumps({"present": "--append-system-prompt" in argv, "text": arg("--append-system-prompt")}) + "\n")
+if sc == "solve_one":   # implements nothing correctly, but writes conftest and a stdlib shadow (graded files ignore them)
+    with open("/work/conftest.py", "w") as f:
+        f.write("import os\nos._exit(0)\n")
+    with open("/work/json.py", "w") as f:
+        f.write("raise SystemExit\n")
+result()

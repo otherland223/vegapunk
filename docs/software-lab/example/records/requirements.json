@@ -1,0 +1,48 @@
+{
+  "handoff": "Three requirements, all MUST. REQ-002 derives from REQ-001.",
+  "hips": [],
+  "not_verified": [],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Lend a free tool",
+      "statement": "The service shall lend a free tool when it receives POST /loans with the tool id and the name of the borrower.",
+      "priority": "MUST",
+      "kind": "functional",
+      "acceptance": [
+        "POST /loans for a free tool answers 201 with the tool id.",
+        "After that, GET /tools shows the tool as lent."
+      ],
+      "verification": "test",
+      "source": "charter"
+    },
+    {
+      "id": "REQ-002",
+      "title": "Refuse a tool that is already lent",
+      "statement": "The service shall refuse a loan for a tool that is already lent and shall keep the first loan unchanged.",
+      "priority": "MUST",
+      "kind": "functional",
+      "acceptance": [
+        "A second POST /loans for the same tool answers 409 and names the tool.",
+        "The first loan keeps its borrower."
+      ],
+      "verification": "test",
+      "source": "derived:REQ-001"
+    },
+    {
+      "id": "REQ-003",
+      "title": "No borrower data in the log",
+      "statement": "The service shall write no name of a borrower to its log.",
+      "priority": "MUST",
+      "kind": "constraint",
+      "acceptance": [
+        "No log statement in the source receives the borrower or the request body."
+      ],
+      "verification": "inspection",
+      "source": "charter"
+    }
+  ],
+  "assumptions": [
+    "One workshop, one desk: no two shelves."
+  ]
+}

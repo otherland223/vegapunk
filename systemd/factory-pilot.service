@@ -1,0 +1,27 @@
+[Unit]
+Description=Research factory pilot (one worker per project while work is queued)
+Documentation=https://github.com/otherland223/vegapunk
+# a lasting failure stops after 5 starts in an hour, instead of opening the ledger every minute
+StartLimitIntervalSec=1h
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# absolute paths: the pilot must never run against another ledger or an empty one
+Environment=FACTORY_STATE=%h/.local/share/factory
+# the workers start `claude` (in ~/.local/bin) and `uv` and `bwrap` (in /usr/bin)
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# the pinned Claude Code version only moves after the live isolation check
+Environment=DISABLE_AUTOUPDATER=1
+# a daily cost cap, if the owner ever sets one, goes here and into the other two unit files:
+# Environment=FACTORY_DAILY_USD=20
+# the writer is no owner writer: the digest counts a start by the unit as an operator action, never as the owner's
+ExecStart=%h/.local/bin/factory pilot --writer factory-pilot.service --source factory-pilot.service
+# the pilot ends with exit 0 when no work can start (or after `factory stop`). Exit 2 (already started) and 4 (refused,
+# for example a second pilot) are clean ends too. It restarts only after a real failure
+SuccessExitStatus=2 4
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target

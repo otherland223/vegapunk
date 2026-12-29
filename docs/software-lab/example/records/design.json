@@ -1,0 +1,131 @@
+{
+  "handoff": "Two components, two work packages. The shelf decides, the server only answers.",
+  "hips": [],
+  "not_verified": [],
+  "components": [
+    {
+      "id": "C1",
+      "name": "Shelf",
+      "purpose": "Knows the tools and who has them. The only place that decides whether a tool is free.",
+      "interfaces": [
+        "lend(tool, borrower)",
+        "list()",
+        "borrower(tool)"
+      ]
+    },
+    {
+      "id": "C2",
+      "name": "HTTP server",
+      "purpose": "Turns requests into shelf calls and answers. Logs method, path and status.",
+      "interfaces": [
+        "GET /tools",
+        "POST /loans"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "decision": "Keep loans in memory",
+      "alternatives": [
+        "a file",
+        "a database"
+      ],
+      "why": "The card asks for no history."
+    }
+  ],
+  "trace": [
+    {
+      "req": "REQ-001",
+      "elements": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "req": "REQ-002",
+      "elements": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "req": "REQ-003",
+      "elements": [
+        "C2"
+      ]
+    }
+  ],
+  "deferred": [],
+  "work_packages": [
+    {
+      "id": "WP-01",
+      "title": "Shelf",
+      "scope": [
+        "src/shelf/**"
+      ],
+      "reqs": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "depends": [],
+      "contracts": [
+        "lend, list and borrower"
+      ]
+    },
+    {
+      "id": "WP-02",
+      "title": "HTTP server",
+      "scope": [
+        "src/server/**"
+      ],
+      "reqs": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003"
+      ],
+      "depends": [
+        "WP-01"
+      ],
+      "contracts": [
+        "GET /tools",
+        "POST /loans",
+        "the content of the log"
+      ]
+    }
+  ],
+  "test_globs": [
+    "tests/**"
+  ],
+  "verification_plan": [
+    {
+      "req": "REQ-001",
+      "instrument": "unit-test",
+      "level": "system",
+      "how": "POST /loans, then GET /tools, in tests/api.test.ts"
+    },
+    {
+      "req": "REQ-002",
+      "instrument": "unit-test",
+      "level": "system",
+      "how": "two POST /loans for one tool in tests/api.test.ts; the second gets 409"
+    },
+    {
+      "req": "REQ-002",
+      "instrument": "smoke",
+      "level": "system",
+      "how": "tests/probe.mjs lends the drill twice from the running service"
+    },
+    {
+      "req": "REQ-003",
+      "instrument": "code-inspection",
+      "level": "system",
+      "how": "read every log statement under src/ and what it receives"
+    }
+  ],
+  "toolchain": {
+    "frontend": "none",
+    "backend": "TypeScript",
+    "runtime": "Node 26"
+  }
+}

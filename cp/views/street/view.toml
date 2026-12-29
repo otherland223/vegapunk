@@ -1,0 +1,4 @@
+name = "Street"
+what = "Every house is a study and grows by one floor for each stage; a roof means it is finished, a crane with an empty hook waits for your signature, a crane with a load is at work."
+shows = "How far each study has grown, how often each floor was built again, what waits for you, what runs, what was given up, and the answers."
+lacks = "Cost, data sets, spending and dates; answers when the street is full."

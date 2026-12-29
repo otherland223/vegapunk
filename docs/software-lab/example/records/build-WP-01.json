@@ -1,0 +1,12 @@
+{
+  "handoff": "The shelf is complete.",
+  "hips": [],
+  "not_verified": [],
+  "wp": "WP-01",
+  "files": [
+    "src/shelf/shelf.ts"
+  ],
+  "done": true,
+  "open": [],
+  "design_conflicts": []
+}

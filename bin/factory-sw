@@ -1,0 +1,5 @@
+#!/bin/sh
+# The software factory: the factory core with the software pack, on its own state folder.
+export FACTORY_PACK=software
+export FACTORY_STATE="${FACTORY_STATE:-$HOME/.local/share/factory-sw}"
+exec "${FACTORY_PYTHON:-/usr/bin/python3}" -I -c "import sys; sys.path.insert(0, '$(dirname "$(dirname "$(readlink -f "$0")")")'); from factory.cli import main; raise SystemExit(main(sys.argv[1:]))" "$@"

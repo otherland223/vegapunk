@@ -1,0 +1,44 @@
+& { --desk: var(--edge); --lamp: var(--d-t); --soft: color-mix(in srgb, var(--ink) 55%, var(--s-t)) }
+.board { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.8 }
+.back { fill: var(--shade) }
+.post { fill: none; stroke: var(--ink); stroke-width: 1.8 }
+.thin { fill: none; stroke: var(--soft); stroke-width: 1 }
+.row { fill: none; stroke: var(--hair); stroke-width: .8 }
+text.grey { fill: var(--grey) }
+.jack { fill: var(--s-t); stroke: var(--soft); stroke-width: 1 }
+g { --k: var(--ink) }
+.rest { --k: color-mix(in srgb, var(--ink) 72%, var(--s-t)) }
+.ended { --k: var(--soft) }
+.need, .run { --k: var(--c) }
+.way { fill: none; stroke: var(--k); stroke-width: 2 }
+.loop { fill: none; stroke: var(--k); stroke-width: 1.2 }
+.dot { fill: var(--k) }
+.node { fill: var(--k); stroke: var(--ink); stroke-width: 1.5 }
+.rest .node { fill: color-mix(in srgb, var(--ink) 34%, var(--s-t)) }
+.done .node, .ended .node { fill: var(--s-t) }
+.ended .node { stroke: var(--soft) }
+.stop { fill: none; stroke: var(--soft); stroke-width: 2.6 }
+.halo { fill: none; stroke: var(--run); stroke-width: 1.6; stroke-dasharray: 5 4 }
+text.code { fill: var(--k) }
+.ended text { fill: var(--grey) }
+.tile { fill: var(--s-t); stroke: var(--k); stroke-width: 1.2 }
+.ended .tile { stroke-dasharray: 3 2.5 }
+.cord { fill: none; stroke: var(--c); stroke-linecap: butt }
+.edge { fill: none; stroke: var(--ink) }
+.pulse { fill: none; stroke: var(--s-t); stroke-width: 1.6; stroke-dasharray: 5 15 }
+.sel .way { stroke-width: 4 }
+.sel .loop { stroke-width: 2 }
+.sel .tile { stroke: var(--ink); stroke-width: 2.6; stroke-dasharray: none }
+.sel .edge { stroke-opacity: 1 }
+.sel .plug { stroke: var(--lamp); stroke-width: 3 }
+.desk { fill: var(--desk); stroke: var(--ink); stroke-width: 1.4 }
+.rim { fill: none; stroke: color-mix(in srgb, var(--lamp) 38%, var(--desk)); stroke-width: 1 }
+.grip { fill: var(--lamp); stroke: var(--desk); stroke-width: 1 }
+.plug { fill: var(--c); stroke: var(--desk); stroke-width: 1 }
+.bulb { fill: var(--c); stroke: var(--lamp); stroke-width: 1.8 }
+.lit { fill: var(--lamp); stroke: var(--lamp); stroke-width: 1.8 }
+.unlit { fill: none; stroke: var(--lamp); stroke-width: 1.8 }
+text.on { fill: var(--lamp) }
+text.low { fill: color-mix(in srgb, var(--lamp) 74%, var(--desk)) }
+.need text.time { fill: var(--n-t) }
+.run text.time { fill: var(--r-t) }

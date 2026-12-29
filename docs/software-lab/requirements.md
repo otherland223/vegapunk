@@ -1,0 +1,85 @@
+[Overview](README.md) · [2 Design →](design.md)
+
+# Stage 1: Requirements
+
+**The question of this stage: what must be true when the product is done?**
+
+## What comes in
+
+- The charter of the lab and the product card ([example](example/tool-shelf/cards/S42.md)).
+- A survey of the build machine: commands, versions, folders and the shape of the Claude Code files in your home folder. Values are left out, and keys that look like paths or ids are masked. But plain key names stay readable, for example the names of your MCP servers in `~/.claude.json`. The agents read the survey. The program writes it to `docs/context/` before the author starts ([`survey.py`](../../factory/packs/software/survey.py)).
+- The list of ways the factory can verify something ([`INSTRUMENTS`](../../factory/packs/software/pack.py)).
+
+## Who works
+
+The **requirements author** ([prompt](../../factory/packs/software/prompts/requirements.md)). It may write one file.
+
+## What must come out
+
+| File | Strict form |
+|---|---|
+| `docs/sdoc/requirements.sdoc` ([example](example/tool-shelf/docs/sdoc/requirements.sdoc)) | A StrictDoc document. The [grammar](../../factory/packs/software/sdoc/grammar.sgra) fixes the fields and the allowed values |
+| The record `requirements` ([example](example/records/requirements.json)) | The same requirements as data, plus `assumptions` |
+
+One requirement looks like this:
+
+```
+[REQUIREMENT]
+UID: REQ-002
+TITLE: Refuse a tool that is already lent
+STATEMENT: >>>
+The service shall refuse a loan for a tool that is already lent and shall keep the first loan unchanged.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A second POST /loans for the same tool answers 409 and names the tool.
+- The first loan keeps its borrower.
+<<<
+SOURCE: derived:REQ-001
+STATUS: PROPOSED
+RELATIONS:
+- TYPE: Parent
+  VALUE: REQ-001
+```
+
+| Field | Allowed |
+|---|---|
+| `UID` | `REQ-` and three digits |
+| `PRIORITY` | `MUST`, `SHOULD`, `COULD` |
+| `KIND` | `FUNCTIONAL`, `QUALITY`, `CONSTRAINT`, `INTERFACE` |
+| `VERIFICATION` | `TEST`, `INSPECTION`, `DEMONSTRATION` |
+| `SOURCE` | free text; the prompt asks for `charter`, `survey:<place>` or `derived:<id>` |
+| `STATUS` | `PROPOSED`, `ACCEPTED`, `DEFERRED`. The author writes `PROPOSED`, and it stays: acceptance is recorded in the ledger, not in this field |
+
+## What the program checks
+
+[`req_check_task`](../../factory/packs/software/pack.py) and [`check_requirements`](../../factory/packs/software/trace.py):
+
+- StrictDoc reads the document without an error.
+- Document and record say the same: title, statement, priority, kind, verification and acceptance criteria.
+- No id appears twice, and the document names no unknown id.
+- A requirement verified by test has at least one concrete acceptance criterion (more than 15 characters).
+- No statement contains "fast", "user-friendly", "etc", "and so on" or "as appropriate".
+- There is at least one MUST.
+
+## Who reviews
+
+The primed and the unprimed reviewer, then the adjudicator. The unprimed reviewer opens only the requirements document.
+
+## What is handed over
+
+`docs/sdoc/requirements.sdoc` and its record go to every later stage. The ids stay the same to the end: design, tests and verdicts all point back to them.
+
+## When it goes back
+
+| What happens | Where it goes |
+|---|---|
+| The check fails, or the adjudicator says REVISE | The requirements author, with the list of problems |
+| A later stage finds that a requirement is wrong | Back to this stage, when the adjudicator or the answer to a question names it |
+| The owner adds a requirement during the project (`factory amend`) | Back to this stage. All later stages run again ([`amend`](../../factory/packs/software/pack.py)) |
+
+---
+
+[Overview](README.md) · [2 Design →](design.md)

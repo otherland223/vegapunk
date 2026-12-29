@@ -1,0 +1,114 @@
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: SECTION
+  PROPERTIES:
+    IS_COMPOSITE: True
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: PRIORITY
+    TYPE: SingleChoice(MUST, SHOULD, COULD)
+    REQUIRED: True
+  - TITLE: KIND
+    TYPE: SingleChoice(FUNCTIONAL, QUALITY, CONSTRAINT, INTERFACE)
+    REQUIRED: True
+  - TITLE: VERIFICATION
+    TYPE: SingleChoice(TEST, INSPECTION, DEMONSTRATION)
+    REQUIRED: True
+  - TITLE: ACCEPTANCE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: SOURCE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATUS
+    TYPE: SingleChoice(PROPOSED, ACCEPTED, DEFERRED)
+    REQUIRED: True
+  RELATIONS:
+  - TYPE: Parent
+- TAG: DESIGN_ELEMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: KIND
+    TYPE: SingleChoice(COMPONENT, DECISION, WORK_PACKAGE, DEFERRAL)
+    REQUIRED: True
+  - TITLE: VERSION
+    TYPE: String
+    REQUIRED: False
+  - TITLE: SEEN
+    TYPE: String
+    REQUIRED: False
+  RELATIONS:
+  - TYPE: Parent
+- TAG: TEST
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RESULT
+    TYPE: SingleChoice(PASSED, FAILED, ERROR, SKIPPED, NOT_RUN)
+    REQUIRED: True
+  - TITLE: VERSION
+    TYPE: String
+    REQUIRED: False
+  - TITLE: SEEN
+    TYPE: String
+    REQUIRED: False
+  RELATIONS:
+  - TYPE: Parent
+- TAG: VERIFICATION
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: VERDICT
+    TYPE: SingleChoice(VERIFIED, NOT_VERIFIED)
+    REQUIRED: True
+  RELATIONS:
+  - TYPE: Parent

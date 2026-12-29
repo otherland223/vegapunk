@@ -1,0 +1,52 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:      # a dry run: everything except the release itself
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  prepare:
+    name: Notes and requirements
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: The tag is the version of the program
+        run: |
+          tag="v$(sed -n 's/^__version__ = "\(.*\)"/\1/p' factory/__init__.py)"
+          [ "$GITHUB_EVENT_NAME" != push ] || test "$GITHUB_REF_NAME" = "$tag"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Notes from the list of changes
+        run: python3 tests/notes.py "$TAG" ${{ github.event_name != 'push' && '--dry-run' || '' }} > notes.md && tee -a "$GITHUB_STEP_SUMMARY" < notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Requirements of this version, to keep
+        run: docs/requirements/render.sh requirements && zip -qr "vegapunk-requirements-$TAG.zip" requirements
+      - uses: actions/upload-artifact@v7.0.2      # what a release would hold: look at it after a dry run
+        with:
+          name: release
+          path: |
+            notes.md
+            vegapunk-requirements-*.zip
+  release:      # the only job that may write, and only for a tag
+    if: github.event_name == 'push'
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: release
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Vegapunk ${GITHUB_REF_NAME#v}" --notes-file notes.md vegapunk-requirements-*.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

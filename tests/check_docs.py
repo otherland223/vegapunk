@@ -1,0 +1,97 @@
+"""Quick checks of the texts and figures: python3 tests/check_docs.py links | figures | private
+
+links    every link and picture in a Markdown file points to a file, and every #anchor to a heading
+figures  every SVG is well-formed XML with a size, has no script and loads nothing from outside
+private  no path of a private computer, no mail address, no reference to a record that is not published. These are only
+         general shapes. Your own patterns (names, codes of studies, data sets) stand in .git/info/private-words, one
+         a line. That list is private itself, so it is used where it exists and is never committed.
+"""
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PRIVATE = re.compile(r"(?<![\w*])/home/(?!(?:x|trial|runner|USER)\b)\w+|[\w.+-]+@(?!example\.|localhost)[\w-]+\.(?:com|net|org|de)\b"
+                     r"|(?<![A-Z])D-0\d\d\b|\bPHASE\d\w*-(?:LOG|PLAN)\b|\b(?!BUILD)[A-Z]+(?:-[A-Z]+)*-PLAN\b|\bdocs/review/"
+                     r"|\b(?:task|point) \d{4,}\b|\bincident of 20\d\d")
+# test data and the format of a decision log
+ALLOWED = {"docs/OPERATIONS.md", "tests/test_consistency.py", "tests/check_docs.py"}
+
+
+def tracked(*patterns):
+    out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns], cwd=ROOT,
+                         capture_output=True, text=True, check=True).stdout
+    return [ROOT / f for f in out.split("\0") if f and (ROOT / f).is_file()]
+
+
+def anchors(path):
+    """The anchors GitHub makes from the headings of a page."""
+    text, seen, out = re.sub(r"(?ms)^```.*?^```", "", path.read_text()), {}, set()
+    for h in re.findall(r"(?m)^#{1,6} +(.+?)\s*$", text):
+        h = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h)
+        a = re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")
+        out.add(a if a not in seen else f"{a}-{seen[a]}")
+        seen[a] = seen.get(a, 0) + 1
+    return out | set(re.findall(r'(?:id|name)="([^"]+)"', text))
+
+
+def links():
+    bad = []
+    for p in tracked("*.md"):
+        text = re.sub(r"(?ms)^```.*?^```|`[^`\n]+`", "", p.read_text())
+        for l in re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'(?:src|href)="([^"]+)"', text):
+            if re.match(r"[a-z]+:", l) or re.match(r"(?:\.\./)+(?:actions/|releases$)", l):
+                continue
+            rel, _, anchor = l.partition("#")
+            t = (p.parent / rel).resolve() if rel else p
+            if not t.exists():
+                bad.append(f"{p.relative_to(ROOT)}: {l} does not exist")
+            elif anchor and t.suffix == ".md" and anchor not in anchors(t):
+                bad.append(f"{p.relative_to(ROOT)}: {l} has no such heading")
+    return bad
+
+
+def figures():
+    bad = []
+    for p in tracked("*.svg"):
+        try:
+            root = ET.parse(p).getroot()
+        except ET.ParseError as e:
+            bad.append(f"{p.relative_to(ROOT)}: {e}")
+            continue
+        text = p.read_text()
+        if not root.tag.endswith("svg") or not (root.get("viewBox") or root.get("width")):
+            bad.append(f"{p.relative_to(ROOT)}: no svg with a size")
+        if "<script" in text or re.search(r"""(?:href|src)=["']https?:|url\(["']?https?:|@import""", text):
+            bad.append(f"{p.relative_to(ROOT)}: a script or something from outside")
+    return bad
+
+
+def private():
+    lists = Path(ROOT / subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True).stdout.strip())
+    words = lists / "info" / "private-words"
+    own = [w for w in words.read_text().splitlines() if w.strip() and w != "-"] if words.is_file() else []
+    mine = re.compile("|".join(own), re.I) if own else None
+    bad = []
+    for p in tracked():
+        rel = str(p.relative_to(ROOT))
+        try:
+            text = p.read_text()
+        except UnicodeDecodeError:
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if len(line) > 20000:   # a packed library
+                continue
+            # only the address of the repository and of its pages may have the name of the account
+            line = re.sub(r"github\.com/[\w-]+/[\w-]+|https://[\w-]+\.github\.io/[\w-]+", "", line)
+            if (rel not in ALLOWED and PRIVATE.search(line)) or (mine and mine.search(line)):
+                bad.append(f"{rel}:{n}: {line.strip()[:160]}")
+    return bad
+
+
+if __name__ == "__main__":
+    found = {"links": links, "figures": figures, "private": private}[sys.argv[1]]()
+    print("\n".join(found))
+    sys.exit(1 if found else 0)

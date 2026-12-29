@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""factory-fake-claude (the core lets tests start only a file with this mark).
+
+Fake `claude` for the software pack tests. The task type comes from the runner's telemetry tag.
+
+It calls the real guard (PreToolUse hook from --settings) before every write, like Claude Code, and builds a tiny
+TypeScript product: an adder library and an HTTP server with /health and /add. FAKE_SW controls deviations:
+  revise_design   the first design adjudication says REVISE (one upheld major)
+  touch_tests     the implementer also tries to change a frozen test file
+  middle_test     the tests author adds a repeated test between the two tests of a file
+  break_impl      the first implementation returns a wrong sum (the green check fails, a fix round follows)
+  third           a third requirement whose test no implementation can pass
+  fourth          a fourth requirement (after an owner amendment)
+  never           every implementation returns a wrong sum
+"""
+import json, os, re, shlex, subprocess, sys
+from pathlib import Path
+
+argv = sys.argv[1:]
+if "--version" in argv:
+    print(os.environ.get("FAKE_VERSION", "2.1.319 (Claude Code)")); sys.exit(0)
+PROMPT = sys.stdin.read()
+attrs = dict(kv.split("=", 1) for kv in os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "").split(",") if "=" in kv)
+task = attrs.get("factory.task", "")
+stage = attrs.get("factory.stage", "")
+mode = set(os.environ.get("FAKE_SW", "").split(","))
+settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text())
+hooks = [h["command"] for m in settings.get("hooks", {}).get("PreToolUse", []) for h in m.get("hooks", [])]
+ctx = json.loads(PROMPT.rsplit("```json", 1)[1].split("```", 1)[0]) if "```json" in PROMPT else {}
+
+
+def allowed(name, inp):
+    for cmd in hooks:
+        if subprocess.run(shlex.split(cmd), input=json.dumps({"tool_name": name, "tool_input": inp}), capture_output=True, text=True).returncode == 2:
+            return False
+    return True
+
+
+def write(rel, text):
+    if allowed("Write", {"file_path": str(Path.cwd() / rel), "content": text}):
+        Path(rel).parent.mkdir(parents=True, exist_ok=True)
+        Path(rel).write_text(text)
+        return True
+    return False
+
+
+def read(rel):
+    allowed("Read", {"file_path": str(Path.cwd() / rel)})
+
+
+def self_run(calls):
+    """Call the runner's own tool like Claude Code: start the server from --mcp-config, ask the guard, speak MCP."""
+    name = "mcp__factory__run_tests"
+    if "--mcp-config" not in argv or name not in settings["permissions"]["allow"] or name in argv[argv.index("--tools") + 1]:
+        return []
+    srv = json.loads(Path(argv[argv.index("--mcp-config") + 1]).read_text())["mcpServers"]["factory"]
+    p = subprocess.Popen([srv["command"], *srv["args"]], env=srv["env"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    out = []
+    for i, args in enumerate(calls):
+        if not allowed(name, args):
+            continue
+        p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": "run_tests", "arguments": args}}) + "\n")
+        p.stdin.flush()
+        out.append(json.loads(json.loads(p.stdout.readline())["result"]["content"][0]["text"]))
+    p.stdin.close()
+    p.wait(30)
+    return out
+
+
+read("README.md")   # every run touches a tool, so the guard canary fires
+NONE = {"hips": [], "not_verified": []}
+rnd = (ctx.get("input") or {}).get("round", 1)
+if task == "intake":
+    write("cards/S01.md", "# S01 Adder service\nA tiny adder.\n")
+    so = {"handoff": "one card", "cards": [{"id": "S01", "title": "Adder service", "summary": "adds numbers", "users": ["owner"],
+          "goals": ["add two numbers over HTTP"], "non_goals": [], "constraints": ["TypeScript"], "share": "full", "file": "cards/S01.md"}], **NONE}
+elif task == "requirements":
+    R = [("REQ-001", "add", "The library returns the sum of two integers.", "functional", "interface", "add(2, 3) returns 5 and add(-1, 1) returns 0"),
+         ("REQ-002", "http", "The server answers GET /health with 200 and GET /add?a=&b= with the sum.", "interface", "interface",
+          "GET /add?a=2&b=3 answers 200 with body 5")]
+    more = [("REQ-003", "twice the same", "Two pictures of one screen are equal."), ("REQ-004", "greet", "The library greets its user.")]
+    more = [x for x, on in zip(more, ("third" in mode, "fourth" in mode)) if on]
+    R += [(u, t, st, "functional", "functional", f"the check of {t} holds") for u, t, st in more]
+    doc = "[DOCUMENT]\nTITLE: Requirements\nUID: DOC-REQ\n\n[GRAMMAR]\nIMPORT_FROM_FILE: grammar.sgra\n\n"
+    for u, t, st, k, _, acc in R:
+        doc += (f"[REQUIREMENT]\nUID: {u}\nTITLE: {t}\nSTATEMENT: >>>\n{st}\n<<<\nPRIORITY: MUST\nKIND: {'FUNCTIONAL' if u != 'REQ-002' else 'INTERFACE'}\n"
+                f"VERIFICATION: TEST\nACCEPTANCE: >>>\n- {acc}\n<<<\nSOURCE: charter\nSTATUS: PROPOSED\n\n")
+    write("docs/sdoc/requirements.sdoc", doc)
+    so = {"handoff": "two requirements", "assumptions": [], "not_verified": [],
+          "requirements": [{"id": "REQ-001", "title": "add", "statement": "The library returns the sum of two integers.", "priority": "MUST",
+                            "kind": "functional", "acceptance": ["add(2, 3) returns 5 and add(-1, 1) returns 0"], "verification": "test", "source": "charter"},
+                           {"id": "REQ-002", "title": "http", "statement": "The server answers GET /health with 200 and GET /add?a=&b= with the sum.",
+                            "priority": "MUST", "kind": "interface", "acceptance": ["GET /add?a=2&b=3 answers 200 with body 5"], "verification": "test",
+                            "source": "charter"}] + [
+                           {"id": u, "title": t, "statement": st, "priority": "MUST", "kind": "functional", "acceptance": [f"the check of {t} holds"],
+                            "verification": "test", "source": "charter"} for u, t, st in more],
+          "hips": [{"class": "design", "importance": 2, "short": "port default", "question": "Which default port?",
+                    "evidence": [{"locator": "docs/requirements.md:1", "note": "no port given"}], "options": ["7690", "8080", "leave unset"],
+                    "do_nothing_option": "leave unset", "recommendation": "7690", "default": "7690", "blocking": False, "blocks": []}]}
+elif task == "design":
+    write("docs/design.md", "# Design\nsrc/add.ts exports add(a,b). src/server.ts serves /health and /add on PORT.\n")
+    write("package.json", json.dumps({"name": "adder", "version": "0.1.0", "type": "module", "private": True}))
+    write("factory-build.json", json.dumps({"version": 1, "packages": [{"dir": ".", "tool": "npm"}], "checks": [],
+          "tests": [{"name": "unit", "dir": ".", "run": ["node", "--test", "--test-reporter=junit", "--test-reporter-destination={report}", "tests/"]}],
+          "smoke": {"start": {"dir": ".", "run": ["node", "src/server.ts"], "env": {"PORT": "{port}"}},
+                    "probe": {"dir": ".", "run": ["node", "tests/probe.mjs", "{port}"]}, "ready_timeout_s": 20}}))
+    so = {"handoff": "design", **NONE, "components": [{"id": "C1", "name": "adder", "purpose": "add", "interfaces": ["add(a,b)"]}],
+          "decisions": [], "trace": [{"req": "REQ-001", "elements": ["C1"]}, {"req": "REQ-002", "elements": ["C1"]}], "deferred": [],
+          "work_packages": [{"id": "WP-01", "title": "lib", "scope": ["src/lib/**", "src/add.ts"], "reqs": ["REQ-001"], "depends": [], "contracts": ["add"]},
+                            {"id": "WP-02", "title": "server", "scope": ["src/server.ts"], "reqs": ["REQ-002"], "depends": ["WP-01"], "contracts": ["http"]}],
+          "test_globs": ["tests/**"], "verification_plan": [{"req": "REQ-001", "instrument": "unit-test", "level": "component", "how": "tests/add.test.ts"},
+          {"req": "REQ-002", "instrument": "smoke", "level": "system", "how": "probe /add"}], "toolchain": {"frontend": "none", "backend": "node", "runtime": "node 26"}}
+    for r in ctx["requirements"]["requirements"][2:]:
+        so["trace"].append({"req": r["id"], "elements": ["C1"]})
+        so["work_packages"][0]["reqs"].append(r["id"])
+        so["verification_plan"].append({"req": r["id"], "instrument": "unit-test", "level": "system", "how": "tests/more.test.ts"})
+elif task == "tests":
+    write("tests/round.txt", f"round {rnd} {(ctx.get('input') or {}).get('output_check_failed', '')[:40]}\n")
+    write("tests/add.test.ts", 'import { test } from "node:test";\nimport assert from "node:assert";\nimport { add } from "../src/add.ts";\n'
+          '// @test TST-0001 REQ-001 WP-01\ntest("TST-0001 adds", () => { assert.equal(add(2, 3), 5); });\n'
+          + ('// @test TST-0004 REQ-001\nfor (const [k, a] of [["zero", 0], ["large number", 9e9]] as [string, number][])\n'
+             '  test(`TST-0004[${k}] adds nothing`, () => { assert.equal(add(a, 0), a); });\n' if "middle_test" in mode else "")
+          + '// @test TST-0003 REQ-001\ntest("TST-0003 adds a negative number", () => { assert.equal(add(-1, 1), 0); });\n')
+    write("tests/server.test.ts", 'import { test } from "node:test";\nimport assert from "node:assert";\nimport { handle } from "../src/server.ts";\n'
+          '// @test TST-0002 REQ-002 WP-02\ntest("TST-0002 health and add", () => { assert.deepEqual(handle("/health"), [200, "ok"]); assert.deepEqual(handle("/add?a=2&b=3"), [200, "5"]); });\n')
+    write("tests/probe.mjs", 'const port = process.argv[2];\nconst r = await fetch(`http://127.0.0.1:${port}/add?a=2&b=3`);\n'
+          'const t = await r.text();\nif (t !== "5") { console.error("bad", t); process.exit(1); }\nconsole.log("probe ok");\n')
+    extra = [r["id"] for r in ctx["requirements"]["requirements"][2:]]
+    if extra:
+        write("tests/more.test.ts", 'import { test } from "node:test";\nimport assert from "node:assert";\nimport { add } from "../src/add.ts";\n'
+              + "".join(f'// @test TST-9{r[4:]} {r}\ntest("TST-9{r[4:]} holds", () => {{ assert.equal(add(1, 1), {3 if r == "REQ-003" else 2}); }});\n' for r in extra))
+    so = {"handoff": "tests", **NONE, "tests": [{"file": "tests/add.test.ts", "reqs": ["REQ-001"], "cases": 1},
+                                                {"file": "tests/server.test.ts", "reqs": ["REQ-002"], "cases": 1}], "fixtures": []}
+elif task == "implement":
+    wp = ctx.get("work_package")
+    wps = wp if isinstance(wp, list) else [wp]
+    files = []
+    broken = "never" in mode or "break_impl" in mode and not ctx.get("last_check") and not (ctx.get("input") or {}).get("fix")
+    for w in wps:
+        if w["id"] == "WP-01":
+            write("src/add.ts", "export function add(a: number, b: number): number {\n  return a + b" + (" + 1" if broken else "") + ";\n}\n")
+            files.append("src/add.ts")
+        if w["id"] == "WP-02":
+            write("src/server.ts", 'import { createServer } from "node:http";\nimport { add } from "./add.ts";\n'
+                  'export function handle(url: string): [number, string] {\n  const u = new URL(url, "http://x");\n'
+                  '  if (u.pathname === "/health") return [200, "ok"];\n'
+                  '  if (u.pathname === "/add") return [200, String(add(Number(u.searchParams.get("a")), Number(u.searchParams.get("b"))))];\n'
+                  '  return [404, "not found"];\n}\n'
+                  'if (process.argv[1]?.endsWith("server.ts")) {\n  createServer((req, res) => { const [c, b] = handle(req.url ?? "/"); res.writeHead(c); res.end(b); })'
+                  '.listen(Number(process.env.PORT ?? 7690), "127.0.0.1");\n}\n')
+            files.append("src/server.ts")
+    if "touch_tests" in mode:
+        write("tests/add.test.ts", "// weakened\n")
+    ran = self_run([{}, {"steps": ["tests: unit; touch /tmp/x"]}])
+    so = {"handoff": "implemented; self-runs: " + ",".join(x["result"] for x in ran), **NONE, "wp": ",".join(w["id"] for w in wps), "files": files, "done": True, "open": [], "design_conflicts": []}
+elif task == "verify":
+    aside = [r["req"] for r in (ctx.get("requirements_set_aside") or {}).get("requirements", [])]
+    write("docs/verification.md", "# Verification\nREQ-001 verified by tests. REQ-002 verified by tests and smoke.\n")
+    so = {"handoff": "verified", **NONE, "matrix": [{"req": r, "verdict": "verified", "method": "test", "evidence": ["junit"]} for r in [x["id"] for x in ctx["requirements"]["requirements"]] if r not in aside]
+          + [{"req": r, "verdict": "deferred", "method": "test", "evidence": ["set aside by the owner"]} for r in aside],
+          "residuals": []}
+elif task == "release":
+    aside = [r["req"] for r in (ctx.get("requirements_set_aside") or {}).get("requirements", [])]
+    for f in ("README.md", "docs/operations.md", "CHANGELOG.md"):
+        write(f, f"# {f}\n" + "".join(f"Not met: {r}\n" for r in aside))
+    so = {"handoff": "docs", **NONE, "files": ["README.md"], "install_steps": ["node src/server.ts"], "known_limits": [f"{r} is not met" for r in aside]}
+elif task == "review_ux":
+    shots = ctx.get("screenshots") or []
+    so = {"handoff": "ux ok", **NONE, "verdict": "ACCEPT", "findings": [], "instruments": [f"opened {s}" for s in shots] or ["no UI: an HTTP service only"]}
+elif task in ("review_primed", "review_unprimed"):
+    for f in ctx.get("files_under_review", [])[:3]:
+        read(f)
+    if "revise_design" in mode and stage == "1-design" and rnd == 1 and task == "review_primed":
+        f = {"id": "F1", "severity": "major", "false_green": False, "where": "docs/design.md", "issue": "port not stated", "evidence": "line 1", "fix": "state it"}
+        so = {"handoff": "revise", **NONE, "verdict": "REVISE", "findings": [f], "instruments": ["read the design"]}
+    else:
+        so = {"handoff": "ok", **NONE, "verdict": "ACCEPT", "findings": [], "instruments": ["read the artefact"]}
+elif task == "adjudicator":
+    if "revise_design" in mode and stage == "1-design" and rnd == 1:
+        f = {"id": "P-F1", "severity": "major", "false_green": False, "where": "docs/design.md", "issue": "port not stated", "evidence": "line 1", "fix": "state it"}
+        so = {"handoff": "revise", **NONE, "verdict": "REVISE", "upheld": [f], "dismissed": [], "notes": "state the port", "route": "this stage"}
+    else:
+        so = {"handoff": "accept", **NONE, "verdict": "ACCEPT", "upheld": [], "dismissed": [], "notes": "", "route": "this stage"}
+elif task in ("hip_judge_primed", "hip_judge_unprimed"):
+    opts = ctx["memo"]["options"]
+    so = {"handoff": "judged", "choice": ctx["memo"].get("recommendation") or opts[0], "reasons": ["fits"], "risks": [],
+          "evidence_checked": [], "confidence": "high"}
+elif task == "hip_adjudicator":
+    so = {"handoff": "decided", "choice": ctx["judgements"][0]["choice"], "rationale": "both agree", "dissent": "", "confidence": "high", "conditions": []}
+else:
+    so = {"handoff": f"unknown task {task}"}
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.01,
+                  "usage": {"input_tokens": 1, "output_tokens": 1}, "modelUsage": {"claude-opus-5-5": {}}, "session_id": "fake",
+                  "permission_denials": [], "subagent_stats": {"max_depth": 0}, "structured_output": so}), flush=True)

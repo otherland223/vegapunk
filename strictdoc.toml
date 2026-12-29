@@ -1,0 +1,7 @@
+[project]
+title = "Software factory"
+features = ["REQUIREMENT_TO_SOURCE_TRACEABILITY"]
+source_root_path = "."
+include_source_paths = ["factory/**", "tests/**"]
+exclude_source_paths = ["tests/fake_claude/**", "tests/seeded/**"]
+include_doc_paths = ["docs/requirements/**"]

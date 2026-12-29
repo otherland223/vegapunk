@@ -1,0 +1,21 @@
+/* What the frame gives to every visualization (cp/views): the typeface, the ink, movement, and the marks that it lays on top.
+   A view colours its parts itself, in its own style.css. */
+.draw text{font-family:var(--font);fill:var(--ink)}
+.draw .need{--c:var(--need)}.draw .run{--c:var(--run)}
+/* movement a view may ask for by class; it stands still when the factory is stopped or the person wants less movement */
+.draw .turns{transform-box:fill-box;transform-origin:center;animation:turns 24s steps(96) infinite}
+.draw .flows{animation:flows 1.6s linear infinite}
+.draw .beats{animation:beats 2.4s ease-in-out infinite}
+@keyframes turns{to{transform:rotate(1turn)}}
+@keyframes flows{to{stroke-dashoffset:-20}}
+@keyframes beats{50%{opacity:.45}}
+.draw.halt :is(.turns,.flows,.beats){animation:none}
+@media(prefers-reduced-motion:reduce){.draw :is(.turns,.flows,.beats){animation:none}}
+.draw .mark{cursor:pointer;outline:none}.draw .mark rect{fill:transparent}
+.draw .mark:hover rect{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3}
+.draw .mark.sel rect{stroke:var(--ink);stroke-width:2.5;stroke-dasharray:none}
+.draw .mark:focus-visible rect{stroke:var(--run);stroke-width:3.5;stroke-dasharray:none}
+.draw .mark.run:focus-visible rect{stroke:var(--ink)}
+/* the colour of a lab, for the drawings and the page */
+.laba{--t:var(--lab-a)}.labb{--t:var(--lab-b)}.labc{--t:var(--lab-c)}.labd{--t:var(--lab-d)}.labe{--t:var(--lab-e)}.labf{--t:var(--lab-f)}
+.draw .mark.hov rect{stroke:var(--ink);stroke-width:3}

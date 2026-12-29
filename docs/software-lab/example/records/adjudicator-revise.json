@@ -1,0 +1,25 @@
+{
+  "handoff": "One finding upheld.",
+  "hips": [],
+  "not_verified": [],
+  "verdict": "REVISE",
+  "upheld": [
+    {
+      "id": "U-F1",
+      "severity": "major",
+      "false_green": false,
+      "where": "docs/sdoc/requirements.sdoc, REQ-002",
+      "issue": "The criteria do not say what happens to the first loan.",
+      "evidence": "REQ-002 has one criterion, the 409 answer. A service that overwrites the borrower would meet it.",
+      "fix": "Add a criterion: the first loan keeps its borrower."
+    }
+  ],
+  "dismissed": [
+    {
+      "id": "P-F1",
+      "why": "The reviewer asks for a return function. The card does not list it."
+    }
+  ],
+  "notes": "Add the missing criterion to REQ-002.",
+  "route": "this stage"
+}
