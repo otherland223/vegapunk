@@ -74,7 +74,7 @@ HOOKS = {
     "FIRST_STAGE": ("optional", "the first step of a new project (default 0-question)"),
     "LAB_STAGE": ("optional", "the stage name of the lab itself (default 0-question)"),
     "MAX_ACTIVE_PER_LAB": ("optional", "how many exploratory projects of one lab may be open at once (default 1)"),
-    "on_lab_created": ("optional", "queue the first work of a new lab"),
+    "on_lab_created": ("optional", "queue the first work of a new lab. It runs inside the transaction that makes the lab, so it opens none"),
     "spawn_candidates": ("lab", "the lab's cards that should become projects now"),
     "card_record": ("lab", "the newest record of one card"),
     "carried_conditions": ("optional", "open conditions of a card that go into the new project's charter"),

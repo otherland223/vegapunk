@@ -347,13 +347,13 @@ def dispatch(con, args):
             raise SystemExit("--judge-level must lie between 0 and 4")
         if gates.in_agent():
             raise SystemExit("a lab is made from the owner's shell, not from an agent run")
-        repo = cmd_project(con, args.id, args.title, args.id.split("-")[0], getattr(PACK, "LAB_STAGE", "0-question"), "exploratory",
-                           Path(args.charter_file).read_text())
-        con.execute("UPDATE projects SET kind='lab' WHERE id=?", (args.id,))
-        from .core import hips
-        hips.set_policy(con, args.id, args.judge_level, writer_of(args), "factory lab")
-        if hasattr(PACK, "on_lab_created"):
-            PACK.on_lab_created(con, args.id)
+        from .core import lifecycle
+        try:
+            repo, done = lifecycle.make_lab(con, PACK, args.id, args.title, Path(args.charter_file).read_text(), args.judge_level, writer_of(args))
+        except ValueError as e:
+            raise SystemExit(str(e))
+        if done == "already":
+            print(f"{args.id} was made before with the same charter: nothing changed", file=sys.stderr)
         print(repo)
     elif args.cmd == "hip-policy":
         from .core import hips
