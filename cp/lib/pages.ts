@@ -27,6 +27,7 @@ import { chart, facts, points, report, type Fact } from "./study.ts";
 import { choice, keep, MOST, pick, place, preview, VIEWS } from "./catalog.ts";
 import { questions } from "./questions.ts";
 import { HOW, SOURCE, twice, plan, planOf, ranked, sheets, stateWord, TEAM, teamName, type Plan } from "./lab.ts";
+import { riskLine, sign } from "./risk.ts";
 import { DOCS, teamPage, type LabLink, type Plug } from "./teampage.ts";
 import { blocks, turns, type Lab } from "./belts.ts";
 import { asks, labTeams, newest, numbers, runs } from "./teams.ts";
@@ -158,7 +159,7 @@ export class Pages {
   // The buttons are the choices of the ledger, all of them and nothing else. words.json may give one a plainer label; then the words of the factory stand under it.
   card(v: View, c: Card, after = ""): string {
     const p = v.projects.find((x) => x.id === c.project), pt = c.point, w = c.words, d = c.design, f = this.fac(v.m), key = `card-${v.m.cfg.name}-${c.key}`, up = (o: string) => o[0].toUpperCase() + o.slice(1);
-    const wrap = (h: string, lead: string, choices: string, more = "") => `<article class="point ${kindOf(c)}" data-key="${esc(key)}" data-of="${esc(c.project)}"><h3 class="ask" tabindex="-1">${esc(h)}</h3>${lead}${choices ? this.mute(v.m, `<ul class="an">${choices}</ul>`) : ""}${this.mute(v.m, more)}${after}</article>`;
+    const wrap = (h: string, lead: string, choices: string, more = "") => `<article class="point ${kindOf(c)}" data-key="${esc(key)}" data-of="${esc(c.project)}"><h3 class="ask" tabindex="-1">${esc(h)}</h3>${riskLine(c)}${lead}${choices ? this.mute(v.m, `<ul class="an">${choices}</ul>`) : ""}${this.mute(v.m, more)}${after}</article>`;
     const choice = (button: string, help: string) => `<li>${button}${help ? `<p>${help}</p>` : ""}</li>`;
     if (d) {
       const n = Math.min(50, d.trials - d.done), id = c.project, more = d.done > 0, ask = `This approves the plan and starts ${plural(n, "run")} now. ${w?.start || "They cost real money."}\n\nType ${id} to start.`;
@@ -203,7 +204,7 @@ export class Pages {
     const cap = (o: string) => this.ceiling(m, pt, o, key), opts = (pt.settled ? [] : pt.options || []).map((o: string) => `${cap(o).field}<button data-action="answer"${cap(o).attr} data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${/^stop/i.test(o) ? ` data-confirm="Answer “${esc(o)}”?"` : o === (pt.reason ? pt.recommendation : pt.default) ? ' class="go"' : ""}${f}>${esc(o[0].toUpperCase() + o.slice(1))}</button>`).join("");
     const tasks = t ? (WEB_TASK.requeue.includes(t.status) && !ENDED.includes(pt.status) ? `<button data-action="requeue" data-task="${t.id}"${f}>Try the task again</button>` : "") + (WEB_TASK.cancel.includes(t.status) ? `<button data-action="cancel" data-task="${t.id}"${f}>Cancel the task</button>` : "") : "";
     const free = pt.record && !said ? `<button data-action="answer" data-free data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${f}>Close with this note</button>` : "";
-    return this.mute(m, `<article class="point q${pt.live ? "" : " gone"}" data-key="${esc(key)}" data-of="${esc(pt.project)}">${top}<h3>${esc(short)}</h3>${pt.live ? "" : `<p class="mut">${held ? "Not asked now" : "Probably settled"}: ${esc(pt.why)}.</p>`}${q && q !== short ? `<p>${esc(firstLine(q, 420))}</p>${q.length > 420 ? `<details data-key="${esc(key)}-q"><summary>Full text</summary><p class="pre">${esc(q)}</p></details>` : ""}` : ""}${
+    return this.mute(m, `<article class="point q${pt.live ? "" : " gone"}" data-key="${esc(key)}" data-of="${esc(pt.project)}">${top}<h3>${esc(short)}</h3>${riskLine({ point: pt, design: null } as Card)}${pt.live ? "" : `<p class="mut">${held ? "Not asked now" : "Probably settled"}: ${esc(pt.why)}.</p>`}${q && q !== short ? `<p>${esc(firstLine(q, 420))}</p>${q.length > 420 ? `<details data-key="${esc(key)}-q"><summary>Full text</summary><p class="pre">${esc(q)}</p></details>` : ""}` : ""}${
       pt.reason ? this.advice(pt) : pt.default ? `<p class="mut">The factory would choose: ${esc(pt.default)}</p>` : ""}${again ? `<p class="mut">${esc(again.trim())}</p>` : ""}${
       pt.record && !held && !pt.settled ? `<div class="opts">${opts}${tasks}<input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(short)}" placeholder="${said ? "Note (optional)" : "Your note"}">${free}</div>` : ""}${
       held || pt.settled ? "" : this.direction(m, pt, key)}${
@@ -419,7 +420,7 @@ export class Pages {
   }
   labNow(x: OneLab, vs: View[]): string {
     const live = this.front(vs).live.filter((s) => x.v.projects.some((p) => p.id === s.id && p.lab === x.parts[0].l.key)), ps = x.parts.flatMap((p) => p.ps), wait = live.filter((s) => s.need), run = live.filter((s) => !s.need), busy = x.parts.some((p) => p.l.busy), own = this.labAsks(x), last = Math.max(0, ...ps.map((p) => p.last)), n = (k: string) => ps.filter((p) => p.state === k).length;
-    const row = (s: (typeof live)[number]) => `<li><a class="ask1 ${s.need ? "need" : "run"}" href="${esc(s.href)}"><span><b>${esc(s.code)}</b> ${esc(s.short || s.title)}</span><span class="q1">${esc(s.need ? s.ask : s.stage)}</span><i class="chip">${s.need ? (s.type === "fault" ? "Fault" : "Waits for you") : "Working"}</i></a></li>`;
+    const row = (s: (typeof live)[number]) => `<li><a class="ask1 ${s.need ? "need" : "run"}" href="${esc(s.href)}"><span><b>${esc(s.code)}</b> ${esc(s.short || s.title)}</span><span class="q1">${esc(s.need ? s.ask : s.stage)}${sign(s.level, true)}</span><i class="chip">${s.need ? (s.type === "fault" ? "Fault" : "Waits for you") : "Working"}</i></a></li>`;
     const line = [n("pause") ? `${plural(n("pause"), "project")} idle` : "", n("done") ? `${n("done")} finished` : "", n("stop") ? `${n("stop")} ended early` : ""].filter(Boolean).join(", ");
     return `<h2>Now</h2>${wait.length + run.length ? `<ol class="asks">${[...wait, ...run].map(row).join("")}</ol>` : ""}${own ? `<p><a href="#ask"><b class="needs">The lab itself waits for you.</b></a></p>` : ""}${busy ? `<p><b class="runs">The lab looks for new work.</b></p>` : ""}${!wait.length && !run.length && !own && !busy ? `<p><b>Nothing runs and nothing waits for you.</b>${last ? ` The last run was on ${longDay(last)}.` : " No run yet."}</p>` : ""}${line ? `<p class="mut">${esc(line[0].toUpperCase() + line.slice(1))}.</p>` : ps.length ? "" : `<p class="mut">This lab has no project yet.</p>`}`;
   }
@@ -452,7 +453,7 @@ export class Pages {
     const KIND = { research: "r", experiment: "e", software: "s" } as Record<string, Kind>, ORDER = ["research", "software", "experiment"], names = [...new Set([...(forms.length ? forms.map((f) => f.name) : ORDER), ...vs.map((v) => String(v.m.views.overview?.pack || "")).filter(Boolean)])], at = (n: string) => (ORDER.indexOf(n) + 1 || 99);
     const plugs = names.sort((a, b) => at(a) - at(b) || (a < b ? -1 : 1)).map((name): Plug => { const f = forms.find((y) => y.name === name), k = Object.hasOwn(KIND, name) ? KIND[name] : null, run = this.models.find((m) => m.views.overview?.pack === name)?.views.overview?.stages, known = k && STAGES[k].map((s) => s.name), keys = Object.values(run || {})[0] as string[] | undefined;
       const steps = f?.steps?.filter((s) => !s.modes || !f.modes || s.modes.includes(f.modes[0])).map((s) => s.label);
-      return { name, purpose: f?.purpose || "", problem: f?.problem || "", inside: !!f?.steps && f.startable === false, labs: of(name), more: (f?.steps || []).filter((s) => s.modes && f!.modes && !s.modes.includes(f!.modes[0])).map((s) => s.label), twice: k === "e" && !!f?.steps && twice(f), stages: k && (k !== "e" || !f?.steps || twice(f)) ? known! : steps || known || (keys || []).map((s) => { const t = s.replace(/^\d+[-_ ]*/, "").replace(/[-_]/g, " "); return t[0]?.toUpperCase() + t.slice(1); }) }; });
+      return { name, purpose: f?.purpose || "", problem: f?.problem || "", inside: !!f?.steps && f.startable === false, labs: of(name), judged: f?.questions ? f.questions.filter((q) => q.judges === true).map((q) => String(q.when)) : null, own: (f?.questions || []).filter((q) => q.judges !== true).length, more: (f?.steps || []).filter((s) => s.modes && f!.modes && !s.modes.includes(f!.modes[0])).map((s) => s.label), twice: k === "e" && !!f?.steps && twice(f), stages: k && (k !== "e" || !f?.steps || twice(f)) ? known! : steps || known || (keys || []).map((s) => { const t = s.replace(/^\d+[-_ ]*/, "").replace(/[-_]/g, " "); return t[0]?.toUpperCase() + t.slice(1); }) }; });
     return this.page("Teams", teamPage(plugs, forms.length > 0), "/teams");
   }
 

@@ -32,10 +32,10 @@ function crowd(labs: number, needs: number, runs: number, seed = 3): Front {
 }
 const mine = await load(new URL(".", import.meta.url).pathname), plain = mine["plain-view"];   // the two example views of this folder
 
-test("what others wait for comes first, then faults, then the longest wait; what itself waits comes last", () => {
-  const x = (code: string, fault: boolean, since: number, text = "") => ({ code, fault, since, text });
-  assert.deepEqual(order([x("A1", false, 50), x("A2", false, 10, "Wait for A3?"), x("A3", false, 90), x("A4", true, 99), x("A5", false, 20)]).map((s) => s.code), ["A3", "A4", "A5", "A1", "A2"]);
-  assert.deepEqual(order([x("A1", false, 5, "M10 is close")]).map((s) => s.code), ["A1"]);
+test("what others wait for comes first, then the higher level, then the longest wait; what itself waits comes last", () => {
+  const x = (code: string, level: number, since: number, text = "") => ({ code, level, since, text });
+  assert.deepEqual(order([x("A1", 2, 50), x("A2", 4, 10, "Wait for A3?"), x("A3", 1, 90), x("A4", 3, 99), x("A5", 0, 20)]).map((s) => s.code), ["A3", "A4", "A5", "A1", "A2"]);
+  assert.deepEqual(order([x("A1", 2, 5, "M10 is close")]).map((s) => s.code), ["A1"]);
 });
 
 test("the plain list names every study that runs or waits, for none, one and many, and text from the ledger is inert", () => {
