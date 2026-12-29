@@ -36,9 +36,11 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <g class="iy" transform="translate(218,272)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
 <text x="252" y="291" class="h y">You</text>
 <text x="218" y="320" class="y">decide</text>
-<path class="ar" d="M320,372 L314,361 L326,361 Z"/>
-<path class="lr" d="M320,340 L320,364"/>
-<text x="310" y="366" class="b r e">stop</text>
+<path class="ar" d="M290,368 L284,357 L296,357 Z"/>
+<path class="lr" d="M290,340 L290,360"/>
+<path class="lr" style="stroke-width:3" d="M276,371 H304"/>
+<text x="312" y="370" class="b r">stop</text>
+<text x="224" y="366" class="b r e">go</text>
 <path class="ar" d="M234,396 L228,385 L240,385 Z"/>
 <path class="lr" d="M234,340 L234,388"/>
 <rect class="room" x="12" y="398" width="336" height="44"/>
@@ -51,6 +53,6 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="l dash" d="M92,482 L92,498"/>
 <rect class="wall dash" x="12" y="508" width="336" height="48"/>
 <text x="26" y="538">Later: measure it</text>
-<text x="12" y="584" class="s q">The plain case: one project, one team.</text>
+<text x="12" y="584" class="s q">A project can also have only one team.</text>
 <text x="12" y="603" class="s q">A dashed edge means planned.</text>
 </svg>

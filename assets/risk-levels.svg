@@ -35,27 +35,27 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="rule" d="M88,354 V430"/>
 <text x="56" y="402" class="x m">1</text>
 <text x="108" y="387" class="h">small, cheap to undo</text>
-<text x="108" y="412" class="q">how to read one sentence</text>
+<text x="108" y="412" class="q">how to read an unclear sentence</text>
 <rect class="you" x="640" y="56" width="236" height="160"/>
 <g class="iy" transform="translate(656,72)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
-<text x="690" y="91" class="x y">You</text>
-<text x="656" y="126" class="y">decide above the line,</text>
-<text x="656" y="147" class="y">and you can overrule</text>
-<text x="656" y="168" class="y">the judges below it</text>
+<text x="690" y="91" class="h y">You</text>
+<text x="656" y="120" class="y">decide above the line,</text>
+<text x="656" y="141" class="y">and you can overrule</text>
+<text x="656" y="162" class="y">the judges below it.</text>
+<text x="656" y="188" class="y">Some are always yours.</text>
 <rect class="room" x="640" y="272" width="236" height="160"/>
 <text x="656" y="307" class="h">AI judges</text>
 <text x="656" y="336">answer at and below</text>
 <text x="656" y="357">the line: two advise,</text>
 <text x="656" y="378">a third decides</text>
 <text x="656" y="414" class="b">software team only</text>
-<path class="lr" style="stroke-width:3" d="M24,244 H40 M344,244 H876"/>
-<text x="52" y="250" class="h r">the line that you set, here at 2</text>
+<path class="lr" style="stroke-width:3" d="M24,244 H40 M296,244 H876"/>
+<text x="52" y="250" class="h r">your line, here at level 2</text>
 <path class="a" d="M586,176 L597,182 L597,170 Z"/>
-<path class="l" d="M586,392 L612,392 L612,176 L594,176"/>
-<text x="568" y="171" class="e">the program</text>
-<text x="568" y="192" class="e">raises it to 3</text>
-<text x="568" y="387" class="e">a security question,</text>
-<text x="568" y="408" class="e">rated 1 by its agent</text>
+<path class="l" d="M612,236 L612,176 L594,176"/>
+<path class="l" d="M586,392 H612 V252"/>
+<text x="568" y="387" class="e">the program raises a</text>
+<text x="568" y="408" class="e">security question to 3</text>
 <text x="24" y="464" class="b">No line set</text>
 <text x="140" y="464" class="q">You answer everything. This is the start setting.</text>
 <text x="24" y="490" class="b">Line at 4</text>

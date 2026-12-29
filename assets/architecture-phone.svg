@@ -75,13 +75,21 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="wall" d="M20,430 L130,430 L130,434 L138,434 L138,441 L150,441 L150,459 L138,459 L138,466 L130,466 L130,470 L20,470 Z"/>
 <text x="28" y="456" class="b w">Experiments</text>
 <path class="ground" d="M128,529 L143,529 L143,522 L155,522 L155,494 L143,494 L143,487 L128,487 Z"/>
-<path class="wall dash" d="M20,488 L130,488 L130,492 L138,492 L138,499 L150,499 L150,517 L138,517 L138,524 L130,524 L130,528 L20,528 Z"/>
+<path class="wall dash" d="M20,528 L20,488 L130,488 L130,492"/>
+<path class="wall" style="stroke-dasharray:4 3" d="M130,524 L138,524 L138,517 L150,517 L150,499 L138,499 L138,492 L130,492"/>
+<path class="wall dash" d="M130,524 L130,528 L20,528"/>
 <text x="28" y="514" class="b">Your own</text>
-<text x="20" y="602" class="h">The work</text>
+<text x="20" y="586" class="h">The work</text>
 <path class="a" d="M232,560 L238,571 L226,571 Z"/>
-<path class="l" d="M232,614 L232,568"/>
-<text x="222" y="586" class="s q e">tasks, results</text>
-<path class="l" d="M74,624 V614 H278 V624 M180,614 V624"/>
+<path class="l" d="M232,602 L232,568"/>
+<path class="a" d="M74,624 L68,613 L80,613 Z"/>
+<path class="l" d="M74,602 L74,616"/>
+<path class="a" d="M180,624 L174,613 L186,613 Z"/>
+<path class="l" d="M180,602 L180,616"/>
+<path class="a" d="M278,624 L272,613 L284,613 Z"/>
+<path class="l" d="M278,602 L278,616"/>
+<text x="222" y="582" class="s q e">tasks, results</text>
+<path class="l" d="M73,602 H279"/>
 <rect class="room" x="20" y="626" width="104" height="64"/>
 <text x="28" y="653" class="b">Agents</text>
 <text x="28" y="674" class="s q">short runs</text>
@@ -97,7 +105,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="88" y="740" class="h">Outside</text>
 <rect class="wall dash" x="20" y="754" width="186" height="56"/>
 <text x="34" y="777" class="b">Claude model</text>
-<text x="34" y="797" class="s q">web for two teams</text>
+<text x="34" y="797" class="s q">and the web</text>
 <rect class="wall dash" x="222" y="754" width="126" height="56"/>
 <text x="236" y="777" class="b">Trace export</text>
 <text x="236" y="797" class="s q">optional</text>

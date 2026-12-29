@@ -104,7 +104,12 @@ class Fig:
         p[0], p[-1] = ((p[0][0], at[1]), (p[-1][0], at[1])) if side == "down" else ((at[0], p[0][1]), (at[0], p[-1][1]))
         a, b, c, e = (x, y), (x + w, y), (x + w, bottom), (x, bottom)
         edge = {"down": [a, b, c] + p[::-1] + [e], "right": [a, b] + p[::-1] + [c, e], "left": [a, b, c, e] + p[::-1]}[side]
-        self.poly(edge, "wall" + d)
+        if dash:
+            self.poly(edge[-1:] + edge[:edge.index(p[-1]) + 1] if side != "left" else edge[:edge.index(p[-1]) + 1], "wall dash", close=False)
+            self.add('<path class="wall" style="stroke-dasharray:4 3" d="M' + " L".join(f"{a:g},{b:g}" for a, b in p) + '"/>')
+            self.poly([edge[-1], edge[0]] if side == "left" else [p[0], edge[-1]] if side == "down" else [p[0], c, e], "wall dash", close=False)
+        else:
+            self.poly(edge, "wall")
         if room:
             self.add(f'<path class="wall{d}" d="M{x:g},{y + room:g} H{x + w:g}"/>')
         ty, c = y + room + plate / 2 + 6, " w" if colour else ""
@@ -130,11 +135,11 @@ class Fig:
                           f'<rect class="ground" width="{self.w}" height="{self.h}"/>', *self.out, "</svg>", ""])
 
 
-def human(f, x, y, w, h, title, rows=(), big=False):
+def human(f, x, y, w, h, title, rows=()):
     f.rect(x, y, w, h, "you")
     f.sign("you", x + 16, y + 16, "iy")
-    f.text(x + 50, y + 35, title, "x y" if big else "h y")
-    f.lines(x + 16, y + (70 if big else 64), 21, rows, "y")
+    f.text(x + 50, y + 35, title, "h y")
+    f.lines(x + 16, y + 64, 21, rows, "y")
 
 
 def both(name, title, desc, wide, phone, draw, draw_phone):
@@ -148,33 +153,34 @@ def both(name, title, desc, wide, phone, draw, draw_phone):
 TEAMS = [("discovery", "Discovery", "idea", "brief", 4), ("research", "Research", "question", "report", 12),
          ("software", "Software", "brief", "release", 6), ("experiments", "Experiments", "design", "data set", 3)]
 YOURS = ["stages", "roles", "prompts", "checks", "limits"]
-CORE = [("run", "runs agents", "one run per task"), ("guard", "guards them", "tools and files"), ("check", "requires checks", "made by programs"),
-        ("ask", "asks you", "when you decide"), ("record", "records it all", "in one ledger"), ("cost", "counts costs", "of every run")]
+CORE = [("run", "runs agents", "one run per task"), ("guard", "guards them", "tools and files"), ("check", "requires checks", "by programs"),
+        ("ask", "asks you", "you decide"), ("record", "records it all", "in one ledger"), ("cost", "counts costs", "of every run")]
 
 
 def core_wide(f):
     f.text(24, 38, "Included today", "h")
-    f.segments(532, 28, 26, 1)
-    f.text(704, 38, "one box, one stage", "s q e")
-    f.text(728, 38, "Yours", "h")
-    f.rect(24, 216, 852, 200, "core")
+    f.segments(530, 28, 26, 1)
+    f.text(701, 38, "one box, one stage", "s q e")
+    f.text(724, 38, "Yours", "h")
+    f.rect(24, 232, 852, 188, "core")
     for k, (t, name, a, b, n) in enumerate(TEAMS):
-        x = 24 + k * 176
-        f.socket(x + 76, 208, "down")
-        f.team(x, 56, 152, 112, 40, t, name)
-        f.text(x + 14, 84, f"from {a}", "q")
-        f.text(x + 14, 108, f"to {b}", "h")
-        f.text(x + 14, 136, f"{n} stages", "s q")
-        f.segments(x + 14, 146, 124, n)
-    f.socket(802, 208, "down")
-    f.team(728, 56, 148, 92, 36, None, "Your team", dash=True)
-    f.lines(742, 80, 25, ["stages, roles,", "prompts, checks,", "limits"], "s")
-    f.text(48, 292, "One core", "x o")
-    f.text(196, 292, "the same for every team", "oq")
-    for (s, a, b), x in zip(CORE, (48, 180, 308, 456, 592, 728)):
-        f.sign(s, x, 318, "ir" if s == "ask" else "io")
-        f.text(x, 370, a, "b o")
-        f.text(x, 392, b, "s oq")
+        x = 24 + k * 175
+        f.socket(x + 76, 224, "down")
+        f.team(x, 72, 152, 112, 40, t, name)
+        f.text(x + 14, 100, f"from {a}", "q")
+        f.text(x + 14, 124, f"to {b}", "h")
+        f.text(x + 14, 152, f"{n} stages", "s q")
+        f.segments(x + 14, 162, 124, n)
+    f.socket(800, 224, "down")
+    f.team(724, 54, 152, 112, 40, None, "Your team", dash=True)
+    f.lines(738, 84, 26, ["stages, roles,", "prompts, checks,", "limits"], "s")
+    f.text(48, 304, "One core", "x o")
+    f.text(196, 304, "the same for every team", "oq")
+    for k, (s, a, b) in enumerate(CORE):
+        x = 48 + 137 * k
+        f.sign(s, x, 326, "ir" if s == "ask" else "io")
+        f.text(x, 376, a, "b o")
+        f.text(x, 398, b, "s oq")
 
 
 def core_phone(f):
@@ -203,7 +209,7 @@ def core_phone(f):
 both("core-and-teams", "One core, many teams",
      "One solid core has five sockets. Four teams of the same shape are plugged in and included today: Discovery, from idea to brief in 4 stages. Research, from question to report in 12 stages. "
      "Software, from brief to release in 6 stages. Experiments, from design to data set in 3 stages. A fifth team, yours, stands before the open socket. It lists what you define: stages, roles, prompts, checks and limits. "
-     "The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.", 440, 712, core_wide, core_phone)
+     "The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.", 444, 712, core_wide, core_phone)
 
 
 # ---------------------------------------------------------------- the whole system
@@ -235,13 +241,15 @@ def arch_wide(f):
     f.socket(248, 558, "right")
     f.team(40, 536, 208, 0, 44, None, "Your own", "right", dash=True)
     f.text(544, 312, "The work", "h")
-    f.rect(544, 328, 136, 104, "room")
+    f.rect(544, 328, 136, 96, "room")
     f.text(560, 360, "Agents", "h")
     f.lines(560, 384, 20, ["short runs,", "own worktrees"], "s q")
     f.go([(466, 354), (542, 354)], both=True)
     f.text(504, 344, "tasks", "s m")
     f.go([(466, 406), (542, 406)], both=True)
-    f.text(504, 396, "tool calls", "s m")
+    f.text(504, 396, "calls", "s m")
+    f.text(504, 448, "code", "s m")
+    f.text(504, 500, "changes", "s m")
     f.rect(544, 440, 136, 36, "room")
     f.text(560, 464, "Sandbox", "b")
     f.go([(466, 458), (542, 458)], both=True)
@@ -249,9 +257,9 @@ def arch_wide(f):
     f.text(560, 516, "Project repos", "b")
     f.go([(466, 510), (542, 510)])
     f.text(736, 312, "Outside", "h")
-    for y, h, a, b in [(328, 52, "Claude model", None), (388, 64, "Web", "for two teams"), (536, 64, "Trace export", "optional")]:
+    for y, h, a, b in [(328, 44, "Claude model", None), (388, 64, "Web", "for two teams"), (536, 64, "Trace export", "optional")]:
         f.rect(736, y, 140, h, "wall dash")
-        f.text(752, y + (32 if not b else 28), a, "b")
+        f.text(752, y + 28, a, "b")
         if b:
             f.text(752, y + 48, b, "s q")
     f.go([(682, 354), (734, 354)], both=True)
@@ -286,10 +294,12 @@ def arch_phone(f):
         f.team(20, y, 110, 0, 40, t, n, "right", sign=False, pad=8)
     f.socket(130, 508, "right")
     f.team(20, 488, 110, 0, 40, None, "Your own", "right", dash=True, pad=8)
-    f.text(20, 602, "The work", "h")
-    f.go([(232, 614), (232, 560)])
-    f.text(222, 586, "tasks, results", "s q e")
-    f.add('<path class="l" d="M74,624 V614 H278 V624 M180,614 V624"/>')
+    f.text(20, 586, "The work", "h")
+    f.go([(232, 602), (232, 560)])
+    for x in (74, 180, 278):
+        f.go([(x, 602), (x, 624)])
+    f.text(222, 582, "tasks, results", "s q e")
+    f.add('<path class="l" d="M73,602 H279"/>')
     for x, w, a in [(20, 104, ["Agents", "short runs"]), (132, 92, ["Sandbox", "runs code"]), (232, 96, ["Projects", "repositories"])]:
         f.rect(x, 626, w, 64, "room")
         f.text(x + 8, 653, a[0], "b")
@@ -298,7 +308,7 @@ def arch_phone(f):
     f.text(88, 740, "Outside", "h")
     f.rect(20, 754, 186, 56, "wall dash")
     f.text(34, 777, "Claude model", "b")
-    f.text(34, 797, "web for two teams", "s q")
+    f.text(34, 797, "and the web", "s q")
     f.rect(222, 754, 126, 56, "wall dash")
     f.text(236, 777, "Trace export", "b")
     f.text(236, 797, "optional", "s q")
@@ -314,27 +324,28 @@ both("architecture", "The whole system",
 
 # ---------------------------------------------------------------- one project, two teams
 def path_wide(f):
-    f.rect(24, 24, 852, 288, "panel")
+    f.rect(24, 24, 852, 272, "panel")
     f.text(44, 66, "One project", "x")
-    for x, a in [(276, "one goal"), (404, "one spending limit"), (620, "one plan")]:
-        f.text(x, 64, a, "h")
-    for x, w, t, n, rows in [(44, 216, "discovery", "Discovery", ["Does it exist already?", "What is the smallest", "useful version?"]), (548, 152, "software", "Software", ["builds it", "and releases it"])]:
+    f.text(228, 64, "one goal, one spending limit, one plan", "q")
+    for x, w, t, n, rows in [(44, 216, "discovery", "Discovery", ["Does it exist already?", "What is the smallest", "useful version?"]), (556, 152, "software", "Software", ["builds it", "and releases it"])]:
         plate(f, x, 96, w, 120, 40, t, n)
         f.lines(x + 16, 128, 24, rows)
-    f.go([(262, 176), (290, 176)])
-    f.rect(292, 120, 88, 112, "room")
-    f.sign("lock", 322, 138, "i", 1.2)
-    f.lines(336, 196, 20, ["locked", "result"], "m")
-    f.go([(382, 176), (406, 176)])
-    human(f, 408, 120, 104, 112, "You", ["decide:", "go or stop"])
-    f.go([(512, 176), (546, 176)], "lr")
-    f.go([(460, 232), (460, 276)], "lr")
-    f.text(474, 276, "stop", "b r")
-    f.rect(740, 96, 116, 160, "wall dash")
-    f.text(756, 128, "Later", "h")
-    f.text(756, 154, "measure it", "q")
-    f.go([(702, 176), (738, 176)], dash=True)
-    f.text(24, 344, "The plain case is one project with one team. A dashed edge means planned.", "q")
+    f.go([(262, 176), (292, 176)])
+    f.rect(294, 120, 88, 112, "room")
+    f.sign("lock", 324, 138, "i", 1.2)
+    f.lines(338, 196, 20, ["locked", "result"], "m")
+    f.go([(384, 176), (412, 176)])
+    human(f, 414, 120, 108, 112, "You", ["decide:", "go or stop"])
+    f.go([(522, 176), (554, 176)], "lr")
+    f.text(536, 166, "go", "b r m")
+    f.go([(468, 232), (468, 264)], "lr")
+    f.add('<path class="lr" style="stroke-width:3" d="M454,267 H482"/>')
+    f.text(494, 266, "stop", "b r")
+    f.rect(742, 120, 114, 112, "wall dash")
+    f.text(756, 152, "Later", "h")
+    f.text(756, 178, "measure it", "q")
+    f.go([(710, 176), (740, 176)], dash=True)
+    f.text(24, 328, "A project can also have only one team. A dashed edge means planned.", "q")
 
 
 def plate(f, x, y, w, room, high, team, name):
@@ -358,25 +369,27 @@ def path_phone(f):
     f.text(28, 322, "the result")
     f.go([(174, 298), (200, 298)])
     human(f, 202, 256, 146, 84, "You", ["decide"])
-    f.go([(320, 340), (320, 372)], "lr")
-    f.text(310, 366, "stop", "b r e")
+    f.go([(290, 340), (290, 368)], "lr")
+    f.add('<path class="lr" style="stroke-width:3" d="M276,371 H304"/>')
+    f.text(312, 370, "stop", "b r")
+    f.text(224, 366, "go", "b r e")
     f.go([(234, 340), (234, 396)], "lr")
     plate(f, 12, 398, 336, 44, 38, "software", "Software")
     f.text(26, 426, "builds it and releases it")
     f.go([(92, 482), (92, 506)], dash=True)
     f.rect(12, 508, 336, 48, "wall dash")
     f.text(26, 538, "Later: measure it")
-    f.lines(12, 584, 19, ["The plain case: one project, one team.", "A dashed edge means planned."], "s q")
+    f.lines(12, 584, 19, ["A project can also have only one team.", "A dashed edge means planned."], "s q")
 
 
 both("project-path", "One project, one or more teams",
      "One project has one goal, one spending limit and one plan. The Discovery team works first: does it exist already, and what is the smallest useful version? Its result is locked. Then you decide: go on, or stop. "
-     "If you go on, the Software team builds and releases it. A dashed room says: later, measure it. The plain case is one project with one team.", 364, 616, path_wide, path_phone)
+     "If you go on, the Software team builds and releases it. A dashed room says: later, measure it. The plain case is one project with one team.", 348, 616, path_wide, path_phone)
 
 
 # ---------------------------------------------------------------- risk levels
 LEVELS = [(4, "cannot be undone", "delete data, spend money"), (3, "costly to undo", "who may read private data"),
-          (2, "can be undone", "choose a default port"), (1, "small, cheap to undo", "how to read one sentence")]
+          (2, "can be undone", "choose a default port"), (1, "small, cheap to undo", "how to read an unclear sentence")]
 
 
 def risk_wide(f):
@@ -389,16 +402,17 @@ def risk_wide(f):
         f.text(56, y + 50, str(n), "x m")
         f.text(108, y + 35, a, "h")
         f.text(108, y + 60, b, "q")
-    human(f, 640, 56, 236, 160, "You", ["decide above the line,", "and you can overrule", "the judges below it"], True)
+    human(f, 640, 56, 236, 160, "You", ["decide above the line,", "and you can overrule", "the judges below it."])
+    f.lines(656, 188, 21, ["Some are always yours."], "y")
     f.rect(640, 272, 236, 160, "room")
     f.text(656, 307, "AI judges", "h")
     f.lines(656, 336, 21, ["answer at and below", "the line: two advise,", "a third decides"])
     f.text(656, 414, "software team only", "b")
-    f.add('<path class="lr" style="stroke-width:3" d="M24,244 H40 M344,244 H876"/>')
-    f.text(52, 250, "the line that you set, here at 2", "h r")
-    f.go([(586, 392), (612, 392), (612, 176), (586, 176)])
-    f.lines(568, 171, 21, ["the program", "raises it to 3"], "e")
-    f.lines(568, 387, 21, ["a security question,", "rated 1 by its agent"], "e")
+    f.add('<path class="lr" style="stroke-width:3" d="M24,244 H40 M296,244 H876"/>')
+    f.text(52, 250, "your line, here at level 2", "h r")
+    f.go([(612, 236), (612, 176), (586, 176)])
+    f.add('<path class="l" d="M586,392 H612 V252"/>')
+    f.lines(568, 387, 21, ["the program raises a", "security question to 3"], "e")
     for y, a, b in [(464, "No line set", "You answer everything. This is the start setting."), (490, "Line at 4", "Judges also answer level 4, except questions that are always yours."),
                     (516, "Other teams", "No judges. You answer everything.")]:
         f.text(24, y, a, "b")
@@ -406,22 +420,24 @@ def risk_wide(f):
 
 
 def risk_phone(f):
-    human(f, 12, 12, 336, 96, "You", ["decide above the line, and you can", "overrule the judges"])
+    human(f, 12, 12, 336, 100, "You", ["decide above the line, and you can", "overrule the judges"])
     for k, (n, a, b) in enumerate(LEVELS):
-        y = 120 + k * 66 + (48 if n < 3 else 0)
-        f.rect(12, y, 336, 66, "room")
+        y = 124 + k * 66 + (48 if n < 3 else 0)
+        f.rect(12, y, 312, 66, "room")
         f.add(f'<path class="rule" d="M60,{y + 2} V{y + 64}"/>')
         f.text(36, y + 42, str(n), "x m")
         f.text(74, y + 28, a, "h")
         f.text(74, y + 50, b, "q")
-    f.add('<path class="lr" style="stroke-width:3" d="M12,276 H26 M296,276 H348"/>')
-    f.text(36, 282, "the line that you set, here at 2", "b r")
-    f.rect(12, 444, 336, 92, "room")
-    f.text(28, 472, "AI judges", "h")
-    f.text(334, 472, "software team only", "s b e")
-    f.lines(28, 496, 21, ["answer at and below the line:", "two advise, a third decides"])
-    y = 566
-    for a, rows in [("Raised by the program", ["A security question, rated 1 by its agent,", "becomes 3."]), ("No line set", ["You answer everything. This is the start", "setting."]),
+    f.go([(342, 274), (342, 223), (326, 223)])
+    f.add('<path class="l" d="M326,403 H342 V286"/>')
+    f.add('<path class="lr" style="stroke-width:3" d="M12,280 H26 M238,280 H348"/>')
+    f.text(36, 285, "your line, here at level 2", "b r")
+    f.rect(12, 448, 336, 92, "room")
+    f.text(28, 476, "AI judges", "h")
+    f.text(334, 476, "software team only", "s b e")
+    f.lines(28, 500, 21, ["answer at and below the line:", "two advise, a third decides"])
+    y = 570
+    for a, rows in [("Arrow: the program raises a level", ["A security question, rated 1 by its agent,", "becomes 3."]), ("No line set", ["You answer everything. This is the start", "setting."]),
                     ("Line at 4", ["Judges also answer level 4, except", "questions that are always yours."]), ("Other teams", ["No judges. You answer everything."])]:
         f.text(12, y, a, "b")
         f.lines(12, y + 20, 19, rows, "q")
@@ -431,40 +447,41 @@ def risk_phone(f):
 both("risk-levels", "Risk levels: who may answer a question",
      "Every question of an agent has a risk level from 1 to 4. Level 4 cannot be undone, for example to delete data or spend money. Level 3 is costly to undo, for example who may read private data. Level 2 can be undone, for example a default port. Level 1 is small. "
      "The owner sets a line, here at level 2. The owner decides above the line. AI judges answer at and below it, in the software team only: two advise, a third decides. The program raises a level that is too low for its kind of question: a security question that an agent rated 1 becomes 3. "
-     "The owner can overrule the judges. Without a line the owner answers everything, and this is the start setting. With the line at 4 the judges also answer level 4, except questions that are always the owner's.", 540, 828, risk_wide, risk_phone)
+     "The owner can overrule the judges. Without a line the owner answers everything, and this is the start setting. With the line at 4 the judges also answer level 4, except questions that are always the owner's.", 540, 832, risk_wide, risk_phone)
 
 
 # ---------------------------------------------------------------- one stage
 def rings(f, x, y, n):
     for k in range(n):
-        s = 12 + k * 14
-        f.add(f'<rect class="l" style="stroke-width:1.500" x="{x - s / 2:g}" y="{y - s / 2:g}" width="{s}" height="{s}" rx="{s * .4:g}"/>')
+        s = 20 + k * 20
+        f.add(f'<rect class="l" x="{x - s / 2:g}" y="{y - s / 2:g}" width="{s}" height="{s}" rx="{s * .4:g}"/>')
 
 
 def loop_wide(f):
-    for x, w, a, b in [(24, 176, "An agent works", "one task, one role"), (228, 192, "A program checks", "tests and rules"), (480, 168, "Agents review", "never the author"), (728, 148, "Next stage", "the gate opens")]:
+    for x, w, a, b in [(24, 172, "An agent works", "one task, one role"), (224, 188, "A program checks", "tests and rules"), (488, 160, "Agents review", "never the author"), (732, 144, "Next stage", "the gate opens")]:
         f.rect(x, 24, w, 80, "room")
-        f.text(x + 16, 57, a, "h")
-        f.text(x + 16, 82, b, "s q")
-    f.go([(202, 64), (226, 64)])
-    f.go([(422, 64), (478, 64)])
-    f.text(449, 54, "passed", "s m")
-    f.go([(650, 64), (726, 64)])
+        f.text(x + 14, 57, a, "h")
+        f.text(x + 14, 82, b, "s q")
+    f.go([(198, 64), (222, 64)])
+    f.go([(414, 64), (486, 64)])
+    f.text(448, 54, "passed", "s m")
+    f.go([(650, 64), (730, 64)])
     f.text(687, 54, "accepted", "s m")
-    f.go([(324, 106), (324, 166)])
-    f.text(336, 142, "failed", "s")
-    f.go([(564, 106), (564, 166)])
-    f.text(576, 142, "revise", "s")
-    f.rect(228, 168, 420, 112, "room")
-    rings(f, 284, 224, 6)
-    f.text(344, 210, "Is a round left?", "h")
-    f.text(344, 236, "The program counts. Each ring", "s q")
-    f.text(344, 256, "is one round of work sent back.", "s q")
-    f.go([(226, 224), (112, 224), (112, 106)])
-    f.text(124, 214, "yes: again", "s")
-    f.go([(650, 224), (726, 224)], "lr")
-    f.text(687, 214, "no", "s r m")
-    human(f, 728, 168, 148, 112, "You", ["get a question"])
+    f.go([(318, 106), (318, 166)])
+    f.text(330, 142, "failed", "s")
+    f.go([(568, 106), (568, 166)])
+    f.text(580, 142, "revise", "s")
+    f.rect(224, 168, 424, 88, "room")
+    f.text(240, 204, "Rounds left?", "h")
+    f.text(240, 230, "The program counts.", "s q")
+    f.add('<path class="rule" d="M408,170 V254"/>')
+    rings(f, 448, 212, 2)
+    f.lines(484, 206, 21, ["Two rings:", "sent back twice"], "s q")
+    f.go([(222, 212), (110, 212), (110, 106)])
+    f.text(122, 202, "yes: again", "s")
+    f.go([(650, 212), (730, 212)], "lr")
+    f.text(688, 202, "no", "s r m")
+    human(f, 732, 168, 144, 88, "You", ["get a question"])
 
 
 def loop_phone(f):
@@ -481,10 +498,10 @@ def loop_phone(f):
     f.text(26, 382, "Next stage", "h")
     f.text(26, 406, "the gate opens", "s q")
     f.rect(254, 116, 94, 176, "room")
-    rings(f, 301, 162, 5)
-    f.lines(264, 218, 19, ["Is a", "round left?"], "s b")
-    f.text(264, 262, "one ring:", "s q")
-    f.text(264, 279, "one round", "s q")
+    rings(f, 301, 160, 2)
+    f.lines(264, 214, 19, ["Rounds", "left?"], "b")
+    f.text(264, 260, "two rings:", "s q")
+    f.text(264, 277, "back twice", "s q")
     f.go([(202, 150), (252, 150)])
     f.text(228, 141, "failed", "s m")
     f.go([(202, 254), (252, 254)])
@@ -498,7 +515,7 @@ def loop_phone(f):
 
 both("stage-loop", "One stage",
      "An agent works. The program runs the checks. Other agents review the work. Work that is accepted goes to the next stage. Failed or revised work starts a new round while rounds are left. When none is left, the owner gets a question. Each ring stands for one round of work that was sent back.",
-     304, 444, loop_wide, loop_phone)
+     280, 444, loop_wide, loop_phone)
 
 
 # ---------------------------------------------------------------- the life of a task
@@ -516,10 +533,10 @@ def task_wide(f):
     f.go([(548, 146), (548, 226), (690, 226)], "lr")
     f.lines(560, 184, 20, ["no try left, or", "a rule broken"], "s r")
     human(f, 692, 176, 184, 88, "You", ["get a question"])
-    f.rect(24, 176, 480, 88, "core")
-    f.sign("record", 44, 208, "io")
-    f.text(82, 230, "Ledger", "x o")
-    f.lines(210, 214, 22, ["keeps every try, passed or failed,", "with its time and cost"], "o")
+    f.rect(24, 176, 380, 88, "room")
+    f.sign("record", 40, 192)
+    f.text(76, 211, "Ledger", "h")
+    f.text(40, 242, "every try, passed or failed, with time and cost", "s q")
 
 
 def task_phone(f):
@@ -534,10 +551,10 @@ def task_phone(f):
     f.go([(202, 272), (280, 272), (280, 322)], "lr")
     f.lines(256, 230, 17, ["no try left, or", "a rule broken"], "s r")
     human(f, 216, 324, 132, 84, "You", ["get a question"])
-    f.rect(12, 432, 336, 78, "core")
-    f.sign("record", 26, 444, "io")
-    f.text(62, 465, "Ledger", "x o")
-    f.text(26, 494, "every try, with its time and cost", "o")
+    f.rect(12, 432, 336, 78, "room")
+    f.sign("record", 26, 444)
+    f.text(62, 462, "Ledger", "h")
+    f.text(26, 492, "every try, with its time and cost", "q")
 
 
 both("task-life", "The life of a task",
@@ -548,37 +565,54 @@ both("task-life", "The life of a task",
 # ---------------------------------------------------------------- the life of a question
 def question_wide(f):
     f.text(24, 40, "The project that asks", "h")
+    f.text(876, 40, "time runs to the right", "s q e")
     f.rect(24, 56, 268, 80, "room")
     f.text(40, 90, "works", "h")
     f.text(40, 115, "until a decision is yours", "s q")
-    human(f, 292, 56, 296, 80, "waits for you", ["The work that it holds stands still"])
+    human(f, 292, 56, 296, 80, "waits for you", ["The held work stands still"])
     f.rect(588, 56, 288, 80, "room")
     f.text(604, 90, "goes on", "h")
-    f.text(604, 115, "your choice became new tasks", "s q")
+    f.text(604, 115, "your answer becomes new tasks", "s q")
     for x, a in [(292, "asked"), (588, "answered")]:
         f.go([(x, 164), (x, 138)], "lr")
         f.text(x + 12, 164, a, "s r")
-    f.text(24, 200, "All other projects", "h")
-    f.rect(24, 216, 852, 56, "room")
-    f.text(40, 250, "go on all the time", "h")
+    f.text(24, 204, "Other projects go on, for example", "h")
+    for k, (t, ends, stages) in enumerate(LANES):
+        y, x = 220 + 48 * k, 64
+        f.add(f'<rect x="24" y="{y}" width="40" height="36" fill="{TEAM[t]}"/>')
+        f.rect(24, y, 40, 36, "wall")
+        f.sign(t, 34, y + 8, "iw", .8)
+        for end, s in zip(ends, stages):
+            f.rect(x, y, end - x, 36, "room")
+            f.text(x + 14, y + 24, s)
+            x = end
+
+
+LANES = [("research", (380, 640, 876), ("Analysis", "Claims", "Verify")), ("software", (500, 876), ("Build", "Verify")), ("experiments", (720, 876), ("Trials", "Export"))]
 
 
 def question_phone(f):
     f.lines(12, 32, 20, ["The project", "that asks"], "b")
-    f.lines(236, 32, 20, ["All other", "projects"], "b")
-    f.rect(12, 64, 208, 76, "room")
+    f.lines(228, 32, 20, ["Another goes", "on, such as"], "b")
+    f.rect(12, 64, 200, 76, "room")
     f.text(26, 94, "works", "h")
     f.text(26, 118, "until a decision is yours", "s q")
-    human(f, 12, 140, 208, 108, "waits for you", ["The work that it", "holds stands still"])
-    f.rect(12, 248, 208, 76, "room")
-    f.text(26, 278, "goes on", "h")
-    f.text(26, 302, "your choice became tasks", "s q")
-    f.rect(236, 64, 112, 260, "room")
-    f.lines(250, 180, 22, ["go on all", "the time"], "h")
+    human(f, 12, 140, 200, 122, "waits for you", ["Until you answer,", "the held work", "stands still"])
+    f.rect(12, 262, 200, 76, "room")
+    f.text(26, 292, "goes on", "h")
+    f.text(26, 316, "answer becomes tasks", "s q")
+    f.add(f'<rect x="228" y="64" width="120" height="36" fill="{TEAM["software"]}"/>')
+    f.rect(228, 64, 120, 36, "wall")
+    f.sign("software", 238, 73, "iw", .75)
+    f.text(264, 88, "Software", "b w")
+    for y, h, s in [(100, 114, "Build"), (214, 76, "Verify"), (290, 48, "Release")]:
+        f.rect(228, y, 120, h, "room")
+        f.text(242, y + 29, s)
+    f.text(12, 362, "time runs down", "s q")
 
 
 both("question-life", "The life of a question",
-     "A project works until it has a question for the owner. The work that the question holds stands still, and goes on when the answer becomes new tasks. All other projects go on all the time.", 296, 336, question_wide, question_phone)
+     "A project works until it has a question for the owner. The work that the question holds stands still, and goes on when the answer becomes new tasks. All other projects go on all the time.", 376, 374, question_wide, question_phone)
 
 
 # ---------------------------------------------------------------- the inside of a team
@@ -586,7 +620,7 @@ PARTS = [("Stages", "requirements to release", "pack.py: STAGES", ["Opens the ne
          ("Roles", "authors and reviewers", "pack.py: TASK_TYPES", ["Starts one short run for each task,", "limited to the tools and files it is given"], ["Starts one short run", "for each task, with", "limited tools and files"]),
          ("Prompts", "instructions for each role", "prompts/*.md", ["Gives the agent its instructions", "at the start of the run"], ["Gives them to the agent", "at the start of the run"]),
          ("Checks", "tests, build, start", "pack.py: RUNNER_TASKS", ["Runs them as programs, not agents,", "and records the result"], ["Runs them as programs,", "not agents, and records", "the result"]),
-         ("Limits", "rounds and time", "REVIEW_ROUNDS, timeout_s", ["Stops a run that takes too long. The", "code of the team counts the rounds"], ["Stops a run that takes", "too long. The team", "counts the rounds"])]
+         ("Limits", "rounds and time", "REVIEW_ROUNDS, timeout_s", ["Stops a run that takes too long.", "The team itself counts the rounds"], ["Stops a run that takes", "too long. The team", "counts the rounds"])]
 
 
 def inside_wide(f):
@@ -595,9 +629,9 @@ def inside_wide(f):
     f.sign("software", 40, 40, "iw")
     f.text(80, 59, "Software team", "h w")
     f.text(436, 58, "factory/packs/software/", "mono w e")
-    f.rect(462, 24, 414, 460, "core")
+    f.rect(462, 24, 414, 416, "core")
     f.text(508, 60, "The core", "x o")
-    f.text(644, 60, "what it does with each", "oq")
+    f.text(644, 60, "the same for every team", "oq")
     for k, (a, b, m, rows, _) in enumerate(PARTS):
         y = 80 + k * 72
         f.socket(452, y + 36, "right")
@@ -607,12 +641,13 @@ def inside_wide(f):
         f.poly(p, "wall", close=False)
         f.text(40, y + 32, a, "h")
         f.text(40, y + 55, b, "q")
-        f.text(436, y + 31, m, "mono q e")
+        f.add(f'<rect x="440" y="{y}" width="12" height="72" fill="{TEAM["software"]}"/>')
+        f.rect(24, y, 428, 72, "wall")
+        f.poly([(450, y + 23), (456, y + 23), (456, y + 49), (450, y + 49)], fill=TEAM["software"])
+        f.text(428, y + 31, m, "mono q e")
         f.lines(508, y + 32, 22, rows, "o")
         f.add(f'<path class="orule" d="M508,{y} H860"/>')
     f.text(24, 470, "It also has its own tools, such as the build.", "s q")
-    f.add('<path class="orule" d="M508,440 H860"/>')
-    f.text(508, 468, "The same code for every team.", "b o")
 
 
 def inside_phone(f):
@@ -620,7 +655,7 @@ def inside_phone(f):
     f.rect(12, 12, 138, 60, "wall")
     f.sign("software", 22, 30, "iw")
     f.lines(56, 38, 20, ["Software", "team"], "b w")
-    f.rect(158, 12, 190, 520, "core")
+    f.rect(158, 12, 190, 500, "core")
     f.text(188, 40, "The core", "h o")
     f.text(188, 60, "the same for all", "s oq")
     for k, (a, b, m, _, rows) in enumerate(PARTS):
@@ -630,6 +665,9 @@ def inside_phone(f):
         p = f.plug(150, y + 44, "right")
         f.poly(p, fill=TEAM["software"])
         f.poly(p, "wall", close=False)
+        f.add(f'<rect x="142" y="{y}" width="8" height="88" fill="{TEAM["software"]}"/>')
+        f.rect(12, y, 138, 88, "wall")
+        f.poly([(148, y + 31), (154, y + 31), (154, y + 57), (148, y + 57)], fill=TEAM["software"])
         f.text(24, y + 34, a, "h")
         f.lines(24, y + 55, 17, {"requirements to release": ["requirements", "to release"], "authors and reviewers": ["authors", "and reviewers"], "instructions for each role": ["instructions", "for each role"],
                                  "tests, build, start": ["tests, build,", "start"], "rounds and time": ["rounds", "and time"]}[b], "s q")
@@ -639,7 +677,7 @@ def inside_phone(f):
 
 both("team-inside", "What is inside a team folder",
      "The software team is one folder with five parts, and the core uses each part. Stages: the core opens the next one only when the results its gate needs are recorded. Roles: it starts one short run for each task, limited to the tools and files it is given. Prompts: it gives them to the agent. "
-     "Checks: it runs them as programs and records the result. Limits: it stops a run that takes too long. The code of the team counts the rounds. The team also has its own tools.", 508, 544, inside_wide, inside_phone)
+     "Checks: it runs them as programs and records the result. Limits: it stops a run that takes too long. The code of the team counts the rounds. The team also has its own tools.", 492, 524, inside_wide, inside_phone)
 
 
 # ---------------------------------------------------------------- the stages of the software team
@@ -647,17 +685,17 @@ STAGES = [("Requirements", ["what must", "be true"]), ("Design", ["how it", "is 
 
 
 def stages_wide(f):
-    f.text(24, 36, "A fault goes back to the stage where it began", "b")
-    f.add('<path class="l" d="M669,102 V60 M807,102 V60 H105"/>')
+    f.text(24, 36, "A fault goes back to one of these: the stage where it began", "b")
+    f.add('<path class="l" d="M663,102 V60 M805,102 V60 H95"/>')
     for k in range(4):
-        x = 255 + 138 * (k - 1) if k else 105
+        x = 95 + 142 * k
         f.go([(x, 60), (x, 102)])
     for k, (a, rows) in enumerate(STAGES):
-        x = 48 + 138 * k if k else 24
-        f.rect(x, 104, 138 if k else 162, 136, "room")
-        f.text(x + 14, 142, str(k + 1), "x")
-        f.text(x + 14, 174, a, "h")
-        f.lines(x + 14, 198, 20, rows, "q")
+        x = 24 + 142 * k
+        f.rect(x, 104, 142, 136, "room")
+        f.text(x + 10, 142, str(k + 1), "x")
+        f.text(x + 10, 174, a, "h")
+        f.lines(x + 10, 198, 20, rows, "q")
     f.add(f'<rect x="24" y="240" width="852" height="48" fill="{TEAM["software"]}"/>')
     f.rect(24, 240, 852, 48, "wall")
     f.sign("software", 38, 252, "iw")
@@ -684,9 +722,9 @@ def stages_phone(f):
         if k < 4:
             f.go([(320, y + 32), (282, y + 32)])
     f.add('<path class="l" d="M282,376 H320 M282,440 H320 V120"/>')
-    f.lines(12, 500, 20, ["A fault goes back to the stage", "where it began."], "b")
-    f.lines(12, 550, 20, ["In every stage an agent works, a program", "checks and other agents review."], "q")
-    f.text(12, 598, "ends with a released product", "s q")
+    f.text(12, 494, "ends with a released product", "s q")
+    f.lines(12, 526, 20, ["A fault goes back to the stage", "where it began."], "b")
+    f.lines(12, 576, 20, ["In every stage an agent works, a program", "checks and other agents review."], "q")
 
 
 both("software-stages", "The six stages of the software team",
@@ -701,42 +739,43 @@ def trace_wide(f):
     f.sign("software", 44, 44, "iw")
     f.text(84, 66, "REQ-002", "x w")
     f.text(232, 63, "a tool that is already lent is refused", "h w")
-    f.text(856, 62, "requirement", "s w e")
-    for x, w, a, b, rows in [(24, 264, "Design", "2 components, 2 work packages", [("HTTP server", ""), ("Shelf", "")]),
-                             (356, 240, "Tests", "one for each criterion", [("TC-0002", "passed"), ("TC-0005", "passed")]), (664, 212, "Verdict", "one for the requirement", [("VR-REQ-002", "verified")])]:
-        f.rect(x, 144, w, 144, "room")
+    f.text(856, 62, "from the example Tool Shelf", "s w e")
+    for x, w, a, b, rows in [(24, 252, "Design", "2 components, 2 work packages", [("HTTP server", "work package"), ("Shelf", "work package")]),
+                             (324, 252, "Tests", "one for each criterion", [("TC-0002", "passed"), ("TC-0005", "passed")]), (624, 252, "Verdict", "one for the requirement", [("VR-REQ-002", "verified")])]:
+        f.rect(x, 144, w, 68 + 38 * len(rows), "room")
         f.text(x + 16, 174, a, "h")
         f.text(x + 16, 198, b, "s q")
         f.go([(x + w / 2, 142), (x + w / 2, 91)])
+        f.text(x + w / 2 + 12, 122, "belongs to", "s q")
         for k, (c, d) in enumerate(rows):
             f.add(f'<path class="rule" d="M{x + 2},{212 + 38 * k} H{x + w - 2}"/>')
             f.text(x + 16, 237 + 38 * k, c, "b")
             if d:
                 f.text(x + w - 16, 237 + 38 * k, d, "s q e")
-    f.text(168, 122, "belongs to", "s q")
-    f.go([(354, 269), (291, 269)])
+    f.go([(322, 269), (279, 269)])
+    f.text(300, 259, "tests", "s m")
 
 
 def trace_phone(f):
-    f.add(f'<rect x="12" y="12" width="312" height="76" fill="{TEAM["software"]}"/>')
-    f.rect(12, 12, 312, 76, "wall")
+    f.add(f'<rect x="12" y="12" width="316" height="76" fill="{TEAM["software"]}"/>')
+    f.rect(12, 12, 316, 76, "wall")
     f.text(28, 45, "REQ-002", "x w")
     f.text(308, 42, "requirement", "s w e")
     f.text(28, 72, "a tool that is already lent is refused", "s w")
     f.add('<path class="l" d="M28,98 V478 M28,190 H50 M28,350 H50 M28,478 H50"/>')
     f.go([(28, 120), (28, 91)])
     f.text(42, 111, "belongs to", "s q")
-    for y, a, b, rows in [(124, "Design", "2 components, 2 work packages", [("HTTP server", ""), ("Shelf", "")]), (284, "Tests", "one for each criterion", [("TC-0002", "passed"), ("TC-0005", "passed")]),
+    for y, a, b, rows in [(124, "Design", "2 components, 2 work packages", [("HTTP server", "work package"), ("Shelf", "work package")]), (284, "Tests", "one for each criterion", [("TC-0002", "passed"), ("TC-0005", "passed")]),
                           (444, "Verdict", "one for the requirement", [("VR-REQ-002", "verified")])]:
-        f.rect(52, y, 272, 60 + 38 * len(rows) + 2, "room")
+        f.rect(52, y, 276, 60 + 38 * len(rows) + 2, "room")
         f.text(68, y + 27, a, "h")
         f.text(68, y + 48, b, "s q")
         for k, (c, d) in enumerate(rows):
-            f.add(f'<path class="rule" d="M54,{y + 60 + 38 * k} H322"/>')
+            f.add(f'<path class="rule" d="M54,{y + 60 + 38 * k} H326"/>')
             f.text(68, y + 84 + 38 * k, c, "b")
             if d:
                 f.text(308, y + 84 + 38 * k, d, "s q e")
-    f.go([(326, 401), (344, 401), (344, 241), (327, 241)])
+    f.go([(330, 401), (346, 401), (346, 241), (330, 241)])
 
 
 both("trace-req-002", "What belongs to requirement REQ-002",

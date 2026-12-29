@@ -33,13 +33,14 @@ h1 em{display:block;font-style:normal}
 .go{display:flex;flex-wrap:wrap;gap:1rem;margin:2rem 0 0}
 .btn{display:inline-block;padding:.65rem 1.1rem;border:1px solid var(--ink);border-radius:4px;color:var(--ink);font-weight:650;text-decoration:none}
 .btn.main{background:var(--act);border-color:var(--act);color:var(--on)}.btn:hover{text-decoration:underline}
-figure{margin:0}.shot{margin-top:1.5rem}.hero{display:grid;grid-template-columns:1fr 1.6fr;gap:2.5rem;align-items:center;padding-top:clamp(.5rem,2vw,1.5rem)}figure img{display:block;width:100%;height:auto}
+figure{margin:0}.shot{margin-top:1.5rem}.hero{display:grid;grid-template-columns:1fr 1.6fr;gap:2.5rem;align-items:center;padding-top:clamp(.5rem,2vw,1.5rem)}figure img{display:block;width:100%;height:auto}figure.plain img{width:105.6%;max-width:none;margin-left:-2.8%}
 figcaption{color:var(--grey);font-size:.9375rem;margin-top:1rem}
 h2{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.2;margin:clamp(3.5rem,7vw,5.5rem) 0 .75rem;max-width:28ch}
 h2+p{max-width:44rem}
 .teams{list-style:none;padding:0;margin:1.5rem 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:1.5rem}
 .teams li{background:var(--paper);border:1px solid var(--ink);padding:0 1rem 1.25rem}
 .teams h3{font-size:1.125rem;margin:0 -1rem 1rem;padding:.6rem 1rem;color:#fff;background:var(--c);border-bottom:1px solid var(--ink)}
+.teams h3 svg{width:1.25rem;height:1.25rem;margin-right:.6rem;vertical-align:-.2rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .r{--c:#13706a}.s{--c:#2457b2}.e{--c:#8d5708}.teams .y{background:none;border-style:dashed}.teams .y h3{color:var(--ink);border-bottom-style:dashed}
 .teams .now{color:var(--grey);font-size:.9375rem;margin-top:.75rem}
 .row{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2.1fr);gap:2.5rem;align-items:center;margin-top:clamp(3.5rem,7vw,5.5rem)}.row h2{margin-top:0}.row p+p{margin-top:1rem}.note{color:var(--grey);font-size:.9375rem}
@@ -60,7 +61,7 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;color:va
 <h1>A modular factory&nbsp;for <em>AI agent teams.</em></h1>
 <p class="lead">One core runs the work, the checks and your questions, on your own Linux machine. Plug in a lab team for research, software or experiments, or build your own. A team says who works, in which steps, and what has to be checked.</p>
 <p class="go"><a class="btn main" href="#try">Try the demo</a><a class="btn" href="https://github.com/otherland223/vegapunk#readme">Read more on GitHub</a></p></div>
-<figure class="plain"><picture><source media="(max-width:600px)" srcset="img/core-and-teams-phone.svg" width="360" height="712"><img src="img/core-and-teams.svg" width="900" height="440" alt="One solid core with five sockets. Four team modules of the same shape are plugged in: discovery, research, software and experiments. A fifth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits."></picture></figure></div>
+<figure class="plain"><picture><source media="(max-width:600px)" srcset="img/core-and-teams-phone.svg" width="360" height="712"><img src="img/core-and-teams.svg" width="900" height="444" alt="One solid core with five sockets. Four team modules of the same shape are plugged in: discovery, research, software and experiments. A fifth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits."></picture></figure></div>
 
 <p class="more"><a href="https://github.com/otherland223/vegapunk/blob/main/docs/CORE.md">What the core does</a> <a href="https://github.com/otherland223/vegapunk/blob/main/docs/ARCHITECTURE.md">The architecture in one picture</a></p>
 
@@ -73,9 +74,9 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;color:va
 
 <h2>Three teams are included</h2>
 <ul class="teams">
-<li class="r"><h3>Research</h3><p>From a question to a checked report on open data.</p><p class="now">Six exploratory studies are <a href="https://github.com/otherland223/emerald-works">published</a>.</p></li>
-<li class="s"><h3>Software</h3><p>From a product brief to a tested release.</p><p class="now">Its whole life cycle runs in the tests. No real product is released yet.</p></li>
-<li class="e"><h3>Experiments</h3><p>From a design to a graded data set about AI agents.</p><p class="now">Pilots have run. No data set is exported yet.</p></li>
+<li class="r"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10,2 V9 L4,20 A1.5,1.5 0 0 0 5.300,22 H18.700 A1.5,1.5 0 0 0 20,20 L14,9 V2 M8,2 H16 M7,16 H17"/></svg>Research</h3><p>From a question to a checked report on open data.</p><p class="now">Six exploratory studies are <a href="https://github.com/otherland223/emerald-works">published</a>.</p></li>
+<li class="s"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></svg>Software</h3><p>From a product brief to a tested release.</p><p class="now">Its whole life cycle runs in the tests. No real product is released yet.</p></li>
+<li class="e"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2,3 H10 V21 H2 Z M14,3 H22 V21 H14 Z M4,12 L5.500,14 L8,10 M16.300,10.300 L19.700,13.700 M19.700,10.300 L16.300,13.700"/></svg>Experiments</h3><p>From a design to a graded data set about AI agents.</p><p class="now">Pilots have run. No data set is exported yet.</p></li>
 <li class="y"><h3>Your team</h3><p>Copy the example folder, then change its Python file and its prompts. The core stays as it is.</p><p class="now"><a href="https://github.com/otherland223/vegapunk/blob/main/docs/TEAMS.md">Make your own team</a></p></li>
 </ul>
 
@@ -84,7 +85,7 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;color:va
 <p>Every question of an agent has a risk level from 1 to 4. The program raises a level that is too low.</p>
 <p>In the software team you can let AI judges answer up to a line. Above it you decide. At the start there is no line, and everything comes to you.</p>
 <p><a href="https://github.com/otherland223/vegapunk/blob/main/docs/HIPS.md#risk-levels-who-may-decide-what">The rules, the proof and the limits</a></p>
-</div><figure><picture><source media="(max-width:600px)" srcset="img/risk-levels-phone.svg" width="360" height="828"><img src="img/risk-levels.svg" width="900" height="540" loading="lazy" alt="Four risk levels, each with an example. 4, cannot be undone: delete data, spend money. 3, costly to undo: who may read private data. 2, can be undone: a default port. 1, small: how to read one sentence. The owner sets a line, here at 2, and decides above it. AI judges answer at and below it, in the software team only. A security question that an agent rated 1 is raised to 3 by the program. The owner can overrule the judges. With no line, the owner answers everything."></picture></figure></section>
+</div><figure class="plain"><picture><source media="(max-width:600px)" srcset="img/risk-levels-phone.svg" width="360" height="832"><img src="img/risk-levels.svg" width="900" height="540" loading="lazy" alt="Four risk levels, each with an example. 4, cannot be undone: delete data, spend money. 3, costly to undo: who may read private data. 2, can be undone: a default port. 1, small: how to read one sentence. The owner sets a line, here at 2, and decides above it. AI judges answer at and below it, in the software team only. A security question that an agent rated 1 is raised to 3 by the program. The owner can overrule the judges. With no line, the owner answers everything."></picture></figure></section>
 
 <h2>Every lab shows how it works</h2>
 <p>Who does what, what a program checks, which other agents review, and when you are asked. Each team has its own stages.</p>

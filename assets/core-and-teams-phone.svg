@@ -27,10 +27,10 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="26" y="299" class="s oq">tools and files</text>
 <g class="io" transform="translate(26,326)"><path d="M3,3 H21 V21 H3 Z M7.500,12 L11,15.500 L17,8.500"/></g>
 <text x="26" y="372" class="s b o">requires checks</text>
-<text x="26" y="389" class="s oq">made by programs</text>
+<text x="26" y="389" class="s oq">by programs</text>
 <g class="ir" transform="translate(26,416)"><path d="M3,3 H21 V17 H9 L4,21.500 V17 H3 Z M8,10 H16"/></g>
 <text x="26" y="462" class="s b o">asks you</text>
-<text x="26" y="479" class="s oq">when you decide</text>
+<text x="26" y="479" class="s oq">you decide</text>
 <g class="io" transform="translate(26,506)"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
 <text x="26" y="552" class="s b o">records it all</text>
 <text x="26" y="569" class="s oq">in one ledger</text>
@@ -105,7 +105,9 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="336" y="441" class="s q e">3 stages</text>
 <text x="178" y="524" class="b">Yours</text>
 <path class="ground" d="M172,645 L157,645 L157,652 L145,652 L145,680 L157,680 L157,687 L172,687 Z"/>
-<path class="wall dash" d="M184,536 L348,536 L348,684 L184,684 L184,682 L176,682 L176,675 L164,675 L164,657 L176,657 L176,650 L184,650 Z"/>
+<path class="wall dash" d="M184,536 L348,536 L348,684 L184,684 L184,682"/>
+<path class="wall" style="stroke-dasharray:4 3" d="M184,650 L176,650 L176,657 L164,657 L164,675 L176,675 L176,682 L184,682"/>
+<path class="wall dash" d="M184,650 L184,536"/>
 <path class="wall dash" d="M184,648 H348"/>
 <text x="198" y="672" class="h">Your team</text>
 <text x="200" y="558" class="s">stages</text>

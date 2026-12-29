@@ -14,8 +14,8 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 @media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
 <rect class="ground" width="360" height="556"/>
-<rect x="12" y="12" width="312" height="76" fill="#2457b2"/>
-<rect class="wall" x="12" y="12" width="312" height="76"/>
+<rect x="12" y="12" width="316" height="76" fill="#2457b2"/>
+<rect class="wall" x="12" y="12" width="316" height="76"/>
 <text x="28" y="45" class="x w">REQ-002</text>
 <text x="308" y="42" class="s w e">requirement</text>
 <text x="28" y="72" class="s w">a tool that is already lent is refused</text>
@@ -23,28 +23,30 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="a" d="M28,91 L34,102 L22,102 Z"/>
 <path class="l" d="M28,120 L28,99"/>
 <text x="42" y="111" class="s q">belongs to</text>
-<rect class="room" x="52" y="124" width="272" height="138"/>
+<rect class="room" x="52" y="124" width="276" height="138"/>
 <text x="68" y="151" class="h">Design</text>
 <text x="68" y="172" class="s q">2 components, 2 work packages</text>
-<path class="rule" d="M54,184 H322"/>
+<path class="rule" d="M54,184 H326"/>
 <text x="68" y="208" class="b">HTTP server</text>
-<path class="rule" d="M54,222 H322"/>
+<text x="308" y="208" class="s q e">work package</text>
+<path class="rule" d="M54,222 H326"/>
 <text x="68" y="246" class="b">Shelf</text>
-<rect class="room" x="52" y="284" width="272" height="138"/>
+<text x="308" y="246" class="s q e">work package</text>
+<rect class="room" x="52" y="284" width="276" height="138"/>
 <text x="68" y="311" class="h">Tests</text>
 <text x="68" y="332" class="s q">one for each criterion</text>
-<path class="rule" d="M54,344 H322"/>
+<path class="rule" d="M54,344 H326"/>
 <text x="68" y="368" class="b">TC-0002</text>
 <text x="308" y="368" class="s q e">passed</text>
-<path class="rule" d="M54,382 H322"/>
+<path class="rule" d="M54,382 H326"/>
 <text x="68" y="406" class="b">TC-0005</text>
 <text x="308" y="406" class="s q e">passed</text>
-<rect class="room" x="52" y="444" width="272" height="100"/>
+<rect class="room" x="52" y="444" width="276" height="100"/>
 <text x="68" y="471" class="h">Verdict</text>
 <text x="68" y="492" class="s q">one for the requirement</text>
-<path class="rule" d="M54,504 H322"/>
+<path class="rule" d="M54,504 H326"/>
 <text x="68" y="528" class="b">VR-REQ-002</text>
 <text x="308" y="528" class="s q e">verified</text>
-<path class="a" d="M327,241 L338,247 L338,235 Z"/>
-<path class="l" d="M326,401 L344,401 L344,241 L335,241"/>
+<path class="a" d="M330,241 L341,247 L341,235 Z"/>
+<path class="l" d="M330,401 L346,401 L346,241 L338,241"/>
 </svg>
