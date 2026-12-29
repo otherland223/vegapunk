@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 522" width="360" height="522" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">The life of a task</title>
+<desc id="desc">A task waits in a queue. An agent works on it in its own copy. The program checks the result. An accepted change goes into the project. A failed task is tried again, and when no try is left, or a rule was broken, the owner gets a question. The ledger keeps every try, passed or failed, with its time and cost.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;fill:#1d1f21}
+.x{font-size:24px}.h{font-size:17px}.s{font-size:13px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
+</style>
+<rect class="ground" width="360" height="522"/>
+<rect class="room" x="12" y="12" width="188" height="68"/>
+<text x="26" y="41" class="h">Queue</text>
+<text x="26" y="63" class="s q">oldest task first</text>
+<path class="a" d="M60,114 L54,103 L66,103 Z"/>
+<path class="l" d="M60,82 L60,106"/>
+<rect class="room" x="12" y="116" width="188" height="68"/>
+<text x="26" y="145" class="h">An agent works</text>
+<text x="26" y="167" class="s q">in its own copy</text>
+<path class="a" d="M60,218 L54,207 L66,207 Z"/>
+<path class="l" d="M60,186 L60,210"/>
+<rect class="room" x="12" y="220" width="188" height="68"/>
+<text x="26" y="249" class="h">A program checks</text>
+<text x="26" y="271" class="s q">not the agent</text>
+<path class="a" d="M60,322 L54,311 L66,311 Z"/>
+<path class="l" d="M60,290 L60,314"/>
+<rect class="room" x="12" y="324" width="188" height="68"/>
+<text x="26" y="353" class="h">Accepted</text>
+<text x="26" y="375" class="s q">the change goes in</text>
+<path class="a" d="M202,46 L213,52 L213,40 Z"/>
+<path class="l" d="M202,240 L244,240 L244,46 L210,46"/>
+<text x="256" y="128" class="s">failed:</text>
+<text x="256" y="147" class="s">try again,</text>
+<text x="256" y="166" class="s">tries are</text>
+<text x="256" y="185" class="s">counted</text>
+<path class="ar" d="M280,322 L274,311 L286,311 Z"/>
+<path class="lr" d="M202,272 L280,272 L280,314"/>
+<text x="256" y="230" class="s r">no try left, or</text>
+<text x="256" y="247" class="s r">a rule broken</text>
+<rect class="you" x="216" y="324" width="132" height="84"/>
+<g class="iy" transform="translate(232,340)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="266" y="359" class="h y">You</text>
+<text x="232" y="388" class="y">get a question</text>
+<rect class="room" x="12" y="432" width="336" height="78"/>
+<g class="i" transform="translate(26,444)"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
+<text x="62" y="462" class="h">Ledger</text>
+<text x="26" y="492" class="q">every try, with its time and cost</text>
+</svg>

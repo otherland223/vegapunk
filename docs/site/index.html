@@ -13,40 +13,43 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/vegapunk-icon.svg" type="image/svg+xml">
 <style>
-@font-face{font-family:"Space Grotesk";src:url(img/space-grotesk-wght.woff2) format("woff2");font-weight:300 700;font-display:swap}
-:root{color-scheme:light dark;--ground:#f7ebd6;--paper:#fffaf0;--ink:#1c2866;--grey:#4d568a;--hair:#d8cdc0;--need:#b81548;--ok:#0f6b63;--on:#fff;--core:#1c2866}
-@media(prefers-color-scheme:dark){:root{--ground:#101215;--paper:#16191d;--ink:#eceef0;--grey:#a1a9b1;--hair:#2f353c;--need:#ff8566;--ok:#6fcfc0;--on:#1a1020;--core:#eceef0}}
+@font-face{font-family:"Bricolage Grotesque";src:url(img/bricolage-grotesque-wght.woff2) format("woff2");font-weight:200 800;font-display:swap}
+:root{color-scheme:light dark;--ground:#f2f2ef;--paper:#fff;--soft:#e8e8e4;--hair:#cfd0cc;--ink:#1d1f21;--grey:#565a5f;--act:#1f5a8a;--on:#fff;--core:#1d1f21}
+@media(prefers-color-scheme:dark){:root{--ground:#1d1f21;--paper:#2b2d30;--soft:#35383c;--hair:#43464a;--ink:#f4f4f2;--grey:#b4b6b8;--act:#9fd6ff;--on:#10202c;--core:#f4f4f2}}
 *{box-sizing:border-box;margin:0}
-body{background:var(--ground);color:var(--ink);font:400 1.125rem/1.5 "Space Grotesk",sans-serif}
+body{background:var(--ground);color:var(--ink);font:400 1.0625rem/1.5 "Bricolage Grotesque",sans-serif}
 main,header,footer{width:min(100% - 2.5rem,76rem);margin:0 auto}
-a{color:inherit;text-underline-offset:.2em}
-:focus-visible{outline:3px solid var(--need);outline-offset:3px}
+a{color:var(--act);text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--act);outline-offset:3px}
 .skip{position:absolute;left:-99rem}.skip:focus{left:1rem;top:1rem;background:var(--paper);padding:.5rem 1rem}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.6rem;padding:1.6rem 0}
-header strong{font-size:1.6rem;letter-spacing:-.02em;display:flex;align-items:center;gap:.7rem;margin-right:auto}
-.logo{width:3.4rem;height:3.4rem}.logo .core{fill:var(--core)}.logo rect{stroke:var(--ground);stroke-width:12}
-h1{font-size:clamp(2.4rem,4.6vw,4.2rem);line-height:1;letter-spacing:-.04em;font-weight:700;max-width:17ch;padding:0 0 1.4rem}
-h1 em{display:block;font-style:normal;color:var(--need)}
-.lead{max-width:44rem;font-size:1.3rem;line-height:1.45}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.5rem;padding:1.5rem 0}
+header a{color:inherit;text-decoration:none}header a:hover{text-decoration:underline}
+header strong{font-size:1.5rem;font-weight:650;letter-spacing:-.02em;display:flex;align-items:center;gap:.75rem;margin-right:auto}
+.logo{width:3rem;height:3rem}.logo .core{fill:var(--core)}.logo rect{stroke:var(--ground);stroke-width:12}
+h1,h2,h3{font-weight:650;letter-spacing:-.02em}
+h1{font-size:clamp(2.125rem,3.6vw,3rem);line-height:1.08;max-width:17ch;padding:0 0 1.25rem}
+h1 em{display:block;font-style:normal}
+.lead{max-width:44rem;font-size:1.1875rem}
 .go{display:flex;flex-wrap:wrap;gap:1rem;margin:2rem 0 0}
-.btn{display:inline-block;padding:.7rem 1.2rem;border:2px solid var(--ink);background:var(--paper);font-weight:600;text-decoration:none;box-shadow:5px 5px 0 var(--ink)}
-.btn.main{background:var(--need);color:var(--on)}.btn:hover{transform:translate(2px,2px);box-shadow:3px 3px 0 var(--ink)}
-@media(prefers-reduced-motion:reduce){.btn:hover{transform:none}}
-figure{margin:0}.shot{margin-top:2rem}.hero{display:grid;grid-template-columns:1fr 1.35fr;gap:3rem;align-items:center;padding-top:clamp(1rem,3vw,2.5rem)}figure img{display:block;width:100%;height:auto}
-figcaption{color:var(--grey);font-size:1rem;margin-top:1.4rem}
-h2{font-size:clamp(1.8rem,3.6vw,2.8rem);line-height:1.1;letter-spacing:-.03em;margin:clamp(4rem,9vw,7rem) 0 .8rem;max-width:22ch}
-h2+p,h2+p+p{max-width:44rem}h2+p+p{margin-top:1rem}
-.teams{list-style:none;padding:0;margin:2rem 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem}
-.teams li{background:var(--paper);border:2px solid var(--ink);padding:0 1.2rem 1.4rem}.teams li::before{content:"";display:block;height:.8rem;margin:0 -1.2rem 1.2rem;border-bottom:2px solid var(--ink);background:var(--c)}
-.d{--c:#cf9bf5}.r{--c:#14d07a}.s{--c:#7da2ff}.e{--c:#ffb02e}.teams .y{--c:transparent;border-style:dashed}.teams .y::before{border-bottom-style:dashed}
-.teams h3{font-size:1.5rem;letter-spacing:-.02em;margin-bottom:.4rem}.teams .now{color:var(--grey);font-size:1rem;margin-top:.8rem}
-.row{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2.1fr);gap:3.5rem;align-items:center;margin-top:clamp(4rem,9vw,7rem)}.row h2{margin-top:0}.row p+p{margin-top:1rem}.note{color:var(--grey);font-size:1rem}
-.box{background:var(--paper);border:2px solid var(--ink);padding:clamp(1.2rem,3vw,2.4rem);margin-top:clamp(4rem,9vw,7rem)}.box h2{margin-top:0}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ground);border:1px solid var(--hair);padding:1rem;margin:1.2rem 0;font:1rem/1.6 ui-monospace,monospace}
-footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:var(--grey)}
+.btn{display:inline-block;padding:.65rem 1.1rem;border:1px solid var(--ink);border-radius:4px;color:var(--ink);font-weight:650;text-decoration:none}
+.btn.main{background:var(--act);border-color:var(--act);color:var(--on)}.btn:hover{text-decoration:underline}
+figure{margin:0}.shot{margin-top:1.5rem}.hero{display:grid;grid-template-columns:1fr 1.6fr;gap:2.5rem;align-items:center;padding-top:clamp(.5rem,2vw,1.5rem)}figure img{display:block;width:100%;height:auto}figure.plain img{width:105.6%;max-width:none;margin-left:-2.8%}
+figcaption{color:var(--grey);font-size:.9375rem;margin-top:1rem}
+h2{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.2;margin:clamp(3.5rem,7vw,5.5rem) 0 .75rem;max-width:28ch}
+h2+p{max-width:44rem}
+.teams{list-style:none;padding:0;margin:1.5rem 0 0;display:grid;grid-template-columns:repeat(5,1fr);gap:1rem}
+.teams li{background:var(--paper);border:1px solid var(--ink);padding:0 1rem 1.25rem}
+.teams h3{font-size:1.125rem;margin:0 -1rem 1rem;padding:.6rem 1rem;color:#fff;background:var(--c);border-bottom:1px solid var(--ink)}
+.teams h3 svg{width:1.25rem;height:1.25rem;margin-right:.6rem;vertical-align:-.2rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.d{--c:#6547b1}.r{--c:#13706a}.s{--c:#2457b2}.e{--c:#8d5708}.teams .y{background:none;border-style:dashed}.teams .y h3{color:var(--ink);border-bottom-style:dashed}
+.teams .now{color:var(--grey);font-size:.9375rem;margin-top:.75rem}
+.row{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2.1fr);gap:2.5rem;align-items:center;margin-top:clamp(3.5rem,7vw,5.5rem)}.row h2{margin-top:0}.row p+p{margin-top:1rem}.note{color:var(--grey);font-size:.9375rem}
+.box{background:var(--paper);border:1px solid var(--ink);padding:clamp(1.25rem,3vw,2rem);margin-top:clamp(3.5rem,7vw,5.5rem)}.box h2{margin-top:0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ground);border:1px solid var(--hair);border-radius:4px;padding:1rem;margin:1rem 0;font:.9375rem/1.6 ui-monospace,monospace}
+footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;color:var(--grey);font-size:.9375rem}
 @media(max-width:64rem){.hero,.row{grid-template-columns:minmax(0,1fr)}.teams{grid-template-columns:1fr 1fr}}
-@media(max-width:36rem){.teams{grid-template-columns:1fr}}
-.more{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin-top:2.5rem;font-weight:600}
+@media(max-width:36rem){.teams{grid-template-columns:1fr}header strong{width:100%}}
+.more{display:flex;flex-wrap:wrap;gap:.5rem 2rem;margin-top:2rem}
 </style>
 </head>
 <body>
@@ -58,7 +61,7 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:va
 <h1>A modular factory&nbsp;for <em>AI agent teams.</em></h1>
 <p class="lead">One core runs the work, the checks and your questions, on your own Linux machine. Plug in a team for research, software, discovery or experiments, or build your own. A team says who works, in which stages, and what is checked.</p>
 <p class="go"><a class="btn main" href="#try">Try the demo</a><a class="btn" href="https://github.com/otherland223/vegapunk#readme">Read more on GitHub</a></p></div>
-<figure class="plain"><picture><source media="(max-width:600px)" srcset="img/core-and-teams-phone.svg" width="360" height="658"><img src="img/core-and-teams.svg" width="900" height="570" alt="One solid core with five sockets. Four team modules of the same shape are plugged in: discovery, research, software and experiments. A fifth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits."></picture></figure></div>
+<figure class="plain"><picture><source media="(max-width:600px)" srcset="img/core-and-teams-phone.svg" width="360" height="712"><img src="img/core-and-teams.svg" width="900" height="444" alt="One solid core with five sockets. Four team modules of the same shape are plugged in: discovery, research, software and experiments. A fifth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits."></picture></figure></div>
 
 <p class="more"><a href="https://github.com/otherland223/vegapunk/blob/main/docs/CORE.md">What the core does</a> <a href="https://github.com/otherland223/vegapunk/blob/main/docs/HOW-IT-WORKS.md">How it works, in one picture</a></p>
 
@@ -71,10 +74,10 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:va
 
 <h2>Four teams are included</h2>
 <ul class="teams">
-<li class="r"><h3>Research</h3><p>From a question to a checked report on open data.</p><p class="now">Six exploratory studies of this team are <a href="https://github.com/otherland223/emerald-works">published</a>.</p></li>
-<li class="s"><h3>Software</h3><p>From a product brief to a tested release.</p><p class="now">It runs from start to end in the tests. No real product is released yet.</p></li>
-<li class="d"><h3>Discovery</h3><p>From an idea to a brief that says whether to build it.</p><p class="now">It runs from start to end in the tests. No real study is published yet.</p></li>
-<li class="e"><h3>Experiments</h3><p>From a design to a graded data set about AI agents.</p><p class="now">Pilots have run. No data set is exported yet.</p></li>
+<li class="d"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21,21 L16.7,16.7"/></svg>Discovery</h3><p>From an idea to a brief that says whether to build it.</p><p class="now">It runs from start to end in the tests. No real study is published yet.</p></li>
+<li class="r"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10,2 V9 L4,20 A1.5,1.5 0 0 0 5.300,22 H18.700 A1.5,1.5 0 0 0 20,20 L14,9 V2 M8,2 H16 M7,16 H17"/></svg>Research</h3><p>From a question to a checked report on open data.</p><p class="now">Six exploratory studies are <a href="https://github.com/otherland223/emerald-works">published</a>.</p></li>
+<li class="s"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></svg>Software</h3><p>From a product brief to a tested release.</p><p class="now">Its whole life cycle runs in the tests. No real product is released yet.</p></li>
+<li class="e"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2,3 H10 V21 H2 Z M14,3 H22 V21 H14 Z M4,12 L5.500,14 L8,10 M16.300,10.300 L19.700,13.700 M19.700,10.300 L16.300,13.700"/></svg>Experiments</h3><p>From a design to a graded data set about AI agents.</p><p class="now">Pilots have run. No data set is exported yet.</p></li>
 <li class="y"><h3>Your team</h3><p>Copy the example folder, then change its Python file and its prompts. The core stays as it is.</p><p class="now"><a href="https://github.com/otherland223/vegapunk/blob/main/docs/TEAMS.md">Make your own team</a></p></li>
 </ul>
 
@@ -83,7 +86,7 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:va
 <p>Every question of an agent has a risk level from 1 to 4. The program raises a level that is too low.</p>
 <p>In the software team you can let AI judges answer up to a line. Above it you decide. At the start there is no line, and everything comes to you.</p>
 <p><a href="https://github.com/otherland223/vegapunk/blob/main/docs/HIPS.md#risk-levels-who-may-decide-what">The rules, the proof and the limits</a></p>
-</div><figure><picture><source media="(max-width:600px)" srcset="img/risk-levels-phone.svg" width="360" height="896"><img src="img/risk-levels.svg" width="900" height="582" loading="lazy" alt="Four risk levels, each with an example. 4, cannot be undone: delete data, spend money. 3, costly to undo: who may read private data. 2, can be undone: a default port. 1, small: how to read one sentence. The owner sets a line, here at 2, and decides above it. AI judges answer at and below it, in the software team only. A security question that an agent rated 1 is raised to 3 by the program. The owner can overrule the judges. With no line, the owner answers everything."></picture></figure></section>
+</div><figure class="plain"><picture><source media="(max-width:600px)" srcset="img/risk-levels-phone.svg" width="360" height="832"><img src="img/risk-levels.svg" width="900" height="540" loading="lazy" alt="Four risk levels, each with an example. 4, cannot be undone: delete data, spend money. 3, costly to undo: who may read private data. 2, can be undone: a default port. 1, small: how to read one sentence. The owner sets a line, here at 2, and decides above it. AI judges answer at and below it, in the software team only. A security question that an agent rated 1 is raised to 3 by the program. The owner can overrule the judges. With no line, the owner answers everything."></picture></figure></section>
 
 <h2>Every lab shows how it works</h2>
 <p>Who does what, what a program checks, which other agents review, and when you are asked. Each team has its own stages.</p>
@@ -94,7 +97,7 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;color:va
 <h2>You answer questions, not chats</h2>
 <p>When a decision is yours, you get one question with choices. It says what happened and, if there is a basis for it, what the factory recommends.</p>
 <p><a href="https://github.com/otherland223/vegapunk/blob/main/docs/HIPS.md">Questions to you (HIPs)</a></p>
-</div><figure><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="img/page-question-phone-dark.png"><source media="(max-width: 600px)" srcset="img/page-question-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-question-dark.png"><img src="img/page-question-light.png" width="1512" height="1248" loading="lazy" alt="A question of the demo. Two tests still fail after two repairs: two members can book the same court in the same second, and the second one is not told. The answers stand below with what each does. The first is one more round of repairs, which is recommended. The next is to go back to the tests."></picture></figure></section>
+</div><figure><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="img/page-question-phone-dark.png"><source media="(max-width: 600px)" srcset="img/page-question-phone-light.png"><source media="(prefers-color-scheme: dark)" srcset="img/page-question-dark.png"><img src="img/page-question-light.png" width="1512" height="1248" loading="lazy" alt="A question of the demo, about a booking page for a sports club. Two tests still fail after two repairs: two members can book the same court in the same second, and the second one is not told. The answers are: one more round of repairs, which is recommended, go back to the tests, go back to the design, or stop the project. Each says what it does."></picture></figure></section>
 
 <section class="box" id="try"><h2>Try the demo</h2>
 <p>The demo needs Node 24.8 and Python 3.12 or later. Nothing is installed and nothing costs money.</p>

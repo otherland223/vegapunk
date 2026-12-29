@@ -19,7 +19,10 @@ The output on this page is from real runs with a stand-in for Claude Code, [`tes
 ## The life of one task
 
 <p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/task-life-phone.svg">
 <img src="../assets/task-life.svg" width="720" alt="A task waits in a queue. An agent works on it in its own copy. The program checks the result. An accepted change goes into the project. A failed task is tried again, and when no try is left, or a rule was broken, the owner gets a question. The ledger keeps every try, passed or failed, with its time and cost.">
+</picture>
 </p>
 
 The example is a `synthesize` task of the research team: write a card with an idea for a study.
