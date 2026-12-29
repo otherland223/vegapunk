@@ -35,12 +35,12 @@ test("the demo runs on the Python it finds, for the invented data and for each p
 test("every study, its report and every view of the demo open, are marked as a demo and hold no broken value", async () => {
   const ids = [...new Set([...(await ask("/studies")).body.matchAll(/href="\/project\/([a-z0-9-]+)"/g)].map((m) => m[1]))]; assert.ok(ids.length >= 27, `${ids.length} studies`);
   for (const p of ["/studies", "/results", "/results?view=list", "/views", ...ids.map((x) => `/project/${x}`)]) { const { code, body } = await ask(p); assert.equal(code, 200, p); assert.ok(body.includes("Demo, all invented"), p); assert.ok(!/undefined|NaN|\[object/.test(body), p); }
-  const one = (await ask("/project/transport-01")).body; for (const w of ["Demo report", "/chart/transport-01/delay.png", "11 of 11", "no difference"]) assert.ok(one.includes(w), w);
-  assert.equal((await ask("/chart/transport-01/delay.png")).code, 200);
+  const one = (await ask("/project/genomics-01")).body; for (const w of ["Demo report", "/chart/genomics-01/activity.png", "11 of 11", "no difference"]) assert.ok(one.includes(w), w);
+  assert.equal((await ask("/chart/genomics-01/activity.png")).code, 200);
   const booking = (await ask("/project/web-02")).body; for (const w of ["Work packages", "Built, a test fails", "24 of 26", "reopen the tests stage", "Which stage owns them"]) assert.ok(booking.includes(w), w);
 });
 test("each lab says in its name and in one sentence what it does, and names are short enough for the drawings", async () => {
-  const { body } = await ask("/"); for (const w of ["City Research Lab", "Transport Research Lab", "AI Agents Lab", "Web Apps Lab", "Developer Tools Lab", "Builds small web apps for clubs and shops."]) assert.ok(body.includes(w), w);
+  const { body } = await ask("/"); for (const w of ["Climate Lab", "Genomics Lab", "AI Agents Lab", "Web Apps Lab", "Developer Tools Lab", "Builds small web apps for research groups."]) assert.ok(body.includes(w), w);
   const text = readFileSync(join(import.meta.dirname, "..", "demo", "studies.py"), "utf8");
   for (const [, short] of text.matchAll(/ short="([^"]+)", (?:stage|ago)=/g)) assert.ok(short.length <= 20, `${short}: the drawings have room for 20 characters`);
 });
@@ -80,7 +80,7 @@ test("no page of the demo shows a path of this computer, or says twice that nobo
   for (const p of [...runs].slice(0, 40)) assert.ok(!/\/home\/|vegapunk-demo-/.test((await ask(p)).body), p);
 });
 test("a project without an answer has no strength of evidence on any page", async () => {
-  for (const p of ["/project/city-04", "/results"]) { const { body } = await ask(p); assert.ok(body.includes("No answer"), p); } const t = plain((await ask("/project/city-04")).body);
+  for (const p of ["/project/climate-04", "/results"]) { const { body } = await ask(p); assert.ok(body.includes("No answer"), p); } const t = plain((await ask("/project/climate-04")).body);
   assert.match(t, /Evidence No answer/); assert.match(t, /Second calculation: 5 of 6 numbers matched, the main number not/); assert.ok(!/Evidence Weak/.test(t));
 });
 test("nothing in the demo can be changed", async () => {
