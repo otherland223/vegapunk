@@ -298,8 +298,6 @@ export function start(cfg: Config = loadConfig()) {
       if (m) { const h = pages.other(m[1]); return h ? send(res, 200, h) : send(res, 404, pages.page("Not found", "<h1>No such study.</h1>")); }
       m = path.match(/^\/chart\/([A-Za-z0-9._-]{1,80})\/([A-Za-z0-9._-]{1,90})$/);
       if (m) { const o = pages.where(m[1]), b = o && chartFile(o, m[1], m[2]); return b ? send(res, 200, b, "image/png", { "Cache-Control": "private, max-age=300" }) : send(res, 404, "not found", "text/plain"); }
-      m = path.match(/^\/frag\/shot\/([a-z][a-z0-9-]{0,30})$/);
-      if (m) { const h = pages.shot(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/frag\/view\/([a-z][a-z0-9-]{0,30})$/);
       if (m) { const h = pages.drawn(m[1]); return h === null ? send(res, 404, "") : send(res, 200, h); }
       m = path.match(/^\/frag\/([a-z]{1,20})$/);

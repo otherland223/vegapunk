@@ -118,6 +118,20 @@ test("a stop asks first, a typed name must be right, a note goes with the preset
   reply = { accept: true, promptText: "S-one " }; [last, n] = await press("start"); assert.equal(n, 5); assert.equal(last.args.typed, "S-one"); assert.equal(last.shown.study, "s-one"); assert.equal(dialogs.length, 3);
 });
 
+test("a lab can be chosen on the start page: by click and key, in the address, and a second click, Escape, Close and Back take the choice back", { skip }, async () => {
+  py(`cli.cmd_project(c, "u-one", "u-one", "labU", "0-question", "exploratory", "charter")\nc.execute("UPDATE tasks SET status='cancelled'")`); ask("t-one"); for (const end = Date.now() + 60000; ; await sleep(200)) { await open("/"); if (await run(`return !!document.querySelector(".pick") && !!document.querySelector(".asks a")`)) break; assert.ok(Date.now() < end, "the row of labs"); }   // with one lab alone there is nothing to choose
+  const lab = await run(`return [...document.querySelectorAll(".pick a[data-lab-of], a[data-lab-of]")].map((a) => a.dataset.labOf).find(Boolean)`), id = `lab:${lab}`; assert.ok(lab);
+  const now = () => run(`return [document.querySelector("[data-side]").dataset.id, location.search, document.querySelector("[data-side]").hasAttribute("data-first-shown")]`), first = (await now())[0], chosen = `document.querySelector("[data-side]").dataset.id === ${JSON.stringify(id)} && !${SIDE}.inert`, none = `document.querySelector("[data-side]").dataset.id === ${JSON.stringify(first)} && !${SIDE}.inert && document.querySelector("[data-side]").hasAttribute("data-first-shown")`;
+  const button = `[...document.querySelectorAll("a[data-lab-of]")].find((a) => a.dataset.labOf === ${JSON.stringify(lab)})`, press = `${button}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))`, address = `?lab=${encodeURIComponent(lab)}`;
+  assert.notEqual(first, id); await run(press); await until(chosen, "the lab is shown"); assert.deepEqual(await now(), [id, address, false]); assert.equal(await run(`return ${button}.getAttribute("aria-current")`), "true"); assert.match(await run(`return ${SIDE}.textContent`), /Cost by project|Together|Open the lab/);
+  await run(press); await until(none, "a second click"); assert.equal((await now())[1], "");
+  await run(press); await until(chosen); await run(`document.querySelector("[data-side] [data-shut]").click()`); await until(none, "Close");
+  await run(press); await until(chosen); await run(`${button}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`); await until(none, "Escape");
+  await run(press); await until(chosen); await run("history.back()"); await until(none, "Back"); await run("history.forward()"); await until(chosen, "Forward");
+  await open(`/${address}`); await until(chosen, "the address"); assert.equal((await now())[2], false);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await open("/"); await run(press); await until(`${chosen} && document.querySelector("[data-side]").getAttribute("role") === "dialog"`, "a sheet on a phone");
+  await run(`document.querySelector("[data-side] [data-shut]").click()`); await until(`!document.querySelector("[data-side]").hasAttribute("role")`, "the sheet is closed"); await send("Emulation.clearDeviceMetricsOverride");
+});
 test("the rules of a stage open under the row of projects and on the screen, and Back, Escape and the keys work", { skip }, async () => {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }); await open("/lab/labT");
   const on = () => run(`const b = document.querySelector("[data-sheets]"), r = b.getBoundingClientRect(); return [b.hidden, b.querySelector(".sheet.on")?.dataset.sheet || "", new URLSearchParams(location.search).get("stage") || "", r.top < innerHeight - 100 && r.top >= 0, document.querySelectorAll('a[data-stage][aria-expanded="true"]').length]`), click = (n: string) => run(`document.querySelector('a[data-stage="0.${n}"]').click()`);
