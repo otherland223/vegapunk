@@ -6,6 +6,9 @@ ends = { exploratory = "reported" }
 starts_with = ["charter"]
 shared_prompt = "prompts/common.md"
 
+[package]
+takes = ["product_brief"]
+
 # ---- limits ----
 
 [limits.review_rounds]

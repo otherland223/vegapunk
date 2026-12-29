@@ -941,6 +941,27 @@ STATUS: PROPOSED
 [[/SECTION]]
 
 [[SECTION]]
+TITLE: Projects with several teams
+
+[REQUIREMENT]
+UID: SF-PRJ-001
+TITLE: What a team takes and gives
+STATEMENT: >>>
+A team shall say in its team.toml, in the table [package], which kinds of package it can start from and which kind it makes, and the core shall refuse an order of teams in which a team does not take what the one before it gives.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- `factory teams check` names a record that no step makes, a file that no step leaves, and a table without content.
+- An order of teams that does not fit is refused with one sentence for each problem.
+<<<
+SOURCE: owner decision 2026-12-29, projects with several teams
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
 TITLE: Safeguards
 
 [REQUIREMENT]
