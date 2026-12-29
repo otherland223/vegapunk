@@ -10,7 +10,7 @@ IMPORT_FROM_FILE: grammar.sgra
 
 [TEXT]
 STATEMENT: >>>
-System requirements of the software factory: the factory core with the software pack. Each requirement is traced to its implementation and its tests by @relation markers in the source (strictdoc.toml at the repository root). Owner brief 2026-10-31: software factory aligned with the factory core, a lab workflow after the program coordination patterns with one design phase, every step reviewed by several reviewers with adjudication, HIPs with importance and a judge level per run, StrictDoc as the traceability backbone. Scope: the factory core (the SF-CORE requirements cover the core safeguards the software factory relies on) and the software pack. The research pack is out of this document.
+System requirements of the software factory: the factory core with the software pack. Each requirement is traced to its implementation and its tests by @relation markers in the source (strictdoc.toml at the repository root). Owner brief 2026-10-31: software factory aligned with the factory core, a lab workflow after the program coordination patterns with one design phase, every step reviewed by several reviewers with adjudication, HIPs with importance and a judge level per run, StrictDoc as the traceability backbone. Scope: the factory core (the SF-CORE requirements cover the core safeguards the software factory relies on), the software pack and the discovery team (SF-DIS), which works before it. The research pack is out of this document.
 <<<
 
 [[SECTION]]
@@ -936,6 +936,131 @@ ACCEPTANCE: >>>
 - A known machine is deleted also when the provider's list fails, and the owner gets a note about a machine that could not be deleted.
 <<<
 SOURCE: owner request 2026-12-29, one script on a rented GPU
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Discovery team
+
+[REQUIREMENT]
+UID: SF-DIS-001
+TITLE: One study from an idea in words
+STATEMENT: >>>
+The discovery team shall make one card and one study from the charter of a new lab by itself, and end the study as "reported" with the record brief and the files brief.md and sources.md on main.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A new lab ends with one reported study, without a round of cards and without a question whether to build.
+- The record brief names one recommendation: build, use an existing tool, change direction, or not clear.
+- An empty charter is refused.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-002
+TITLE: Every starting point is answered
+STATEMENT: >>>
+A program shall number the starting points of the charter, and every search and the brief shall answer each number.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A search result or a brief that leaves out a starting point is refused with its number.
+- A charter without a list of questions or starting points counts as one point.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-003
+TITLE: Opened means opened
+STATEMENT: >>>
+A source shall count as opened only when the guard's log of the same run holds its address, and a source that carries a conclusion shall be opened.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A source that is called opened and is not in the log is refused.
+- A key source with only a search summary is refused.
+- A second source with the same address is refused.
+- The searches in sources.md come from the log.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-004
+TITLE: Second look at the sources
+STATEMENT: >>>
+Another agent shall open every source that carries a conclusion again, and a program shall ask every address and write sources.md from the ledger.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The gate stays closed while a key source has no second look.
+- A second look at a page that was not opened in that run counts only as not found.
+- A request never goes to a local or private address.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-005
+TITLE: The recommendation rests on confirmed sources
+STATEMENT: >>>
+The brief shall name a main claim whose sources were opened, confirmed by the second agent and not answered with "not there", and brief.md shall say the same as its record.
+<<<
+PRIORITY: MUST
+KIND: QUALITY
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A main claim with a source that was not opened or not confirmed is refused.
+- Without a confirmed source only "not clear" is possible.
+- "use an existing tool" needs a confirmed source for the tool.
+- A source that was found wrong is not named in the brief.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-006
+TITLE: Review that tries to refute
+STATEMENT: >>>
+A reviewer with all material and one with only the two files shall review the brief, and an adjudicator shall accept it or send it back to the author or to a named search, at most twice before the owner is asked.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The second refusal ends in one question to the owner, and a yes allows exactly one more round.
+- A question that needs another search starts only the searches that the adjudicator named.
+- The verdict follows from the upheld findings, and each finding of both reviewers is decided.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-DIS-007
+TITLE: Text from the web stays data
+STATEMENT: >>>
+Text from web pages shall reach later runs and files only as cleaned data after the rules that call it data, and only the searchers and the checker shall have web tools.
+<<<
+PRIORITY: MUST
+KIND: CONSTRAINT
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Every prompt of the team begins with the rule.
+- A quote with line breaks and orders stands in sources.md as one quoted line.
+- No worker of the team has a shell, and the program of the team starts no command.
+<<<
+SOURCE: owner decision 2026-12-29, a discovery team before the software team
 STATUS: PROPOSED
 
 [[/SECTION]]
