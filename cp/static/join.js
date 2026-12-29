@@ -8,9 +8,13 @@
     due = 0; if (!seen(out)) return out.replaceChildren();
     const o = out.getBoundingClientRect(), doors = new Map([...frame.querySelectorAll("a[data-door]")].filter(seen).map((a) => [a.dataset.study, a])), list = frame.querySelector(".asks"), xs = [];
     for (const a of list ? list.querySelectorAll("a.ask1") : []) {
-      const d = doors.get(a.dataset.study); if (!d) continue;
-      const m = d.ownerSVGElement.getScreenCTM(), [x, y, lane] = d.dataset.door.split(" ").map(Number), r = a.getBoundingClientRect(), at = (px, py) => [m.a * px + m.e - o.left, m.d * py + m.f - o.top];
-      xs.push({ id: a.dataset.study, from: r.top - o.top + Math.min(r.height / 2, 22), x: at(x, y)[0], y: at(x, y)[1], lane: at(x, lane)[1], left: at(0, 0)[0], right: r.right - o.left });
+      const d = doors.get(a.dataset.study), r = a.getBoundingClientRect(), from = r.top - o.top + Math.min(r.height / 2, 22), right = r.right - o.left;
+      if (!d) {   // a project of several teams has no room, so its line ends at its row below the picture
+        const p = doors.size && [...frame.querySelectorAll(".prj[data-study]")].find((e) => e.dataset.study === a.dataset.study && seen(e)), q = p && p.getBoundingClientRect(), box = p && p.closest(".tile").getBoundingClientRect();
+        if (p) xs.push({ id: a.dataset.study, from, x: box.left - o.left, y: q.top + q.height / 2 - o.top, lane: q.top + q.height / 2 - o.top, left: box.left - o.left, right }); continue;
+      }
+      const m = d.ownerSVGElement.getScreenCTM(), [x, y, lane] = d.dataset.door.split(" ").map(Number), at = (px, py) => [m.a * px + m.e - o.left, m.d * py + m.f - o.top];
+      xs.push({ id: a.dataset.study, from, x: at(x, y)[0], y: at(x, y)[1], lane: at(x, lane)[1], left: at(0, 0)[0], right });
     }
     // the order of the lines in the gap that has the fewest crossings: begin with a good guess, then exchange two as long as that helps
     const all = [...xs.filter((q) => q.lane < q.from).sort((a, b) => a.from - b.from), ...xs.filter((q) => q.lane >= q.from).sort((a, b) => b.from - a.from)];
