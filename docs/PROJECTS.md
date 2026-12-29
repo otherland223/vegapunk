@@ -40,7 +40,7 @@ words: the software team did 35 runs
 words: finished. 0.40 USD spent. The result: .../software/projects/wordss2-s01
 ```
 
-`run` goes one step forward, and `--work` also starts agents, which costs money. `systemd/factory-projects.timer` looks every five minutes and tells you what waits. It starts paid work only for a project that you made with `--auto-work`. `status` shows where each project stands. `questions` lists the open questions of all projects and teams, each with the command that answers it.
+`run` goes one step forward, and `--work` also starts agents, which costs money. `systemd/factory-projects.timer` looks every five minutes and tells you what waits. For a project that you made with `--auto-work` it also starts the agents, and so does a plain `run`. For any other project paid work starts only by hand: with `run --work`, or with the team's own `pilot` or `work`. The timers of the teams skip it. `status` shows where each project stands. `questions` lists the open questions of all projects and teams, each with the command that answers it.
 
 On the [web page](../cp/README.md#more-than-one-factory) a project has its own page: its teams, the locked results, the costs and all questions.
 
@@ -56,13 +56,17 @@ The core packs the main record of the finished job and the files that its team n
 | `change direction` | The same team works again in a new lab. Your note says the new direction. Possible two times for each team |
 | `stop` | The project ends. All files and records stay |
 
-You are also asked when a team ends without a result, and when the money is used up. The questions of a job itself stay questions of its team.
+You are also asked when a team ends without a result, when the money does not cover the next task, and when a step cannot go on, for example after an error. The questions of a job itself stay questions of its team.
 
-`factory-project stop` holds all projects and the labs that work for them. A run that has started ends first. `resume` lets them go on.
+`factory-project stop` holds all projects and the labs that work for them. A run that has started ends first. Only you can let them go on, with `resume`. Ctrl-C ends only the command `run --work`: agents that have started work on. Use `stop` to hold them.
 
 ## The spending limit
 
-One limit covers all teams. Each team gets what the others have left of it. It is soft: when it is reached, no new task starts, but a running one ends first. So a project can cost a little more. To go on, answer with a higher limit: `factory-project answer <id> resume --ceiling 80 --writer owner:cli`.
+One limit covers all teams. Each team gets what the others have left of it. A task starts only when the most it may cost still fits, and Claude Code ends a run at that amount. It checks between two steps, so a run can go slightly over.
+
+Because of this you are asked before the limit is used up. One task of the software team may cost up to 25 USD, so with a limit of 30 USD the question comes early. It names the sum that the next task needs. Answer with a higher limit: `factory-project answer <id> resume --ceiling 80 --writer owner:cli`.
+
+You can change the limit at any time, also to a lower one: `factory-project budget <project> --usd 40 --source terminal --writer owner:cli`. A lower limit that you give one lab with `lab-limit` stays until you change the limit of the project.
 
 ## What it cannot do yet
 
