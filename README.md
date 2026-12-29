@@ -172,4 +172,4 @@ It needs Linux with systemd, Python, Node, bubblewrap and Claude Code. [Install 
 
 One person set the goals, made the decisions and tested. AI agents (Claude Code) wrote the code, the requirements and this page.
 
-Licence: [MIT](LICENSE). The control plane brings a copy of Mermaid with [its own MIT licence](cp/static/vendor/MERMAID-LICENSE.txt) and the font Space Grotesk under the [Open Font License](cp/static/fonts/space-grotesk-OFL.txt).
+Licence: [MIT](LICENSE). The control plane brings a copy of Mermaid with [its own MIT licence](cp/static/vendor/MERMAID-LICENSE.txt) and the font Bricolage Grotesque under the [Open Font License](cp/static/fonts/bricolage-grotesque-OFL.txt), and the project page uses Space Grotesk under [the same licence](cp/static/fonts/space-grotesk-OFL.txt).
