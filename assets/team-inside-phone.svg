@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 576" width="360" height="576" role="img" aria-labelledby="title desc">
+<title id="title">Inside one team folder</title>
+<desc id="desc">The software team is one folder with five parts, and the core uses each part. Stages: the core opens the next one only when the results its gate needs are recorded. Roles: it starts one short run per task, limited to the tools and files it is given. Prompts: it gives them to the agent. Checks: it runs them as programs and records the result. Limits: it stops a run that takes too long. The code of the team counts the rounds and asks.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:13.5px;fill:#1c2866}
+.bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.co{fill:#1c2866}
+.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}
+.n{font-size:18px;font-weight:700}
+.w{fill:#fffaf0}.d{fill:#1c2866}
+@media (prefers-color-scheme:dark){
+text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0}.s{stroke:#101215}
+.w,.d{fill:#16191d}
+}
+</style>
+<rect class="bg" x="0" y="0" width="360" height="576"/>
+<rect class="co" x="144" y="12" width="204" height="552"/>
+<path class="bg" d="M143,103 H153 V110 H166 V140 H153 V147 H143 Z"/><path class="bg" d="M143,199 H153 V206 H166 V236 H153 V243 H143 Z"/><path class="bg" d="M143,295 H153 V302 H166 V332 H153 V339 H143 Z"/><path class="bg" d="M143,391 H153 V398 H166 V428 H153 V435 H143 Z"/><path class="bg" d="M143,487 H153 V494 H166 V524 H153 V531 H143 Z"/>
+<path class="s" d="M12,12 H138 V108 H148 V115 H161 V135 H148 V142 H138 V204 H148 V211 H161 V231 H148 V238 H138 V300 H148 V307 H161 V327 H148 V334 H138 V396 H148 V403 H161 V423 H148 V430 H138 V492 H148 V499 H161 V519 H148 V526 H138 V564 H12 Z"/>
+<text x="22" y="42" class="n d">Software</text>
+<text x="22" y="64" class="n d">team</text>
+<text x="174" y="42" class="n w">The core</text>
+<text x="174" y="64" class="w">the same for every team</text>
+<rect class="pa" x="20" y="84" width="110" height="82"/>
+<text x="29" y="109" class="n">Stages</text>
+<text x="29" y="132">requirements</text>
+<text x="29" y="151">to release</text>
+<text x="174" y="101.5" class="w">Opens the next stage</text>
+<text x="174" y="120.5" class="w">only when the results</text>
+<text x="174" y="139.5" class="w">its gate needs are</text>
+<text x="174" y="158.5" class="w">recorded</text>
+<rect class="pa" x="20" y="180" width="110" height="82"/>
+<text x="29" y="205" class="n">Roles</text>
+<text x="29" y="228">authors and</text>
+<text x="29" y="247">reviewers</text>
+<text x="174" y="207.0" class="w">Starts one short run per</text>
+<text x="174" y="226.0" class="w">task, limited to the tools</text>
+<text x="174" y="245.0" class="w">and files it is given</text>
+<rect class="pa" x="20" y="276" width="110" height="82"/>
+<text x="29" y="301" class="n">Prompts</text>
+<text x="29" y="324">instructions</text>
+<text x="29" y="343">for each role</text>
+<text x="174" y="303.0" class="w">Gives the agent its</text>
+<text x="174" y="322.0" class="w">instructions at the</text>
+<text x="174" y="341.0" class="w">start of the run</text>
+<rect class="pa" x="20" y="372" width="110" height="82"/>
+<text x="29" y="397" class="n">Checks</text>
+<text x="29" y="420">tests, build,</text>
+<text x="29" y="439">start</text>
+<text x="174" y="399.0" class="w">Runs them as programs,</text>
+<text x="174" y="418.0" class="w">not agents, and records</text>
+<text x="174" y="437.0" class="w">the result</text>
+<rect class="pa" x="20" y="468" width="110" height="82"/>
+<text x="29" y="493" class="n">Limits</text>
+<text x="29" y="516">rounds</text>
+<text x="29" y="535">and time</text>
+<text x="174" y="495.0" class="w">Stops a run that takes too</text>
+<text x="174" y="514.0" class="w">long. The code of the</text>
+<text x="174" y="533.0" class="w">team counts the rounds</text>
+</svg>

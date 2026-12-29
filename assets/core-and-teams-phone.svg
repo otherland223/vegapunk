@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 560" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 658" role="img" aria-labelledby="title desc">
 <title id="title">One core, and teams that plug into it</title>
-<desc id="desc">One solid core has four sockets. Three team modules of the same shape are plugged in and included today: research, software and experiments. A fourth module, your team, stands beside the open socket. It lists what you define: stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.</desc>
+<desc id="desc">One solid core has five sockets. Four team modules of the same shape are plugged in and included today: discovery, research, software and experiments. A fifth module, your team, stands beside the open socket. It lists what you define: stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:#1c2866}
 .bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}
 .co{fill:#1c2866;stroke:#1c2866;stroke-width:2}.so{fill:#f7ebd6}.sh{fill:#b81548}
-.r{fill:#14d07a;stroke:#1c2866;stroke-width:2}.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}.e{fill:#ffb02e;stroke:#1c2866;stroke-width:2}
+.v{fill:#cf9bf5;stroke:#1c2866;stroke-width:2}.r{fill:#14d07a;stroke:#1c2866;stroke-width:2}.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}.e{fill:#ffb02e;stroke:#1c2866;stroke-width:2}
 .y{fill:#fffaf0;stroke:#b81548;stroke-width:3;stroke-dasharray:9 6}
 .ar{fill:none;stroke:#b81548;stroke-width:4}.ah{fill:#b81548}
 .i{fill:none;stroke:#1c2866;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
@@ -17,13 +17,14 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 .w{fill:#fffaf0}.c{fill:#b81548}.g{fill:#4d568a}.d{fill:#1c2866}.m{text-anchor:middle}
 @media (prefers-color-scheme:dark){
 text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0;stroke:#eceef0}.so{fill:#101215}.sh{fill:#ff8566}
-.r,.s,.e,.wi{stroke:#101215}.i{stroke:#16191d}
+.v,.r,.s,.e,.wi{stroke:#101215}.i{stroke:#16191d}
 .y{fill:#16191d;stroke:#ff8566}.ar{stroke:#ff8566}.ah{fill:#ff8566}
 .ci{stroke:#16191d}.ln{stroke:#eceef0}.w{fill:#16191d}.c{fill:#ff8566}.g{fill:#a1a9b1}.d{fill:#16191d}
 }
 </style>
 <style>.ph{font-size:13.5px;font-weight:600}.pt{font-size:13.5px}.pn{font-size:18px;font-weight:700}.pc{font-size:28px;font-weight:700}</style>
-<defs><g id="flask"><path class="i" d="M-10,-26 H10 M-7,-26 V-8 L-22,18 Q-25,25 -17,25 H17 Q25,25 22,18 L7,-8 V-26 M-15,8 H15"/></g>
+<defs><g id="lens"><path class="i" d="M12,-5 A17,17 0 1 1 -22,-5 A17,17 0 1 1 12,-5 M8,8 L24,24"/></g>
+<g id="flask"><path class="i" d="M-10,-26 H10 M-7,-26 V-8 L-22,18 Q-25,25 -17,25 H17 Q25,25 22,18 L7,-8 V-26 M-15,8 H15"/></g>
 <g id="code"><path class="i" d="M-14,-16 L-30,0 L-14,16 M14,-16 L30,0 L14,16 M6,-22 L-6,22"/></g>
 <g id="trial"><path class="i" d="M-28,-22 H-4 V22 H-28 Z M4,-22 H28 V22 H4 Z M-22,2 L-17,8 L-10,-6 M11,-5 L21,6 M21,-5 L11,6"/></g>
 <g id="i-run"><path class="ci" d="M-9,-13 L13,0 L-9,13 Z"/></g>
@@ -34,26 +35,27 @@ text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#ece
 <g id="i-cost"><path class="ci" d="M-13,14 V2 M-4,14 V-6 M5,14 V-2 M14,14 V-14"/></g>
 <path id="cart" d="M0,0 H182 V84 H0 V62 H-12 V54 H-26 V30 H-12 V22 H0 Z"/>
 <path id="sock" d="M4,16 H-18 V24 H-32 V60 H-18 V68 H4 Z"/></defs>
-<rect class="bg" width="360" height="560"/>
-<path class="co" d="M10,14 H162 V542 H10 Z"/>
-<use href="#sock" x="162" y="38" class="so"/><use href="#sock" x="162" y="136" class="so"/><use href="#sock" x="162" y="234" class="so"/><use href="#sock" x="162" y="410" class="so"/>
+<rect class="bg" width="360" height="658"/>
+<path class="co" d="M10,14 H162 V640 H10 Z"/>
+<use href="#sock" x="162" y="38" class="so"/><use href="#sock" x="162" y="136" class="so"/><use href="#sock" x="162" y="234" class="so"/><use href="#sock" x="162" y="332" class="so"/><use href="#sock" x="162" y="508" class="so"/>
 <text class="ph" x="168" y="28">included today</text>
-<g transform="translate(168,38)"><use href="#cart" class="r"/><use href="#flask" transform="translate(26,42) scale(.62)"/><text class="pn d" x="52" y="38">Research</text><text class="pt d" x="52" y="60">question to report</text></g>
-<g transform="translate(168,136)"><use href="#cart" class="s"/><use href="#code" transform="translate(26,42) scale(.62)"/><text class="pn d" x="52" y="38">Software</text><text class="pt d" x="52" y="60">brief to release</text></g>
-<g transform="translate(168,234)"><use href="#cart" class="e"/><use href="#trial" transform="translate(26,42) scale(.62)"/><text class="pn d" x="52" y="38">Experiments</text><text class="pt d" x="52" y="60">trials of AI agents</text></g>
-<g transform="translate(184,350)"><path class="y" d="M0,0 H166 V190 H0 V122 H-12 V114 H-26 V90 H-12 V82 H0 Z"/><text class="pn c m" x="83" y="24">Your team</text><text class="pt m" x="83" y="43">you define its</text>
+<g transform="translate(168,38)"><use href="#cart" class="v"/><use href="#lens" transform="translate(26,42) scale(.62)"/><text class="pn d" x="52" y="38">Discovery</text><text class="pt d" x="52" y="60">idea to brief</text></g>
+<g transform="translate(168,136)"><use href="#cart" class="r"/><use href="#flask" transform="translate(26,42) scale(.62)"/><text class="pn d" x="52" y="38">Research</text><text class="pt d" x="52" y="60">question to report</text></g>
+<g transform="translate(168,234)"><use href="#cart" class="s"/><use href="#code" transform="translate(26,42) scale(.62)"/><text class="pn d" x="52" y="38">Software</text><text class="pt d" x="52" y="60">brief to release</text></g>
+<g transform="translate(168,332)"><use href="#cart" class="e"/><use href="#trial" transform="translate(26,42) scale(.62)"/><text class="pn d" x="52" y="38">Experiments</text><text class="pt d" x="52" y="60">trials of AI agents</text></g>
+<g transform="translate(184,448)"><path class="y" d="M0,0 H166 V190 H0 V122 H-12 V114 H-26 V90 H-12 V82 H0 Z"/><text class="pn c m" x="83" y="24">Your team</text><text class="pt m" x="83" y="43">you define its</text>
 <rect class="pa" x="14" y="51" width="138" height="22"/><text class="ph m" x="83" y="67">stages</text>
 <rect class="pa" x="14" y="78" width="138" height="22"/><text class="ph m" x="83" y="94">roles</text>
 <rect class="pa" x="14" y="105" width="138" height="22"/><text class="ph m" x="83" y="121">prompts</text>
 <rect class="pa" x="14" y="132" width="138" height="22"/><text class="ph m" x="83" y="148">checks</text>
 <rect class="pa" x="14" y="159" width="138" height="22"/><text class="ph m" x="83" y="175">limits</text>
 </g>
-<path class="ah" d="M0,-8 V8 L-13,0 Z" transform="translate(153,452)"/>
+<path class="ah" d="M0,-8 V8 L-13,0 Z" transform="translate(153,550)"/>
 <text class="pc w" x="22" y="46">One</text><text class="pc w" x="22" y="74">core</text><text class="pt w" x="22" y="98">the same for</text><text class="pt w" x="22" y="115">every team</text>
-<use href="#i-run" transform="translate(34,158) scale(.75)"/><text class="ph w" x="22" y="186">runs agents</text>
-<use href="#i-guard" transform="translate(34,222) scale(.75)"/><text class="ph w" x="22" y="250">guards them</text>
-<use href="#i-gate" transform="translate(34,286) scale(.75)"/><text class="ph w" x="22" y="314">requires checks</text>
-<use href="#i-ask" transform="translate(34,350) scale(.75)"/><text class="ph w" x="22" y="378">asks you</text>
-<use href="#i-rec" transform="translate(34,414) scale(.75)"/><text class="ph w" x="22" y="442">records it all</text>
-<use href="#i-cost" transform="translate(34,478) scale(.75)"/><text class="ph w" x="22" y="506">counts costs</text>
+<use href="#i-run" transform="translate(34,164) scale(.75)"/><text class="ph w" x="22" y="192">runs agents</text>
+<use href="#i-guard" transform="translate(34,244) scale(.75)"/><text class="ph w" x="22" y="272">guards them</text>
+<use href="#i-gate" transform="translate(34,324) scale(.75)"/><text class="ph w" x="22" y="352">requires checks</text>
+<use href="#i-ask" transform="translate(34,404) scale(.75)"/><text class="ph w" x="22" y="432">asks you</text>
+<use href="#i-rec" transform="translate(34,484) scale(.75)"/><text class="ph w" x="22" y="512">records it all</text>
+<use href="#i-cost" transform="translate(34,564) scale(.75)"/><text class="ph w" x="22" y="592">counts costs</text>
 </svg>

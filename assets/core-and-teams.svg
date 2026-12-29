@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 570" role="img" aria-labelledby="title desc">
-<title id="title">One core, and teams that plug into it</title><desc id="desc">One solid core has four sockets. Three team modules of the same shape are plugged in and included today: research, software and experiments. A fourth module, your team, hangs above the open socket. It lists what you define: stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.</desc>
+<title id="title">One core, and teams that plug into it</title><desc id="desc">One solid core has five sockets. Four team modules of the same shape are plugged in and included today: discovery, research, software and experiments. A fifth module, your team, hangs above the open socket. It lists what you define: stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:#1c2866}
 .bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}
 .co{fill:#1c2866;stroke:#1c2866;stroke-width:2}.so{fill:#f7ebd6}.sh{fill:#b81548}
-.r{fill:#14d07a;stroke:#1c2866;stroke-width:2}.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}.e{fill:#ffb02e;stroke:#1c2866;stroke-width:2}
+.v{fill:#cf9bf5;stroke:#1c2866;stroke-width:2}.r{fill:#14d07a;stroke:#1c2866;stroke-width:2}.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}.e{fill:#ffb02e;stroke:#1c2866;stroke-width:2}
 .y{fill:#fffaf0;stroke:#b81548;stroke-width:3;stroke-dasharray:9 6}
 .ar{fill:none;stroke:#b81548;stroke-width:4}.ah{fill:#b81548}
 .i{fill:none;stroke:#1c2866;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
@@ -16,12 +16,13 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 .w{fill:#fffaf0}.c{fill:#b81548}.g{fill:#4d568a}.d{fill:#1c2866}.m{text-anchor:middle}
 @media (prefers-color-scheme:dark){
 text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0;stroke:#eceef0}.so{fill:#101215}.sh{fill:#ff8566}
-.r,.s,.e,.wi{stroke:#101215}.i{stroke:#16191d}
+.v,.r,.s,.e,.wi{stroke:#101215}.i{stroke:#16191d}
 .y{fill:#16191d;stroke:#ff8566}.ar{stroke:#ff8566}.ah{fill:#ff8566}
 .ci{stroke:#16191d}.ln{stroke:#eceef0}.w{fill:#16191d}.c{fill:#ff8566}.g{fill:#a1a9b1}.d{fill:#16191d}
 }
 </style>
-<defs><g id="flask"><path class="i" d="M-10,-26 H10 M-7,-26 V-8 L-22,18 Q-25,25 -17,25 H17 Q25,25 22,18 L7,-8 V-26 M-15,8 H15"/></g>
+<defs><g id="lens"><path class="i" d="M12,-5 A17,17 0 1 1 -22,-5 A17,17 0 1 1 12,-5 M8,8 L24,24"/></g>
+<g id="flask"><path class="i" d="M-10,-26 H10 M-7,-26 V-8 L-22,18 Q-25,25 -17,25 H17 Q25,25 22,18 L7,-8 V-26 M-15,8 H15"/></g>
 <g id="code"><path class="i" d="M-14,-16 L-30,0 L-14,16 M14,-16 L30,0 L14,16 M6,-22 L-6,22"/></g>
 <g id="trial"><path class="i" d="M-28,-22 H-4 V22 H-28 Z M4,-22 H28 V22 H4 Z M-22,2 L-17,8 L-10,-6 M11,-5 L21,6 M21,-5 L11,6"/></g>
 <g id="i-run"><path class="ci" d="M-9,-13 L13,0 L-9,13 Z"/></g>
@@ -30,24 +31,25 @@ text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#ece
 <g id="i-ask"><path class="ci" d="M-15,-13 H15 V8 H0 L-8,16 V8 H-15 Z M-6,-3 H6"/></g>
 <g id="i-rec"><path class="ci" d="M-12,-10 A12,5 0 0 1 12,-10 V10 A12,5 0 0 1 -12,10 Z M-12,-10 A12,5 0 0 0 12,-10 M-12,0 A12,5 0 0 0 12,0"/></g>
 <g id="i-cost"><path class="ci" d="M-13,14 V2 M-4,14 V-6 M5,14 V-2 M14,14 V-14"/></g>
-<path id="cart" d="M0,0 H180 V230 H140 V246 H120 V268 H60 V246 H40 V230 H0 Z"/>
-<path id="sock" d="M36,0 H144 V22 H124 V44 H56 V22 H36 Z"/>
+<path id="cart" d="M0,0 H150 V230 H120 V246 H100 V268 H50 V246 H30 V230 H0 Z"/>
+<path id="sock" d="M26,0 H124 V22 H104 V44 H46 V22 H26 Z"/>
 </defs>
 <rect class="bg" width="900" height="570"/>
 <path class="sh" d="M40,542 V552 H874 V342 H864 V542 Z"/><path class="co" d="M30,332 H864 V542 H30 Z"/>
-<use href="#sock" x="50" y="329" class="so"/><use href="#sock" x="256" y="329" class="so"/><use href="#sock" x="462" y="329" class="so"/><use href="#sock" x="670" y="329" class="so"/>
-<path class="ln" d="M50,62 V50 H642 V62"/><rect class="bg" x="270" y="36" width="152" height="28"/><text class="b m" x="346" y="56">included today</text>
-<g transform="translate(50,98)"><use href="#cart" class="r"/><rect class="wi" x="14" y="14" width="152" height="112"/><use href="#flask" x="90" y="70"/><text class="n d m" x="90" y="164">Research</text><text class="t d m" x="90" y="194">question to report</text></g>
-<g transform="translate(256,98)"><use href="#cart" class="s"/><rect class="wi" x="14" y="14" width="152" height="112"/><use href="#code" x="90" y="70"/><text class="n d m" x="90" y="164">Software</text><text class="t d m" x="90" y="194">brief to release</text></g>
-<g transform="translate(462,98)"><use href="#cart" class="e"/><rect class="wi" x="14" y="14" width="152" height="112"/><use href="#trial" x="90" y="70"/><text class="n d m" x="90" y="164">Experiments</text><text class="t d m" x="90" y="194">trials of AI agents</text></g>
-<g transform="translate(670,24)"><use href="#cart" class="y"/><text class="n c m" x="90" y="32">Your team</text><text class="t m" x="90" y="54">you define its</text>
-<rect class="pa" x="16" y="64" width="148" height="26"/><text class="b m" x="90" y="83">stages</text>
-<rect class="pa" x="16" y="96" width="148" height="26"/><text class="b m" x="90" y="115">roles</text>
-<rect class="pa" x="16" y="128" width="148" height="26"/><text class="b m" x="90" y="147">prompts</text>
-<rect class="pa" x="16" y="160" width="148" height="26"/><text class="b m" x="90" y="179">checks</text>
-<rect class="pa" x="16" y="192" width="148" height="26"/><text class="b m" x="90" y="211">limits</text>
+<use href="#sock" x="46" y="329" class="so"/><use href="#sock" x="208" y="329" class="so"/><use href="#sock" x="370" y="329" class="so"/><use href="#sock" x="532" y="329" class="so"/><use href="#sock" x="702" y="329" class="so"/>
+<path class="ln" d="M46,62 V50 H682 V62"/><rect class="bg" x="288" y="36" width="152" height="28"/><text class="b m" x="364" y="56">included today</text>
+<g transform="translate(46,98)"><use href="#cart" class="v"/><rect class="wi" x="14" y="14" width="122" height="112"/><use href="#lens" x="75" y="70"/><text class="n d m" style="font-size:20px" x="75" y="164">Discovery</text><text class="t d m" x="75" y="194">idea to brief</text></g>
+<g transform="translate(208,98)"><use href="#cart" class="r"/><rect class="wi" x="14" y="14" width="122" height="112"/><use href="#flask" x="75" y="70"/><text class="n d m" style="font-size:20px" x="75" y="164">Research</text><text class="t d m" x="75" y="194">question to report</text></g>
+<g transform="translate(370,98)"><use href="#cart" class="s"/><rect class="wi" x="14" y="14" width="122" height="112"/><use href="#code" x="75" y="70"/><text class="n d m" style="font-size:20px" x="75" y="164">Software</text><text class="t d m" x="75" y="194">brief to release</text></g>
+<g transform="translate(532,98)"><use href="#cart" class="e"/><rect class="wi" x="14" y="14" width="122" height="112"/><use href="#trial" x="75" y="70"/><text class="n d m" style="font-size:20px" x="75" y="164">Experiments</text><text class="t d m" x="75" y="194">trials of AI agents</text></g>
+<g transform="translate(702,24)"><use href="#cart" class="y"/><text class="n c m" x="75" y="32">Your team</text><text class="t m" x="75" y="54">you define its</text>
+<rect class="pa" x="14" y="64" width="122" height="26"/><text class="b m" x="75" y="83">stages</text>
+<rect class="pa" x="14" y="96" width="122" height="26"/><text class="b m" x="75" y="115">roles</text>
+<rect class="pa" x="14" y="128" width="122" height="26"/><text class="b m" x="75" y="147">prompts</text>
+<rect class="pa" x="14" y="160" width="122" height="26"/><text class="b m" x="75" y="179">checks</text>
+<rect class="pa" x="14" y="192" width="122" height="26"/><text class="b m" x="75" y="211">limits</text>
 </g>
-<path class="ar" d="M760,300 V350"/><path class="ah" d="M748,342 H772 L760,362 Z"/>
+<path class="ar" d="M777,300 V350"/><path class="ah" d="M765,342 H789 L777,362 Z"/>
 <text class="h w" x="54" y="432">One core</text><text class="n w" x="214" y="431" style="font-weight:400">the same for every team</text>
 <g transform="translate(0,478)"><use href="#i-run" x="106"/><use href="#i-guard" x="240"/><use href="#i-gate" x="381"/><use href="#i-ask" x="518"/><use href="#i-rec" x="652"/><use href="#i-cost" x="787"/>
 <g class="m"><text class="b w" x="106" y="42" style="font-size:16px">runs agents</text><text class="b w" x="240" y="42" style="font-size:16px">guards them</text><text class="b w" x="381" y="42" style="font-size:16px">requires checks</text><text class="b w" x="518" y="42" style="font-size:16px">asks you</text><text class="b w" x="652" y="42" style="font-size:16px">records it all</text><text class="b w" x="787" y="42" style="font-size:16px">counts costs</text></g></g>
