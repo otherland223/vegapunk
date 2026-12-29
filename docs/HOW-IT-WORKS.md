@@ -49,7 +49,7 @@ In [a study on predicting how happy people say they are](https://github.com/othe
 
 [The exact contract](CORE.md#what-the-core-asks-from-a-team), and [where the line is not clean yet](CORE.md#where-the-line-is-not-clean-yet).
 
-Four teams are included: research, software, discovery and experiments. Research and experiments share one ledger, software and discovery have one each. A project can go through several teams: the core locks the result of one, asks you, and gives it to the next. This has run in the tests only.
+Four teams are included: research, software, discovery and experiments. Research and experiments share one ledger, software and discovery have one each. A [project](PROJECTS.md) can go through several teams: the core locks the result of one, asks you, and gives it to the next. This has run in the tests only.
 
 ## What runs where
 

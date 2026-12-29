@@ -25,7 +25,8 @@ function childEnv(cfg: Config): NodeJS.ProcessEnv {
   for (const [k, v] of Object.entries(process.env))
     if (k.startsWith("LC_") || k.startsWith("FAKE_") || k.startsWith("FACTORY_") || k.startsWith("OTEL_") || k.startsWith("CLAUDE_CODE_ENABLE")) env[k] = v;
   env.FACTORY_CHANNEL = "web";
-  env.FACTORY_STATE = cfg.state;
+  env.FACTORY_STATE = env.FACTORY_PROJECT_STATE = cfg.state;   // factory-project takes its folder from the second name
+  if (cfg.pack) env.FACTORY_PACK = cfg.pack;
   return env;
 }
 

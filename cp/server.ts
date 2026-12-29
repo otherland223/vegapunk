@@ -12,6 +12,7 @@ import { loadConfig, other, type Config } from "./lib/config.ts";
 import { forms } from "./lib/mechanics.ts";
 import { Model } from "./lib/model.ts";
 import { Pages } from "./lib/pages.ts";
+import { isSeveral } from "./lib/several.ts";
 import { layout, esc } from "./lib/html.ts";
 import { styles } from "./lib/catalog.ts";
 import { chartFile } from "./lib/study.ts";
@@ -81,7 +82,7 @@ export function start(cfg: Config = loadConfig()) {
   const read = () => Math.max(...sources.map((s) => s.m.lastRead));
 
   const catchUp = setInterval(() => sources.forEach(async (s) => {   // catch up on a dirty cache, and keep retrying while the view reports an error
-    if ((s.dirty || s.m.viewError) && !s.refreshing && Date.now() - s.lastRefresh >= 1000) {
+    if ((s.dirty || s.m.viewError || (isSeveral(s.m) && Date.now() - s.lastRefresh > 60_000)) && !s.refreshing && Date.now() - s.lastRefresh >= 1000) {
       const before = s.m.viewError;
       await refresh(s);
       if (!s.m.viewError || s.m.viewError !== before) broadcast("ledger", { events: [], read: read() });   // no tab flood while broken
@@ -100,6 +101,7 @@ export function start(cfg: Config = loadConfig()) {
         const fresh = s.m.all("SELECT id, kind, project FROM events WHERE id > ? ORDER BY id LIMIT 50", s.lastEvent);
         s.lastEvent = ev;
         await refresh(s);
+        if (!isSeveral(s.m)) for (const x of sources) if (isSeveral(x.m)) x.dirty = true;   // the states and the costs of a project come from the ledgers of its teams
         broadcast("ledger", { events: fresh, read: read() });
       }
     } catch (e) {

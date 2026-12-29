@@ -151,7 +151,7 @@
     if (b.hasAttribute("data-sha")) args.body_sha = b.getAttribute("data-sha");
     const box = b.closest(".point,.stopbox"), note = box ? box.querySelector(b.hasAttribute("data-direct") ? "textarea.note" : "input.note") : null, text = note ? note.value.trim() : "";
     if (action === "answer") {
-      const direct = b.hasAttribute("data-direct"), needsText = direct || b.hasAttribute("data-free") || /write a note/i.test(args.choice || "");
+      const direct = b.hasAttribute("data-direct"), needsText = direct || b.hasAttribute("data-free") || /write a note|^change direction$/i.test(args.choice || "");
       if (needsText && !text) { note.focus(); say(direct ? "Write your direction first." : "Write a note first, then press the button.", "bad"); return; }
       if (direct) { args.choice = "other: direction from " + box.querySelector(".dir select").value; args.note = text; }
       else if (b.hasAttribute("data-free")) args.choice = text; else if (text) args.note = args.note ? args.note + ". " + text : text;   // the note of the choice and the owner's own: both go out
@@ -191,7 +191,7 @@
       if (ok) { answers++; if (note) note.value = ""; await part(host); }   // first the next question, then the word "Saved"
       if (d.status === "demo") say("This is the demo. Your answer is not saved.", "ok");
       else if (ok && action === "start") say(d.out.queued + " runs are queued. " + (d.out.running ? "The study runs now." : d.out.busy ? "The factory is already running and takes them next." : "But it did not start: " + d.out.why + "."), d.out.running || d.out.busy ? "ok" : "bad");
-      else if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? (b.hasAttribute("data-auto") ? " It goes on by itself within ten minutes." : " It goes on when you start the factory.") : "")), "ok");
+      else if (ok) say(DONE[action] || (WORD.applied + (action === "answer" && b.classList.contains("go") && !b.closest(".notes") ? (b.dataset.then ? " " + b.dataset.then : b.hasAttribute("data-auto") ? " It goes on by itself within ten minutes." : " It goes on when you start the factory.") : "")), "ok");
       else say((WORD[d.status] || "Not accepted").replace(/[.]$/, why ? "" : ".") + (why ? ": " + why : d.status === "already" ? "" : ": the factory gave no reason. The request is in requests.jsonl"), "bad");
       if (ok && action === "stop") document.querySelector(".stopbox")?.closest("details")?.removeAttribute("open");
     } catch (e) {

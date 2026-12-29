@@ -47,7 +47,9 @@ h2+p{max-width:44rem}
 .box{background:var(--paper);border:1px solid var(--ink);padding:clamp(1.25rem,3vw,2rem);margin-top:clamp(3.5rem,7vw,5.5rem)}.box h2{margin-top:0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ground);border:1px solid var(--hair);border-radius:4px;padding:1rem;margin:1rem 0;font:.9375rem/1.6 ui-monospace,monospace}
 footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;color:var(--grey);font-size:.9375rem}
-@media(max-width:64rem){.hero,.row{grid-template-columns:minmax(0,1fr)}.teams{grid-template-columns:1fr 1fr}}
+@media(max-width:64rem){.hero,.row{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:75rem){.teams{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:52rem){.teams{grid-template-columns:1fr 1fr}}
 @media(max-width:36rem){.teams{grid-template-columns:1fr}header strong{width:100%}}
 .more{display:flex;flex-wrap:wrap;gap:.5rem 2rem;margin-top:2rem}
 </style>
@@ -80,6 +82,7 @@ footer{padding:4rem 0 3rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;color:va
 <li class="e"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2,3 H10 V21 H2 Z M14,3 H22 V21 H14 Z M4,12 L5.500,14 L8,10 M16.300,10.300 L19.700,13.700 M19.700,10.300 L16.300,13.700"/></svg>Experiments</h3><p>From a design to a graded data set about AI agents.</p><p class="now">Pilots have run. No data set is exported yet.</p></li>
 <li class="y"><h3>Your team</h3><p>Copy the example folder, then change its Python file and its prompts. The core stays as it is.</p><p class="now"><a href="https://github.com/otherland223/vegapunk/blob/main/docs/TEAMS.md">Make your own team</a></p></li>
 </ul>
+<p style="margin-top:1.6rem">Discovery and Software can work on one project, one after the other. You decide in between. No real project has gone through it yet. <a href="https://github.com/otherland223/vegapunk/blob/main/docs/PROJECTS.md">How projects work</a></p>
 
 <section class="row"><div>
 <h2>You set what agents may decide alone</h2>

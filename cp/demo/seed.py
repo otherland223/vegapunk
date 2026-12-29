@@ -1,7 +1,8 @@
 """Fills the ledger of the demo with the invented projects of studies.py.
 
-usage: FACTORY_STATE=<new temporary folder> seed.py create | software | step
-`software` fills a second state folder with the software labs: that team keeps a ledger of its own.
+usage: FACTORY_STATE=<new temporary folder> seed.py create | software | discovery | projects | step
+Each team keeps a ledger of its own, so `software` and `discovery` fill two more state folders. `projects` fills the ledger of the projects
+that several teams work on (plans.py), with the functions of the factory itself. It reads the other two, so it comes last.
 It refuses a state folder without the marker file that demo.ts writes, so it can never touch a real ledger.
 """
 import hashlib
@@ -12,6 +13,7 @@ import shutil
 import sys
 import time
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
@@ -20,8 +22,11 @@ if not (STATE / "DEMO").is_file():
     raise SystemExit("seed.py works only on a demo state (no DEMO marker file in FACTORY_STATE)")
 
 from factory.core import db, hips  # noqa: E402
+from factory.core import missions, owner_actions, package  # noqa: E402
+from factory.packs.discovery import pack as discovery  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
 from factory.packs.software import pack as software  # noqa: E402
+import plans as P  # noqa: E402
 import studies as S  # noqa: E402
 
 STAGES = list(research.stages("exploratory"))
@@ -259,7 +264,7 @@ def program(db_, s):
     end = NOW - s["ago"] * DAY - (S.SOFT_ASK[1] + 1 if s["act"] == "ask" else 4) * HOUR
     times = [end - k * 7 * HOUR for k in range(len(todo))][::-1]
     start = (times or [end])[0]
-    db_.project(pid, s["lab"], s["title"], "reported" if over else stages[s["stage"]], start, "reported" if over else "stopped" if s["act"] == "stop" else "active", pack="software")
+    db_.project(pid, s["lab"], s["title"], "reported" if over else stages[s["stage"]], start, "reported" if over else "stopped" if s["act"] == "stop" else "active", kind=s.get("kind"), pack="software")
     db_.record(pid, "card", stages[0], {"question": s["title"], **s["card"]}, start)
     write(pid, "cards/card.md", f"# {s['title']}\n\n" + "\n\n".join(s["card"].values()) + "\n")
     packs, nth = s.get("packs", []), {}
@@ -311,7 +316,7 @@ def program(db_, s):
         _, hours, q = S.SOFT_ASK
         db_.record(pid, "interaction_point", stages[1], hips.rate(dict(S.SOFT_LOW)), NOW - (hours + 20) * HOUR)
         db_.record(pid, "interaction_point", stages[s["stage"]], hips.rate({"type": "decision", "blocking": True, "raised_by": "runner", **q}), NOW - hours * HOUR)
-    words = {"code": pid[0].upper() + pid[-2:], "short": s["short"], "about": [{"h": "What it is", "t": s["card"]["summary"]}, {"h": "Who uses it", "t": s["card"]["users"]}, {"h": "When it is done", "t": s["card"]["done_when"]}]}
+    words = {"code": s.get("code") or pid[0].upper() + pid[-2:], "short": s["short"], "about": [{"h": "What it is", "t": s["card"]["summary"]}, {"h": "Who uses it", "t": s["card"]["users"]}, {"h": "When it is done", "t": s["card"]["done_when"]}]}
     if over:
         text = f"# {s['title']}\n\n*Demo report. The program and every number are invented.*\n\n{s['answer']} {s['why']}\n" + "".join(f"\n## {h}\n\n{t}\n" for h, t in s["points"])
         words.update(answer=s["answer"], why=s["why"], points=[{"h": h, "t": t} for h, t in s["points"]], report=write(pid, "report/report.md", text))
@@ -331,7 +336,87 @@ def software_labs():
     for k, (lab, name, sub) in enumerate(S.SOFT):
         d.project(f"{lab}-lab", lab, f"{name}: {sub}", list(software.stages("exploratory"))[0], NOW - 40 * DAY + k, kind="lab", pack="software")
         d.record(f"{lab}-lab", "hip_policy", None, {"judge_level": 2}, NOW - 40 * DAY + k)   # AI judges answer up to level 2
-    finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, {s["id"]: program(d, s) for s in S.PROGRAMS})
+    first, job = P.PROJECTS[0], P.PROGRAM   # the lab that the project made for its second team
+    d.project(job["lab"], job["lab"], first["title"], list(software.stages("exploratory"))[0], NOW - first["answer"][2] * HOUR, kind="lab", pack="software")
+    d.record(job["lab"], "charter", None, {"text": first["goal"]}, NOW - first["answer"][2] * HOUR)
+    finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, {s["id"]: program(d, s) for s in [*S.PROGRAMS, job]})
+
+
+def sources_text(p):   # as list_sources of the discovery team writes it
+    return "# Sources\n\nWritten by a program from the records of the searches. In this demo the pages are invented.\n" + "".join(
+        f"\n## {i} {title}\n\n- Address: <https://{url}>\n- Opened: {'yes' if seen else 'no, only a search summary was seen'}\n- Says: \"{quote}\"\n- Second look: {'confirmed' if seen else 'not checked again'}\n" for i, title, url, quote, seen in p["sources"])
+
+
+def discovery_labs():
+    """One lab and one finished job for each project: three searches, a second look at the sources, the brief, and two reviews with a last word."""
+    d, words, stages = Ledger(), {}, list(discovery.STAGES)
+    for p in P.PROJECTS:
+        lab, pid, end, start = f"{p['id']}s1", f"{p['id']}s1-d1", NOW - p["hours"] * HOUR, NOW - p["days"] * DAY
+        d.project(lab, lab, p["title"], discovery.LAB_STAGE, start, kind="lab", pack="discovery")
+        d.record(lab, "charter", discovery.LAB_STAGE, {"text": p["goal"]}, start)
+        d.project(pid, lab, p["title"], "reported", start, "reported", kind="project", pack="discovery")
+        d.record(pid, "charter", stages[0], {"text": p["goal"]}, start)
+        todo = [(0, t) for t, _, _ in P.SEARCHES] + [(1, "check_sources"), (2, "brief"), (3, "review_informed"), (3, "review_blind"), (3, "adjudicator")]
+        for k, (i, typ) in enumerate(todo):
+            t = start + (end - start) * (k + 0.5) / len(todo)
+            out = {"handoff": {0: "The searches are done, each source has its address and a quote.", 1: "Each source that carries the recommendation was opened again.", 2: "The brief is written and names its sources.", 3: "The brief says what its sources say."}[i]}
+            if typ == "adjudicator":
+                out.update(verdict="ACCEPT", role="adjudicator", findings=[])
+            run = d.run(pid, typ, stages[i], t, 14, p["cost"] / len(todo), out, role=discovery.TASK_TYPES[typ]["role"])
+            done = t + 15 * 60
+            for name, kind, letter in P.SEARCHES:
+                if typ == name:
+                    d.record(pid, kind, stages[0], {"sources": [{"id": x[0], "title": x[1], "url": f"https://{x[2]}", "quote": x[3], "opened": x[4]} for x in p["sources"] if x[0][0] == letter]}, done, run)
+            if typ == "brief":
+                d.record(pid, "brief", stages[2], {"title": p["title"], "recommendation": p["recommends"], "main_claim": p["claim"]}, done, run)
+            if typ == "adjudicator":
+                d.record(pid, "verdict", stages[3], out, done, run)
+            if k + 1 == len(todo) or todo[k + 1][0] != i:
+                d.event(pid, "advanced", done + 60, frm=stages[i], to=(stages + ["reported"])[i + 1], by="demo")
+        write(pid, "brief.md", p["brief"])
+        write(pid, "sources.md", sources_text(p))
+        words[pid] = {"short": p["short"], "about": [{"h": "What it is", "t": "Finds out whether this should be built, before anybody builds it."}]}
+    finish(d, {}, words)
+
+
+def lock(p, led):
+    """The package of a finished job in the form of core/package.py. That one reads a git repository, and the demo works without git."""
+    study = f"{p['id']}s1-d1"
+    r = led.execute("SELECT id, run, body FROM records WHERE project=? AND kind='brief'", (study,)).fetchone()
+    files = {"brief.md": p["brief"].encode(), "sources.md": sources_text(p).encode()}
+    body = {"format": 1, "gives": "product_brief", "order": list(files), "from": {"team": "discovery", "study": study, "title": p["title"], "ledger": None, "record": r["id"], "run": r["run"], "commit": "demo"},
+            "record": json.loads(r["body"]), "files": {f: {"sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b)} for f, b in files.items()}}
+    raw = (json.dumps(body, indent=1, sort_keys=True) + "\n").encode()
+    sha = hashlib.sha256(raw).hexdigest()
+    folder = STATE / "packages" / p["id"] / f"{study}-{sha[:12]}"
+    (folder / "files").mkdir(parents=True)
+    (folder / "package.json").write_bytes(raw)
+    for f, b in files.items():
+        (folder / "files" / f).write_bytes(b)
+    return folder, sha, body
+
+
+def projects():
+    """Both projects as the factory itself makes them: the order, the locked package, the question, the answer. Only the clock is another one."""
+    con = Ledger().c
+    missions.mark(con)
+
+    def at(t, do):   # what `do` writes gets the time t
+        with mock.patch.object(time, "time", return_value=t):
+            return do()
+    for p in P.PROJECTS:
+        start, end = NOW - p["days"] * DAY - HOUR, NOW - p["hours"] * HOUR
+        assert at(start, lambda: missions.new(con, p["id"], p["title"], p["goal"], ["discovery", "software"], p["limit"], "owner:cli"))["status"] == "applied"
+        step = missions.bodies(con, p["id"], "mission_step")[-1]
+        seen = missions.look(step)
+        assert seen["state"] == "ready", seen
+        package.build = lambda led, *_: lock(p, led)
+        at(end, lambda: missions.finish_turn(con, p["id"], step, seen, seen["spent"]))
+        if p["answer"]:
+            choice, note, hours = p["answer"]
+            rid = con.execute("SELECT id FROM records WHERE project=? AND kind='interaction_point'", (p["id"],)).fetchone()[0]
+            assert at(NOW - hours * HOUR, lambda: owner_actions.answer(con, missions, rid, choice, "owner:web", "demo", note))["status"] == "applied"
+    con.commit()
 
 
 def create():
@@ -373,4 +458,4 @@ def step():
 
 
 if __name__ == "__main__":
-    {"create": create, "software": software_labs, "step": step}[sys.argv[1]]()
+    {"create": create, "software": software_labs, "discovery": discovery_labs, "projects": projects, "step": step}[sys.argv[1]]()
