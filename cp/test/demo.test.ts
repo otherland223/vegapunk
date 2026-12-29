@@ -64,6 +64,15 @@ test("the pages of the demo do not contradict each other: how long a project wai
   assert.equal(back, 3); assert.match(text, /Checks sent the work back 3 times/); assert.ok(!/after \d+ repairs/.test(text));
   assert.match(text, /63 of 65 tests pass/); assert.ok(!text.includes("2 of 26"), "a check of a part of the tests names no other total");
 });
+test("the start page says the same as the pages behind it: how many wait, what a lab has cost, how many results there are", async () => {
+  const home = (await ask("/")).body, map = home.split('<svg class="wide"')[1].split("</svg>")[0], words = plain(home), n = Number(words.match(/(\d+) wait for you/)![1]);
+  assert.equal(n, new Set([...home.split('class="asks')[1].split("</ol>")[0].matchAll(/data-study="([^"]+)"/g)].map((m) => m[1])).size, "the list"); assert.equal(n, [...map.matchAll(/class="[^"]*room[^"]* need"/g)].length, "the rooms that wait in the picture");
+  assert.equal(n, [...map.matchAll(/>(\d+) waiting/g)].reduce((a, m) => a + Number(m[1]), 0), "the bars of the labs"); assert.ok(!/href="[^"]*\?lab="/.test(home));
+  const money = (await ask("/money")).body, slugs = [...home.matchAll(/data-lab-of="([^"]+)" title="([^"]+)"/g)]; assert.ok(slugs.length >= 5);
+  for (const [, slug, name] of slugs) { const pane = plain((await ask(`/frag/side/lab:${encodeURIComponent(slug)}`)).body), sum = Number(pane.match(/Together (?:\d+% of all money )?\$([\d,]+)/)![1].replace(",", "")), all = Number(plain(money.slice(money.indexOf(`<title>${name}:`))).match(/\$([\d,.]+)/)![1].replace(",", ""));
+    assert.ok(Math.abs(sum - all) <= 0.5, `${name}: ${sum} beside the picture, ${all} on /money`); const parts = [...pane.split("Cost by project")[1].split("Together")[0].matchAll(/\$(\d+)/g)].reduce((a, m) => a + Number(m[1]), 0); assert.ok(Math.abs(parts - sum) <= 4, `${name}: its parts make ${parts}, the sum is ${sum}`); }
+  const results = (await ask("/results")).body, shown = new Set([...results.matchAll(/data-study="([a-z]+-\d+)"/g)].map((m) => m[1])), done = [...map.matchAll(/data-for="([a-z]+-\d+)" class="[^"]*room[^"]*done"/g)].map((m) => m[1]); assert.ok(done.length >= 8); for (const id of done) assert.ok(shown.has(id), `${id} is finished in the picture and stands under the results`);
+});
 test("no page of the demo shows a path of this computer, or says twice that nobody knows a price", async () => {
   const ids = [...new Set([...(await ask("/studies")).body.matchAll(/href="(\/project\/[a-z0-9-]+)"/g)].map((m) => m[1]))], runs = new Set<string>();
   for (const p of ["/", "/studies", "/results", "/money", "/teams", ...ids]) { const { body } = await ask(p); assert.ok(!/\/home\/|vegapunk-demo-/.test(body), p); for (const m of body.matchAll(/href="(\/run\/[^"]+)"/g)) runs.add(m[1]); assert.ok(!body.includes("does not say what these choices do"), p);

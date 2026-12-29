@@ -46,7 +46,7 @@ test("the plain list names every study that runs or waits, for none, one and man
 const evil = structuredClone(CASES_OF.today); for (const l of evil.labs) { l.name = EVIL; for (const x of l.studies) { x.code = x.short = x.title = EVIL; if (x.question) x.question.text = EVIL; } }
 test("the frame lays one link that can be reached over each study, and it says the question", () => {
   const s = CASES_OF.today, h = place(plain, s, (id) => `/project/${id}`, (id) => id.slice(4).toUpperCase());
-  for (const size of ["wide", "mid", "slim"]) { const part = h.split(`<svg class="${size}"`)[1].split("</svg>")[0]; assert.equal(count(part, "aria-label=") - 1, studies(s).length, size); for (const x of studies(s)) assert.equal([...part.matchAll(new RegExp(`data-study="${x.id}" data-code="${x.code}" aria-label="`, "g"))].length, 1, x.code); }
+  for (const size of ["broad", "wide", "mid", "slim"]) { const part = h.split(`<svg class="${size}"`)[1].split("</svg>")[0]; assert.equal(count(part, "aria-label=") - 1, studies(s).length, size); for (const x of studies(s)) assert.equal([...part.matchAll(new RegExp(`data-study="${x.id}" data-code="${x.code}" aria-label="`, "g"))].length, 1, x.code); }
   assert.match(h, /aria-label="W21 Slow moss, waits for you: Does W21 claim too much\? Keep the claim, or make it smaller\?"/); assert.ok(!place(plain, evil, () => EVIL, () => EVIL).includes("<script") && !preview(plain, evil).includes("<script"));
 });
 test("a view that breaks or holds something forbidden is not shown, and the page goes on", () => {
@@ -56,9 +56,9 @@ test("a view that breaks or holds something forbidden is not shown, and the page
 });
 test("code that breaks a rule is not loaded, the reason stands in the catalog, and Home keeps to a few tabs", () => {
   assert.equal(mine["bad-view"].draw, null); assert.match(mine["bad-view"].why, /files|code/); assert.equal(mine["bad-view"].css, "");
-  const many = Object.fromEntries(["aa", "bb", "cc", "dd", "ee", "ff", "house", "metro-map", "rooms"].map((id) => [id, { ...plain, id }])), all = { ...many, broken: { ...mine["bad-view"], id: "broken" } };
-  assert.deepEqual(choice("", "", all), { first: "rooms", tabs: ["rooms", "house", "metro-map"], lost: [] }); assert.deepEqual(choice("cc", "aa.cc.ff", all).tabs, ["cc", "aa", "ff"]); assert.equal(choice("aa", Object.keys(many).join("."), all).tabs.length, 5);
-  assert.deepEqual(choice("broken", "bb.broken", all), { first: "rooms", tabs: ["rooms", "bb"], lost: ["broken"] }); assert.deepEqual(choice("<x>", "constructor.nope", all), { first: "rooms", tabs: ["rooms"], lost: [] }); assert.deepEqual(choice("", "", {}), { first: "", tabs: [], lost: [] });
+  const many = Object.fromEntries(["aa", "bb", "cc", "dd", "ee", "ff", "stages", "metro-map", "tracks"].map((id) => [id, { ...plain, id }])), all = { ...many, broken: { ...mine["bad-view"], id: "broken" } };
+  assert.deepEqual(choice("", "", all), { first: "tracks", tabs: ["tracks", "stages", "metro-map"], lost: [] }); assert.deepEqual(choice("cc", "aa.cc.ff", all).tabs, ["cc", "aa", "ff"]); assert.equal(choice("aa", Object.keys(many).join("."), all).tabs.length, 5);
+  assert.deepEqual(choice("broken", "bb.broken", all), { first: "tracks", tabs: ["tracks", "bb"], lost: ["broken"] }); assert.deepEqual(choice("<x>", "constructor.nope", all), { first: "tracks", tabs: ["tracks"], lost: [] }); assert.deepEqual(choice("", "", {}), { first: "", tabs: [], lost: [] });
 });
 test("the picture to keep shows codes and names of labs, no title, topic, question, answer or link; light and dark", async () => {
   const css = "/* secret */.x{fill:var(--ink)}</style>";
@@ -72,7 +72,7 @@ test("the picture to keep shows codes and names of labs, no title, topic, questi
 });
 
 test("the scripts that choose never scroll the page and never touch the drawing", () => {
-  const code = readFileSync(new URL("../static/pick.js", import.meta.url), "utf8").replace(/\/\/.*$/gm, ""); assert.ok(!/scrollIntoView|scrollTo\(|scrollBy|viewBox|\.style\b/.test(code));
+  const code = readFileSync(new URL("../static/pick.js", import.meta.url), "utf8").replace(/\/\/.*$/gm, ""); assert.ok(!/scrollIntoView|scrollTo\(|scrollBy|viewBox|\.style\b/.test(code.replaceAll("below.style.bottom", "")));   // below: the small line in the display area
   assert.equal(count(code, ".focus("), count(code, "preventScroll:")); assert.ok(!/\.click\(\)|\/action|"POST"/.test(code), "choosing never answers");
 });
 
@@ -149,7 +149,7 @@ test("the card says what the study is about, where it stands and how often it we
   assert.deepEqual(raw.steps.slice(0, 4).map((s) => [s.at, s.back]), [["past", 1], ["past", 0], ["now", 2], ["next", 0]]); assert.match(raw.moved, /^Your answer sent it back from Data to Is it new\? on /);
   const w = brief(m, p("run", { title: "Short", ask: "Plain?", about: [{ h: "Why", t: "Because." }, { h: "No", t: "Later." }] }), { rounds: 2, since: NOW - 600 }, "", NOW), html = studyCard(p("run"), "Lab", w, "<p>BUTTONS</p>");
   assert.match(w.doing, /Runs now: the analysis script/);
-  const order = ['class="route run"', "Plain?", "BUTTONS", "Because.", 'class="way"', "Open the full project"].map((x) => html.indexOf(x)); assert.ok(order.every((x, i) => x > (order[i - 1] ?? -1)), String(order)); assert.ok(!html.includes("Later."));
+  const order = ['class="route run"', "BUTTONS", "Plain?", "Because.", 'class="way"', "Open the full project"].map((x) => html.indexOf(x)); assert.ok(order.every((x, i) => x > (order[i - 1] ?? -1)), String(order)); assert.ok(!html.includes("Later."));
   assert.equal(brief(m, p("pause", { title: "T", about: [{ h: "", t: "Why." }] }), undefined, "", NOW).ask, ""); assert.ok(line(raw.steps).includes("sent back 2 times"));
 });
 test("the lab teams: a lab that also runs experiments is one team, a paused project does not make it active, and hostile text stays text", () => {

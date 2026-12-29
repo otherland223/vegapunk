@@ -73,7 +73,8 @@ export function way(p: Project, look: Look): string {
   const ss = stops(p, look);
   return `<ol class="ways">${ss.map((s, i) => `<li class="${s.state}"><b>${esc(teamWord(s.team))}</b> ${esc(s.word.toLowerCase())}</li>${waitsAfter(p, s, look) ? `<li class="yours"><b>You</b> decide</li>` : i < ss.length - 1 && !(s.state === "past" && ss[i + 1].turns.length) ? `<li class="later"><b>You</b> decide</li>` : ""}`).join("")}</ol>`;
 }
-export const spentOf = (p: Project) => `${cents(p.spent)} of ${cents(p.limit)}`;
+const held = (p: Project) => p.turns.some((t) => t.estimated > 0);   // a run without a known cost counts with the most it may cost, so the sum is more than /money says
+export const spentOf = (p: Project) => `${cents(p.spent)} of ${cents(p.limit)}${held(p) ? " used or held" : ""}`;
 
 // the large way of the page of one project: a room for each team with its plate, and yours between two of them
 const TEAMS: Record<string, Kind> = { discovery: "d", research: "r", software: "s", experiment: "e", experiments: "e" };   // a colour is a lab, so a team has a sign and no colour
@@ -130,7 +131,7 @@ export function results(p: Project, look: Look): string {
 // ---------- the money ----------
 export function costs(p: Project): string {
   const guess = p.turns.reduce((a, t) => a + t.estimated, 0), left = p.limit - p.spent, name = (t: Turn) => `${teamWord(t.team)}${p.turns.some((x) => x.step === t.step && x.round > 1) ? `, round ${t.round}` : ""}`;
-  return `<section class="band" id="costs"><h2>Costs</h2><div>${costBar(p.turns.map((t, i) => ({ name: name(t), v: t.spent || 0, say: t.spent === null ? "not known" : cents(t.spent), fill: i % 2 ? "check" : "made" })), `<b>${cents(p.spent)}</b> of ${cents(p.limit)} spent, ${left > 0 ? `${cents(left)} left` : "nothing left"}`, p.limit)}
+  return `<section class="band" id="costs"><h2>Costs</h2><div>${costBar(p.turns.map((t, i) => ({ name: name(t), v: t.spent || 0, say: t.spent === null ? "not known" : cents(t.spent), fill: i % 2 ? "check" : "made" })), `<b>${cents(p.spent)}</b> of ${cents(p.limit)} ${held(p) ? "used or held" : "spent"}, ${left > 0 ? `${cents(left)} left` : "nothing left"}`, p.limit)}
     <p class="mut">The limit covers all teams together. A run starts only when the most it may cost still fits, and it is ended at that amount.${guess ? ` ${plural(guess, "run has", "runs have")} no known cost yet and ${guess === 1 ? "counts" : "count"} with the limit of the run.` : ""}</p></div></section>`;
 }
 
@@ -147,7 +148,7 @@ export function group(ps: Project[], look: Look, jobs: (p: Project) => string): 
 export function card(p: Project, look: Look, needs: string): string {   // the right side of the overview and of the list
   const st = stateOf(p, look), first = p.goal.split(/\n\s*\n/).map((x) => x.replace(/^#+\s.*\n?/, "").trim()).find(Boolean) || "";
   const goal = first ? `<p>${esc(first.length > 260 ? `${first.slice(0, 260).replace(/\s+\S*$/, "")}…` : first)}</p>` : "", open1 = `<p><a class="door" href="/project/${esc(p.id)}">Open the project</a></p>`, cost = esc(spentOf(p));
-  if (needs) return `${way(p, look)}${needs}<details class="gap" data-key="about-${esc(p.id)}"><summary>About this project</summary>${goal}<p>${cost} spent.</p></details>${open1}`;   // the head above (pane.ts) says its name, so the question comes first
+  if (needs) return `${way(p, look)}${needs}<details class="gap" data-key="about-${esc(p.id)}"><summary>About this project</summary>${goal}<p>${cost}${held(p) ? "" : " spent"}.</p></details>${open1}`;   // the head above (pane.ts) says its name, so the question comes first
   return `<p class="k ${TONE[st]}"><b>${{ you: "Waits for you", run: "At work", pause: "Between two runs", stop: "Stopped", done: "Finished" }[st]}</b> <span>${cost}</span></p>${goal}${way(p, look)}<p class="gap">${stand(p, look)}</p>${open1}`;
 }
 // a question that this page cannot send, because it does not read that ledger: the text and the exact command
