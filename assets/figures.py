@@ -785,7 +785,6 @@ both("trace-req-002", "What belongs to requirement REQ-002",
 
 # ---------------------------------------------------------------- factory patterns, read from the tables of the page
 STATES = {"Covered": "covered", "Partly": "partly", "Left out on purpose": "left out on purpose", "Missing": "missing"}
-MEANS = {"Covered": "built and tested", "Partly": "a part, or one team", "Left out on purpose": "with a written reason", "Missing": "not there"}
 
 
 def patterns():
@@ -811,50 +810,50 @@ def pattern_text():
             + ", and in ".join(f"{g}, {share[g][0]} of {share[g][1]}" for g in low) + ".")
 
 
-def mark(f, x, y, state, a=20):
-    """The sign of a state in a square. Each has its own form, so it reads without colour."""
-    f.rect(x, y, a, a, {"Covered": "core", "Partly": "room", "Left out on purpose": "wall", "Missing": "wall dash"}[state] + ("" if state == "Covered" else " thin"))
-    k = a / 20
+def mark(f, x, y, state, a=18):
+    """The square of a state: filled with ink, half filled, quiet, or only a dashed edge. The form says it, not a colour."""
+    if state == "Covered":
+        f.rect(x, y, a, a, "core")
+        return
+    f.rect(x + .75, y + .75, a - 1.5, a - 1.5, {"Partly": "half", "Left out on purpose": "calm", "Missing": "gap"}[state])
     if state == "Partly":
         f.rect(x, y + a / 2, a, a / 2, "core")
-    else:
-        d = {"Covered": "M5,10.500 L9,14.500 L15.500,6", "Left out on purpose": "M5,10 H15", "Missing": "M6,6 L14,14 M14,6 L6,14"}[state]
-        f.add(f'<path class="{"io" if state == "Covered" else "i"}" transform="translate({x:g},{y:g}) scale({k:g})" d="{d}"/>')
+
+
+def marks(f):
+    """The rules for these squares, in light and in dark."""
+    def rules(mode):
+        ink, quiet, line = (COLOUR[k][mode] for k in ("ink", "quiet", "line"))
+        return f".half{{stroke:{ink}}}.gap{{stroke:{quiet}}}.calm{{fill:{line};stroke:{quiet}}}"
+    f.add("<style>.half,.gap,.calm{fill:none;stroke-width:1.5}.gap{stroke-dasharray:3 2.500}" + rules(1) + "@media (prefers-color-scheme:dark){" + rules(0) + "}</style>")
 
 
 def pattern_wide(f):
-    f.add("<style>.thin{stroke-width:1.5}.wall.dash.thin{stroke-dasharray:3 2.500}</style>")
-    for x, take in [(24, GROUPS[:3]), (320, GROUPS[3:5]), (616, GROUPS[5:])]:
-        y = 24
+    marks(f)
+    for x, s in zip((24, 178, 318, 612), STATES):     # the legend, with the counts
+        mark(f, x, 24, s, 20)
+        f.text(x + 30, 41, f'<tspan class="h">{COUNT[s]}</tspan> {STATES[s]}')
+    f.add('<path class="rule" d="M24,60 H876"/>')
+    for x, take in [(24, GROUPS[:3]), (318, GROUPS[3:6]), (612, GROUPS[6:])]:
+        y = 80
         for g, rows in take:
             f.text(x, y + 16, g, "h")
-            f.add(f'<path class="rule" d="M{x},{y + 26} H{x + 264}"/>')
-            y += 34
+            y += 30
             for n, name, state in rows:
                 mark(f, x, y, state)
-                f.text(x + 50, y + 15, str(n), "s q e")
-                f.text(x + 58, y + 15, name, "s")
+                f.text(x + 48, y + 14, str(n), "s q e")
+                f.text(x + 56, y + 14, name, "s" if state in ("Covered", "Partly") else "s q")
                 y += 26
-            y += 16
-    for k, s in enumerate(STATES):
-        x, y = 24 + k % 2 * 280, f.h - 152 + k // 2 * 68
-        f.rect(x, y, 272, 60, "panel")
-        mark(f, x + 14, y + 15, s, 30)
-        f.text(x + 92, y + 40, str(COUNT[s]), "x e")
-        f.text(x + 104, y + 27, STATES[s], "b")
-        f.text(x + 104, y + 47, MEANS[s], "s q")
+            y += 20
 
 
 def pattern_phone(f):
-    f.add("<style>.thin{stroke-width:1.5}.wall.dash.thin{stroke-dasharray:3 2.500}</style>")
+    marks(f)
     for k, s in enumerate(STATES):
-        y = 12 + k * 34
-        mark(f, 12, y, s, 26)
-        f.text(80, y + 21, str(COUNT[s]), "x e")
-        f.text(92, y + 19, STATES[s], "b")
-        if s != "Left out on purpose":
-            f.text(348, y + 19, MEANS[s], "s q e")
-    y = 160
+        x, y = 12 + k % 2 * 200, 14 + k // 2 * 32
+        mark(f, x, y, s, 20)
+        f.text(x + 30, y + 16, f'<tspan class="h">{COUNT[s]}</tspan> {STATES[s]}')
+    y = 86
     for g, rows in GROUPS:
         f.add(f'<path class="rule" d="M12,{y} H348"/>')
         f.text(12, y + 22, g, "b")
@@ -865,7 +864,7 @@ def pattern_phone(f):
         y += 86
 
 
-both("pattern-coverage", "Which factory patterns Vegapunk covers", pattern_text(), 746, 942, pattern_wide, pattern_phone)
+both("pattern-coverage", "Which factory patterns Vegapunk covers", pattern_text(), 780, 866, pattern_wide, pattern_phone)
 
 if __name__ == "__main__":
     for name, fig in MADE.items():

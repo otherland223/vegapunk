@@ -116,11 +116,12 @@ test("recommendation, effects and what happens without an answer are shown when 
   assert.ok(!card({ ...own, effects: { "go on": EVIL }, reason: EVIL, if_nothing: EVIL, happened: EVIL, question: EVIL }).includes("<script"));
 });
 
-test("a result stands on one shelf, at its level, and what has none is not a result", () => {
+test("a result stands in one row, at its grade, and what has none is not a result", () => {
   const r = (o: any): any => ({ id: `r${++n}`, href: "#", code: `R${n}`, title: "T", question: "Q?", topic: "", lab: "L", kind: "r", outside: false, state: "done", outcome: "yes", evidence: "", answer: "Yes. It does.", verdict: "Yes.", why: "", replacedBy: "", finished: n, last: n, dateText: "", costText: "$1", check: null, checkNote: "", ...o });
   const xs = [r({ evidence: "strong" }), r({ evidence: "weak" }), r({ outcome: "open" }), r({ kind: "e", state: "pause" }), r({ outside: true, evidence: "weak" }), r({}), r({ state: "run" }), r({ state: "stop", replacedBy: "z", why: "x" }), r({ state: "stop", why: "Too noisy." })];
   assert.deepEqual(xs.map(level), ["strong", "weak", "open", "test", "none", "none", "", "", "open"]);
-  const many = Array.from({ length: 23 }, () => r({ evidence: "weak", topic: EVIL, answer: EVIL, question: EVIL })), s = shelf(many), l = list(many); assert.ok(!/NaN|undefined|<script/.test(s + l)); for (const x of many) assert.equal(count(s, `data-study="${x.id}"`), 2); assert.equal(count(l, "data-study="), 23);
+  const many = Array.from({ length: 23 }, () => r({ evidence: "weak", topic: EVIL, answer: EVIL, question: EVIL })), s = shelf(many), l = list(many); assert.ok(!/NaN|undefined|<script/.test(s + l)); for (const x of many) assert.equal(count(s, `data-study="${x.id}"`), 1); assert.equal(count(l, "data-study="), 23);
+  const g = shelf(xs); assert.match(g, /No result has reached this grade yet: <a[^>]*data-study="level:moderate"[^>]*>moderate<\/a>\./); assert.equal(count(g, 'class="grade"'), 5, "a grade without a result has no row"); assert.match(shelf(xs, () => "labb"), /class="sq labb"/); assert.match(g, /class="sq nolab"/);
   assert.equal(levelSide(xs, "other"), null); assert.match(levelSide(xs, "moderate")!, /No result/);
 });
 

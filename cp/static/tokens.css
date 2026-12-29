@@ -12,14 +12,14 @@
 --check:#8b8f94;--need:#b43c20;--need-g:#fbe5de;--act:#1f5a8a;--act-on:#fff;--run:#1d1f21;--on:#fff;
 --hall:#e4e4df;--ring:#8b8f94;--hatch:#a3a6a8;--lab-edge:transparent;
 --core:#1d1f21;--pod-a:#14d07a;--pod-b:#5b8cff;--pod-c:#ffb02e;
-/* the sides of a body in a drawing: top, left and right, for a wall (s), ground (b), work (d, w), what waits (n) and what runs (r) */
---s-t:#fff;--s-l:#dcdcd7;--s-r:#e8e8e4;--b-t:#e8e8e4;--b-l:#cfd0cc;--b-r:#dcdcd7;--shade:#cfd0cc;--shade2:#dcdcd7;--edge:#1d1f21;--code:#1d1f21;--live:#dcdcd7;--g-t:#fff;--g-r:#8b8f94;
---d-t:#fff;--d-l:#cfd0cc;--d-r:#e8e8e4;--w-t:#b4b6b8;--w-l:#83878c;--w-r:#9a9da1;--n-t:#c9573b;--n-l:#8f2d16;--n-r:#b43c20;--r-t:#565a5f;--r-l:#1d1f21;--r-r:#35383c}
+/* for the drawings in views/: the sides of a wall (s: top, left, right), and the tops of work (d), of what waits (n) and of what runs (r) */
+--s-t:#fff;--s-l:#dcdcd7;--s-r:#e8e8e4;--shade:#cfd0cc;--edge:#1d1f21;--g-r:#8b8f94;
+--d-t:#fff;--n-t:#c9573b;--r-t:#565a5f}
 :root[data-theme=dark]{color-scheme:dark;
 --ground:#1d1f21;--paper:#2b2d30;--soft:#35383c;--sel:#35383c;--hair:#43464a;--ink:#f4f4f2;--grey:#b4b6b8;
 --check:#777b80;--need:#ff9c80;--need-g:#4a2c24;--act:#9fd6ff;--act-on:#10202c;--run:#f4f4f2;--on:#1d1f21;
 --hall:#27292c;--ring:#777b80;--hatch:#5d6166;--lab-edge:#f4f4f2;
 --core:#f4f4f2;
---s-t:#2b2d30;--s-l:#1d1f21;--s-r:#242629;--b-t:#27292c;--b-l:#17181a;--b-r:#1d1f21;--shade:#17181a;--shade2:#17181a;--edge:#17181a;--code:#17181a;--live:#43464a;--g-t:#83878c;--g-r:#5d6166;
---d-t:#f4f4f2;--d-l:#83878c;--d-r:#b4b6b8;--w-t:#83878c;--w-l:#43464a;--w-r:#5d6166;--n-t:#ff9c80;--n-l:#a8573f;--n-r:#d97a5e;--r-t:#f4f4f2;--r-l:#83878c;--r-r:#b4b6b8}
+--s-t:#2b2d30;--s-l:#1d1f21;--s-r:#242629;--shade:#17181a;--edge:#17181a;--g-r:#5d6166;
+--d-t:#f4f4f2;--n-t:#ff9c80;--r-t:#f4f4f2}
 :root{--lab-a:#6547b1;--lab-b:#13706a;--lab-c:#2457b2;--lab-d:#8d5708;--lab-e:#9c3767;--lab-f:#4d6420;--lab-on:#fff}
