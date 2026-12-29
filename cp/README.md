@@ -57,7 +57,7 @@ there each lab is one click away.
 There are smaller ones too: one run (`/run/<id>`), older notes (`/notes`), an HTML page of your own (`/spec`, set `"spec"` in `config.json` or `FACTORY_SPEC`), and the drawing as a picture to keep
 (`/factory.svg`, with codes and names of labs only).
 
-A new browser starts with Rooms, and has Lifted floors, Metro map, Ground floor and Under one deck as tabs. This stands in one place, `START` in
+A new browser starts with Rooms, and has House, Metro map, Ground floor and Cloisters as tabs. This stands in one place, `START` in
 `lib/catalog.ts`. Your own choice is kept in your browser and always wins.
 
 Keys: N goes to the next question, the arrow keys change the study, Enter goes into the question, Escape goes back. The keys 1 to 9 point
