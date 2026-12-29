@@ -1,59 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 576" width="360" height="576" role="img" aria-labelledby="title desc">
-<title id="title">Inside one team folder</title>
-<desc id="desc">The software team is one folder with five parts, and the core uses each part. Stages: the core opens the next one only when the results its gate needs are recorded. Roles: it starts one short run per task, limited to the tools and files it is given. Prompts: it gives them to the agent. Checks: it runs them as programs and records the result. Limits: it stops a run that takes too long. The code of the team counts the rounds and asks.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 544" width="360" height="544" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">What is inside a team folder</title>
+<desc id="desc">The software team is one folder with five parts, and the core uses each part. Stages: the core opens the next one only when the results its gate needs are recorded. Roles: it starts one short run for each task, limited to the tools and files it is given. Prompts: it gives them to the agent. Checks: it runs them as programs and records the result. Limits: it stops a run that takes too long. The code of the team counts the rounds. The team also has its own tools.</desc>
 <style>
-text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:13.5px;fill:#1c2866}
-.bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.co{fill:#1c2866}
-.s{fill:#7fa6ff;stroke:#1c2866;stroke-width:2}
-.n{font-size:18px;font-weight:700}
-.w{fill:#fffaf0}.d{fill:#1c2866}
-@media (prefers-color-scheme:dark){
-text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0}.s{stroke:#101215}
-.w,.d{fill:#16191d}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;fill:#1d1f21}
+.x{font-size:24px}.h{font-size:17px}.s{font-size:13px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<rect class="bg" x="0" y="0" width="360" height="576"/>
-<rect class="co" x="144" y="12" width="204" height="552"/>
-<path class="bg" d="M143,103 H153 V110 H166 V140 H153 V147 H143 Z"/><path class="bg" d="M143,199 H153 V206 H166 V236 H153 V243 H143 Z"/><path class="bg" d="M143,295 H153 V302 H166 V332 H153 V339 H143 Z"/><path class="bg" d="M143,391 H153 V398 H166 V428 H153 V435 H143 Z"/><path class="bg" d="M143,487 H153 V494 H166 V524 H153 V531 H143 Z"/>
-<path class="s" d="M12,12 H138 V108 H148 V115 H161 V135 H148 V142 H138 V204 H148 V211 H161 V231 H148 V238 H138 V300 H148 V307 H161 V327 H148 V334 H138 V396 H148 V403 H161 V423 H148 V430 H138 V492 H148 V499 H161 V519 H148 V526 H138 V564 H12 Z"/>
-<text x="22" y="42" class="n d">Software</text>
-<text x="22" y="64" class="n d">team</text>
-<text x="174" y="42" class="n w">The core</text>
-<text x="174" y="64" class="w">the same for every team</text>
-<rect class="pa" x="20" y="84" width="110" height="82"/>
-<text x="29" y="109" class="n">Stages</text>
-<text x="29" y="132">requirements</text>
-<text x="29" y="151">to release</text>
-<text x="174" y="101.5" class="w">Opens the next stage</text>
-<text x="174" y="120.5" class="w">only when the results</text>
-<text x="174" y="139.5" class="w">its gate needs are</text>
-<text x="174" y="158.5" class="w">recorded</text>
-<rect class="pa" x="20" y="180" width="110" height="82"/>
-<text x="29" y="205" class="n">Roles</text>
-<text x="29" y="228">authors and</text>
-<text x="29" y="247">reviewers</text>
-<text x="174" y="207.0" class="w">Starts one short run per</text>
-<text x="174" y="226.0" class="w">task, limited to the tools</text>
-<text x="174" y="245.0" class="w">and files it is given</text>
-<rect class="pa" x="20" y="276" width="110" height="82"/>
-<text x="29" y="301" class="n">Prompts</text>
-<text x="29" y="324">instructions</text>
-<text x="29" y="343">for each role</text>
-<text x="174" y="303.0" class="w">Gives the agent its</text>
-<text x="174" y="322.0" class="w">instructions at the</text>
-<text x="174" y="341.0" class="w">start of the run</text>
-<rect class="pa" x="20" y="372" width="110" height="82"/>
-<text x="29" y="397" class="n">Checks</text>
-<text x="29" y="420">tests, build,</text>
-<text x="29" y="439">start</text>
-<text x="174" y="399.0" class="w">Runs them as programs,</text>
-<text x="174" y="418.0" class="w">not agents, and records</text>
-<text x="174" y="437.0" class="w">the result</text>
-<rect class="pa" x="20" y="468" width="110" height="82"/>
-<text x="29" y="493" class="n">Limits</text>
-<text x="29" y="516">rounds</text>
-<text x="29" y="535">and time</text>
-<text x="174" y="495.0" class="w">Stops a run that takes too</text>
-<text x="174" y="514.0" class="w">long. The code of the</text>
-<text x="174" y="533.0" class="w">team counts the rounds</text>
+<rect class="ground" width="360" height="544"/>
+<rect x="12" y="12" width="138" height="60" fill="#2457b2"/>
+<rect class="wall" x="12" y="12" width="138" height="60"/>
+<g class="iw" transform="translate(22,30)"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="56" y="38" class="b w">Software</text>
+<text x="56" y="58" class="b w">team</text>
+<rect class="core" x="158" y="12" width="190" height="520"/>
+<text x="188" y="40" class="h o">The core</text>
+<text x="188" y="60" class="s oq">the same for all</text>
+<path class="ground" d="M148,137 L163,137 L163,130 L175,130 L175,102 L163,102 L163,95 L148,95 Z"/>
+<rect class="room" x="12" y="72" width="138" height="88"/>
+<path fill="#2457b2" d="M148,132 L158,132 L158,125 L170,125 L170,107 L158,107 L158,100 L148,100 Z"/>
+<path class="wall" d="M148,132 L158,132 L158,125 L170,125 L170,107 L158,107 L158,100 L148,100"/>
+<text x="24" y="106" class="h">Stages</text>
+<text x="24" y="127" class="s q">requirements</text>
+<text x="24" y="144" class="s q">to release</text>
+<text x="188" y="102" class="s o">Opens the next stage</text>
+<text x="188" y="120" class="s o">only when the results</text>
+<text x="188" y="138" class="s o">its gate needs exist</text>
+<path class="orule" d="M188,72 H336"/>
+<path class="ground" d="M148,225 L163,225 L163,218 L175,218 L175,190 L163,190 L163,183 L148,183 Z"/>
+<rect class="room" x="12" y="160" width="138" height="88"/>
+<path fill="#2457b2" d="M148,220 L158,220 L158,213 L170,213 L170,195 L158,195 L158,188 L148,188 Z"/>
+<path class="wall" d="M148,220 L158,220 L158,213 L170,213 L170,195 L158,195 L158,188 L148,188"/>
+<text x="24" y="194" class="h">Roles</text>
+<text x="24" y="215" class="s q">authors</text>
+<text x="24" y="232" class="s q">and reviewers</text>
+<text x="188" y="190" class="s o">Starts one short run</text>
+<text x="188" y="208" class="s o">for each task, with</text>
+<text x="188" y="226" class="s o">limited tools and files</text>
+<path class="orule" d="M188,160 H336"/>
+<path class="ground" d="M148,313 L163,313 L163,306 L175,306 L175,278 L163,278 L163,271 L148,271 Z"/>
+<rect class="room" x="12" y="248" width="138" height="88"/>
+<path fill="#2457b2" d="M148,308 L158,308 L158,301 L170,301 L170,283 L158,283 L158,276 L148,276 Z"/>
+<path class="wall" d="M148,308 L158,308 L158,301 L170,301 L170,283 L158,283 L158,276 L148,276"/>
+<text x="24" y="282" class="h">Prompts</text>
+<text x="24" y="303" class="s q">instructions</text>
+<text x="24" y="320" class="s q">for each role</text>
+<text x="188" y="278" class="s o">Gives them to the agent</text>
+<text x="188" y="296" class="s o">at the start of the run</text>
+<path class="orule" d="M188,248 H336"/>
+<path class="ground" d="M148,401 L163,401 L163,394 L175,394 L175,366 L163,366 L163,359 L148,359 Z"/>
+<rect class="room" x="12" y="336" width="138" height="88"/>
+<path fill="#2457b2" d="M148,396 L158,396 L158,389 L170,389 L170,371 L158,371 L158,364 L148,364 Z"/>
+<path class="wall" d="M148,396 L158,396 L158,389 L170,389 L170,371 L158,371 L158,364 L148,364"/>
+<text x="24" y="370" class="h">Checks</text>
+<text x="24" y="391" class="s q">tests, build,</text>
+<text x="24" y="408" class="s q">start</text>
+<text x="188" y="366" class="s o">Runs them as programs,</text>
+<text x="188" y="384" class="s o">not agents, and records</text>
+<text x="188" y="402" class="s o">the result</text>
+<path class="orule" d="M188,336 H336"/>
+<path class="ground" d="M148,489 L163,489 L163,482 L175,482 L175,454 L163,454 L163,447 L148,447 Z"/>
+<rect class="room" x="12" y="424" width="138" height="88"/>
+<path fill="#2457b2" d="M148,484 L158,484 L158,477 L170,477 L170,459 L158,459 L158,452 L148,452 Z"/>
+<path class="wall" d="M148,484 L158,484 L158,477 L170,477 L170,459 L158,459 L158,452 L148,452"/>
+<text x="24" y="458" class="h">Limits</text>
+<text x="24" y="479" class="s q">rounds</text>
+<text x="24" y="496" class="s q">and time</text>
+<text x="188" y="454" class="s o">Stops a run that takes</text>
+<text x="188" y="472" class="s o">too long. The team</text>
+<text x="188" y="490" class="s o">counts the rounds</text>
+<path class="orule" d="M188,424 H336"/>
 </svg>

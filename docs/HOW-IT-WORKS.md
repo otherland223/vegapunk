@@ -22,7 +22,10 @@ You can do other things in the meantime. When the agents cannot go on, or a deci
 ## The loop of a stage
 
 <p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/stage-loop-phone.svg">
 <img src="../assets/stage-loop.svg" width="720" alt="An agent works. The program runs the checks. Other agents review the work. Work that is accepted goes to the next stage. Failed or revised work starts a new round while rounds are left. When none is left, the owner gets a question.">
+</picture>
 </p>
 
 Most stages follow this loop. The team sets the checks, the reviewers and the number of rounds. Some stages differ: in the software team's verify stage the check comes first, and the research team has no reviewer for data access and writing.
