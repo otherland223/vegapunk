@@ -128,7 +128,10 @@ You may answer `"other: ..."` in your own words. If a research project cannot re
 ## What waits, and what your answer does
 
 <p align="center">
+<picture>
+<source media="(max-width: 600px)" srcset="../assets/question-life-phone.svg">
 <img src="../assets/question-life.svg" width="680" alt="A question starts in the work and waits for the owner. The work that it holds stands still and goes on when the answer becomes new tasks. Other projects go on all the time.">
+</picture>
 </p>
 
 | Question | What waits | What goes on |

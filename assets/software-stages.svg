@@ -1,70 +1,67 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 384" width="900" height="384" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 344" width="900" height="344" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
 <title id="title">The six stages of the software team</title>
 <desc id="desc">A product card goes through six stages: 1 requirements, what must be true. 2 design, how it is built. 3 tests, written before the code. 4 build, the code. 5 verify, proof for each requirement. 6 release, documents for the user. A fault goes back to the stage where it began: requirements, design, tests or build. In every stage an agent works, a program checks and other agents review.</desc>
 <style>
-text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1c2866}
-.bg{fill:#f7ebd6}.pa{fill:#fffaf0;stroke:#1c2866;stroke-width:2}.co{fill:#1c2866}
-.l{fill:none;stroke:#1c2866;stroke-width:3}.da{stroke-dasharray:7 5}.a{fill:#1c2866}
-.n{font-size:20px;font-weight:700}.b{font-weight:600}.m{text-anchor:middle}.e{text-anchor:end}
-.g{fill:#4d568a}.w{fill:#fffaf0}
-@media (prefers-color-scheme:dark){
-text{fill:#eceef0}.bg{fill:#101215}.pa{fill:#1d2126;stroke:#eceef0}.co{fill:#eceef0}
-.l{stroke:#eceef0}.a{fill:#eceef0}
-.g{fill:#a1a9b1}.w{fill:#16191d}
-}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<rect class="bg" x="0" y="0" width="900" height="384"/>
-<text x="24" y="40" class="g">product card</text>
-<text x="876" y="40" class="g e">released</text>
-<path class="l" d="M24,76 H866"/>
-<path class="a" transform="translate(876,76)" d="M-13,-8 V8 L0,0 Z"/>
-<circle class="pa" style="stroke-width:3" cx="95" cy="76" r="22"/>
-<text x="95" y="83" class="n m">1</text>
-<text x="95" y="130" class="n m">Requirements</text>
-<text x="95" y="156" class="m">what must</text>
-<text x="95" y="177" class="m">be true</text>
-<path class="l da" d="M95,236 V208"/>
-<path class="a" transform="translate(95,196)" d="M-8,13 H8 L0,0 Z"/>
-<circle class="pa" style="stroke-width:3" cx="237" cy="76" r="22"/>
-<text x="237" y="83" class="n m">2</text>
-<text x="237" y="130" class="n m">Design</text>
-<text x="237" y="156" class="m">how it</text>
-<text x="237" y="177" class="m">is built</text>
-<path class="l da" d="M237,236 V208"/>
-<path class="a" transform="translate(237,196)" d="M-8,13 H8 L0,0 Z"/>
-<circle class="pa" style="stroke-width:3" cx="379" cy="76" r="22"/>
-<text x="379" y="83" class="n m">3</text>
-<text x="379" y="130" class="n m">Tests</text>
-<text x="379" y="156" class="m">written before</text>
-<text x="379" y="177" class="m">the code</text>
-<path class="l da" d="M379,236 V208"/>
-<path class="a" transform="translate(379,196)" d="M-8,13 H8 L0,0 Z"/>
-<circle class="pa" style="stroke-width:3" cx="521" cy="76" r="22"/>
-<text x="521" y="83" class="n m">4</text>
-<text x="521" y="130" class="n m">Build</text>
-<text x="521" y="156" class="m">the code</text>
-<path class="l da" d="M521,236 V208"/>
-<path class="a" transform="translate(521,196)" d="M-8,13 H8 L0,0 Z"/>
-<circle class="pa" style="stroke-width:3" cx="663" cy="76" r="22"/>
-<text x="663" y="83" class="n m">5</text>
-<text x="663" y="130" class="n m">Verify</text>
-<text x="663" y="156" class="m">proof for each</text>
-<text x="663" y="177" class="m">requirement</text>
-<path class="l da" d="M663,196 V236"/>
-<circle class="pa" style="stroke-width:3" cx="805" cy="76" r="22"/>
-<text x="805" y="83" class="n m">6</text>
-<text x="805" y="130" class="n m">Release</text>
-<text x="805" y="156" class="m">documents</text>
-<text x="805" y="177" class="m">for the user</text>
-<path class="l da" d="M805,196 V236"/>
-<path class="l da" d="M95,236 H805"/>
-<text x="450" y="266" class="b m">A fault goes back to the stage where it began</text>
-<rect class="co" x="24" y="296" width="852" height="64"/>
-<text x="48" y="334" class="n w">In every stage</text>
-<rect class="pa" x="240" y="310" width="164" height="36"/>
-<text x="322" y="333" class="b m">an agent works</text>
-<rect class="pa" x="424" y="310" width="182" height="36"/>
-<text x="515" y="333" class="b m">a program checks</text>
-<rect class="pa" x="626" y="310" width="226" height="36"/>
-<text x="739" y="333" class="b m">other agents review</text>
+<rect class="ground" width="900" height="344"/>
+<text x="24" y="36" class="b">A fault goes back to one of these: the stage where it began</text>
+<path class="l" d="M663,102 V60 M805,102 V60 H95"/>
+<path class="a" d="M95,102 L89,91 L101,91 Z"/>
+<path class="l" d="M95,60 L95,94"/>
+<path class="a" d="M237,102 L231,91 L243,91 Z"/>
+<path class="l" d="M237,60 L237,94"/>
+<path class="a" d="M379,102 L373,91 L385,91 Z"/>
+<path class="l" d="M379,60 L379,94"/>
+<path class="a" d="M521,102 L515,91 L527,91 Z"/>
+<path class="l" d="M521,60 L521,94"/>
+<rect class="room" x="24" y="104" width="142" height="136"/>
+<text x="34" y="142" class="x">1</text>
+<text x="34" y="174" class="h">Requirements</text>
+<text x="34" y="198" class="q">what must</text>
+<text x="34" y="218" class="q">be true</text>
+<rect class="room" x="166" y="104" width="142" height="136"/>
+<text x="176" y="142" class="x">2</text>
+<text x="176" y="174" class="h">Design</text>
+<text x="176" y="198" class="q">how it</text>
+<text x="176" y="218" class="q">is built</text>
+<rect class="room" x="308" y="104" width="142" height="136"/>
+<text x="318" y="142" class="x">3</text>
+<text x="318" y="174" class="h">Tests</text>
+<text x="318" y="198" class="q">written before</text>
+<text x="318" y="218" class="q">the code</text>
+<rect class="room" x="450" y="104" width="142" height="136"/>
+<text x="460" y="142" class="x">4</text>
+<text x="460" y="174" class="h">Build</text>
+<text x="460" y="198" class="q">the code</text>
+<rect class="room" x="592" y="104" width="142" height="136"/>
+<text x="602" y="142" class="x">5</text>
+<text x="602" y="174" class="h">Verify</text>
+<text x="602" y="198" class="q">proof for each</text>
+<text x="602" y="218" class="q">requirement</text>
+<rect class="room" x="734" y="104" width="142" height="136"/>
+<text x="744" y="142" class="x">6</text>
+<text x="744" y="174" class="h">Release</text>
+<text x="744" y="198" class="q">documents</text>
+<text x="744" y="218" class="q">for the user</text>
+<rect x="24" y="240" width="852" height="48" fill="#2457b2"/>
+<rect class="wall" x="24" y="240" width="852" height="48"/>
+<g class="iw" transform="translate(38,252)"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="76" y="270" class="h w">Software team</text>
+<text x="860" y="270" class="w e">In every stage an agent works, a program checks, other agents review</text>
+<path class="a" d="M40,292 L46,303 L34,303 Z"/>
+<path class="l" d="M40,326 L40,300"/>
+<text x="54" y="322">starts with a product card</text>
+<path class="a" d="M860,326 L854,315 L866,315 Z"/>
+<path class="l" d="M860,292 L860,318"/>
+<text x="846" y="322" class="e">ends with a released product</text>
 </svg>

@@ -1,156 +1,126 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 712" width="900" height="712" role="img" aria-labelledby="title desc">
-<title id="title">Vegapunk: the whole system</title>
-<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same connector, and a fifth connector is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, web sources for the discovery and research teams and an optional trace export.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 656" width="900" height="656" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">The whole system</title>
+<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.</desc>
 <style>
-  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 15px; fill: #1c2866; }
-  .bg { fill: #f7ebd6; }
-  .in { fill: #fffaf0; stroke: #1c2866; stroke-width: 2; }
-  .core { fill: #1c2866; }
-  .row { fill: #fffaf0; }
-  .you { fill: #b81548; }
-  .ask { fill: #fffaf0; stroke: #b81548; stroke-width: 3; }
-  .work { fill: #0f6b63; }
-  .edge { fill: #fbf3e4; stroke: #a9a6b4; stroke-width: 1.5; }
-  .open { fill: none; stroke: #1c2866; stroke-width: 2; stroke-dasharray: 6 5; }
-  .l { fill: none; stroke: #1c2866; stroke-width: 2; }
-  .lh { fill: none; stroke: #b81548; stroke-width: 2; }
-  .lc { fill: none; stroke: #fffaf0; stroke-width: 2; }
-  .gap { fill: #fbf3e4; }
-  .h { fill: #1c2866; } .hh { fill: #b81548; } .hc { fill: #fffaf0; }
-  .b { font-weight: 700; }
-  .t { font-size: 20px; font-weight: 700; }
-  .s { font-size: 14px; fill: #4d568a; }
-  .on { fill: #fffaf0; }
-  .q { fill: #b81548; }
-  @media (prefers-color-scheme: dark) {
-    text { fill: #eceef0; }
-    .bg { fill: #101215; }
-    .in { fill: #16191d; stroke: #eceef0; }
-    .core { fill: #34437f; }
-    .row { fill: #16191d; }
-    .gap { fill: #1a1d22; }
-    .you { fill: #ff8566; }
-    .ask { fill: #16191d; stroke: #ff8566; }
-    .work { fill: #6fcfc0; }
-    .edge { fill: #1a1d22; stroke: #5b626b; }
-    .open, .l { stroke: #eceef0; }
-    .lh { stroke: #ff8566; } .lc { stroke: #eceef0; }
-    .h { fill: #eceef0; } .hh { fill: #ff8566; } .hc { fill: #eceef0; }
-    .s { fill: #a1a9b1; }
-    .on { fill: #eceef0; } .ond { fill: #101215; }
-    .q { fill: #ff8566; }
-  }
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
 </style>
-<rect class="bg" width="900" height="712"/>
-
-<!-- the border of the machine -->
-<rect class="edge" x="24" y="112" width="672" height="576"/>
-<text x="672" y="142" class="s" text-anchor="end">Your machine</text>
-
-<!-- the human -->
-<rect class="you" x="216" y="24" width="256" height="48"/>
-<text x="344" y="55" class="t on ond" text-anchor="middle">You</text>
-<path class="lh" d="M320 72L320 127"/>
-<path class="hh" d="M320 136L315 127L325 127Z"/>
-<text x="308" y="96" class="q" text-anchor="end">charter, answers</text>
-<path class="lh" d="M368 136L368 81"/>
-<path class="hh" d="M368 72L373 81L363 81Z"/>
-<text x="380" y="96" class="q">questions</text>
-
-<!-- web page and terminal -->
-<rect class="in" x="216" y="136" width="256" height="48"/>
-<text x="344" y="157" text-anchor="middle">Web page or terminal</text>
-<text x="344" y="174" class="s" text-anchor="middle">charter: terminal only</text>
-<path class="l" d="M344 193L344 207"/>
-<path class="h" d="M344 216L339 207L349 207Z"/>
-<path class="h" d="M344 184L349 193L339 193Z"/>
-
-<!-- the core, with five equal sockets -->
-<rect class="core" x="216" y="216" width="256" height="448"/>
-<text x="260" y="249" class="t on">Core</text>
-<rect class="gap" x="216" y="340" width="20" height="32"/>
-<rect class="gap" x="216" y="406" width="20" height="32"/>
-<rect class="gap" x="216" y="472" width="20" height="32"/>
-<rect class="gap" x="216" y="538" width="20" height="32"/>
-<rect class="gap" x="216" y="604" width="20" height="32"/>
-
-<!-- every part writes to the ledger -->
-<path class="lc" d="M260 288H248V605"/>
-<path class="lc" d="M260 352H248"/>
-<path class="lc" d="M260 416H248"/>
-<path class="lc" d="M260 480H248"/>
-<path class="lc" d="M260 544H248"/>
-<path class="lc" d="M248 605V616H251"/>
-<path class="hc" d="M260 616L251 611V621Z"/>
-<rect class="ask" x="260" y="264" width="210" height="48"/>
-<text x="365" y="293" class="b" text-anchor="middle">Questions</text>
-<rect class="row" x="260" y="328" width="210" height="48"/>
-<text x="365" y="357" class="b" text-anchor="middle">Runner</text>
-<rect class="row" x="260" y="392" width="210" height="48"/>
-<text x="365" y="421" class="b" text-anchor="middle">Guard</text>
-<rect class="row" x="260" y="456" width="210" height="48"/>
-<text x="365" y="485" class="b" text-anchor="middle">Checks</text>
-<rect class="row" x="260" y="520" width="210" height="48"/>
-<text x="365" y="549" class="b" text-anchor="middle">Merge</text>
-<rect class="row" x="260" y="584" width="210" height="64"/>
-<text x="365" y="613" class="t" text-anchor="middle">Ledger</text>
-<text x="365" y="634" class="s" text-anchor="middle">the one record</text>
-
-<!-- teams -->
-<text x="48" y="304" class="b">Teams plug in</text>
-<path class="in" d="M48 328H176V344H232V368H176V384H48Z"/>
-<text x="112" y="361" text-anchor="middle">Discovery</text>
-<path class="in" d="M48 394H176V410H232V434H176V450H48Z"/>
-<text x="112" y="427" text-anchor="middle">Research</text>
-<path class="in" d="M48 460H176V476H232V500H176V516H48Z"/>
-<text x="112" y="493" text-anchor="middle">Software</text>
-<path class="in" d="M48 526H176V542H232V566H176V582H48Z"/>
-<text x="112" y="559" text-anchor="middle">Experiments</text>
-<path class="open" d="M48 592H176V608H232V632H176V648H48Z"/>
-<text x="112" y="625" text-anchor="middle">Your own</text>
-
-<!-- where work happens -->
-<text x="528" y="304" class="b">Doing the work</text>
-<rect class="work" x="528" y="328" width="144" height="112"/>
-<text x="600" y="372" class="t on ond" text-anchor="middle">Agents</text>
-<text x="600" y="396" class="on ond" text-anchor="middle">short runs,</text>
-<text x="600" y="416" class="on ond" text-anchor="middle">own worktrees</text>
-<rect class="in" x="528" y="456" width="144" height="48"/>
-<text x="600" y="485" class="b" text-anchor="middle">Sandbox</text>
-<rect class="in" x="528" y="520" width="144" height="48"/>
-<text x="600" y="549" class="b" text-anchor="middle">Project repos</text>
-<path class="l" d="M481 352L519 352"/>
-<path class="h" d="M528 352L519 347L519 357Z"/>
-<path class="h" d="M472 352L481 357L481 347Z"/>
-<text x="500" y="343" class="s" text-anchor="middle">task</text>
-<text x="500" y="372" class="s" text-anchor="middle">result</text>
-<text x="500" y="407" class="s" text-anchor="middle">calls</text>
-<path class="l" d="M481 416L519 416"/>
-<path class="h" d="M528 416L519 411L519 421Z"/>
-<path class="h" d="M472 416L481 421L481 411Z"/>
-<path class="l" d="M481 480L519 480"/>
-<path class="h" d="M528 480L519 475L519 485Z"/>
-<path class="h" d="M472 480L481 485L481 475Z"/>
-<path class="l" d="M472 544L519 544"/>
-<path class="h" d="M528 544L519 539L519 549Z"/>
-
-<!-- outside the machine -->
-<text x="744" y="304" class="b">Outside</text>
-<rect class="in" x="744" y="328" width="132" height="48" rx="24"/>
-<text x="810" y="357" text-anchor="middle">Claude model</text>
-<path class="l" d="M681 352L735 352"/>
-<path class="h" d="M744 352L735 347L735 357Z"/>
-<path class="h" d="M672 352L681 357L681 347Z"/>
-<rect class="in" x="744" y="392" width="132" height="64" rx="24"/>
-<text x="810" y="412" text-anchor="middle">Web</text>
-<text x="810" y="429" class="s" text-anchor="middle">research,</text>
-<text x="810" y="446" class="s" text-anchor="middle">discovery</text>
-<path class="l" d="M681 416L735 416"/>
-<path class="h" d="M744 416L735 411L735 421Z"/>
-<path class="h" d="M672 416L681 421L681 411Z"/>
-<rect class="open" x="744" y="592" width="132" height="48" rx="24"/>
-<text x="810" y="613" text-anchor="middle">Trace export</text>
-<text x="810" y="630" class="s" text-anchor="middle">optional</text>
-<path class="open" d="M472 616L735 616"/>
-<path class="h" d="M744 616L735 611L735 621Z"/>
+<rect class="ground" width="900" height="656"/>
+<rect class="panel" x="24" y="112" width="672" height="520"/>
+<text x="40" y="138" class="s q">Your machine</text>
+<rect class="you" x="256" y="24" width="208" height="56"/>
+<g class="iy" transform="translate(272,40)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="306" y="59" class="h y">You</text>
+<path class="ar" d="M320,136 L314,125 L326,125 Z"/>
+<path class="lr" d="M320,80 L320,128"/>
+<path class="ar" d="M408,80 L414,91 L402,91 Z"/>
+<path class="lr" d="M408,136 L408,88"/>
+<text x="308" y="102" class="s r e">charter, answers</text>
+<text x="420" y="102" class="s r">questions</text>
+<rect class="room" x="256" y="136" width="208" height="60"/>
+<text x="360" y="161" class="b m">Web page or terminal</text>
+<text x="360" y="182" class="s q m">charter: terminal only</text>
+<path class="a" d="M360,224 L354,213 L366,213 Z"/>
+<path class="a" d="M360,198 L366,209 L354,209 Z"/>
+<path class="l" d="M360,206 L360,216"/>
+<rect class="core" x="256" y="224" width="208" height="392"/>
+<text x="304" y="260" class="x o">Core</text>
+<path class="orule" d="M304,276 H464"/>
+<g class="ir" transform="translate(304,291) scale(0.92)" style="stroke-width:2.17"><path d="M3,3 H21 V17 H9 L4,21.500 V17 H3 Z M8,10 H16"/></g>
+<text x="340" y="308" class="h o">Questions</text>
+<path class="orule" d="M304,328 H464"/>
+<g class="io" transform="translate(304,343) scale(0.92)" style="stroke-width:2.17"><path d="M6,3 L20,12 L6,21 Z"/></g>
+<text x="340" y="360" class="h o">Runner</text>
+<path class="orule" d="M304,380 H464"/>
+<g class="io" transform="translate(304,395) scale(0.92)" style="stroke-width:2.17"><path d="M12,2 L20,5 V12 C20,17 16,20 12,22 C8,20 4,17 4,12 V5 Z"/></g>
+<text x="340" y="412" class="h o">Guard</text>
+<path class="orule" d="M304,432 H464"/>
+<g class="io" transform="translate(304,447) scale(0.92)" style="stroke-width:2.17"><path d="M3,3 H21 V21 H3 Z M7.500,12 L11,15.500 L17,8.500"/></g>
+<text x="340" y="464" class="h o">Checks</text>
+<path class="orule" d="M304,484 H464"/>
+<g class="io" transform="translate(304,499) scale(0.92)" style="stroke-width:2.17"><circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><circle cx="19" cy="14" r="3"/><path d="M6,8 V16 M6,8 C6,12 10,14 16,14"/></g>
+<text x="340" y="516" class="h o">Merge</text>
+<path class="orule" d="M304,536 H464"/>
+<g class="io" transform="translate(304,551) scale(0.92)" style="stroke-width:2.17"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
+<text x="340" y="568" class="h o">Ledger</text>
+<text x="340" y="606" class="s oq">the one record</text>
+<text x="40" y="264" class="h">Teams plug in</text>
+<path class="ground" d="M246,323 L261,323 L261,316 L273,316 L273,288 L261,288 L261,281 L246,281 Z"/>
+<rect x="40" y="280" width="208" height="44" fill="#6547b1"/>
+<path fill="#6547b1" d="M246,318 L256,318 L256,311 L268,311 L268,293 L256,293 L256,286 L246,286 Z"/>
+<path class="wall" d="M40,280 L248,280 L248,286 L256,286 L256,293 L268,293 L268,311 L256,311 L256,318 L248,318 L248,324 L40,324 Z"/>
+<g class="iw" transform="translate(51,293) scale(0.75)" style="stroke-width:2.67"><circle cx="11" cy="11" r="8"/><path d="M21,21 L16.7,16.7"/></g>
+<text x="78" y="308" class="h w">Discovery</text>
+<path class="ground" d="M246,387 L261,387 L261,380 L273,380 L273,352 L261,352 L261,345 L246,345 Z"/>
+<rect x="40" y="344" width="208" height="44" fill="#13706a"/>
+<path fill="#13706a" d="M246,382 L256,382 L256,375 L268,375 L268,357 L256,357 L256,350 L246,350 Z"/>
+<path class="wall" d="M40,344 L248,344 L248,350 L256,350 L256,357 L268,357 L268,375 L256,375 L256,382 L248,382 L248,388 L40,388 Z"/>
+<g class="iw" transform="translate(51,357) scale(0.75)" style="stroke-width:2.67"><path d="M10,2 V9 L4,20 A1.5,1.5 0 0 0 5.300,22 H18.700 A1.5,1.5 0 0 0 20,20 L14,9 V2 M8,2 H16 M7,16 H17"/></g>
+<text x="78" y="372" class="h w">Research</text>
+<path class="ground" d="M246,451 L261,451 L261,444 L273,444 L273,416 L261,416 L261,409 L246,409 Z"/>
+<rect x="40" y="408" width="208" height="44" fill="#2457b2"/>
+<path fill="#2457b2" d="M246,446 L256,446 L256,439 L268,439 L268,421 L256,421 L256,414 L246,414 Z"/>
+<path class="wall" d="M40,408 L248,408 L248,414 L256,414 L256,421 L268,421 L268,439 L256,439 L256,446 L248,446 L248,452 L40,452 Z"/>
+<g class="iw" transform="translate(51,421) scale(0.75)" style="stroke-width:2.67"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="78" y="436" class="h w">Software</text>
+<path class="ground" d="M246,515 L261,515 L261,508 L273,508 L273,480 L261,480 L261,473 L246,473 Z"/>
+<rect x="40" y="472" width="208" height="44" fill="#8d5708"/>
+<path fill="#8d5708" d="M246,510 L256,510 L256,503 L268,503 L268,485 L256,485 L256,478 L246,478 Z"/>
+<path class="wall" d="M40,472 L248,472 L248,478 L256,478 L256,485 L268,485 L268,503 L256,503 L256,510 L248,510 L248,516 L40,516 Z"/>
+<g class="iw" transform="translate(51,485) scale(0.75)" style="stroke-width:2.67"><path d="M2,3 H10 V21 H2 Z M14,3 H22 V21 H14 Z M4,12 L5.500,14 L8,10 M16.300,10.300 L19.700,13.700 M19.700,10.300 L16.300,13.700"/></g>
+<text x="78" y="500" class="h w">Experiments</text>
+<path class="ground" d="M246,579 L261,579 L261,572 L273,572 L273,544 L261,544 L261,537 L246,537 Z"/>
+<path class="wall dash" d="M40,580 L40,536 L248,536 L248,542"/>
+<path class="wall" style="stroke-dasharray:4 3" d="M248,574 L256,574 L256,567 L268,567 L268,549 L256,549 L256,542 L248,542"/>
+<path class="wall dash" d="M248,574 L248,580 L40,580"/>
+<text x="54" y="564" class="h">Your own</text>
+<text x="544" y="312" class="h">The work</text>
+<rect class="room" x="544" y="328" width="136" height="96"/>
+<text x="560" y="360" class="h">Agents</text>
+<text x="560" y="384" class="s q">short runs,</text>
+<text x="560" y="404" class="s q">own worktrees</text>
+<path class="a" d="M542,354 L531,348 L531,360 Z"/>
+<path class="a" d="M466,354 L477,360 L477,348 Z"/>
+<path class="l" d="M474,354 L534,354"/>
+<text x="504" y="344" class="s m">tasks</text>
+<path class="a" d="M542,406 L531,400 L531,412 Z"/>
+<path class="a" d="M466,406 L477,412 L477,400 Z"/>
+<path class="l" d="M474,406 L534,406"/>
+<text x="504" y="396" class="s m">calls</text>
+<text x="504" y="448" class="s m">code</text>
+<text x="504" y="500" class="s m">changes</text>
+<rect class="room" x="544" y="440" width="136" height="36"/>
+<text x="560" y="464" class="b">Sandbox</text>
+<path class="a" d="M542,458 L531,452 L531,464 Z"/>
+<path class="a" d="M466,458 L477,464 L477,452 Z"/>
+<path class="l" d="M474,458 L534,458"/>
+<rect class="room" x="544" y="492" width="136" height="36"/>
+<text x="560" y="516" class="b">Project repos</text>
+<path class="a" d="M542,510 L531,504 L531,516 Z"/>
+<path class="l" d="M466,510 L534,510"/>
+<text x="736" y="312" class="h">Outside</text>
+<rect class="wall dash" x="736" y="328" width="140" height="44"/>
+<text x="752" y="356" class="b">Claude model</text>
+<rect class="wall dash" x="736" y="388" width="140" height="64"/>
+<text x="752" y="416" class="b">Web</text>
+<text x="752" y="436" class="s q">for two teams</text>
+<rect class="wall dash" x="736" y="536" width="140" height="64"/>
+<text x="752" y="564" class="b">Trace export</text>
+<text x="752" y="584" class="s q">optional</text>
+<path class="a" d="M734,354 L723,348 L723,360 Z"/>
+<path class="a" d="M682,354 L693,360 L693,348 Z"/>
+<path class="l" d="M690,354 L726,354"/>
+<path class="a" d="M734,412 L723,406 L723,418 Z"/>
+<path class="a" d="M682,412 L693,418 L693,406 Z"/>
+<path class="l" d="M690,412 L726,412"/>
+<path class="a" d="M734,568 L723,562 L723,574 Z"/>
+<path class="l" d="M464,568 L726,568"/>
 </svg>
