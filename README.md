@@ -24,7 +24,7 @@ Every team of AI agents needs the same things: a queue, safe places to work, che
 </picture>
 </p>
 
-It runs on your own Linux machine. Today every agent is a run of [Claude Code](https://code.claude.com/docs/en/overview). That is the present state and not the aim: [other harnesses and models are planned](#roadmap).
+It runs on your own Linux machine. Today every agent is a run of [Claude Code](https://code.claude.com/docs/en/overview). That is not the aim: [other harnesses and models are planned](#roadmap).
 
 You give a team a short text, the *charter*. A web page shows the factory as a house and what waits for you. Each floor is a lab, each room is a stage, and the desk at the top is yours.
 
@@ -49,7 +49,7 @@ git clone https://github.com/otherland223/vegapunk.git && cd vegapunk
 node cp/demo/demo.ts        # then open http://demo.localhost:7499
 ```
 
-You see 22 invented projects in five labs. A *lab* is one team at work on one field or product. Answers are not saved. Ctrl+C stops the demo and removes its data. If the port is in use, add `--port=8000`.
+You see 22 invented projects in five labs. A *lab* is one team at work on one field or product. Answers are not saved. Ctrl+C stops the demo. If the port is in use, add `--port=8000`.
 
 ## Included teams
 
@@ -90,13 +90,13 @@ The page of a lab shows who does what, what is checked, and when you are asked:
 - **Guards them.** Code that agents write runs in a sandbox. The agent itself has no shell, and a guard checks each of its tool calls.
 - **Requires checks.** In research, software and discovery a stage ends when its checks have passed. The program runs them, so an agent cannot just say that the tests pass. Some misses in research go on with a visible mark.
 - **Asks you.** When a decision is yours, you get a question with choices.
-- **Records everything.** Tasks, runs, reviews, decisions and costs stand in one database, the *ledger*. After a crash the work goes on from there.
+- **Records everything** in one database, the *ledger*: tasks, runs, reviews, decisions and costs. After a crash the work goes on from there.
 
 It pushes and publishes nothing. But what its agents read goes to Anthropic, and research and discovery agents search the web.
 
 ## Risk levels: what agents may decide alone
 
-A question to you is called a HIP (human interaction point). Each has a risk level. In the software team, AI judges may answer up to a line that you set. At the start there is no line, and you answer everything.
+A question to you is called a HIP (human interaction point). Each has a risk level. In the software team, AI judges may answer up to a line that you set. At the start you answer everything.
 
 <p align="center">
 <picture>
@@ -141,7 +141,7 @@ bin/factory teams check
 | Several machines or cloud | no | yes | yes, cloud |
 | Opens pull requests | no | yes | yes |
 
-None of the eight compared systems documents both a full research team and a full software team on one core. **Whether Vegapunk works better than one agent with good tests is not measured.** [All systems and features, with sources](docs/COMPARISON.md) (December 2026).
+None of the eight compared systems documents both a full research team and a full software team on one core. **Whether Vegapunk works better than one agent with good tests is not measured.** [All features, with sources](docs/COMPARISON.md) (December 2026).
 
 ## Install
 
@@ -155,14 +155,14 @@ It needs Linux with systemd, Python, Node, bubblewrap and Claude Code. [Install 
 
 ## Roadmap
 
-Planned, without dates. None of this exists today.
+Planned, without dates. None of it exists today.
 
-- **Any harness, any model.** The core is to get a plug for harnesses. A team could then choose both for each role, and author and reviewer could come from different makers.
-- **A first real project over two teams,** discovery and then software, because only tests have done it so far.
+- **Any harness, any model.** Planned is a plug for harnesses: a role names its harness and its model. The core is to refuse a harness that cannot stop a tool call before it runs. OpenCode is the first candidate, for reviewers that only read, so author and reviewer can come from different makers.
+- **A first real project over two teams:** discovery, then software. Only tests have done it so far.
 - **Does it hold later?** A check some weeks after each release, because tests say little about daily use.
-- **Judges against the owner.** How often they agree, measured, so that you can set the line by numbers.
+- **Judges against the owner.** How often they agree, so that you can set the line by numbers.
 - **One well prepared agent on the same task,** to see whether a factory is worth its cost.
-- **Parallel teams and a way back between teams,** because today they work only one after the other.
+- **Parallel teams and a way back between teams,** because today they only take turns.
 
 ## Docs
 
