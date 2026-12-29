@@ -1,6 +1,6 @@
 # The web page of the factory
 
-It shows what runs, what waits for you and what came out, and you can answer questions on it. It runs on your own computer and needs no internet.
+It shows what runs, what waits for you and what came out, and you can answer questions on it. It runs on your computer without internet.
 
 To see it with invented projects, start [the demo](../README.md#try-the-demo). Good places to begin there are the question of [C01](http://demo.localhost:7499/?study=C01), the finished study [T01](http://demo.localhost:7499/project/transport-01) with its report, and the [invoice app](http://demo.localhost:7499/project/web-01). Two more projects go through two teams, Discovery and then Software: one is at its second team, one waits for you between the two. `--live` moves one study every eight seconds.
 
@@ -43,7 +43,7 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 
 Smaller pages: one run (`/run/<id>`), older notes (`/notes`), the drawing as a picture (`/factory.svg`, with codes and names of labs only), and an HTML page of your own (`/spec`, set `"spec"` in `config.json`).
 
-A new browser starts with the view Ground floor. Your own choice is kept in your browser.
+A new browser starts with the view Ground floor. Your browser keeps your own choice.
 
 Keys: N goes to the next question, the arrow keys change the study, Enter goes into the question, Escape goes back. The keys 1 to 9 point
 at an answer but do not give it.
