@@ -18,7 +18,7 @@ Professional, elegant, calm, and full of real information. Not empty, not loud.
 
 Labs and teams have deep colours with white text, the same in dark and light: violet #6547b1, teal #13706a, blue #2457b2, ochre #8d5708, plum #9c3767, moss #4d6420.
 They are grounds for white text, never text or thin lines on the dark ground (contrast there only 2.4 to 2.8). A plate gets an ink edge there.
-In pictures about teams: Discovery violet, Research teal, Software blue, Experiments ochre. The logo keeps its three bright tones.
+On the web page a colour always means a lab. A team has a sign and a name on a quiet plate, because two judges read the same colour on a team and on a lab as the same thing. Pictures that show teams and no labs may use: Discovery violet, Research teal, Software blue, Experiments ochre. The logo keeps its three bright tones.
 Nothing else gets a colour. Done and working are shown by form and words, not by green. No gradient, no glow, no shadow, no transparent colour over text.
 
 ## Type
@@ -28,8 +28,8 @@ Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Wei
 ## Forms
 - **The room** is the basic form: a rectangle with an ink edge of 3 px in the picture and 1 px in the page, corners 4 px or none. One room, one piece of work.
 - **The name plate:** a full bar in the lab colour with sign and name. It says whose rooms these are.
-- **The ring:** one ring for each round that work was sent back. Rings are the one ornament, and each one is a fact.
-- **The small bar:** one segment for each stage, filled when done.
+- **The ring:** one ring for each round that work was sent back. Rings are the one ornament, and each one is a fact. In a low room they are half rings that rise from the wall.
+- **The small bar:** one segment for each stage, filled when done, half filled where the work is now.
 - **The line:** right angles only. A signal line joins a question to its room. A line never crosses text and never runs through a room.
 - **The plug:** a team fits into the core with one stepped edge.
 - Hatching means ended early. A dashed edge means planned or outside.

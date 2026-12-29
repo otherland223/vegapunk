@@ -68,9 +68,9 @@ export function way(p: Project, look: Look): string {
 export const spentOf = (p: Project) => `${cents(p.spent)} of ${cents(p.limit)}`;
 
 // the large way of the page of one project: a room for each team with its plate, and yours between two of them
-const TEAMS: Record<string, [string, Kind]> = { discovery: ["laba", "d"], research: ["labb", "r"], software: ["labc", "s"], experiment: ["labd", "e"], experiments: ["labd", "e"] };
+const TEAMS: Record<string, Kind> = { discovery: "d", research: "r", software: "s", experiment: "e", experiments: "e" };   // a colour is a lab, so a team has a sign and no colour
 export function path(p: Project, look: Look): string {
-  const ss = stops(p, look), said = decisions(p), own = p.status === "active" && look.asks(p.id), plate = (team: string) => { const [tone, kind] = TEAMS[team] || ["lab0", null]; return `<header class="npl ${tone}">${kind ? signOf(kind) : ""}<h3>${esc(teamWord(team))}</h3></header>`; }, one = (s: Stop) => {
+  const ss = stops(p, look), said = decisions(p), own = p.status === "active" && look.asks(p.id), plate = (team: string) => { const kind = TEAMS[team]; return `<header class="npl team0">${kind ? signOf(kind) : ""}<h3>${esc(teamWord(team))}</h3></header>`; }, one = (s: Stop) => {
     const many = s.turns.length > 1, turn = (t: Turn) => `<li>${many ? `<b>Round ${t.round}.</b> ` : ""}${t.jobs.length ? t.jobs.map((j) => (look.href(j.id) ? `<a href="${esc(look.href(j.id))}">Open its job</a>` : `Its job is <code>${esc(j.id)}</code>`)).join(", ") : look.href(t.lab) ? `<a href="${esc(look.href(t.lab))}">Its lab</a> has no job yet` : t.state === "missing" ? "Its lab is made at the next pass" : "No job yet"}${t.spent === null ? "" : `<span class="mut">, ${cents(t.spent)}</span>`}${t.why ? `<p class="mut">${esc(t.why)}</p>` : ""}</li>`;
     const state = s.state === "past" ? "done" : s.state === "later" ? "later" : s.you ? "wait" : s.state === "bad" ? "ended" : "work";
     return `<li class="rm tm ${state}"${!own && ["wait", "work"].includes(state) ? ' aria-current="step"' : ""}><p class="nth">Team ${s.step} of ${p.teams.length}</p>${plate(s.team)}<div class="in1"><p class="t"><strong>${esc(s.word)}</strong></p>${s.turns.length ? `<ul>${s.turns.map(turn).join("")}</ul>` : ""}</div></li>`; };

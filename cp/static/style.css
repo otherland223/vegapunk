@@ -60,7 +60,7 @@ h2 a,h3 a{text-decoration:none}
 h2 a:hover,h3 a:hover{text-decoration:underline;text-decoration-thickness:.06em}
 .k{color:var(--grey)}.k b{color:var(--ink)}
 .k.need b{color:var(--need)}.k.run b{color:var(--run)}
-.crumb{color:var(--grey);margin-top:2.25rem}.crumb a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+.crumb{color:var(--grey);margin-top:2.25rem;font-size:var(--t-xs)}.crumb a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:2.5rem;padding:2rem 0 2.5rem}
 .top p{color:var(--grey);margin-top:.7rem;max-width:60ch}
 .act{display:flex;flex-wrap:wrap;gap:.75rem;flex:none}
@@ -77,8 +77,8 @@ input.note,input.money,textarea,select{font:inherit;font-size:var(--t-s);color:v
 input.note{flex:1 1 12rem;min-width:0}
 ::placeholder{color:var(--grey);opacity:1}
 summary{cursor:pointer}
-details>summary{padding:.3rem 0;color:var(--grey);text-decoration:underline;text-decoration-color:var(--hair);text-underline-offset:.2em}
-details>summary:hover{color:var(--ink)}
+details>summary{padding:.3rem 0;color:var(--act)}
+details>summary:hover{text-decoration:underline;text-underline-offset:.2em}
 .stop>summary{padding:0;color:inherit;font-size:inherit;text-decoration:none}
 #toast{border-radius:var(--round);position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);max-width:min(40rem,calc(100vw - 2rem));z-index:8;background:var(--ink);color:var(--paper);padding:.7rem 1.1rem;opacity:0;transition:opacity .15s;pointer-events:none}
 #toast.on{opacity:1}
@@ -107,7 +107,7 @@ details>summary:hover{color:var(--ink)}
 .side .gap,.side details{margin-top:1rem}
 .side details+details{margin-top:0}
 .side .door,.side .next{display:inline-block;margin-top:1.75rem}
-p a:not(.btn),td a,.door,.more,.crumb a{color:var(--act)}
+p a:not(.btn),td a,.door,.more{color:var(--act)}p.crumb a:not(.btn){color:inherit}
 .side figure{margin:2.25rem 0 0}
 .none{color:var(--grey)}
 .view svg{width:100%;overflow:visible}
@@ -404,7 +404,7 @@ i.made{background:var(--ink)}i.check{background:var(--check)}i.lost{background:r
 .lp b{white-space:nowrap}
 
 /* the start page: what waits at the left, the picture as large as it gets, a line from each question to its room (static/join.js) */
-.desk{position:relative;display:grid;grid-template-columns:20rem minmax(0,1fr);gap:0 4rem;align-items:start}.desk.many{column-gap:6.5rem}
+.desk{position:relative;display:grid;grid-template-columns:20rem minmax(0,1fr);gap:0 4rem;align-items:start}.desk:has(.asks>li:nth-child(9)){column-gap:6.5rem}
 .desk .left{background:none;border-radius:0;padding:0}.desk .view{padding:0}.desk .asks1{background:none;padding:0;border-radius:0}.desk .asks1>h2{line-height:1.2}.desk .asks .of{display:none}
 .join{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.join path{fill:none;stroke:var(--need);stroke-width:1.5}.join .sel,.join .hov{stroke-width:3.5}
 .desk .side{box-shadow:0 0 0 2px var(--act);padding:.8rem .9rem 1rem;margin-top:.75rem;outline-offset:3px}.desk .side .route{display:none}
@@ -546,3 +546,14 @@ i.made{background:var(--ink)}i.check{background:var(--check)}i.lost{background:r
 @media(max-width:385px){.mast nav a{padding-left:.4rem;padding-right:.4rem}}   /* five names in one line on the smallest phones */
 main>:is(h1:not(.ph),#msg):first-child{padding-top:2.25rem}   /* a page that has only one sentence: signing in, not found */
 .projp svg.slim{max-width:26rem}   /* its letters grow with it */
+/* a team is told apart by its sign and name: a colour always means a lab */
+.team0{--t:var(--soft);--lab-on:var(--ink)}
+.lab-tag{display:inline-block;background:var(--t);color:var(--lab-on);box-shadow:inset 0 0 0 1px var(--lab-edge);padding:.1rem .55rem;text-decoration:none}.lab-tag:hover{text-decoration:underline}.tm-labs{gap:.4rem 1.5rem}.tm-labs small{margin-left:.35rem}
+.sq{display:inline-block;width:.6rem;height:.6rem;margin-right:.5rem;background:var(--t);box-shadow:0 0 0 1px var(--lab-edge)}.studies .row b{white-space:nowrap}
+.rm .f em{margin-right:.45em}.ends .rng{color:var(--ink)}
+/* where a question stands beside its project, the question is the title */
+.frame [data-side-body]:has(.ask) .ttl{font-size:var(--t-body);line-height:1.35;font-weight:var(--w-b)}.frame [data-side-body] .ask{font-size:var(--t-3)}
+/* one inner edge for the head and the rows of a box */
+.team li a{padding-inline:.75rem}.under1 .ask1,.under1 .newest a{padding-inline:0}.teams,.tm-each{align-items:start}
+@media(min-width:1001px){.projp .qc .an:has(>li:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.mast{gap:.2rem .9rem}.mast>.mut,.mast .bar{font-size:var(--t-xs);align-items:center}.mast .bar{gap:.2rem .9rem;flex-wrap:nowrap}.mast .bar button.ln{font-size:inherit}}

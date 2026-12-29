@@ -24,7 +24,7 @@ const link = (id: string, href: string, key: string, cls: string, body: string, 
 const topic = (x: Live) => x.short || x.title;
 const WORD: Record<string, string> = { fault: "Fault. ", start: "Start. " };
 const row = (s: State, x: Live, time: string) => `<li>${link(x.id, x.href, x.key, `ask1 ${x.need ? "need" : "run"} ${tone(s.labs, x.lab)}`, `<b>${esc(topic(x))}</b><small class="t">${sign(x.level, "mini")}${esc(time)}</small><span class="q1">${WORD[x.type] ? `<i class="word">${WORD[x.type]}</i>` : ""}${esc(x.need ? x.ask : x.stage)}</span><small class="of">${esc(x.lab)}</small>`)}</li>`;
-export const MANY = 6;
+export const MANY = 5;
 export function asks(d: Front, s: State): string {
   const xs = d.live.filter((x) => x.need);
   return `<h2${xs.length ? ' class="waits"' : ""}>${xs.length ? waits(xs.length) : "Nothing waits for you"}</h2>${xs.length ? `<ol class="asks${xs.length > MANY ? " many" : ""}">${xs.map((x) => row(s, x, x.since ? span(s.now - x.since) : "")).join("")}</ol>` : ""}`;
