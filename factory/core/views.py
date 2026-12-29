@@ -24,7 +24,7 @@ def _plan(con, mid, asked):
     for s in steps:
         x = {k: s[k] for k in ("id", "step", "round", "team", "lab")}
         try:   # a team that was removed, or a ledger that cannot be read, hides only its own turn
-            seen = M.look(s)
+            seen = M.turn(con, mid, s)
             with M.snapshot(s["team"]) as led:
                 blind = led.execute("SELECT COUNT(*) FROM runs u JOIN tasks t ON t.id=u.task JOIN projects p ON p.id=t.project WHERE p.lab=? AND u.cost_usd IS NULL "
                                     "AND COALESCE(u.outcome, '')!='skipped'", (s["lab"],)).fetchone()[0] if led else 0

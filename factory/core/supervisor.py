@@ -94,7 +94,7 @@ def idle_pushes(con, now, send=push):
     """Active projects where nothing is waiting or running: the work stopped (held tasks, an unanswered point, a bug)."""
     out = []
     for p in con.execute(f"SELECT * FROM projects WHERE status='active' AND {PROJECTS} AND COALESCE(kind, '')!='mission' AND stage NOT IN ('reported')"):
-        over = runner.over_limit(con, p["id"])
+        over = next((short for _, short in runner.waiting(con, p["id"]) if short), None)
         if over and str(over[1].get("by", "")).startswith("project "):   # there the project asks (missions.py)
             continue
         busy = {t["status"] for t in con.execute("SELECT DISTINCT status FROM tasks WHERE project=?", (p["id"],))}
@@ -129,7 +129,7 @@ def supervise(con, pack, now=None, send=push, start=start_pilot):
         if con.in_transaction:
             con.execute("ROLLBACK")
         db.event(con, "supervise_error", None, step="tick", error=f"{type(e).__name__}: {e}"[:300])
-    res = {"runnable": len(runner.runnable(con)), "pilot": pilot_running(), "started": False}
+    res = {"runnable": len(runner.runnable(con, timer=True)), "pilot": pilot_running(), "started": False}
     if res["runnable"] and not res["pilot"] and not runner.STOP.exists():
         ok, why = start()
         res.update(started=ok, start_error=None if ok else why)

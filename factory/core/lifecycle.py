@@ -46,6 +46,7 @@ def spawn_ready(con, pack, lab):
     for card, mode, reason, source in pack.spawn_candidates(con, lab):
         pid = project_id(lab, card)
         con.execute("BEGIN IMMEDIATE")
+        there = (db.STATE / "projects" / pid).exists()   # then it is not of this spawn, and stays
         try:
             if con.execute("SELECT 1 FROM projects WHERE id=?", (pid,)).fetchone():
                 con.execute("COMMIT")
@@ -63,7 +64,8 @@ def spawn_ready(con, pack, lab):
             con.execute("COMMIT")
         except Exception:
             con.execute("ROLLBACK")
-            shutil.rmtree(db.STATE / "projects" / pid, ignore_errors=True)
+            if not there:
+                shutil.rmtree(db.STATE / "projects" / pid, ignore_errors=True)
             raise
 
 

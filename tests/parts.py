@@ -21,7 +21,7 @@ MARK = "PARTS-RESULT "
 # seconds on a machine with four cores, only to make the parts equally long. A module that is not listed counts 20.
 SECONDS = {"test_phase6": 210, "test_phase2": 180, "test_hardening": 155, "test_checkpoints": 110, "test_phase3": 65, "test_software": 60,
            "test_seeded_scored": 60, "test_phase4_fixes": 45, "test_software_units": 40, "test_experiment": 36, "test_phase5": 36,
-           "test_lifecycle": 35, "test_phase0_fixes": 33, "test_cp_core": 32, "test_e2e": 25, "test_readers": 35,
+           "test_lifecycle": 35, "test_mission_faults": 76, "test_missions": 54, "test_phase0_fixes": 33, "test_cp_core": 32, "test_e2e": 25, "test_readers": 35,
            "test_software_baseline": 60, "test_back_to_analysis": 60, "test_back_to_design": 35, "test_experiment_workers": 25, "test_experiment_families": 25}
 
 
