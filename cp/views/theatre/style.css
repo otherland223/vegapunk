@@ -1,46 +1,12 @@
-.wall { fill: var(--ink) }
-.floor { fill: var(--s-t) }
-.gap { fill: var(--paper) }
-.door { fill: none; stroke: var(--ink); stroke-width: 1 }
-.stage { fill: var(--s-r); stroke: var(--ink); stroke-width: 1.5 }
-.board { fill: none; stroke: var(--hair); stroke-width: .8 }
-.curtain { fill: none; stroke: var(--ink); stroke-width: 1.2 }
-.edge { fill: none; stroke: var(--ink); stroke-width: 1 }
-.edge2 { fill: none; stroke: var(--ink); stroke-width: 1.4 }
-.clear2 { fill: var(--s-r) }
-.clear { fill: var(--s-t) }
-.tread { fill: none; stroke: var(--hair); stroke-width: .9 }
-.rail { fill: none; stroke: var(--ink); stroke-width: 1.8 }
-.rail2 { fill: none; stroke: var(--ink); stroke-width: .8 }
-.tick { fill: none; stroke: var(--grey); stroke-width: .8 }
-.plan { fill: none; stroke: var(--grey); stroke-width: 1; stroke-dasharray: 5 4 }
-.used { fill: color-mix(in srgb, var(--ink) 17%, var(--s-t)); stroke: var(--ink); stroke-width: .9 }
-.back { fill: none; stroke: var(--ink); stroke-width: 2 }
-.next { fill: none; stroke: color-mix(in srgb, var(--ink) 26%, var(--s-t)); stroke-width: 1 }
-.need .used { fill: color-mix(in srgb, var(--need) 22%, var(--s-t)); stroke: var(--need) }
-.run .used { fill: color-mix(in srgb, var(--run) 22%, var(--s-t)); stroke: var(--run) }
-.need .back { stroke: var(--need) }
-.run .back { stroke: var(--run) }
-.ended .used { fill: none; stroke: var(--grey); stroke-width: .7 }
-.ended .back { stroke: var(--grey); stroke-width: 1.2 }
-.plate { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.2 }
-.rest .plate { fill: color-mix(in srgb, var(--ink) 24%, var(--paper)) }
-.ended .plate { stroke: var(--grey); stroke-dasharray: 3 2.2 }
-.need .plate { fill: var(--need); stroke: var(--need) }
-.run .plate { fill: var(--run); stroke: var(--run) }
-.halo { fill: var(--s-t); stroke: var(--run); stroke-width: 1.2; stroke-dasharray: 3 2 }
-.ring { fill: var(--s-t); stroke: var(--grey); stroke-width: 1 }
-.need .ring { stroke: var(--need) }
-.run .ring { stroke: var(--run) }
-.on { fill: var(--on) }
-.soft, .ended .code { fill: var(--grey) }
-.waits, .need .man, .need .name { fill: var(--need) }
-.runs { fill: var(--run) }
-.reds { fill: none; stroke: var(--need); stroke-linejoin: round; stroke-linecap: round }
-.under { fill: none; stroke: var(--s-t); stroke-linejoin: round }
-.desk { fill: var(--s-t); stroke: var(--ink); stroke-width: 2.4 }
-.desk2 { fill: none; stroke: var(--ink); stroke-width: .9 }
-.need .desk, .need .desk2 { stroke: var(--need) }
-.man { fill: var(--ink) }
-.sel .plate { stroke: var(--ink); stroke-width: 2.8 }
-.sel .used { stroke: var(--ink); stroke-width: 1.8 }
+/* the forms of docs/IDENTITY.md, the same lines in every view (cp/views/forms.css). Signal only for what waits */
+.wall{stroke:var(--ink);stroke-width:3}.bare{stroke:none}.ground{fill:var(--paper)}.need .ground{fill:var(--need-g)}
+.outside,.empty{fill:none;stroke:var(--grey);stroke-width:1.5;stroke-dasharray:6 4}
+.plate{fill:var(--t);stroke:var(--ink);stroke-width:3}.plate.out{fill:var(--soft)}.plate.bare{stroke:none}.name{fill:var(--lab-on)}
+.hall{fill:var(--hall)}.quiet{fill:var(--grey)}.over .topic,.over .code,.over .state{fill:var(--grey)}
+.need .code,.need .state{fill:var(--need)}.need .quiet,.need .topic{fill:var(--ink)}
+.past{fill:var(--grey)}.here{fill:var(--ink)}.next{fill:none;stroke:var(--ring);stroke-width:1}
+.need .past,.need .here,.door{fill:var(--need)}.need .next{stroke:var(--need)}
+.work{fill:none;stroke:var(--ink);stroke-width:4;stroke-dasharray:12 8}
+.hatch{fill:none;stroke:var(--hatch);stroke-width:1.4}.clear{fill:var(--paper)}
+.key{fill:none;stroke:var(--ink);stroke-width:1.5}.key.ground{fill:var(--need-g)}.halt{fill:var(--ink)}
+.floor{fill:var(--hall)}.thin{stroke:var(--ink);stroke-width:1.5}.plate.thin{stroke-width:1.5}.room.sel .thin{stroke-width:4}

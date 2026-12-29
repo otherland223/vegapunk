@@ -1,25 +1,21 @@
 # Harbour
 
-A harbour from above. Every pier is a lab, every berth a stage, every ship a study. A finished ship is out at sea, with its answer behind it.
+A harbour from above. Each lab has a pier behind its name plate, and each project is a ship. The quay is today. The further out a ship lies,
+the longer nothing has happened to it.
 
-- Red: the ship waits until you clear it. Its red line runs along the pier into the channel and up to you, the harbour master on the head of the mole. The channel grows broader with every ship.
-- Blue in a dashed frame: work is being done now.
-- Grey: it rests. Dashed outline: it has ended early.
-- A small ring at a ship is one time turned back, at all stages together. More than 12 become one ring and the number, such as "35×". Out at sea only the number is written.
+**What it answers:** which projects stand still, and for how long? The other views show the place on the way. A project can be far on its
+way and forgotten all the same.
 
-## How it grows
+**What counts as moving.** A project where an agent works has moved now. One that waits for you has stood still since it asked. For all others
+it is the last run, and for finished ones the day when they were finished. If the ledger does not know it, the ship lies in the column "Not
+known". The time stands beside the code.
 
-With room, the names of the stages stand on the planks of every pier. When it gets full they stand once over all piers of the same kind, and the piers become narrow. Then questions shrink to topics, and topics to codes with their waiting time.
-Several ships at one berth lie on both sides of the pier, side by side if the berth is broad, else one behind the other.
-On a phone every pier points down, the ships lie left and right, and the red channel goes up the right side.
+**Reading it.** What waits for you has the signal colour, and a door to the water below its pier. On the start page a line comes from the
+question to that door.
 
-## Weak points
+**How it grows.** `grid()` in the kit makes the columns and rows, the same as for House, and `MODES` goes from rich to plain. In a full harbour
+`dense.ts` puts small ships one after the other, with the code alone, and the stage only for what waits or works.
 
-- Rings do not say at which stage a study was turned back.
-- Many ships at one berth make a pier tall. More than about ten labs do not fit on a small screen.
-- Piers of labs with the same stages look alike; only the names and the ships tell them apart.
-- Cost, data sets and spending are not shown.
+**On a phone** each pier is a list with a row for each distance where a ship lies.
 
-## Files
-
-`draw.ts` the harbour, `phone.ts` the phone, `parts.ts` ships, rings and questions, `style.css` the paint.
+**Weak:** the columns are steps, not a scale. Four weeks and one year look the same from the distance, only the words differ.
