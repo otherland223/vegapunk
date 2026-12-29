@@ -43,9 +43,15 @@
   }
   // from the choice until its text is there, the side still shows the study before: nothing in it can be pressed, and no older reading may land in it
   function hold(on) { body.inert = on; side.classList.toggle("wait", on); body.turn = (body.turn || 0) + 1; }
+  // the side is longer than the window: say so at its lower edge, and go on by one window
+  const below = document.createElement("button"); below.type = "button"; below.className = "below"; below.textContent = "More below"; below.hidden = true; side.append(below);
+  const more = () => { const rest = side.scrollHeight - side.clientHeight - side.scrollTop, scrolls = /auto|scroll/.test(getComputedStyle(side).overflowY); below.hidden = !scrolls || rest < 24; };
+  below.addEventListener("click", () => { side.scrollTop += side.clientHeight * 0.8; });
+  side.addEventListener("scroll", more, { passive: true }); addEventListener("resize", more); new ResizeObserver(more).observe(body); document.addEventListener("cp:swapped", more); document.addEventListener("toggle", more, true);
   // on a phone the side comes up as a dialog: the page behind it takes no key and no click until it is closed
   function sheet(on) {
     side.classList.toggle("up", on); side.toggleAttribute("aria-modal", on); if (on) { side.setAttribute("role", "dialog"); side.setAttribute("aria-modal", "true"); } else side.removeAttribute("role");
+    more();
     for (let e = side; e !== document.body; e = e.parentElement) for (const x of e.parentElement.children) if (x !== e && x.id !== "toast") x.inert = on;
   }
   phone.addEventListener("change", () => sheet(false));
