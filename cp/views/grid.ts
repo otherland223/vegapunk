@@ -5,7 +5,7 @@ import { longest, open, plateSays, ranked, roomHigh, roomWide, wrap, type Says, 
 export type Cell = { x: Study; dx: number; dy: number; w: number; h: number };   // a project in its place, measured from the corner of the row
 export type Lane = { team: Team; h: number; hall: number; cells: Cell[]; doors: Cell[] };
 export type Sheet = { names: string[]; teams: Team[] };
-export type How = { at: (x: Study) => number; who?: (x: Study) => string; pad?: { w: number; h: number } };   // at: the column of a project. who: a word beside its code. pad: free place around it
+export type How = { at: (x: Study) => number; who?: (x: Study) => string; pad?: { w: number; h: number }; says?: (x: Study, f: Says) => Says };   // at: the column of a project. who: a word beside its code. pad: free place around it. says: what one project says, where that differs from the others
 export type Laid = { sheet: Sheet; cols: number[]; names: string[][]; head: number; rows: Lane[] };   // cols: the widths of the columns
 export type Grid = { sheets: Laid[]; side: number; h: number; f: Says; u: number };
 
@@ -13,7 +13,7 @@ export type GridMode = { f: Says; squeeze: boolean };   // squeeze: a column wit
 export const hallHigh = (doors: number, u: number, tight = false) => (doors ? Math.max(tight ? 14 : 16, doors * (tight ? 5 : 7) + 9) * u : 0);
 
 export function grid(s: State, ws: Sheet[], how: How, W: number, H: number, { f, squeeze }: GridMode, u: number): Grid | null {
-  const pad = { w: (how.pad?.w || 0) * u, h: (how.pad?.h || 0) * u }, wideOf = (x: Study) => roomWide(x, f, u, how.who?.(x)) + pad.w, highOf = (x: Study, w: number) => roomHigh(x, w - pad.w, f, u) + pad.h, by = ranked(s), all = ws.flatMap((w) => w.teams), tight = !!f.small, words = longest([...all.flatMap((t) => [...t.note.split(" "), ...plateSays(t).slice(0, 1).flatMap((q) => q.split(" "))])], 13 * u);
+  const pad = { w: (how.pad?.w || 0) * u, h: (how.pad?.h || 0) * u }, F = (x: Study) => how.says?.(x, f) || f, wideOf = (x: Study) => roomWide(x, F(x), u, how.who?.(x)) + pad.w, highOf = (x: Study, w: number) => roomHigh(x, w - pad.w, F(x), u) + pad.h, by = ranked(s), all = ws.flatMap((w) => w.teams), tight = !!f.small, words = longest([...all.flatMap((t) => [...t.note.split(" "), ...plateSays(t).slice(0, 1).flatMap((q) => q.split(" "))])], 13 * u);
   let side = tight ? Math.min(W * 0.26, longest(all.map((t) => t.name), 15 * u, 700) + 18 * u) : Math.max(longest(all.flatMap((t) => t.name.split(" ")), 15 * u, 700), words, 78 * u) + 18 * u; while (!tight && side < W * 0.19 && all.some((t) => wrap(t.name, side - 16 * u, 15 * u, 700).length > 2)) side += 4;
   const R = W - side, laid: Laid[] = [];
   for (const sheet of ws) {

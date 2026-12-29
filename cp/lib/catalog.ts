@@ -23,7 +23,7 @@ export async function load(root: string): Promise<Record<string, View>> {
 }
 export const VIEWS = await load(ROOT);
 // What a browser without a choice of its own shows: the start page, and the tabs beside it. This is the only place that says so.
-export const START = { first: "rooms", tabs: ["house", "metro-map", "ground-floor", "cloisters"] };
+export const START = { first: "rooms", tabs: ["house", "metro-map", "ground-floor", "theatre"] };
 export const pick = (id: string, all = VIEWS) => (Object.hasOwn(all, id) && all[id].draw ? id : all[START.first]?.draw ? START.first : Object.keys(all).find((k) => all[k].draw) || "");
 // The few views that stand as tabs on Home: the one it starts with, then the favourites in the order of the catalog.
 export const MOST = 5;
