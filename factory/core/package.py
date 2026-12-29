@@ -20,7 +20,7 @@ SHARED = {"research": "factory", "software": "factory-sw"}   # the folder names 
 TEXT_MAX, FILES_MAX = 100_000, 5 << 20   # bytes: all text files go into every prompt that shows the charter
 
 
-class PackageError(Exception):
+class PackageError(ValueError):
     """Why a job cannot be handed over. The text is for the owner."""
 
 
@@ -191,9 +191,9 @@ def handover(con, team, study, to, limit, note="", lab=None):
     return {**res, "lab": lab, "team": to, "package": str(folder), "state": str(state_of(to))}
 
 
-def new_lab(team, lab, title, charter_file, limit, by, folder=None, sha=None):
+def new_lab(team, lab, title, charter_file, limit, by, folder=None, sha=None, by_hand=False):
     """Call `factory lab` of another team. {"status": "applied" or "already"}, or "refused", "busy" or "failed" with a reason."""
-    p = team_command(team, "lab", lab, f"--title={title}", "--charter-file", charter_file, "--by", by, "--json", *(["--limit", limit] if limit is not None else []),
+    p = team_command(team, "lab", lab, f"--title={title}", "--charter-file", charter_file, "--by", by, "--json", *(["--limit", limit] if limit is not None else []), *(["--by-hand"] if by_hand else []),
                      *(["--package", folder, "--package-sha", sha] if folder else []))
     try:
         res = json.loads(p.stdout.strip().splitlines()[-1])

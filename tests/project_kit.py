@@ -2,7 +2,7 @@
 
 Home() is a temporary HOME with its own copy of the factory, both teams in factory/packs, and a fake `claude`. Each team has one step
 with a writer and a critic. The fake writes what it was ordered into its file, so a test can see what reached the agent.
-FAKE_USD is the cost of one run, FAKE_SLEEP its seconds, FAKE_LONG makes the list of sources long. FAKE_BAD=<team> makes that team's critic refuse, and then the job stops.
+FAKE_USD is the cost of one run, FAKE_BUDGET the most it may cost, FAKE_SLEEP its seconds, FAKE_LONG makes the list of sources long. FAKE_BAD=<team> makes that team's critic refuse, and then the job stops.
 """
 import json
 import os
@@ -53,6 +53,7 @@ records = ["verdict"]
 '''
 PACK = '''"""Test team (tests/project_kit.py)."""
 import json
+import os
 import time
 from pathlib import Path
 
@@ -61,8 +62,8 @@ FIRST_STAGE = "0-write"
 STAGE_LABELS = ["Write"]
 STAGES = {{"0-write": {{"next": "reported", "needs": [RECORD, "verdict:ACCEPT"]}}}}
 OUT = {{"type": "object", "properties": {{"handoff": {{"type": "string"}}}}, "required": ["handoff"]}}
-TASK_TYPES = {{"write": {{"role": "writer", "tools": ["Write"], "scope": [FILE{more}], "max_turns": 9, "max_budget_usd": 3, "schema": OUT}},
-              "review": {{"role": "critic", "tools": ["Read"], "scope": [], "max_turns": 9, "max_budget_usd": 3,
+TASK_TYPES = {{"write": {{"role": "writer", "tools": ["Write"], "scope": [FILE{more}], "max_turns": 9, "max_budget_usd": float(os.environ.get("FAKE_BUDGET", "0.5")), "schema": OUT}},
+              "review": {{"role": "critic", "tools": ["Read"], "scope": [], "max_turns": 9, "max_budget_usd": float(os.environ.get("FAKE_BUDGET", "0.5")),
                          "schema": {{"type": "object", "properties": {{"handoff": {{"type": "string"}}, "verdict": {{"type": "string"}}}}, "required": ["handoff", "verdict"]}}}}}}
 
 
@@ -126,7 +127,8 @@ else:
     out = {"handoff": "read", "verdict": "REVISE" if os.environ.get("FAKE_BAD") == ctx["team"] else "ACCEPT"}
 usage = {"input_tokens": 1, "output_tokens": 1}
 print(json.dumps({"type": "assistant", "message": {"id": "m", "usage": usage}}))
-print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1, "total_cost_usd": float(os.environ.get("FAKE_USD", "0.5")), "usage": usage,
+usd, most = float(os.environ.get("FAKE_USD", "0.5")), float(sys.argv[sys.argv.index("--max-budget-usd") + 1]) if "--max-budget-usd" in sys.argv else 1e9
+print(json.dumps({"type": "result", "subtype": "error_max_budget_usd" if usd > most else "success", "is_error": usd > most, "num_turns": 1, "total_cost_usd": min(usd, most), "usage": usage,
                   "modelUsage": {}, "session_id": "fake", "permission_denials": [], "structured_output": out}))
 '''
 TEAMS = {"scout": dict(package='gives = "product_brief"\nrecord = "brief"\nfiles = ["brief.md", "sources.md"]', record="brief", file="brief.md", more=', "sources.md"'),
@@ -201,3 +203,20 @@ class Home:
     def questions(self, team, open_only=True):
         rows = [{"id": r["id"], **json.loads(r["body"])} for r in self.rows(team, "SELECT id, body FROM records WHERE kind='interaction_point' ORDER BY id")]
         return [r for r in rows if not open_only or r.get("status") != "applied"]
+
+
+NEW = ("new", "p07", "--goal-file", "goal.md", "--teams", "scout,maker", "--title", "Word counter")
+OWNER = ("--writer", "owner:cli")
+
+
+def home(limit=80, work=True, teams="scout,maker", **more):
+    h = Home()
+    (h.path / "goal.md").write_text("Build a word counter.\n")
+    h.run(*[teams if x == "scout,maker" else x for x in NEW], "--limit", limit, **more)
+    if work:
+        h.run("run", "--work", **more)
+    return h
+
+
+def answer(h, choice, *more, code=0, **env):
+    return h.run("answer", h.questions("projects")[0]["id"], choice, *OWNER, *more, code=code, **env)
