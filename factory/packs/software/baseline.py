@@ -66,7 +66,7 @@ def excused(case, aside):
     c = {**case, "name": name}
     ids = set(build.case_reqs(c))
     return bool(ids) and ids <= {r["req"] for r in aside.get("reqs") or []} and not build.case_wps(c) \
-        and pack.case_name(name) in aside.get("cases", ())
+        and ("*" in aside.get("cases", ()) or pack.case_name(name) in aside["cases"])   # *: every test, in a project where a test keeps its id
 
 
 BAD = ("failed", "error", "unstable")

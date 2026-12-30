@@ -62,7 +62,15 @@ def _project(con, pack, p, tasks):
     return {"id": p["id"], "kind": p["kind"] or "project", "lab": p["lab"], "title": p["title"], "mode": p["mode"],
             "stage": p["stage"], "stage_label": label, "status": p["status"], "card": p["card"],
             "state_class": cls, "state_text": text, "gate": {"ok": g["ok"], "next": g.get("next"), "missing": g["missing"]},
-            "last_verdict": (verdict or {}).get("verdict"), "details": details}
+            "last_verdict": (verdict or {}).get("verdict"), "details": details, "progress": progress(con, pack, p)}
+
+
+def progress(con, pack, p):
+    """What the team says about the parts of this project (its hook `progress`), or None. An error in it never breaks a page."""
+    try:
+        return pack.progress(con, p) if hasattr(pack, "progress") else None
+    except Exception as e:
+        return {"line": f"The state of the parts cannot be read ({type(e).__name__}: {e})"[:300]}
 
 
 def _several(pack):

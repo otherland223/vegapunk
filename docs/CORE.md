@@ -169,12 +169,12 @@ A team is a Python module, `factory/packs/<name>/pack.py`, which the core calls 
 |---|---|
 | Work without an agent | `RUNNER_TASKS` |
 | Limits for one task | `HEAVY_TASKS`, `write_scope`, `read_scope`, `task_timeout`, `task_refusal` |
-| Before and after a run | `prepare_worktree`, `agent_mcp`, `on_check_failure`, `after_run` |
-| Gates and stages | `gate_checks`, `carried_missing`, `stage_plan_for`, `stage_input`, `on_spawn`, `on_reported` |
+| Before and after a run | `run_rules`, `prepare_worktree`, `agent_mcp`, `on_check_failure`, `on_failure`, `after_run` |
+| Gates and stages | `gate`, `step`, `gate_checks`, `carried_missing`, `stage_plan_for`, `stage_input`, `on_spawn`, `on_reported` |
 | Questions | `apply_answer`, `refusal`, `refuse_answer`, `can_ask_lab_head`, `ask_lab_head`, `overtaken`, `waiting`, `DECIDES` |
 | Interviews | `EXPERTS`, `cards_changed` |
 | Every tick | `sweep`. The software team starts the judge panel here |
-| Pages and digest | `STAGE_LABELS`, `state_line`, `detail_sections`, `owner_items` |
+| Pages and digest | `STAGE_LABELS`, `state_line`, `progress`, `detail_sections`, `owner_items` |
 
 Signed studies need some more names, all in [`owner.py`](../factory/core/owner.py).
 

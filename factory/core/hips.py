@@ -160,7 +160,7 @@ def sweep(con, pack):
                 continue
             level = judge_level(con, r["project"])
             imp = importance(b)
-            if imp > level:
+            if imp > level and not b.get("judges"):   # `judges`: about an error in the work, never about what the owner wants
                 continue
             p = con.execute("SELECT stage, status FROM projects WHERE id=?", (r["project"],)).fetchone()
             if not p or p["status"] in ("dropped", "stopped", "reported"):

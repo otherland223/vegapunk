@@ -11,6 +11,7 @@ from factory.core import db, owner_actions, runner  # noqa: E402
 from factory.packs.software import baseline, pack  # noqa: E402
 from factory import cli  # noqa: E402
 
+pack.flow.NEW = False   # the way before: a project goes from stage to stage
 P, OWNER = "labT-s01", "owner, relayed by the test"
 
 

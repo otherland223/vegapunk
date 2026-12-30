@@ -70,6 +70,8 @@ def gate_status(con, pack, project_id):
         return {"stage": st, "ok": False, "missing": ["a lab does not advance: its approved cards become projects"]}
     if (p["kind"] or "project") != "project":
         return {"stage": st, "ok": False, "missing": [f"a {p['kind']} project has no stages"]}
+    if hasattr(pack, "gate") and (g := pack.gate(con, p)):   # a team that takes the steps itself says what is open
+        return g
     mode = effective_mode(con, project_id)
     table = pack.stages(mode) if hasattr(pack, "stages") else pack.STAGES
     gate = table.get(st)

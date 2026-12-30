@@ -32,16 +32,20 @@ The stages count from 1 to 6 here and on the web page, and from 0 to 5 in the co
 
 Each also needs an ACCEPT of the adjudicator. The linked pages list every check.
 
+### Steps and repairs
+
+A project that started after 30 December 2026 never goes back to an earlier stage. An error in a finished part gets a **repair** beside the work: a report, a decision, a new version and a review of the difference. Only what depends on this part waits. After three failed tries you decide. [Steps and repairs](software-lab/repairs.md) has the rules, and the command that switches an older project. The next section, contradictions and hangs below are for older projects.
+
 ### Rounds
 
 - A stage has 3 rounds of review. A failed program check goes back to the author before any reviewer runs, up to 3 times in a pass through the stage, in the build 6 times. Over all rounds a stage gets 12 such returns. Then there is a question.
 - In the build, a failure that is still there after 2 repairs raises a question earlier.
-- After a failed check in the build, only the implementer works and only the failed tests run again. When they pass, the full check runs, and only a full check reaches the reviewers.
+- After a failed check in the build, only the failed tests run again. When they pass, the full check runs, and then the reviewers.
 - A defect that is found in verify or release goes back to the build.
 
 ### The implementer can run the tests
 
-The implementer has one tool besides its file tools. It runs the static checks, the build and the frozen tests on a copy of the work, in the sandbox. It takes only the names of test groups. The limits are 12 calls and 3,000 seconds for each task, 900 seconds for each call. The result helps the agent and opens no gate.
+One tool runs the static checks, the build and the frozen tests on a copy of the work, in the sandbox. It takes only the names of test groups. The limits are 12 calls and 3,000 seconds for each task, 900 seconds for each call. The result opens no gate.
 
 ### Tests that pass and fail on the same code
 
@@ -92,7 +96,7 @@ The program calculates the verdict from the confirmed findings: one that is seri
 
 ## HIPs
 
-When an author has a question, it goes on with its own recommendation until the answer comes. If the answer is different, the stage gets a new round. [Questions to you](HIPS.md) has all causes, the levels of importance, and which questions always come to you.
+When an author has a question, it goes on with its own recommendation until the answer comes. If the answer is different, the affected work is done again. [Questions to you](HIPS.md) has all causes, the levels of importance, and which questions always come to you.
 
 ## Safeguards
 

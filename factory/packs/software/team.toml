@@ -107,7 +107,7 @@ code = ["gate_checks", "on_accept"]                     # on_accept freezes the 
 id = "3-build"
 label = "Build"
 work = ["implement", "green_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
-may_add = ["focus_check"]
+may_add = ["focus_check", "package_check"]
 takes = ["charter", "requirements", "design", "test_suite", "red_check"]
 makes = ["implementation"]
 files = ["docs/screens/*"]
@@ -239,7 +239,20 @@ code = "apply_answer"
 id = "hip"
 when = "an agent needs a decision that is not its own"
 judges = true
-code = "ingest"
+code = "take_hips"
+
+[[questions]]
+id = "report"
+when = "somebody reports an error in a finished part and no program can show it. What the product should do is for the owner alone"
+judges = true
+
+[[questions]]
+id = "limit"
+when = "three rounds of one piece of work have failed, a part needs its third repair, or eight checks or the money limit are used up"
+
+[[questions]]
+id = "silent"
+when = "the program finds nothing to do and nobody was asked: its own error"
 
 [[questions]]
 id = "round_limit"
@@ -362,6 +375,15 @@ as = "runner"
 program = "red_check_task"
 writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*"]
 records = ["red_check"]
+sandbox = "the checks, the build, the tests and the product itself, each in a sandbox of its own"
+agent_code = "closed"
+online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"
+
+[roles.package_check]
+as = "runner"
+program = "package_check_task"
+writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock"]
+records = ["package_check"]
 sandbox = "the checks, the build, the tests and the product itself, each in a sandbox of its own"
 agent_code = "closed"
 online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"

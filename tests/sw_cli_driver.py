@@ -9,6 +9,7 @@ from factory.core import db, runner  # noqa: E402
 from factory.packs.software import pack  # noqa: E402
 from factory import cli  # noqa: E402
 
+pack.flow.NEW = False   # the way before: a project goes from stage to stage
 (TMP / "charter.md").write_text("# Lab C\nBuild a command that adds two numbers, in Python.\n")
 os.environ["FAKE_SW"] = "cli"
 assert cli.main(["lab", "labC", "--title", "Lab C", "--charter-file", str(TMP / "charter.md"), "--judge-level", "4"]) in (0, None)

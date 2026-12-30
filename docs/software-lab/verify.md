@@ -64,6 +64,8 @@ The primed, the unprimed and the UX reviewer, then the adjudicator. The unprimed
 
 ## When it goes back
 
+For projects from before 31 December 2026. Newer ones [repair the part and stay in their stage](repairs.md).
+
 | What happens | Where it goes |
 |---|---|
 | The check finds a product defect | [Build](build.md) |

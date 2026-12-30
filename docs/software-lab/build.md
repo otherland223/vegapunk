@@ -60,7 +60,13 @@ When the gate opens, the program saves the product as a version with a git tag (
 
 The code goes to [Verify](verify.md), with the screenshots in `docs/screens/` and the test trace. Verify does not rely on the check result of this stage: it runs the full check again.
 
+## Where it stands
+
+`factory-sw status` says it in one sentence, for example "Build: 5 of 12 packages finished, 3 wait". `factory-sw view project <id>` gives every requirement, offer, test and package with its state, as data. Nobody sets these states: the program works them out from the records and the files ([`state.py`](../../factory/packs/software/state.py)).
+
 ## When it goes back
+
+For projects from before 31 December 2026. Newer ones [repair the part and stay in their stage](repairs.md).
 
 After a failed check, one implementer run may repair all work packages. It gets the failures and the files that the tests wrote. Then only the failed test steps run again ([`focus_check_task`](../../factory/packs/software/pack.py)). When they pass, the full check runs, and only then the reviewers.
 

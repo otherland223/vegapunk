@@ -105,6 +105,8 @@ On ACCEPT the manifests are **frozen**: later runs cannot change them ([`on_acce
 
 ## When it goes back
 
+For projects from before 31 December 2026. Newer ones [repair the part and stay in their stage](repairs.md).
+
 | What happens | Where it goes |
 |---|---|
 | The check fails, or the adjudicator says REVISE | The designer |

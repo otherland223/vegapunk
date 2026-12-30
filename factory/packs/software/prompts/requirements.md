@@ -6,6 +6,8 @@ Write the requirements as a StrictDoc document, `docs/sdoc/requirements.sdoc`, a
 vehicle: the runner validates the document with StrictDoc, compares it with your structured list, and later links
 design, tests and verification results to its UIDs.
 
+- In a later round write only the requirements that you change or add into the structured list. The program keeps the others as they
+  are, as long as the document still holds them. To remove one, take it out of the document.
 - One requirement per statement, atomic and testable. Ids `REQ-001`, `REQ-002`, ... are stable once used.
 - Priority MUST, SHOULD or COULD. Every owner requirement in the charter is a MUST unless the charter says otherwise.
 - Each has acceptance criteria concrete enough that a test author can write tests without the code, and a

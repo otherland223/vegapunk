@@ -46,6 +46,8 @@ The project ends with the status `reported`. The owner gets the project repo, th
 
 ## When it goes back
 
+For projects from before 31 December 2026. Newer ones [repair the part and stay in their stage](repairs.md).
+
 | What happens | Where it goes |
 |---|---|
 | The product fails the check, or a MUST is not verified | [Build](build.md) |

@@ -24,7 +24,7 @@ After the program check, two reviewers read the work: one knows the goal, one se
 ## What makes it special
 
 - **Tests before code.** The accepted tests are frozen. The implementer can run them but not change them.
-- **A defect goes to its origin.** A wrong test goes back to the tests stage, a wrong design to the design stage. The accepted files there are opened again.
+- **A defect goes to its origin.** A wrong test goes to the test author, a wrong design to the designer. The project stays in its stage, and only what depends on [the repaired part](../../../docs/software-lab/repairs.md) waits.
 - **Small rounds.** After a failed build check, only the implementer works and only the failed tests run. The full suite and the reviewers follow when these pass.
 - **Programs decide what passes.** An agent's own test run never opens a gate.
 - **A test that passes and fails on the same code** is never counted as passed. The test author must find the cause.

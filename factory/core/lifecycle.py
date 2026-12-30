@@ -197,7 +197,7 @@ def step(con, pack, pid):
         p = con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
         busy = con.execute(f"SELECT 1 FROM tasks WHERE project=? AND status IN ({','.join('?' * len(UNFINISHED))})",
                            (pid, *UNFINISHED)).fetchone()
-        if p["status"] != "active" or busy:
+        if p["status"] != "active" or (hasattr(pack, "step") and pack.step(con, p)) or busy:   # a team may take the steps itself
             con.execute("COMMIT")
             return
         if experts.waiting(con, pack, p):   # an expert's cards started a round, or they wait for an answer of the owner

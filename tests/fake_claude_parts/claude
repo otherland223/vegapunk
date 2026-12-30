@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""factory-fake-claude (the core lets tests start only a file with this mark).
+
+Fake `claude` for projects with repairs beside the step (tests/test_software_flow.py). The product has three packages: WP-01 adds, WP-02
+doubles with WP-01, WP-03 is an HTTP server that uses both. Each role reads the files like a real one and answers from what it finds, so a
+changed offer leads to a changed test and then to changed code. FAKE_PARTS adds errors:
+  wrong_test   the first test of WP-02 is wrong, and its programmer reports it        blame   ... and the next two repairs are wrong too
+  offer        the programmer of WP-03 finds an error in what WP-01 offers            stuck   a fourth requirement that no code can meet
+  answer       the judges give another answer than the one the work went on with      condition   ... the same answer, with a condition
+  form         the first document of the requirements has a wrong form                small   the reviewers find something small
+  slow         the programmer needs a minute                                          expert  the requirements author asks for an interview
+  remove       a second test of WP-02 is wrong, and the tests author removes it       move    a new design moves a file from WP-01 to WP-02
+  late         the review of the whole finds an error in WP-02, and its repair needs a change of the test too
+"""
+import json, os, re, shlex, subprocess, sys, time
+from pathlib import Path
+
+argv = sys.argv[1:]
+if "--version" in argv:
+    print("2.1.319 (Claude Code)"); sys.exit(0)
+PROMPT = sys.stdin.read()
+attrs = dict(kv.split("=", 1) for kv in os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "").split(",") if "=" in kv)
+task, mode = attrs.get("factory.task", ""), set(os.environ.get("FAKE_PARTS", "").split(","))
+hooks = [h["command"] for m in json.loads(Path(argv[argv.index("--settings") + 1]).read_text())["hooks"]["PreToolUse"] for h in m["hooks"]]
+schema = json.loads(argv[argv.index("--json-schema") + 1])
+ctx = json.loads(PROMPT.rsplit("```json", 1)[1].split("```", 1)[0])
+job, asked = ctx.get("your_job") or {}, json.dumps(ctx.get("what_to_repair") or "")
+mine = job.get("parts") or []
+
+
+def write(rel, text):
+    inp = json.dumps({"tool_name": "Write", "tool_input": {"file_path": str(Path.cwd() / rel), "content": text}})
+    if not any(subprocess.run(shlex.split(c), input=inp, capture_output=True, text=True).returncode == 2 for c in hooks):
+        Path(rel).parent.mkdir(parents=True, exist_ok=True)
+        Path(rel).write_text(text)
+
+
+def read(rel):
+    subprocess.run(shlex.split(hooks[0]), input=json.dumps({"tool_name": "Read", "tool_input": {"file_path": str(Path.cwd() / rel)}}), capture_output=True, text=True)
+    return Path(rel).read_text() if Path(rel).is_file() else ""
+
+
+def works_on(part):
+    return part in mine or any(p in ("requirements", "offers") or p.startswith(("wish ", "offer for ", "test of ")) for p in mine)
+
+
+read("README.md")   # every run touches a tool, so the guard canary fires
+so = {"handoff": task, "hips": [], "not_verified": []}
+offer1 = read("docs/offers/WP-01.md")
+if task == "intake":
+    write("cards/S01.md", "# S01 Doubler\n")
+    so["cards"] = [{"id": "S01", "title": "Doubler", "summary": "doubles numbers", "users": ["owner"], "goals": ["double"], "non_goals": [], "constraints": [], "share": "full", "file": "cards/S01.md"}]
+elif task == "requirements":
+    was = {r["id"]: r for r in (ctx.get("requirements") or {}).get("requirements", [])}
+    texts = {"REQ-001": "The library adds two numbers.", "REQ-002": "The library doubles a number.", "REQ-003": "The server answers GET /double?x= with the double.",
+             **({"REQ-004": "One and one is three."} if "stuck" in mode else {})}
+    reqs = {i: was.get(i) or {"id": i, "title": f"rule {i[-1]}", "statement": t, "priority": "MUST", "kind": "functional", "acceptance": [f"the check of {i} holds"], "verification": "test", "source": "charter"} for i, t in texts.items()}
+    changed = [i for i in reqs if i not in was]
+    for i in reqs:
+        if i in was and (i in asked or i == "REQ-003" and "was answered: port" in asked):
+            reqs[i] = dict(was[i], statement=texts[i] + " " + " ".join(re.findall(r"\b(?:port \d+|MARK\w+)", asked)))
+            changed.append(i)
+    doc = "[DOCUMENT]\nTITLE: Requirements\nUID: DOC-REQ\n\n[GRAMMAR]\nIMPORT_FROM_FILE: grammar.sgra\n\n"
+    for r in reqs.values():
+        doc += (f"[REQUIREMENT]\nUID: {r['id']}\nTITLE: {r['title']}\nSTATEMENT: >>>\n{r['statement']}\n<<<\nPRIORITY: MUST\nKIND: FUNCTIONAL\nVERIFICATION: TEST\n"
+                f"ACCEPTANCE: >>>\n- {r['acceptance'][0]}\n<<<\nSOURCE: charter\nSTATUS: PROPOSED\n\n")
+    write("docs/sdoc/requirements.sdoc", doc.replace("UID: REQ-002", "UID: REQ-009") if "form" in mode and job["try"] == 1 and not job["in_a_repair"] else doc)
+    so.update(requirements=[reqs[i] for i in changed] or [next(iter(reqs.values()))], assumptions=[])
+    if not was and mode & {"answer", "condition"}:
+        so["hips"] = [{"class": "design", "importance": 2, "short": "port default", "question": "Which port has the server?", "evidence": [{"locator": "README.md", "note": "none is given"}],
+                       "options": ["port 7690", "port 8080"], "do_nothing_option": "port 7690", "recommendation": "port 7690", "default": "port 7690", "blocking": False, "blocks": []}]
+elif task == "design":
+    if works_on("check plan"):
+        write("docs/design.md", "# Design\nThree packages: add, double, server.\n")
+        write("package.json", json.dumps({"name": "doubler", "version": "0.1.0", "type": "module", "private": True}))
+        write("factory-build.json", json.dumps({"version": 1, "packages": [{"dir": ".", "tool": "npm"}], "checks": [],
+              "tests": [{"name": "unit", "dir": ".", "run": ["node", "--test", "--test-reporter=junit", "--test-reporter-destination={report}", "tests/"]}],
+              "smoke": {"start": {"dir": ".", "run": ["node", "src/app/server.ts"], "env": {"PORT": "{port}"}}, "probe": {"dir": ".", "run": ["node", "tests/probe.mjs", "{port}"]}, "ready_timeout_s": 20}}))
+    pages = {"WP-01": "add(a, b) returns the sum.", "WP-02": "double(x) returns twice x.", "WP-03": "GET /double?x= answers with the double."}
+    for w, text in pages.items():
+        if works_on(f"offer:{w}") and not (Path(f"docs/offers/{w}.md").is_file() and f"offer:{w}" not in mine):
+            write(f"docs/offers/{w}.md", f"# {w}\n{text}\n" + ("The result is never below 0.\n" if "below 0" in asked and w == "WP-01" else ""))
+    rs = [r["id"] for r in ctx["requirements"]["requirements"]]
+    moved = "move" in mode and ("new design as a whole" in asked or "src/lib/more.ts" in json.dumps(ctx.get("design") or ""))
+    wps = [("WP-01", ["src/lib/add.ts" if moved else "src/lib/**"], ["REQ-001"] + rs[3:], []), ("WP-02", ["src/two/**"] + ["src/lib/more.ts"] * moved, ["REQ-002"], ["WP-01"]), ("WP-03", ["src/app/**"], ["REQ-003"], ["WP-01", "WP-02"])]
+    so.update(components=[{"id": "C1", "name": "all", "purpose": "double", "interfaces": ["add"]}], decisions=[], trace=[{"req": r, "elements": ["C1"]} for r in rs], deferred=[],
+              work_packages=[{"id": w, "title": w, "scope": s, "reqs": r, "depends": d, "contracts": [pages[w]]} for w, s, r, d in wps], test_globs=["tests/**"],
+              verification_plan=[{"req": r, "instrument": "unit-test", "level": "component", "how": "tests/"} for r in rs], toolchain={"frontend": "none", "backend": "node", "runtime": "node"})
+elif task == "tests":
+    head = 'import { test } from "node:test";\nimport assert from "node:assert";\n'
+    low = 'assert.equal(add(-3, 1), 0);' if "below 0" in offer1 else ""
+    tries = read("tests/double.test.ts").count("// again")   # how often it was wrong before
+    wrong = tries < (3 if "blame" in mode else 1 if "wrong_test" in mode else 0)
+    files = {"tests/add.test.ts": head + f'import {{ add }} from "../src/lib/add.ts";\n// @test TST-0001 REQ-001 WP-01\ntest("TST-0001 adds", () => {{ assert.equal(add(2, 3), 5); {low} }});\n',
+             "tests/double.test.ts": head + f'import {{ double }} from "../src/two/double.ts";\n' + "// again\n" * (tries + wrong)
+             + f'// @test TST-0002 REQ-002 WP-02\ntest("TST-0002 doubles", () => {{ assert.equal(double(2), {5 if wrong else 4}); }});\n',
+             "tests/server.test.ts": head + 'import { handle } from "../src/app/server.ts";\n// @test TST-0003 REQ-003 WP-03\ntest("TST-0003 answers", () => { assert.deepEqual(handle("/double?x=2"), [200, "4"]); });\n',
+             "tests/probe.mjs": 'const r = await fetch(`http://127.0.0.1:${process.argv[2]}/double?x=2`);\nif (await r.text() !== "4") process.exit(1);\n'}
+    if "stuck" in mode:
+        n = read("tests/three.test.ts").count("// try") + 1
+        files["tests/three.test.ts"] = head + "// try\n" * n + 'import { add } from "../src/lib/add.ts";\n// @test TST-0004 REQ-004\ntest("TST-0004 is three", () => { assert.equal(add(1, 1), 3); });\n'
+    if "late" in mode and job["in_a_repair"]:
+        files["tests/double.test.ts"] += "// clear\n"
+    if "remove" in mode:
+        why = json.dumps(ctx.get("why_it_failed") or "")
+        files["tests/more.test.ts"] = files["tests/double.test.ts"].replace("0002", "0005").replace("double(2), 4", "double(3), " + ("6" if "is not verified" in why else "7"))
+        if job["in_a_repair"] and "is not verified" not in why:
+            Path("tests/more.test.ts").unlink()
+            del files["tests/more.test.ts"]
+    for f, text in files.items():
+        if works_on(f"test:{f}") or f == "tests/probe.mjs" and not Path(f).is_file():
+            write(f, text)
+    so.update(tests=[{"file": f, "reqs": [], "cases": 1} for f in files if f.endswith(".ts")], fixtures=[])
+elif task == "implement":
+    if "slow" in mode:
+        time.sleep(60)
+    w = ctx["work_package"]["id"]
+    low = "below 0" in read("tests/add.test.ts") or "add(-3, 1), 0" in read("tests/add.test.ts")
+    code = {"WP-01": ("src/lib/add.ts", "export function add(a: number, b: number): number {\n  return " + ("Math.max(0, a + b)" if low else "a + b") + ";\n}\n"),
+            "WP-02": ("src/two/double.ts", 'import { add } from "../lib/add.ts";\nexport const double = (x: number): number => add(x, x);\n'),
+            "WP-03": ("src/app/server.ts", 'import { createServer } from "node:http";\nimport { double } from "../two/double.ts";\nexport function handle(url: string): [number, string] {\n'
+                      '  const u = new URL(url, "http://x");\n  return u.pathname === "/double" ? [200, String(double(Number(u.searchParams.get("x"))))] : [404, "not found"];\n}\n'
+                      'if (process.argv[1]?.endsWith("server.ts")) createServer((q, r) => { const [c, b] = handle(q.url ?? "/"); r.writeHead(c); r.end(b); }).listen(Number(process.env.PORT), "127.0.0.1");\n')}[w]
+    if "late" in mode and job["in_a_repair"]:
+        code = (code[0], code[1] + "// clear\n")
+        if "// clear" not in read("tests/double.test.ts"):
+            so["more"] = {"part": "test:tests/double.test.ts", "why": "the test has to be clear too"}
+    if "more" not in so:
+        write(*code)
+    if "move" in mode and w == "WP-01" and "src/lib/**" in ctx["work_package"]["scope"]:
+        write("src/lib/more.ts", "export const more = 1;\n")
+    so.update(wp=w, files=[code[0]], done=True, open=[])
+    if w == "WP-02" and "double(2), 5" in read("tests/double.test.ts"):
+        so["reports"] = [{"parts": ["test:tests/double.test.ts"], "error": "double(2) is 4 and not 5", "evidence": [{"locator": "tests/double.test.ts:5", "note": "expects 5"}]}]
+    if w == "WP-02" and "double(3), 7" in read("tests/more.test.ts"):
+        so["reports"] = [{"parts": ["test:tests/more.test.ts"], "error": "double(3) is 6 and not 7", "evidence": [{"locator": "tests/more.test.ts:5", "note": "expects 7"}]}]
+    if w == "WP-03" and "offer" in mode and "below 0" not in offer1:
+        so["reports"] = [{"parts": ["offer:WP-01"], "error": "the offer does not say that the result is never below 0", "evidence": [{"locator": "docs/offers/WP-01.md:2", "note": "no word about it"}]}]
+elif task == "verify":
+    aside = [r["req"] for r in (ctx.get("requirements_set_aside") or {}).get("requirements", [])]
+    write("docs/verification.md", "# Verification\nAll by tests.\n")
+    so.update(matrix=[{"req": r["id"], "verdict": "deferred" if r["id"] in aside else "verified", "method": "test", "evidence": ["junit"]} for r in ctx["requirements"]["requirements"]], residuals=[])
+elif task == "release":
+    aside = [r["req"] for r in (ctx.get("requirements_set_aside") or {}).get("requirements", [])]
+    for f in ("README.md", "docs/operations.md", "CHANGELOG.md"):
+        write(f, f"# {f}\n" + "".join(f"Not met: {r}\n" for r in aside))
+    so.update(files=["README.md"], install_steps=["node src/app/server.ts"], known_limits=[f"{r} is not met" for r in aside])
+elif task.startswith("review_"):
+    found = []
+    if "test:tests/add.test.ts" in mine and "below 0" in offer1 and "add(-3, 1)" not in read("tests/add.test.ts"):
+        found = [{"id": "F1", "severity": "major", "false_green": False, "part": "test:tests/add.test.ts", "where": "tests/add.test.ts", "issue": "the limit at 0 is not tested", "evidence": "docs/offers/WP-01.md:3", "fix": "test it"}]
+    elif "small" in mode and "REQ-001" in mine and task == "review_primed":
+        found = [{"id": "F9", "severity": "minor", "false_green": False, "part": "REQ-001", "where": "docs/sdoc/requirements.sdoc", "issue": "SMALLWORD is missing", "evidence": "line 1", "fix": "add it"}]
+    if "removed" in ctx and "double(3)" in ctx["changed_since_the_last_review"]["parts"][0]["difference"]:
+        found = [{"id": "F6", "severity": "major", "false_green": False, "part": ctx["removed"]["parts"][0], "where": "tests/more.test.ts", "issue": "double(3) is not verified any more", "evidence": "the difference", "fix": "correct the test"}]
+    if "late" in mode and mine == "the whole product" and "// clear" not in read("src/two/double.ts"):
+        found = [{"id": "F5", "severity": "major", "false_green": False, "part": "WP-02", "where": "src/two/double.ts", "issue": "the code is not clear", "evidence": "line 2", "fix": "make it clear"}]
+    so.update(verdict="REVISE" if any(f["severity"] == "major" for f in found) else "ACCEPT", findings=found, instruments=["read it", *(ctx.get("contact_sheets") or []), *(ctx.get("screenshots") or [])])
+elif task == "adjudicator":
+    up = [f for r in ctx["reviews"] for f in r["findings"]]
+    so.update(verdict="REVISE" if any(f["severity"] == "major" for f in up) else "ACCEPT", upheld=up, dismissed=[], notes="", route="this stage")
+elif task.startswith("hip_judge"):
+    m = ctx["memo"]
+    pick = m.get("recommendation") or m["options"][0]
+    if m["short"] == "port default" and "answer" in mode:
+        pick = "port 8080"
+    pick = next((o for o in m["options"] if "three.test.ts" in o), pick)
+    so = {"handoff": "judged", "choice": pick, "reasons": ["fits"], "risks": [], "evidence_checked": [], "confidence": "high"}
+elif task == "hip_adjudicator":
+    so = {"handoff": "decided", "choice": ctx["judgements"][0]["choice"], "rationale": "both agree", "dissent": "", "confidence": "high",
+          "conditions": ["REQ-003 must name the port (MARKPORT)"] if "condition" in mode and ctx["memo"]["short"] == "port default" else []}
+if task == "requirements" and "expert" in mode and "interviews" not in ctx and "expert_cards" not in ctx:
+    so["interview_request"] = {"purpose": "decide", "field": "numbers", "why": "The server speaks numbers.", "cost_if_wrong": "Every client changes.", "hold_stage": "1-design", "sources": ["README.md"],
+        "topics": [{"question": "Which numbers?", "decides": "the input", "options": ["whole"], "done_when": "a kind is named", "assumption": "whole",
+                    "looked": [{"where": "the charter", "found": "nothing"}, {"where": "README.md", "found": "nothing"}]}]}
+if task in ("requirements", "design") and "expert_cards" in ctx:
+    so["expert_cards"] = [{"card": c["id"], "status": "follows", "where": "REQ-001", "why": ""} for c in ctx["expert_cards"]["cards"]]
+unknown = set(so) - set(schema["properties"])
+assert not unknown, f"{task} returns {unknown}, which its form does not have"
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.01, "usage": {"input_tokens": 1, "output_tokens": 1},
+                  "modelUsage": {"claude-opus-5-5": {}}, "session_id": "fake", "permission_denials": [], "subagent_stats": {"max_depth": 0}, "structured_output": so}), flush=True)

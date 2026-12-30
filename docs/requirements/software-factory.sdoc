@@ -378,6 +378,65 @@ SOURCE: owner decision 2026-12-27 (the implementer runs the tests itself, saved 
 STATUS: PROPOSED
 
 [REQUIREMENT]
+UID: SF-LAB-009
+TITLE: One sees where a project stands
+STATEMENT: >>>
+The program shall work out the state of each requirement, offer, test and package from the records and the files, never store it, and show it in one sentence and as data for the page.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A part is finished only when a proof names its present version and the versions of all it depends on.
+- The same records and files give the same state.
+- In random projects with random events no part is finished too early and no project stands still without a question.
+- What is missing is shown as work to be done.
+<<<
+SOURCE: owner request 2026-12-30 (then in which stage are we?)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-010
+TITLE: The step only goes forward
+STATEMENT: >>>
+A software project shall go through its steps once and forward. The one way back is the owner's choice to design again as a whole.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- An error that is found late is repaired while the project stays in its step.
+- The next step begins when all parts of this one are finished or set aside, and nothing is built on a part that is not finished.
+- When nothing can start, there is a question to the owner, or the program reports its own error.
+- The owner can switch a project from before while it is in Requirements and no task runs. A change that waits in its queue is kept as a wish. All other projects from before keep their way (SF-LAB-005).
+<<<
+SOURCE: owner request 2026-12-30 (then in which stage are we?)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-011
+TITLE: A repair touches only the parts it names
+STATEMENT: >>>
+An error in a finished part shall become a report, a decision and a repair of exactly the named parts. What depends on them waits, and all else goes on.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The program decides what it can show itself, the judges decide the rest, and the owner decides what the product should do. The maker never decides about its own work.
+- All other papers and tests are locked for the author. A change outside of the named parts is a failed round, and one more part needs a decision.
+- After three failed rounds, and before the third repair of the same part, the owner chooses: again, set aside, design again, or stop.
+- A dead worker is a failed round. A restart loses nothing.
+- Work that fails in the check of the program never reaches the main branch. Requirements, offers and tests are there before their review, and nothing is built on them before it has passed.
+- A named part that its author removes does not count as repaired before a review of the difference has passed.
+- A failed round does not count when its maker reported an error in another part and it was one.
+- Only the owner answers the questions about the limits. A requirement that was set aside and is changed counts again.
+- A wish of the owner and an answer that differs from the assumption become work of the same kind.
+<<<
+SOURCE: owner request 2026-12-30 (then in which stage are we?)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
 UID: SF-LAB-005
 TITLE: Defects go to the owning stage
 STATEMENT: >>>
@@ -471,6 +530,39 @@ ACCEPTANCE: >>>
 - A UX ACCEPT that leaves a contact sheet (or, without sheets, a screenshot) unnamed fails its output check.
 <<<
 SOURCE: owner request 2026-11-01 (the UI always good-looking, very usable and professional)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-REV-006
+TITLE: Small findings reach the next author
+STATEMENT: >>>
+Every confirmed finding that does not stop an ACCEPT shall go on as a condition to the later authors, the reviewers and the verifier.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- An ACCEPT with a confirmed minor finding writes a condition.
+- The context of the next author holds it.
+<<<
+SOURCE: learning 27 of the first real project, 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-REV-007
+TITLE: The first review of a part is a full one
+STATEMENT: >>>
+A reviewer shall judge only the difference when, and only when, the part had a real review before.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A try that failed in the check of the program does not count as a review.
+- The reviewers of a changed part get the difference and the findings of the last review.
+- When only something changed that the part depends on, they get that difference. When no file shows the change, they review the part in full.
+<<<
+SOURCE: learning 31 of the first real project, 2026-12-30
 STATUS: ACCEPTED
 
 [[/SECTION]]
@@ -632,6 +724,22 @@ ACCEPTANCE: >>>
 <<<
 SOURCE: owner request 2026-12-29, the risk levels as a visible part of the core
 STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-HIP-011
+TITLE: Conditions of an answer are work
+STATEMENT: >>>
+When the judges agree with the assumption but name parts in their conditions, these parts shall need work again.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A condition that names a requirement starts its repair.
+- A condition that names no part goes on to the later authors.
+<<<
+SOURCE: learning 29 of the first real project, 2026-12-30
+STATUS: ACCEPTED
 
 [[/SECTION]]
 
@@ -920,6 +1028,23 @@ SOURCE: owner decision 2026-12-30 (command-line products)
 STATUS: PROPOSED
 
 [REQUIREMENT]
+UID: SF-BLD-019
+TITLE: One package is checked in an unfinished product
+STATEMENT: >>>
+The program shall check a package with its own tests and those of the finished packages that use its offer, and leave out all other tests.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Failures of other packages do not count.
+- A test that does not report counts as failed.
+- Work packages that depend on each other in a circle are refused in the design.
+<<<
+SOURCE: owner request 2026-12-30 (then in which stage are we?)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
 UID: SF-BLD-008
 TITLE: Screenshots of the running product
 STATEMENT: >>>
@@ -1003,6 +1128,22 @@ ACCEPTANCE: >>>
 - A project from before keeps its names, trace and prompts.
 <<<
 SOURCE: owner decision 2026-12-27 (fixed ids for tests)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-TRC-006
+TITLE: An author returns only what it changed
+STATEMENT: >>>
+A requirements author may return only the requirements that it changed or added. The program keeps the others as they were accepted.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A requirement that is no longer in the document is removed.
+- The next stage gets the full list.
+<<<
+SOURCE: learning 30 of the first real project, 2026-12-30
 STATUS: ACCEPTED
 
 [REQUIREMENT]

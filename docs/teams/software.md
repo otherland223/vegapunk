@@ -20,7 +20,7 @@ Build a small software product from a description, with tests that exist before 
 | Requirements | requirements | survey, req check | review primed, review unprimed, adjudicator | none | 1 |
 | Design | design | design check | review primed, review unprimed, adjudicator | none | 3 |
 | Tests | tests | red check | review primed, review unprimed, adjudicator | none | 3 |
-| Build | implement | green check | review primed, review unprimed, review ux, adjudicator | focus check | 3 |
+| Build | implement | green check | review primed, review unprimed, review ux, adjudicator | focus check, package check | 3 |
 | Verify | verify | verify check | review primed, review unprimed, review ux, adjudicator | none | 3 |
 | Release | release | release check | review primed, review unprimed, review ux, adjudicator | none | 3 |
 
@@ -59,6 +59,9 @@ Nothing is decided because time passed. An open question stays open. You set the
 | When | Stage | Level | Who may answer | Without an answer |
 |---|---|---|---|---|
 | An agent needs a decision that is not its own. | any stage | as the agent rates it | AI judges up to your line, you above it | Stands still or goes on, as the question says |
+| Somebody reports an error in a finished part and no program can show it. What the product should do is for the owner alone. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |
+| Three rounds of one piece of work have failed, a part needs its third repair, or eight checks or the money limit are used up. | any stage | 3 | only you | What it holds stands still |
+| The program finds nothing to do and nobody was asked: its own error. | any stage | 3 | only you | What it holds stands still |
 | A step has used its rounds or its returns. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |
 | The same failure is still there after several repairs, or comes back again and again. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |
 | Requirements, design and tests cannot all be met. | Build | 3 | AI judges up to your line, you above it | What it holds stands still |
@@ -120,6 +123,7 @@ All use the model `opus`. `*` stands for any name, `**` also for folders. A name
 | red check | Tests | package-lock.json (also in folders), uv.lock (also in folders), docs/sdoc/* | the checks, the build, the tests and the product itself, each in a sandbox of its own | to install packages | 8 hours | 3 |
 | green check | Build | package-lock.json (also in folders), uv.lock (also in folders), docs/sdoc/*, docs/screens/* | the checks, the build, the tests and the product itself, each in a sandbox of its own | to install packages | 8 hours | 3 |
 | focus check | Build | package-lock.json (also in folders), uv.lock (also in folders) | the checks, the build, the tests and the product itself, each in a sandbox of its own | to install packages | 4.5 hours | 3 |
+| package check | Build | package-lock.json (also in folders), uv.lock (also in folders) | the checks, the build, the tests and the product itself, each in a sandbox of its own | to install packages | 8 hours | 3 |
 | verify check | Verify | package-lock.json (also in folders), uv.lock (also in folders), docs/sdoc/*, docs/screens/* | the checks, the build, the tests and the product itself, each in a sandbox of its own | to install packages | 8 hours | 3 |
 | release check | Release | package-lock.json (also in folders), uv.lock (also in folders), docs/sdoc/*, docs/screens/* | the checks, the build, the tests and the product itself, each in a sandbox of its own | to install packages | 8 hours | 3 |
 
@@ -129,7 +133,7 @@ The code shows that a program starts a sandbox or can reach the network, and `fa
 
 ### build.bwrap
 
-In `factory/packs/software/build.py`, for design check, red check, implement, focus check, green check, verify check, release check. The network is off, except in the steps that install packages (design check, red check, implement, focus check, green check, verify check, release check).
+In `factory/packs/software/build.py`, for design check, red check, package check, implement, focus check, green check, verify check, release check. The network is off, except in the steps that install packages (design check, red check, package check, implement, focus check, green check, verify check, release check).
 
 | It sees | What it is | It may |
 |---|---|---|
@@ -161,7 +165,7 @@ Nothing else of this computer is there, also not your home folder.
 
 ## Risk
 
-**Highest level without you: 3 of 4** (costly to undo), by design check, red check, implement, green check, focus check, verify check, release check.
+**Highest level without you: 3 of 4** (costly to undo), by design check, red check, implement, green check, focus check, package check, verify check, release check.
 
 - It reaches the network to install packages.
 - What holds it: The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on.
@@ -170,16 +174,16 @@ Nothing else of this computer is there, also not your home folder.
 |---|---|
 | Uses the web | nobody |
 | Reads the project and uses the web | nobody |
-| Runs code that agents wrote | design check, red check, implement, green check, focus check, verify check, release check |
+| Runs code that agents wrote | design check, red check, implement, green check, focus check, package check, verify check, release check |
 | Runs it with a way out of this computer | nobody |
-| Programs with network | design check, red check, implement, green check, focus check, verify check, release check |
+| Programs with network | design check, red check, implement, green check, focus check, package check, verify check, release check |
 | Spends money besides the AI model | nobody |
 
 Levels, from these facts:
 
-- **4:** It can send files of the project out, run code of agents with a way to the network, or spend money besides its own AI model. 0 of 19 workers.
-- **3:** It reaches the web or another computer. 7 of 19 workers.
-- **2:** It runs code that agents wrote, in a sandbox without network. 0 of 19 workers.
-- **1:** None of this. It can only change its own copy of the project. 12 of 19 workers.
+- **4:** It can send files of the project out, run code of agents with a way to the network, or spend money besides its own AI model. 0 of 20 workers.
+- **3:** It reaches the web or another computer. 8 of 20 workers.
+- **2:** It runs code that agents wrote, in a sandbox without network. 0 of 20 workers.
+- **1:** None of this. It can only change its own copy of the project. 12 of 20 workers.
 
 One number cannot describe a team. It is the level of the most serious single worker, not a measure of how likely harm is, and most workers are lower. So the facts and the level of each worker come first, and the team gets only the highest of them.

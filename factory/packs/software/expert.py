@@ -21,7 +21,7 @@ def check(con, proj, task, out):
     """An answer to a card may name only requirements that exist. The core checks the rest of it."""
     if task["type"] not in pack.EXPERTS["asks"] or not interviews.is_on(con, proj["id"]):
         return []
-    known = {r["id"] for r in (out if task["type"] == "requirements" else pack.newest(con, proj["id"], "requirements")[1] or {}).get("requirements", [])}
+    known = {r["id"] for r in (pack.newest(con, proj["id"], "requirements")[1] or {}).get("requirements", []) + out.get("requirements", [])}   # an author may return only what it changed
     return [f"{x['card']}: `where` names {', '.join(lost)}, which is no requirement" for x in out.get("expert_cards") or [] if (lost := sorted(set(re.findall(r"\bREQ-\d+\b", x["where"])) - known))]
 
 
@@ -45,6 +45,12 @@ def cards_changed(con, proj):
         return f"the project is {proj['status']}: no work follows"
     if not (todo := interviews.rounds_wanted(con, pid)):
         return ""
+    if pack.flow.on(con, pid):   # the author of that stage gets work, beside everything else
+        for w in todo:
+            kind = "requirement" if interviews.step_no(experts.answering_step(pack, w["stage"])) == 0 else "offer"
+            pack.flow.change(con, proj, [], kind, {"error": "cards of an expert are new or withdrawn", "evidence": w["payload"], "rule": "Answer every card in `expert_cards` and change what has to follow from it."})
+            interviews.round_started(con, pid, w["key"], f"work for the author of each {kind}")
+        return "the author gets the cards"
     if pack.baseline.waiting(con, pid):
         return "the project hangs: the cards wait for your answer to that"
     stage = min((experts.answering_step(pack, w["stage"]) for w in todo), key=interviews.step_no)

@@ -178,11 +178,11 @@ class RealTeams(unittest.TestCase):
         (h.path / "goal.md").write_text("# Word counter\n\nA tool that counts words.\n\n## Starting points\n\n- Look at tool A.\n- Who needs this?\n")
         (h.path / "fake" / "claude").write_text(f"""#!/bin/sh
 # factory-fake-claude: the fake of the team that works
-case "$OTEL_RESOURCE_ATTRIBUTES" in *factory.task=search_*|*factory.task=check_sources*|*factory.task=brief*|*factory.task=review_informed*|*factory.task=review_blind*) t=discovery;; *) t=sw;; esac
+case "$OTEL_RESOURCE_ATTRIBUTES" in *factory.task=search_*|*factory.task=check_sources*|*factory.task=brief*|*factory.task=review_informed*|*factory.task=review_blind*) t=discovery;; *) t=parts;; esac
 case "$PWD" in *factory-discovery*) t=discovery;; esac
 exec {ROOT}/tests/fake_claude_$t/claude "$@"
 """)
-        env = dict(FACTORY_TEAM_STATES=json.dumps({"software": str(h.path / "software")}), FACTORY_HOST_DISCOVERY=site(self), FACTORY_QUIET_WAIT_S="0", FAKE_SW="", TMPDIR=str(h.path / "tmp"))
+        env = dict(FACTORY_TEAM_STATES=json.dumps({"software": str(h.path / "software")}), FACTORY_HOST_DISCOVERY=site(self), FACTORY_QUIET_WAIT_S="0", TMPDIR=str(h.path / "tmp"))
         h.run("new", "words", "--goal-file", "goal.md", "--teams", "discovery,software", "--limit", 50, **env)
         h.run("run", "--work", **env)
         q, = h.questions("projects")

@@ -172,8 +172,10 @@ class SameAsCode(unittest.TestCase):
         self.assertEqual(seen, 27)
 
     def test_records_of_the_software_workers(self):
-        out = {"handoff": "x", "hips": [], "all_pass": True, "verdict": "ACCEPT", "findings": [], "upheld": [], "residuals": [], "cards": [{}], "done": True}
+        out = {"handoff": "x", "hips": [], "all_pass": True, "verdict": "ACCEPT", "findings": [], "upheld": [], "residuals": [], "cards": [{}], "done": True, "requirements": []}
         for i, (n, r) in enumerate(self.team["software"]["roles"].items()):
+            if n == "package_check":   # it belongs to a job of flow.py: tests/test_software_flow.py
+                continue
             p = self.project(f"sw-rec-{i}", "0-requirements")
             stage = next((s["id"] for s in self.team["software"]["steps"] if n in s["work"] + s.get("may_add", [])), "lab")
             software.ingest(self.con, p, {"id": 0, "type": n, "stage": stage, "input": "{}"}, None, dict(out))

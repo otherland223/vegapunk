@@ -43,6 +43,8 @@ Solid line: the handover. Dashed line: the ways back. The table links to each st
 | [5 Verify](verify.md) | verifier | a verdict with evidence for each requirement | [`verification.md`](example/tool-shelf/docs/verification.md) |
 | [6 Release](release.md) | release author | user documents; the program adds the archive and the trace | [`README.md`](example/tool-shelf/README.md), [`operations.md`](example/tool-shelf/docs/operations.md) |
 
+The dashed ways back are for projects from before 31 December 2026. Newer ones stay in their stage and [repair the part](repairs.md).
+
 **Want the short tour?** [Follow one requirement](trace.md) from its text to the release, link by link.
 
 ## Before the first stage

@@ -287,6 +287,8 @@ def _reap_one(con, task_id, now):
     new_status = "hold" if orphan or n_inf > 5 else "queued"
     con.execute("UPDATE tasks SET status=?, lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, "
                 "lease_deadline=NULL, infra_retries=? WHERE id=?", (new_status, n_inf, t["id"]))
+    if team_settles(con, None, t, "lost", "its worker died"):
+        new_status = "failed"
     if new_status == "hold":
         why = (f"the commit of run {orphan[0]['id']} reached main but the run was never recorded" if orphan
                else f"reaped {n_inf} times")
@@ -613,7 +615,9 @@ def run_task(con, pack, task):
     run_dir.mkdir(parents=True)
     wt = WT_ROOT / run_id
     WT_ROOT.mkdir(parents=True, exist_ok=True)
-    base = git(repo, "rev-parse", "HEAD").stdout.strip()
+    rules = pack.run_rules(con, proj, task, tt) if hasattr(pack, "run_rules") else None   # a team may give a run its own start, target, locks and result form
+    tt = dict(tt, schema=(rules or {}).get("schema", tt["schema"]), onto=(rules or {}).get("onto"))
+    base = rules["base"] if rules else git(repo, "rev-parse", "HEAD").stdout.strip()
     loaded, disk = code_loaded(), code_sha()   # the run is labelled with the code that runs its gates and checks
     con.execute("INSERT INTO runs(id, task, role, started, branch, est_cost_usd, base_sha, code_sha) VALUES(?,?,?,?,?,?,?,?)",
                 (run_id, task["id"], tt["role"], time.time(), branch, tt.get("est_cost_usd"), base, loaded))
@@ -665,7 +669,7 @@ def run_task(con, pack, task):
         settle_failure(con, task, "policy", reason, run_id, pack)
         con.execute("COMMIT")
         return run_id
-    frozen = frozen_paths(con, proj["id"])
+    frozen = rules["locks"] if rules else frozen_paths(con, proj["id"])
     bad = [f for f in git(repo, "ls-files").stdout.split("\n") if f and protected(f)]
     if bad:
         reason = f"POLICY the project tree holds instruction or config files that runs would load: {bad[:5]}"
@@ -946,7 +950,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
             cleanup_worktree(repo, run_id, branch)
             return run_id
         if not fclass:
-            ok, why, pending = merge(repo, wt, branch, base, run_id, con, expected=files)
+            ok, why, pending = merge(repo, wt, branch, base, run_id, con, expected=files, onto=tt["onto"])
             if not ok:
                 fclass, reason = "check", why
                 con.execute("UPDATE runs SET outcome='failed', failure_class='check', reason=? WHERE id=?", (reason, run_id))
@@ -1045,8 +1049,8 @@ def post_run_checks(repo, wt, base, tt, structured, canary_ok, tools_used, froze
     return problems
 
 
-def merge(repo, wt, branch, base, run_id, con=None, expected=None):
-    """Commit the worktree, record the pending commit, then fast-forward main.
+def merge(repo, wt, branch, base, run_id, con=None, expected=None, onto=None):
+    """Commit the worktree, record the pending commit, then fast-forward main, or the reference `onto` of a team that takes work over later.
     The commit must change exactly the recorded files. Returns (ok, reason, commit).
     @relation(SF-CORE-006, scope=function)
     """
@@ -1067,6 +1071,9 @@ def merge(repo, wt, branch, base, run_id, con=None, expected=None):
         diff = sorted(f for f in git(repo, "diff", "--name-only", base, pending).stdout.split("\n") if f)
         if diff != sorted(expected):
             return False, f"commit changes {diff[:5]}, the run recorded {sorted(expected)[:5]}", None
+    if onto:
+        moved = git(repo, "update-ref", onto, pending, base, check=False).returncode == 0
+        return (True, None, pending) if moved else (False, f"{onto} moved during the run", None)
     if git(repo, "rev-parse", "HEAD").stdout.strip() != base:
         return False, "main moved during the run: merge was not fast-forward", None
     if git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() == "HEAD":
@@ -1080,6 +1087,8 @@ def merge(repo, wt, branch, base, run_id, con=None, expected=None):
 
 def settle_failure(con, task, fclass, reason, run_id=None, pack=None):
     pid = task["project"]
+    if team_settles(con, pack, task, fclass, reason):
+        return
     if fclass == "infra":
         n = (task["infra_retries"] if "infra_retries" in task.keys() and task["infra_retries"] else 0) + 1
         con.execute("UPDATE tasks SET infra_retries=? WHERE id=?", (n, task["id"]))
@@ -1108,6 +1117,17 @@ def settle_failure(con, task, fclass, reason, run_id=None, pack=None):
             from . import meta
             meta.trigger(con, "task_hold", pid, task["stage"], run_id, task=task["id"], failure_class=fclass)
     db.event(con, f"task_{status}", pid, task=task["id"], reason=reason)
+
+
+def team_settles(con, pack, task, fclass, reason):
+    """A team may say itself what a failed run means (hook on_failure). Then the task has failed for good. `fclass` "lost": its worker died."""
+    pack = pack_for(con.execute("SELECT * FROM projects WHERE id=?", (task["project"],)).fetchone(), pack)
+    if not hasattr(pack, "on_failure") or not pack.on_failure(con, task, fclass, reason or ""):
+        return False
+    con.execute("UPDATE tasks SET status='failed', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, lease_token=NULL, "
+                "lease_deadline=NULL, note=? WHERE id=?", ((reason or "")[:300], task["id"]))
+    db.event(con, "task_failed", task["project"], task=task["id"], reason=reason)
+    return True
 
 
 def tick(con, pack):

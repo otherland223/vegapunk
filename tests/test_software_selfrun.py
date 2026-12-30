@@ -214,7 +214,7 @@ def add(a, b):
         con, _ = build_ledger()
         con.execute("UPDATE projects SET repo=?", (str(self.wt),))
         proj = con.execute("SELECT * FROM projects").fetchone()
-        task = lambda t: {"id": 1, "type": t, "stage": "3-build"}
+        task = lambda t: {"id": 1, "type": t, "stage": "3-build", "input": "{}"}
         self.assertIsNone(pack.agent_mcp(con, proj, task("implement"), self.run_dir, self.wt))   # nothing frozen yet
         pack.freeze(con, proj, ["factory-build.json"], "manifest", None)
         got = pack.agent_mcp(con, proj, task("implement"), self.run_dir, self.wt)

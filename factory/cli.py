@@ -92,6 +92,7 @@ def _main(argv=None):
     a = sub.add_parser("handover", help="hand the result of a finished job to another team: a locked package becomes the charter of a new lab"); a.add_argument("study"); a.add_argument("--to", required=True)
     a.add_argument("--limit", type=float, required=True, help="a money limit in USD for the new lab"); a.add_argument("--note", default="", help="your own words for the next team")
     a.add_argument("--lab", default="", help="the name of the new lab"); a.add_argument("--json", action="store_true")
+    a = sub.add_parser("switch", help="software: a project in Requirements works with repairs beside the step from now on"); a.add_argument("project"); a.add_argument("--writer", required=True)
     a = sub.add_parser("amend"); a.add_argument("project"); a.add_argument("--text", required=True); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory amend")
     a = sub.add_parser("overrule"); a.add_argument("record", type=int); a.add_argument("choice"); a.add_argument("--writer", required=True); a.add_argument("--source", default="factory overrule"); a.add_argument("--note", default="")
     a = sub.add_parser("hip-policy"); a.add_argument("project"); a.add_argument("--judge-level", type=int, required=True); a.add_argument("--writer", required=True); a.add_argument("--reason", required=True)
@@ -118,7 +119,7 @@ def _main(argv=None):
     a = sub.add_parser("doc-url", help="add a document URL for a lab (the owner, or relayed on the owner's word; https)"); a.add_argument("lab"); a.add_argument("url"); a.add_argument("--licence", required=True, help="the licence or terms as you saw them"); a.add_argument("--note", default="")
     a.add_argument("--writer", default=""); a.add_argument("--source", default="", help="where the owner asked for it; needed when it is relayed")
     a = sub.add_parser("trace"); a.add_argument("project")
-    a = sub.add_parser("status"); a.add_argument("id", nargs="?", help="factory-project: only this project")
+    a = sub.add_parser("status"); a.add_argument("id", nargs="?", help="only this project")
     a = sub.add_parser("new", help="factory-project: a project with one or more teams, in this order"); a.add_argument("id"); a.add_argument("--goal-file", required=True); a.add_argument("--teams", required=True, help="comma-separated, for example discovery,software")
     a.add_argument("--limit", type=float, required=True, help="a money limit in USD for all teams together"); a.add_argument("--title", default=""); a.add_argument("--writer", default="")
     a.add_argument("--auto-work", action="store_true", help="the timer may start the paid work of this project. Without it you are told, and you start it")
@@ -250,7 +251,7 @@ def _main(argv=None):
 
 # Actions counted in the digest with their channel: owner actions when the writer is an owner writer, operator
 # actions otherwise. `pilot` is counted in its branch, `decide` and `enqueue` are records, not actions.
-COUNTED = {"answer", "amend", "overrule", "sign", "budget", "resolve", "stop", "resume", "task", "project", "remark", "freeze", "spawn", "adopt", "start-design", "interview"}
+COUNTED = {"answer", "amend", "switch", "overrule", "sign", "budget", "resolve", "stop", "resume", "task", "project", "remark", "freeze", "spawn", "adopt", "start-design", "interview"}
 
 
 def count_owner_action(con, args):
@@ -519,6 +520,10 @@ def dispatch(con, args):
         return cmd_interview(con, args)
     if args.cmd in ("adopt", "env", "reproduce") and not hasattr(PACK, "ANALYSIS_LOCK"):
         raise SystemExit(f"`factory {args.cmd}` is a research-pack command (FACTORY_PACK={PACK.NAME})")
+    if args.cmd == "switch":
+        if not hasattr(PACK, "switch"):
+            raise SystemExit(f"`factory switch` is not offered by the {PACK.NAME} pack")
+        out(args, PACK.switch(con, args.project, args.writer))
     if args.cmd == "amend":
         if not hasattr(PACK, "amend"):
             raise SystemExit(f"`factory amend` is not offered by the {PACK.NAME} pack")
@@ -699,9 +704,12 @@ def dispatch(con, args):
         from .core import trace
         print(trace.text(con, args.project))
     elif args.cmd == "status":
-        for p in con.execute("SELECT * FROM projects"):
+        from .core import views
+        for p in con.execute("SELECT * FROM projects WHERE ? IS NULL OR id=?", (args.id, args.id)):
             print(dict(p))
-        for t in con.execute("SELECT id, project, type, stage, status, check_retries, budget_retries, note FROM tasks ORDER BY id"):
+            if seen := views.progress(con, runner.pack_for(p, PACK), p):
+                print(" ", seen["line"])
+        for t in con.execute("SELECT id, project, type, stage, status, check_retries, budget_retries, note FROM tasks WHERE ? IS NULL OR project=? ORDER BY id", (args.id, args.id)):
             print(" ", dict(t))
     elif args.cmd == "gate":
         print(json.dumps(gates.gate_status(con, PACK, args.project), indent=2))

@@ -10,6 +10,7 @@ from factory.core import db, runner  # noqa: E402
 from factory.packs.software import pack  # noqa: E402
 from factory import cli  # noqa: E402
 
+pack.flow.NEW = False   # the way before: a project goes from stage to stage
 
 def drive(con, limit=120):
     for _ in range(limit):

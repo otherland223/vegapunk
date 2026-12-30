@@ -9,6 +9,7 @@ from factory.core import db, gates, hips, interviews, owner_actions, runner  # n
 from factory.packs.software import expert, pack  # noqa: E402
 from factory import cli  # noqa: E402
 
+pack.flow.NEW = False   # the way before: a project goes from stage to stage
 PID, seen = "labI-s01", {}
 stage = lambda: (con.execute("SELECT stage FROM projects WHERE id=?", (PID,)).fetchone() or [None])[0]
 
