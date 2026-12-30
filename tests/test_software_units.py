@@ -317,7 +317,7 @@ def ledger():
 
 class HipLedger(unittest.TestCase):
     def test_overrule(self):
-        """@relation(SF-HIP-003, scope=function)"""
+        """@relation(SF-HIP-005, scope=function)"""
         con = ledger()
         body = {"type": "decision", "action": "hip", "short": "port", "question": "which port", "options": ["7690", "8080"],
                 "assumed": "7690", "status": "applied", "answer": "7690", "answered_by": hips.JUDGE_WRITER, "decision": 1}
