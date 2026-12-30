@@ -56,7 +56,7 @@ export function named(p: Project, text: string): string {
 // ---------- where it stands: the lab of the present team, and the stages of this team ----------
 export const TEAMS: Record<string, Kind> = { discovery: "d", research: "r", software: "s", experiment: "e", experiments: "e" };
 export type Place = { m: Model | null; job: Proj | null; kind: Kind; team: string; lab: string; name: string; stages: Stage[]; keys: string[]; at: number; first: number };   // at: its place in stages. first: how many of the stages in front are none of the team, because the job does not exist yet
-// @relation(SF-PRJ-010, scope=function)
+// @relation(SF-PRJ-010, scope=range_start)
 export function placeOf(p: Project, projects: Proj[]): Place {   // projects: all jobs that this page knows
   const t = present(p), team = t?.team || p.teams[0] || "", m = t ? homeOf(p, t) : null, kind = TEAMS[team] || "r", ref = t?.jobs[t.jobs.length - 1], job = projects.find((x) => x.id === ref?.id) || null, known = !!m || Object.hasOwn(TEAMS, team);
   const g = m ? stagesOf(m, kind, job?.mode || Object.keys(m.views.overview?.stages || {})[0] || "") : { stages: known ? [...STAGES[kind].map((s): Stage => ({ name: s.name, sign: s.sign as Stage["sign"] })), { name: DONE[kind], sign: "rest" } as Stage] : [{ name: teamWord(team), sign: "" } as Stage, { name: "Finished", sign: "rest" } as Stage], keys: [] as string[] };
@@ -66,6 +66,7 @@ export function placeOf(p: Project, projects: Proj[]): Place {   // projects: al
   if (!ref) return { ...out, stages: put(0, t && t.state !== "missing" ? "Reads the goal" : "Not started yet"), at: 0, first: 1 };
   const i = g.keys.length ? g.keys.indexOf(ref.stage) : job ? job.at : Number.parseInt(ref.stage); return { ...out, stages: g.stages, at: Math.max(0, Math.min(end, i || 0)), first: 0 };
 }
+// @relation(SF-PRJ-010, scope=range_end)
 // "Tests, stage 3 of 6", or the words of a place that is no stage of the team
 export const stageSay = (q: Place) => { const n = q.stages.length - 1 - q.first, own = q.at >= q.first && q.at < q.stages.length - 1 && q.stages[q.at].name !== "You decide"; return own ? `${q.stages[q.at].name}, stage ${q.at - q.first + 1} of ${n}` : q.stages[q.at].name; };
 

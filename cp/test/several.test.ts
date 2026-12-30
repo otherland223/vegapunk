@@ -50,7 +50,7 @@ test("in the list a project stands once, in place of its jobs, with its teams as
     assert.match(text(list), /NOTES Lab notebook search 2 teams/); }
 });
 // The error of 2026-12-30: a project with one team stood in an area of its own with "Software" as its only stage, so nobody could see that it was at Requirements.
-// @relation(SF-PRJ-010, scope=function)
+// @relation(SF-PRJ-010, scope=range_start)
 test("the stage of a project with one team can be read on the overview in every drawing, in the list and on its page, and its cost is one sum", async () => {
   const TITLE = "Sort the seeds of a small garden by season", at1 = async (job: boolean) => { const pages = await site(), row = pages.models.find((x) => S.isSeveral(x))!.views.overview!.projects.find((p: any) => p.id === "notes")!; row.title = TITLE; row.plan.teams = ["software"];
     row.plan.steps = [{ ...row.plan.steps[row.plan.steps.length - 1], step: 1, ...(job ? {} : { jobs: [], state: "working" }) }]; row.plan.packages = [];
@@ -67,6 +67,7 @@ test("the stage of a project with one team can be read on the overview in every 
     const side = text(pages.side("notes")!), page = pages.project("notes")!; for (const [where, t] of [["side", side], ["page", text(part(page, "costs"))]]) { assert.ok(t.includes(`${sum} of $150`), `${where}: ${t}`); } assert.match(side, /Tests, stage 3 of 6/); assert.match(text(page), /Stage 3 of 6/);
     assert.ok(page.includes('href="/project/notess2-s01"') && pages.project("notess2-s01")!.includes('href="/project/notes"'), "both pages lead to each other"); assert.equal(pages.side("notess2-s01"), pages.side("notes"), "a job opens its project"); }
 });
+// @relation(SF-PRJ-010, scope=range_end)
 // The fixed cases of cp/views/cases.ts are less full than the demo, and there the tiles of two teams once ran out of their boxes
 test("with all labs of the demo every drawing holds the interface, also when the tiles of the teams do not fit", () => {
   const s = all.state(), seen = new Set<string>(); assert.ok(s.labs.length >= 8);

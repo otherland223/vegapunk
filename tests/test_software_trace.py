@@ -24,6 +24,9 @@ def relations(*folders):
 class SystemTrace(unittest.TestCase):
     def test_every_requirement_is_traced(self):
         """@relation(SF-TRC-004, scope=function)"""
+        wrong = [f"{f.relative_to(ROOT)}: {m.group(0)}" for f in (ROOT / "cp").rglob("*.ts") if "node_modules" not in f.parts
+                 for m in REL.finditer(f.read_text(errors="replace")) if "scope=function" in m.group(0)]
+        self.assertEqual(wrong, [], "StrictDoc knows functions only in Python: use scope=file, or range_start and range_end")
         text = DOC.read_text()
         uids = re.findall(r"^UID: (SF-[A-Z]+-\d{3})$", text, re.M)
         by_test = set(re.findall(r"^UID: (SF-[A-Z]+-\d{3})\n(?:(?!\[REQUIREMENT\]).)*?^VERIFICATION: TEST$", text, re.M | re.S))
