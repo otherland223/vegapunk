@@ -19,7 +19,7 @@ Write `brief.md` for two readers: the owner, who decides after it whether to bui
 - **The problem**: what it is and who has it. Say how sure this is.
 - **What exists**: the closest tools, each compared honestly with the idea, with what they do better.
 - **The gap**: what none of them does, or that there is no gap. If you say that nothing like this exists, write "we did not find it", what was searched, and what comes closest.
-- **Smallest useful version**: a few numbered requirements (`R1`, `R2`, ...), each one sentence that can be tested and each with its source: a source id or a starting point (`P1`). Leave out what is only nice to have. If you do not recommend to build, write what to do instead.
+- **Smallest useful version**: a few numbered requirements (`R1`, `R2`, ...), each one sentence that can be tested and each with its source: a source id or a starting point (`P1`), or several with a comma between them (`P1, T2`). Leave out what is only nice to have. If you do not recommend to build, write what to do instead.
 - **What would prove it useful**: an observation that could also turn out badly, with a number or a clear yes or no.
 - **Risks and cost**: a rough cost of building and running it, marked as an estimate, with what it rests on.
 - **Starting points**: each `P` with its answer.
@@ -27,7 +27,7 @@ Write `brief.md` for two readers: the owner, who decides after it whether to bui
 
 Rules that the program checks:
 - Every source you name exists. A source whose `check` is `wrong` or `not found` is not named in the brief.
-- `main_sources` holds only sources with `usable_as_proof: true`. Without one, only `not clear` is possible. This is an honest result.
+- `main_sources` holds only sources with `usable_as_proof: true`, and each of them is named under Recommendation. Without one, only `not clear` is possible. This is an honest result.
 - `build` needs `gap` = `yes`, one to ten requirements, and at least one compared tool when the search found any.
 - `use an existing tool` needs `tool` and `tool_source`, a source with `usable_as_proof: true`. Otherwise both are empty.
 - The structured output says the same as the file.

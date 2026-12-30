@@ -210,6 +210,12 @@ def gate_checks(con, project, stage):
 
 # ---- what an agent gets -------------------------------------------------------------------------------------------------
 
+def refused_tries(con, task):
+    """Every reason, the newest last: an author who hears only the newest one repeats the mistake before it."""
+    return list(dict.fromkeys(r for r, in con.execute(
+        "SELECT reason FROM runs WHERE task=? AND outcome='failed' AND failure_class='check' ORDER BY started", (task,))))
+
+
 def build_prompt(con, proj, task, inp):
     """The prompt, and the ids of the records it rests on. Facts from the web stand in the context as JSON, after the rules that call them data.
     @relation(SF-DIS-006, SF-DIS-007, scope=function)"""
@@ -248,9 +254,8 @@ def build_prompt(con, proj, task, inp):
         now = reviews(con, pid)
         ctx["reviews"] = {n: {k: b[k] for k in ("verdict", "findings", "not_checked")} for n, b in now.items()}
         used += [brief[0], *(b["record"] for b in now.values())]
-    last = con.execute("SELECT reason FROM runs WHERE task=? AND outcome='failed' AND failure_class='check' ORDER BY started DESC LIMIT 1", (task["id"],)).fetchone()
-    if last:
-        ctx["last_try_failed"] = last["reason"]
+    if reasons := refused_tries(con, task["id"]):
+        ctx["last_try_failed"] = reasons
     return "\n".join([(PROMPTS / "common.md").read_text(), (PROMPTS / f"{tt}.md").read_text(), "## Context (data)\n", "```json", json.dumps(ctx, indent=1), "```"]), used
 
 
@@ -367,7 +372,8 @@ def brief_problems(out, text, known, starting):
     if choice not in says:
         bad.append(f"brief.md does not say '{choice}' under Recommendation")
     named = set(re.findall(r"\b[TLU][1-9]\d{0,2}\b", " ".join(re.findall(r"\[([^\]]*)\]", text)))) | {i for p in out["points"] for i in p["sources"]}
-    named |= {c["source"] for c in out["compared"]} | {r["source"] for r in out["requirements"]} - {p["id"] for p in starting}
+    given = lambda items: {i.strip() for x in items for i in x["source"].split(",")}   # one field may name several: "L9, T1"
+    named |= given(out["compared"]) | given(out["requirements"]) - {p["id"] for p in starting}
     bad += [f"the source {i or '(empty)'} is not known" for i in sorted(named) if i not in known]
     bad += [f"source {i} was checked again and is {known[i]['check']}: it cannot be named in the brief" for i in sorted(named & set(known)) if known[i]["check"] in ("wrong", "not found")]
     bad += [f"the main claim rests on {i}, which no second agent has confirmed (opened: {known.get(i, {}).get('opened', 'not known')}, check: "

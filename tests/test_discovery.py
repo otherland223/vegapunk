@@ -224,6 +224,13 @@ class Rules(unittest.TestCase):
         with mock.patch.object(pack, "unchecked", lambda *a: []):
             self.assertEqual(pack.stage_plan_for(None, "p", "1-check", "exploratory"), ["list_sources"])
 
+    def test_a_new_try_hears_every_reason(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE runs(task, outcome, failure_class, reason, started)")
+        con.executemany("INSERT INTO runs VALUES(?,?,?,?,?)", [(1, "failed", "check", "a", 1), (1, "failed", "check", "b", 2), (1, "failed", "check", "a", 3),
+                                                               (1, "failed", "infra", "c", 4), (2, "failed", "check", "d", 5)])
+        self.assertEqual((pack.refused_tries(con, 1), pack.refused_tries(con, 3)), (["a", "b"], []))
+
     def brief(self, text=None, known=None, **change):
         src = {"opened": True, "check": "confirmed", "address": "answers", "usable_as_proof": True}
         known = {"T1": src, "T2": dict(src, opened=False, check="not checked again", usable_as_proof=False), "U1": dict(src, check="wrong", usable_as_proof=False), **(known or {})}
@@ -245,6 +252,10 @@ class Rules(unittest.TestCase):
         self.says("needs a main source that was confirmed", self.brief(main_sources=[]))
         self.says("source U1 was checked again and is wrong", self.brief({"The gap": "None [U1]."}))
         self.says("the source T9 is not known", self.brief({"The gap": "None [T1, T9]."}))
+        several = lambda s: self.brief(requirements=[{"id": "R1", "text": "x", "source": s}])
+        self.assertEqual(several("P1, T1"), [])
+        self.says("the source T9 is not known", several("T1, T9"))
+        self.says("the source (empty) is not known", several("T1,"))
         self.says("needs the tool and a confirmed source", self.brief(recommendation="use an existing tool", tool="B", tool_source="T2"))
         self.says("must be empty with 'build'", self.brief(tool="A"))
         self.says("needs a gap", self.brief(gap="no"))
