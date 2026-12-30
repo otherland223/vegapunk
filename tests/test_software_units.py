@@ -1,5 +1,5 @@
 """Software pack: unit checks for the fixes of the first review (no claude, no network)."""
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest, unittest.mock
 from pathlib import Path
 
 BASE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "factory-test-tmp"
@@ -317,7 +317,7 @@ def ledger():
 
 class HipLedger(unittest.TestCase):
     def test_overrule(self):
-        """@relation(SF-HIP-005, scope=function)"""
+        """@relation(SF-HIP-003, scope=function)"""
         con = ledger()
         body = {"type": "decision", "action": "hip", "short": "port", "question": "which port", "options": ["7690", "8080"],
                 "assumed": "7690", "status": "applied", "answer": "7690", "answered_by": hips.JUDGE_WRITER, "decision": 1}
@@ -553,6 +553,30 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(sorted(build.stray_changes(d, ["package-lock.json"])), ["a.txt", "c.txt"])
         self.assertEqual((d / "a.txt").read_text(), "a\n")
         self.assertFalse((d / "c.txt").exists())
+
+
+class JudgeReads(unittest.TestCase):
+    def test_a_file_with_an_id_behind_it_is_readable(self):
+        """In the first projects a judge could not open 53 of 362 places, because an id or a line stood behind a space.
+        @relation(SF-HIP-003, scope=function)"""
+        b = {"evidence": [{"locator": x} for x in ("docs/a.sdoc REQ-057", "docs/a.sdoc:12-14", "cards/S01.md constraints", "README.md", "charter owner requirement 15",
+                                                   "decisions: record 5", "/etc/passwd x", "../x.md y", "docs/../../x.md", ".git/config", "", " ")]}
+        self.assertEqual(hips.evidence_paths(b), ["docs/a.sdoc", "cards/S01.md", "README.md"])
+
+
+class UvFromHome(unittest.TestCase):
+    @unittest.skipIf(NO_OVERLAY or not shutil.which("uv"), NO_OVERLAY or "no uv")
+    def test_a_step_finds_uv_outside_of_usr(self):
+        """The installer of uv puts it into ~/.local/bin, and a step sees only /usr.
+        @relation(SF-BLD-001, scope=function)"""
+        d = Path(tempfile.mkdtemp(dir=BASE))
+        self.addCleanup(shutil.rmtree, d)
+        (d / "bin").mkdir()
+        shutil.copy(os.path.realpath(shutil.which("uv")), d / "bin" / "uv")
+        with unittest.mock.patch.dict(os.environ, PATH=f"{d}/bin:{os.environ['PATH']}"):
+            self.assertEqual(build.own_uv(), str(d / "bin" / "uv"))
+            r = build.bwrap(["python3", "-c", "import shutil,subprocess; print(shutil.which('uv'), flush=True); subprocess.run(['uv', '--version'], check=True)"], repo({"a": ""}), ".", d / "out")
+        self.assertEqual((r["rc"], r["stdout"].splitlines()[0]), (0, "/opt/tools/uv"), r["stderr"])
 
 
 class RequirementsForm(unittest.TestCase):

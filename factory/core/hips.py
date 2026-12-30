@@ -19,6 +19,7 @@ Safeguards:
 - The policy cannot be set from inside an agent run.
 """
 import json
+import re
 import time
 from pathlib import Path
 
@@ -226,8 +227,8 @@ def evidence_paths(b):
     out = []
     for e in b.get("evidence") or []:
         loc = (e.get("locator") if isinstance(e, dict) else str(e)) or ""
-        path = loc.split(":", 1)[0].strip()
-        if path and not path.startswith(("/", "..")) and " " not in path:
+        path = (re.split(r"[:\s]", loc.strip(), maxsplit=1) or [""])[0]   # "docs/a.sdoc:12" and "docs/a.sdoc REQ-007" name the file docs/a.sdoc
+        if re.search(r"[./]", path) and not path.startswith(("/", ".")) and ".." not in path.split("/") and path not in out:
             out.append(path)
     return out
 

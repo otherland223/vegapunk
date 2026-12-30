@@ -633,6 +633,12 @@ def after_write(wt, before):
         raise BuildError(f"a step with the worktree writable left a git repository, or a link under docs/ (removed): {bad[:5]}")
 
 
+def own_uv():
+    """uv outside /usr, for example in ~/.local/bin, where its installer puts it. A step sees only /usr, so this one file is added."""
+    uv = os.path.realpath(shutil.which("uv") or "/usr/bin/uv")
+    return "" if uv.startswith("/usr/") or not os.path.isfile(uv) else uv
+
+
 def bwrap(argv, wt, rel_dir, out_dir, network=False, env=None, timeout=900, mem_mb=8192, overlay=False, browser_dir=None, keep=None, job=None):
     """overlay=True: the step sees the worktree through a throw-away overlay (checks, tests, smoke): its writes vanish,
     except, with `keep` (a folder), the report-like files the step wrote, which are copied there (see harvest).
@@ -663,6 +669,8 @@ def bwrap(argv, wt, rel_dir, out_dir, network=False, env=None, timeout=900, mem_
            *(["--ro-bind", str(Path(wt).resolve() / ".git"), "/work/.git"] if (Path(wt) / ".git").exists() else []),
            "--bind" if network else "--ro-bind", str(CACHE.resolve()), "/cache",
            "--bind", str(out_dir.resolve()), "/out", *(["--ro-bind", str(Path(job).resolve()), "/job"] if job else []), "--chdir", str(Path("/work") / rel_dir)]
+    if uv := own_uv():
+        cmd += ["--ro-bind", uv, "/opt/tools/uv"]
     if browser_dir:   # read-only browser and fonts, a shared-memory tmpfs: Chromium needs both
         cmd += ["--ro-bind", str(browser_dir), "/opt/browser", "--tmpfs", "/dev/shm"]
         if Path("/etc/fonts").exists():
@@ -672,7 +680,7 @@ def bwrap(argv, wt, rel_dir, out_dir, network=False, env=None, timeout=900, mem_
         for f in ("/etc/resolv.conf", "/etc/hosts", "/etc/ssl", "/etc/ca-certificates", "/etc/nsswitch.conf"):
             if Path(f).exists():
                 cmd += ["--ro-bind", str(Path(f).resolve()), f]
-    base_env = {"HOME": "/tmp/home", "PATH": "/usr/bin", "LANG": "C.UTF-8", "TMPDIR": "/tmp", "CI": "1",
+    base_env = {"HOME": "/tmp/home", "PATH": "/opt/tools:/usr/bin" if uv else "/usr/bin", "LANG": "C.UTF-8", "TMPDIR": "/tmp", "CI": "1",
                 "npm_config_cache": "/cache/npm", "npm_config_update_notifier": "false", "npm_config_fund": "false",
                 "npm_config_audit": "false", "npm_config_allow_git": "none", "npm_config_allow_file": "none", "npm_config_allow_directory": "none", "npm_config_allow_remote": "none", "UV_CACHE_DIR": "/cache/uv", "UV_PYTHON": "/usr/bin/python3",
                 "UV_PYTHON_DOWNLOADS": "never", "UV_LINK_MODE": "copy", "NODE_ENV": "test", "NO_COLOR": "1",
