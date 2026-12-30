@@ -1,12 +1,12 @@
 /* cabinets and desk */
-.cb-case { fill: var(--s-r); stroke: var(--ink); stroke-width: 2.2 }
-.cb-foot { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.4 }
-.cb-front { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
+.cb-case { fill: var(--s-r); stroke: var(--wall); stroke-width: 2.2 }
+.cb-foot { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.4 }
+.cb-front { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
 .cb-front.cb-out { stroke-width: 1.8 }
 .cb-front.cb-dim { fill: var(--s-l) }
 .cb-front.cb-asks { fill: color-mix(in srgb, var(--need) 14%, var(--s-t)) }
 .cb-front.cb-works { fill: color-mix(in srgb, var(--run) 16%, var(--s-t)) }
-.cb-inside { fill: var(--s-l); stroke: var(--ink); stroke-width: 1.1 }
+.cb-inside { fill: var(--s-l); stroke: var(--wall); stroke-width: 1.1 }
 .cb-inside.cb-asks { fill: color-mix(in srgb, var(--need) 7%, var(--s-l)) }
 .cb-inside.cb-works { fill: color-mix(in srgb, var(--run) 8%, var(--s-l)) }
 .cb-leaf { fill: none; stroke: var(--grey); stroke-width: 1.1 }
@@ -14,23 +14,23 @@
 .cb-leaf.run { stroke: var(--run) }
 .cb-depth { fill: var(--s-t); stroke: var(--g-r); stroke-width: .8 }
 .cb-depth.cb-dim { fill: var(--s-l) }
-.cb-board { fill: none; stroke: var(--ink); stroke-width: 2 }
-.cb-volume { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
-.cb-handle { fill: var(--s-t); stroke: var(--ink); stroke-width: .9 }
+.cb-board { fill: none; stroke: var(--wall); stroke-width: 2 }
+.cb-volume { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
+.cb-handle { fill: var(--s-t); stroke: var(--wall); stroke-width: .9 }
 .cb-lock { fill: none; stroke: var(--g-r); stroke-width: .9 }
-.cb-jamb { fill: var(--s-l); stroke: var(--ink); stroke-width: 1 }
-.cb-deskTop { fill: var(--s-t); stroke: var(--ink); stroke-width: 2 }
-.cb-pad { fill: var(--s-l); stroke: var(--ink); stroke-width: 1.1 }
+.cb-jamb { fill: var(--s-l); stroke: var(--wall); stroke-width: 1 }
+.cb-deskTop { fill: var(--s-t); stroke: var(--wall); stroke-width: 2 }
+.cb-pad { fill: var(--s-l); stroke: var(--wall); stroke-width: 1.1 }
 .cb-glass { fill: var(--s-l); stroke: var(--g-r); stroke-width: .8 }
-.cb-graph { fill: none; stroke: var(--ink); stroke-width: 1.5 }
+.cb-graph { fill: none; stroke: var(--wall); stroke-width: 1.5 }
 .cb-clear { fill: var(--paper) }
-.cb-chair .cb-arm { fill: none; stroke: var(--ink); stroke-width: 2.4 }
+.cb-chair .cb-arm { fill: none; stroke: var(--wall); stroke-width: 2.4 }
 .cb-chair.cb-hot .cb-arm { stroke: var(--need) }
 .cb-edge { fill: none; stroke: var(--g-r); stroke-width: .7 }
-.cb-soil { fill: none; stroke: var(--ink); stroke-width: 1.8 }
+.cb-soil { fill: none; stroke: var(--wall); stroke-width: 1.8 }
 .cb-hatch { fill: none; stroke: var(--g-r); stroke-width: .8 }
-.cb-thin { fill: none; stroke: var(--ink); stroke-width: 1.2 }
-.cb-thing { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
+.cb-thin { fill: none; stroke: var(--wall); stroke-width: 1.2 }
+.cb-thing { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
 .cb-plot { fill: none; stroke: var(--g-r); stroke-width: 1; stroke-dasharray: 5 4 }
 .cb-plan { fill: none; stroke: var(--g-r); stroke-width: .8; stroke-dasharray: 3 4 }
 .cb-kit > * { fill: var(--s-t); stroke: color-mix(in srgb, var(--grey) 78%, var(--s-t)); stroke-width: 1 }
@@ -40,7 +40,7 @@ text.cb-blue { fill: var(--run) }
 text.cb-red { fill: var(--need) }
 text.cb-inv, text.cb-on { fill: var(--on) }
 /* studies */
-.cb-tag { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
+.cb-tag { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
 .cb-rest .cb-tag { fill: color-mix(in srgb, var(--grey) 38%, var(--s-t)) }
 .cb-ended .cb-tag { stroke: var(--grey); stroke-dasharray: 3 2.4 }
 .cb-ended text { fill: var(--grey) }
@@ -49,28 +49,28 @@ text.cb-inv, text.cb-on { fill: var(--on) }
 .cb-who { fill: var(--run) }
 .cb-ring { fill: none; stroke: var(--g-r); stroke-width: .95 }
 .need .cb-ring, .run .cb-ring { stroke: var(--c) }
-.sel .cb-tag { stroke: var(--ink); stroke-width: 2.4 }
+.sel .cb-tag { stroke: var(--wall); stroke-width: 2.4 }
 .sel .cb-ring { stroke-width: 1.6 }
 /* the way from a study to your desk */
 .cb-under { fill: none; stroke: var(--s-t) }
 .cb-way { fill: none; stroke: var(--c) }
-.sel .cb-under { stroke: var(--ink) }
-.cb-sheet { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.1 }
+.sel .cb-under { stroke: var(--wall) }
+.cb-sheet { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
 .cb-strip { fill: var(--need) }
 .sel .cb-sheet { stroke-width: 2.6 }
 /* you */
 .cb-block { fill: var(--ink) }
-.cb-leg { fill: none; stroke: var(--ink); stroke-width: 2 }
-.cb-seat { fill: none; stroke: var(--ink); stroke-width: 3.6 }
+.cb-leg { fill: none; stroke: var(--wall); stroke-width: 2 }
+.cb-seat { fill: none; stroke: var(--wall); stroke-width: 3.6 }
 .cb-chair.cb-hot > * { stroke: var(--need) }
 /* what all labs share */
 .cb-core { fill: color-mix(in srgb, var(--ink) 84%, var(--paper)) }
-.cb-core.cb-halted { fill: var(--s-l); stroke: var(--ink) }
+.cb-core.cb-halted { fill: var(--s-l); stroke: var(--wall) }
 .cb-wheel :is(circle, path) { fill: none; stroke: var(--on); stroke-width: 1.2 }
 .cb-wheel.cb-off :is(circle, path) { stroke: var(--grey) }
-.cb-wheel.cb-off .cb-bolt { stroke: var(--ink); stroke-width: 3 }
+.cb-wheel.cb-off .cb-bolt { stroke: var(--wall); stroke-width: 3 }
 .cb-task { fill: none; stroke: var(--on); stroke-width: .8 }
 .cb-task.cb-go { fill: var(--on) }
 .cb-coin { fill: none; stroke: var(--on); stroke-width: .9 }
-.cb-halted ~ .cb-task, .cb-halted ~ .cb-coin { stroke: var(--ink) }
+.cb-halted ~ .cb-task, .cb-halted ~ .cb-coin { stroke: var(--wall) }
 .cb-halted ~ .cb-task.cb-go { fill: var(--ink) }
