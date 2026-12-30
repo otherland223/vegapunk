@@ -1,6 +1,6 @@
 // Airport, seen from above. Every lab is a pier, every stage a gate, every study a plane, and you sit in the tower. See README.md in this folder.
-import { back, esc, headline, longest, n, plural, studies, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study } from "../kit.ts";
-import { age, bend, clamp, counts, kind, line, live, paper, path, person, poly, range, rect, ring, say, sheet, sheetFits, sum, tag, tagW, thick, tight, urgent, type Sheet, type Word } from "./base.ts";
+import { codeText, back, headline, longest, n, plural, resting, studies, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study } from "../kit.ts";
+import { age, bend, clamp, counts, kind, line, live, paper, path, person, poly, range, rect, ring, say, sheet, sheetFits, sum, tagW, thick, tight, urgent, type Sheet, type Word } from "./base.ts";
 import { drawn, more, waitMore, whole } from "./fold.ts";
 
 const LH = 14, LANE = 3.6, BRIDGE = 7;
@@ -10,7 +10,7 @@ const long = (s: Study) => tagW(s) + 30;   // length of a plane
 function plane(s: Study, x: number, y: number, dir: number, wing: number, phone: boolean, marks: Mark[]): string {
   const L = long(s), P = (u: number, v: number) => `${n(x + dir * u)} ${n(y + v)}`, a = 15 + (L - 55) * 0.4, e = 8 + wing, sw = 6 + wing * 0.62, h = phone ? 13 : 9; marks.push({ id: s.id, what: "study", x: dir > 0 ? x : x - L, y: y - h, w: L, h: h * 2 });
   const half = (q: number) => path("wing", `M${P(a, 7 * q)}L${P(a + sw, e * q)}H${n(x + dir * (a + sw + 4.5))}L${P(a + 17, 7 * q)}Z`) + path("wing", `M${P(L - 11, 3 * q)}L${P(L - 3.5, Math.min(11, e) * q)}H${n(x + dir * L)}L${P(L - 3, 2 * q)}Z`) + (wing > 8 ? path("jet", `M${P(a + sw * 0.42 - 3.5, (7.6 + wing * 0.42) * q)}h${dir * 6}`) : "");
-  return `<g data-for="${s.id}" class="${kind(s)}">${bare(s) ? `<title>${esc(s.short.slice(1))}</title>` : ""}${half(-1)}${half(1)}${path("hull", `M${P(9, -7.5)}Q${P(1, -6.5)} ${P(0, 0)}Q${P(1, 6.5)} ${P(9, 7.5)}H${n(x + dir * (L - 19))}Q${P(L - 8, 6)} ${P(L, 1)}V${n(y - 1)}Q${P(L - 8, -6)} ${P(L - 19, -7.5)}Z`)}${text(x + dir * (8 + (L - 27) / 2), y + 4.3, tag(s), { size: 12, weight: s.state === "ended" ? 500 : 700, anchor: "middle" })}</g>`;
+  return `<g data-for="${s.id}" class="${kind(s)}">${half(-1)}${half(1)}${path("hull", `M${P(9, -7.5)}Q${P(1, -6.5)} ${P(0, 0)}Q${P(1, 6.5)} ${P(9, 7.5)}H${n(x + dir * (L - 19))}Q${P(L - 8, 6)} ${P(L, 1)}V${n(y - 1)}Q${P(L - 8, -6)} ${P(L - 19, -7.5)}Z`)}${codeText(x + dir * (8 + (L - 27) / 2), y + 4.3, s, { size: 12, weight: s.state === "ended" ? 500 : 700, anchor: "middle" })}</g>`;
 }
 function up(s: Study, x: number, y: number, k: number): string {   // a plane on the runway, its nose up. y is the nose, k its size: 1 is 30 high
   const P = (u: number, v: number) => `${n(x + u * k)} ${n(y + v * k)}`;
@@ -24,21 +24,18 @@ type Row = { l: Study | null; r: Study | null };
 type Gate = { i: number; rows: Row[]; high: number[]; h: number };
 type Mode = { level: number; lines: number; one: boolean; base: number };   // lines: for the name of a stage under its plane and for a topic; one: planes on one side only
 type Plan = { mode: Mode; lab: Lab; w: number; pw: number; named: boolean; level: number; gates: Gate[]; need: number; at: number; far: [number, number]; name: string[]; note: string; head: number };   // at: left wall of the pier; far: where the lanes start on each side
-// A project of several teams has no code: its plane carries the first letters of its name, and the name stands under it
-const coded = (s: State): State => ({ ...s, labs: s.labs.map((l) => ({ ...l, studies: l.studies.map((v) => (v.code ? v : { ...v, code: (v.short || v.title).split(/\s+/).filter(Boolean).slice(0, 3).map((w) => w[0].toUpperCase()).join(""), short: `\u200b${v.short || v.title}` })) })) });
-const bare = (s: Study | null) => !!s && s.short.startsWith("\u200b");
 function label(s: Study, { level, lines }: Mode): Label | null {   // 3: all topics, 2: topics of what waits or works, 1: only how often it came back, 0: nothing
-  const hot = live(s); if (!level || (level < 3 && !hot && !back(s))) return null; const top = (level > 2 || (level > 1 && hot)) && s.short && !bare(s) ? tight(s.short, lines, hot ? 13 : 12, hot ? 700 : 500) : [], words = [...top.map((t) => ({ t, b: true })), ...(back(s) ? [{ t: `${back(s)}× back`, b: false }] : [])];
+  const hot = live(s); if (!level || (level < 3 && !hot && !back(s))) return null; const top = (level > 2 || (level > 1 && hot)) && s.short ? tight(s.short, lines, hot ? 13 : 12, hot ? 700 : 500) : [], words = [...top.map((t) => ({ t, b: true })), ...(back(s) ? [{ t: `${back(s)}× back`, b: false }] : [])];
   return words.length ? { words, r: loops(back(s)) } : null;
 }
 const labelW = (s: Study, v: Label | null) => (v ? 7 + (v.r ? v.r * 2 + 4 : 0) + Math.max(...v.words.map((q) => wide(q.t, q.b && live(s) ? 13 : 12, q.b && live(s) ? 700 : 500))) : 0);
-const under = (lab: Lab, g: Row, named: boolean, m: Mode): string[] => (bare(g.r || g.l) ? tight((g.r || g.l)!.short.slice(1), 2) : []).concat(named || !(g.l && live(g.l)) && !(g.r && live(g.r)) ? [] : tight(lab.stages[(g.r || g.l)!.stage].name, Math.min(2, m.lines)));
+const under = (lab: Lab, g: Row, named: boolean, m: Mode): string[] => (named || ![g.l, g.r].some((q) => q && (live(q) || resting(lab.studies).includes(q))) ? [] : tight(lab.stages[(g.r || g.l)!.stage].name, Math.min(2, m.lines)));
 function plan(lab: Lab, w: number, room: number, named: boolean, phone: boolean): Plan | null {   // the richest one that fits
   for (const level of [3, 2, 1, 0]) for (const base of phone ? [30] : level ? [27] : [27, 22]) for (const lines of [1, 2]) for (const one of [false, true]) { const p = attempt(lab, w, room, { level, lines, one, base }, named, phone); if (p) return p; } return null;
 }
 function attempt(lab: Lab, w: number, room: number, mode: Mode, named: boolean, phone: boolean): Plan | null {
   const N = Math.max(1, lab.stages.length - 1), pw = named ? longest(lab.stages.slice(0, N).map((g) => g.name), 12, 600) + 14 : 21, { base } = mode, gates: Gate[] = [], body = [0, 0], tail = [0, 0], calls = [0, 0]; if (pw > w - 60) return null;
-  for (const i of range(N)) { const xs = lab.studies.filter((s) => s.stage === i).sort(urgent), rows: Row[] = [], alone = mode.one || xs.some(bare); for (let j = 0; j < xs.length; j += alone ? 1 : 2) { const [a, b] = [xs[j], (!alone && xs[j + 1]) || null]; rows.push(b || mode.one || live(a) ? { r: a, l: b } : { l: a, r: null }); }
+  for (const i of range(N)) { const xs = lab.studies.filter((s) => s.stage === i).sort(urgent), rows: Row[] = [], alone = mode.one; for (let j = 0; j < xs.length; j += alone ? 1 : 2) { const [a, b] = [xs[j], (!alone && xs[j + 1]) || null]; rows.push(b || mode.one || live(a) ? { r: a, l: b } : { l: a, r: null }); }
     const high = rows.map((q) => { const v = [q.l, q.r].map((s) => (s ? label(s, mode) : null)), u = under(lab, q, named, mode); [q.l, q.r].forEach((s, k) => { if (!s) return; body[k] = Math.max(body[k], long(s), longest(u, 12)); tail[k] = Math.max(tail[k], labelW(s, v[k])); if (s.state === "wait") calls[k]++; }); return Math.max(base + u.length * 13 + (u.length ? 2 : 0), ...v.map((t) => (t ? Math.max(t.words.length * LH, t.r * 2) + 3 : 0))); });
     gates.push({ i, rows, high, h: rows.length ? sum(high) : named ? 15 : 9 }); }
   const side = [0, 1].map((k) => (body[k] ? BRIDGE + body[k] + (calls[k] ? 6 + (calls[k] - 1) * LANE : 0) + tail[k] : 5)), slack = w - pw - side[0] - side[1]; if (slack < (mode.level ? 7 : 1)) return null;
@@ -79,7 +76,7 @@ function runway(s: State, x: number, W: number, y0: number, y1: number, strip: n
   const top = y0 + 8 + rest.length * 12, pitch = Math.min(phone ? 40 : 92, (foot - 6 - top) / Math.max(1, done.length)), two = pitch < 24, step = two ? (foot - 6 - top) / Math.ceil(done.length / 2) : pitch, k = clamp((step - 4) / 30, 0.72, Math.min(1.35, (strip - 13) / 30)), used = step * (two ? Math.ceil(done.length / 2) : done.length), off = foot - 4 - used; if (two && step < 23) throw new Error("no room on this runway");
   done.forEach((v, i) => { const col = two ? i % 2 : 0, q = two ? Math.floor(i / 2) : i, y = off + (Math.ceil(done.length / (two ? 2 : 1)) - 1 - q) * step + (step - 30 * k) / 2, m = y + 15 * k, px = two ? x + strip * (col ? 0.72 : 0.28) : cx, tx = x + strip + 12, room = W - tx, c = tagW(v);
     marks.push({ id: v.id, what: "study", x: two ? tx - 4 + col * 46 : cx - 15 * k, y: m - Math.max(phone ? 12 : 9, Math.min(15 * k, step / 2 - 1)), w: two ? 44 : W - cx + 15 * k - 1, h: 2 * Math.max(phone ? 12 : 9, Math.min(15 * k, step / 2 - 1)) });
-    let words = text(two ? tx + col * 46 : tx, m + 4.3, tag(v), { size: 12, weight: 700 }); if (!two) { const said = [v.answer, out.has(v.id) ? "(outside of the labs)" : ""].filter(Boolean), one = said.join(" "); if (one && c + 6 + wide(one, 12) <= room) words = text(tx, m + 4.3, tag(v), { size: 12, weight: 700 }) + text(tx + c + 6, m + 4.3, one, { size: 12 }); else if (one) for (const w of [said, [v.answer]]) { const ls = w.filter(Boolean).flatMap((t) => wrap(t, room, 12)); if ((ls.length + 1) * 13 <= step - 2 && longest(ls, 12) <= room) { const a = m + 4.3 - ls.length * 6.5; words = text(tx, a, tag(v), { size: 12, weight: 700 }) + ls.map((t, j) => text(tx, a + 13 * (j + 1), t, { size: 12 })).join(""); break; } const ln = wrap(v.answer, room - c - 6, 12); if (ln.length * 12.5 <= step - 1 && longest(ln, 12) <= room - c - 6) { words = text(tx, m + 4.3, tag(v), { size: 12, weight: 700 }) + ln.map((t, j) => text(tx + c + 6, m + 4.3 + (j - (ln.length - 1) / 2) * 12.5, t, { size: 12 })).join(""); break; } } }
+    let words = codeText(two ? tx + col * 46 : tx, m + 4.3, v, { size: 12, weight: 700 }); if (!two) { const said = [v.answer, out.has(v.id) ? "(outside of the labs)" : ""].filter(Boolean), one = said.join(" "); if (one && c + 6 + wide(one, 12) <= room) words = codeText(tx, m + 4.3, v, { size: 12, weight: 700 }) + text(tx + c + 6, m + 4.3, one, { size: 12 }); else if (one) for (const w of [said, [v.answer]]) { const ls = w.filter(Boolean).flatMap((t) => wrap(t, room, 12)); if ((ls.length + 1) * 13 <= step - 2 && longest(ls, 12) <= room) { const a = m + 4.3 - ls.length * 6.5; words = codeText(tx, a, v, { size: 12, weight: 700 }) + ls.map((t, j) => text(tx, a + 13 * (j + 1), t, { size: 12 })).join(""); break; } const ln = wrap(v.answer, room - c - 6, 12); if (ln.length * 12.5 <= step - 1 && longest(ln, 12) <= room - c - 6) { words = codeText(tx, m + 4.3, v, { size: 12, weight: 700 }) + ln.map((t, j) => text(tx + c + 6, m + 4.3 + (j - (ln.length - 1) / 2) * 12.5, t, { size: 12 })).join(""); break; } } }
     g += `<g data-for="${v.id}" class="done">${up(v, px, y, k)}${words}</g>`; });
   // the dashes in the middle, where no plane stands
   for (let y = off - (s.stopped ? 70 : 14); y > y0 + 4; y -= 26) g += line("dash", cx, y, cx, y - 13); if (s.stopped) { const m = done.length && off - y0 < 60 ? foot + 17 : Math.max(y0 + 34, off - 34), r = m > foot ? 15 : Math.min(24, strip / 2 - 6); g += path("shut", `M${n(cx - r)} ${n(m - r)}L${n(cx + r)} ${n(m + r)}M${n(cx + r)} ${n(m - r)}L${n(cx - r)} ${n(m + r)}`); }
@@ -129,7 +126,7 @@ function phone(s: State, W: number): { h: number; svg: string; marks: Mark[] } {
 }
 const draw: Draw = (s0: State, z: Size) => {
   const h = headline(s0), label = `An airport from above. ${h.waits}. ${h.runs}. ${plural(s0.labs.length, "lab")}, ${plural(studies(s0).length, "study", "studies")}.`, k = z.name === "large" ? 1.25 : 1;
-  return drawn(coded(s0), z, (s) => { if (z.phone) return { ...phone(s, z.w), label }; const d = field(s, z.w / k, z.h / k); if (k === 1) return { ...d, label };
+  return drawn(s0, z, (s) => { if (z.phone) return { ...phone(s, z.w), label }; const d = field(s, z.w / k, z.h / k); if (k === 1) return { ...d, label };
     return { h: d.h * k, label, svg: `<g transform="scale(${k})">${d.svg}</g>`, marks: d.marks.map((m) => ({ ...m, x: m.x * k, y: m.y * k, w: m.w * k, h: m.h * k })) }; }, true);
 };
 export default draw;

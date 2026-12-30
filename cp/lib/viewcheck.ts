@@ -86,17 +86,17 @@ export function painter(css: string): (own: Set<string>, over: Set<string>[], ta
   return (own, over, tag, from) => { const out = { ...from }; for (const r of rules) if (fits(r.sel[r.sel.length - 1] || "-", own, tag) && r.sel.slice(0, -1).every((q) => over.some((c) => fits(q, c, "g")))) Object.assign(out, r.v); return { fill: solve(out.fill), stroke: solve(out.stroke) }; };
 }
 const STRONG = /^var\(--(ink|grey|need|run|c|edge)\)$|^black$/;   // without a line only a strong fill has an edge that a reader sees; a tint clears the ground for the words
-type Frame = Box & { seen: boolean; solid: boolean };   // seen: its edge can be seen; solid: it hides what was drawn before it
+type Frame = Box & { seen: boolean; solid: boolean; tile: string };   // tile: the project whose teams it shows (teams.ts), "" for others. seen: its edge can be seen; solid: it hides what was drawn before it
 export function boxes(svg: string, css: string): Frame[] {   // the upright boxes in the order in which they are drawn
-  const out: Frame[] = [], paint = painter(css), stack: { x: number; y: number; k: number; c: Set<string>; p: Paint; off: boolean }[] = [{ x: 0, y: 0, k: 1, c: new Set(), p: { fill: "black", stroke: "none" }, off: false }];
+  const out: Frame[] = [], paint = painter(css), stack: { x: number; y: number; k: number; c: Set<string>; p: Paint; off: boolean; of: string }[] = [{ of: "", x: 0, y: 0, k: 1, c: new Set(), p: { fill: "black", stroke: "none" }, off: false }];
   for (const m of svg.matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>/g)) {
     const [, close, tag, a, self] = m; if (close) { stack.pop(); continue; }
     const top = stack[stack.length - 1], c = new Set((attr(a, "class") || "").split(/\s+/).filter(Boolean)), tr = attr(a, "transform") || "", mv = tr.match(/translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?/), k = Number(tr.match(/scale\(\s*(-?[\d.]+)\s*\)/)?.[1] || 1);
-    const p = paint(c, stack.map((q) => q.c), tag, { fill: attr(a, "fill") || top.p.fill, stroke: attr(a, "stroke") || top.p.stroke }), at = { x: top.x + Number(mv?.[1] || 0) * top.k, y: top.y + Number(mv?.[2] || 0) * top.k, k: top.k * k, c, p, off: top.off || /^(defs|clipPath|pattern)$/.test(tag) || /rotate|skew|matrix/.test(tr) };
+    const p = paint(c, stack.map((q) => q.c), tag, { fill: attr(a, "fill") || top.p.fill, stroke: attr(a, "stroke") || top.p.stroke }), at = { x: top.x + Number(mv?.[1] || 0) * top.k, y: top.y + Number(mv?.[2] || 0) * top.k, k: top.k * k, c, p, of: attr(a, "data-for") ?? top.of, off: top.off || /^(defs|clipPath|pattern)$/.test(tag) || /rotate|skew|matrix/.test(tr) };
     if (!at.off) {
       const g = (q: string) => Number(attr(a, q) || 0), d = tag === "path" ? attr(a, "d")?.match(/^M\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*H\s*(-?[\d.]+)\s*V\s*(-?[\d.]+)\s*H\s*(-?[\d.]+)\s*[zZ]$/)?.slice(1).map(Number) : null;
       const r = tag === "rect" ? [g("x"), g("y"), g("x") + g("width"), g("y") + g("height")] : d && d[4] === d[0] ? [Math.min(d[0], d[2]), Math.min(d[1], d[3]), Math.max(d[0], d[2]), Math.max(d[1], d[3])] : null;
-      if (r) out.push({ x: at.x + r[0] * at.k, y: at.y + r[1] * at.k, X: at.x + r[2] * at.k, Y: at.y + r[3] * at.k, seen: p.stroke !== "none" || STRONG.test(p.fill), solid: !/^(none|transparent)$/.test(p.fill) });
+      if (r) out.push({ x: at.x + r[0] * at.k, y: at.y + r[1] * at.k, X: at.x + r[2] * at.k, Y: at.y + r[3] * at.k, seen: p.stroke !== "none" || STRONG.test(p.fill), solid: !/^(none|transparent)$/.test(p.fill), tile: ["teampast", "teamnow", "teamlater"].some((q) => top.c.has(q)) ? at.of : "" });
     }
     if (!self) stack.push(at);
   }
@@ -114,6 +114,8 @@ export function air(words: Word[], bs: Frame[]): string[] {
     if (min < need - 0.2) bad.push(min < 0 ? `air: the ${side} edge of a box runs through "${w.s}"` : `air: "${w.s}" is ${px(min)} from the ${side} edge of its box, it needs ${need.toFixed(1)}`); }
   return bad;
 }
+// the tiles of a project do not run over the edge of the thing that carries its code
+export const spill = (bs: Frame[], ms: { id: string; x: number; y: number; X: number; Y: number }[]) => bs.filter((b) => { const on = ms.filter((m) => m.id === b.tile && meet(b, m)); return on.length && !on.some((m) => b.x > m.x - 1 && b.X < m.X + 1 && b.y > m.y - 1 && b.Y < m.Y + 1); }).map((b) => b.tile);
 const meet = (a: Box, b: Box, by = 1) => a.x < b.X - by && b.x < a.X - by && a.y < b.Y - by && b.y < a.Y - by;
 const freeze = (o: any): any => { if (o && typeof o === "object" && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
 const tokens = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -137,11 +139,13 @@ export function checkDrawing(draw: Draw, state: State, size: Size, css = ""): { 
   for (const m of d.marks) { const b = { x: m.x, y: m.y, X: m.x + m.w, Y: m.y + m.h }, x = m.what === "lab" ? s.labs.map((l) => ({ id: `lab:${l.key}`, code: l.name })).find((q) => q.id === m.id) : all.find((q) => q.id === m.id); if (!x) { bad.push(`marks: "${m.id}" is no study`); continue; } if (b.x < -0.5 || b.y < -0.5 || b.X > page.X + 0.5 || b.Y > page.Y + 0.5) bad.push(`marks: ${x.code} is outside of the drawing`); if (m.w < 22 || m.h < 16 || (size.phone && m.h < 24)) bad.push(`marks: ${x.code} is too small to hit`); box.set(m.id, [...(box.get(m.id) || []), b]); }
   const flat = [...box].flatMap(([id, bs]) => bs.map((b) => ({ id, b }))), code = new Map(all.map((x) => [x.id, x.code]));
   flat.forEach((a, i) => flat.slice(i + 1).forEach((b) => { if (a.id !== b.id && meet(a.b, b.b, 2)) bad.push(`marks: ${code.get(a.id)} and ${code.get(b.id)} lie on each other`); }));
+  for (const id of new Set(spill(boxes(d.svg, css), flat.map((f) => ({ id: f.id, ...f.b }))))) bad.push(`teams: the tiles of ${code.get(id)} run out of its box`);
   for (const w of words) for (const m of flat) if (w.of !== m.id && code.has(m.id) && meet(w, m.b, 2)) bad.push(`text: "${w.s}" runs into ${code.get(m.id)}`);
   const said = new Set(words.flatMap((w) => w.s.split(/[\s,.:()]+/)));
   for (const x of all) {
     if (x.state === "ended" && !d.marks.some((m) => m.id === x.id)) { if (!/\d+ ended early/.test(words.map((w) => w.s).join(" "))) bad.push(`text: ${x.code} ended early, but nothing says so`); continue; }   // what ended may be folded to its number
-    if (!d.marks.some((m) => m.id === x.id && m.what === "study")) bad.push(`marks: the study ${x.code} is not there`); else if (x.code ? !said.has(x.code) : !d.svg.includes(`>${esc(x.short || x.title)}<`)) bad.push(`text: the code ${x.code} cannot be read`);
+    if (x.teams && !["now", "past", "later"].some((k) => classes.get(x.id)?.has(`team${k}`))) bad.push(`teams: ${x.code} does not show that more than one team works on it, codeText() and codeWide() do`);
+    if (!d.marks.some((m) => m.id === x.id && m.what === "study")) bad.push(`marks: the study ${x.code} is not there`); else if (!said.has(x.code)) bad.push(`text: the code ${x.code} cannot be read`);
     if (x.state === "wait" && !d.marks.some((m) => m.id === x.id && m.what === "question")) bad.push(`marks: the question of ${x.code} is not there`);
     const c = classes.get(x.id); if (!c) bad.push(`parts: nothing in the drawing has data-for of ${x.code}, so the frame cannot show that it is chosen`);
     else { if ((x.state === "wait") !== c.has("need")) bad.push(`state: ${x.code} ${x.state === "wait" ? "waits, but has no part with the class need" : "does not wait, but has the class need"}`); if ((x.state === "run") !== c.has("run")) bad.push(`state: ${x.code} ${x.state === "run" ? "runs, but has no part with the class run" : "does not run, but has the class run"}`); }
@@ -154,11 +158,19 @@ export function checkDrawing(draw: Draw, state: State, size: Size, css = ""): { 
 }
 
 // ---------- all of it ----------
+// A crowded drawing may have no room for the tiles of a project with more than one team. Then it is drawn again: with one tile that holds the
+// number of teams, and as the last step with the code alone. The display area always says which teams they are.
+export function fitting(draw: Draw, s: State, size: Size, css: string): Drawing {
+  const first = draw(s, size), all = studies(s); if (!all.some((x) => x.teams)) return first;
+  const fits = (d: Drawing) => { const { words } = read(d.svg), bs = boxes(d.svg, css), ms = d.marks.filter((m) => m.what !== "lab").map((m) => ({ id: m.id, x: m.x, y: m.y, X: m.x + m.w, Y: m.y + m.h }));
+    return d.h > 0 && all.every((x) => x.state === "ended" || ms.some((m) => m.id === x.id)) && !ms.some((a, i) => a.x < -0.5 || a.X > size.w + 0.5 || ms.slice(i + 1).some((b) => a.id !== b.id && meet(a, b, 2))) && !words.some((a, i) => words.slice(i + 1).some((b) => meet(a, b)) || ms.some((m) => a.of !== m.id && meet(a, m, 2))) && !air(words, bs).length && !spill(bs, ms).length; };
+  if (fits(first)) return first; for (const how of [{ tight: true }, { teams: undefined }]) { const d = draw({ ...s, labs: s.labs.map((l) => ({ ...l, studies: l.studies.map((x) => (x.teams ? { ...x, ...how } : x)) })) }, size); if (fits(d)) return d; } return first;
+}
 export async function check(dir: string, cases: Record<string, State>): Promise<string[]> {
   const bad = checkCode(dir); if (!existsSync(join(dir, "draw.ts"))) return bad;
   let draw: Draw; try { draw = (await import(join(dir, "draw.ts"))).default; } catch (e) { return [...bad, `code: draw.ts cannot be loaded: ${(e as Error).message}`]; }
   if (typeof draw !== "function") return [...bad, "code: draw.ts has no default function"];
-  const css = existsSync(join(dir, "style.css")) ? readFileSync(join(dir, "style.css"), "utf8") : "";
+  const css = existsSync(join(dir, "style.css")) ? readFileSync(join(dir, "style.css"), "utf8") : "", raw = draw; draw = (s, z) => fitting(raw, s, z, css);   // as the page draws it
   for (const z of SIZES) { const size: Size = { ...z, id: `t-${z.name}-` }, out: Record<string, string> = {};
     for (const [name, s] of Object.entries(cases)) { const { bad: b, d } = checkDrawing(draw, s, size, css); bad.push(...b.map((x) => `${name}, ${z.name}: ${x}`)); if (d) out[name] = d.svg;
       if (d) { const { bad: q, d: off } = checkDrawing(draw, { ...s, stopped: true }, size, css); bad.push(...q.map((x) => `${name} stopped, ${z.name}: ${x}`)); if (off?.svg === d.svg) bad.push(`${name}, ${z.name}: state: nobody can see that the factory is stopped`); } }

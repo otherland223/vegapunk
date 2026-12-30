@@ -1,5 +1,5 @@
 // The small parts of the drawing: studies, sheets with questions, how much room a stage needs, and furniture seen from the front.
-import { longest, n, plural, span, text, wide, wrap, type Lab, type Mark, type Sign, type State, type Study, type Weight } from "../kit.ts";
+import { codeText, codeWide, longest, n, plural, span, text, wide, wrap, type Lab, type Mark, type Sign, type State, type Study, type Weight } from "../kit.ts";
 
 export const rect = (c: string, x: number, y: number, w: number, h: number, more = "") => `<rect class="${c}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${more}/>`;
 export const line = (c: string, ...p: number[]) => `<path class="${c}" d="M${p.map(n).join(" ")}"/>`;
@@ -8,12 +8,12 @@ export const oval = (c: string, x: number, y: number, a: number, b = a) => `<ell
 export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0), range = (k: number) => Array.from({ length: Math.max(0, Math.floor(k)) }, (_, i) => i), clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 export const live = (x: Study) => x.state === "wait" || x.state === "run", rounds = (s: Study) => (s.state === "done" || s.state === "ended" ? 0 : s.rounds[s.stage] || 0);
 export const thick = (s: State, x: Study) => { const h = (s.now - (x.since || s.now)) / 3600; return h < 24 ? 2 : h < 24 * 14 ? 3 : 4.6; };
-export const said = (s: Study) => (s.state === "done" ? s.answer : live(s) || s.state === "rest" ? s.short : ""), tagW = (s: Study) => Math.max(27, wide(s.code, 12, 700) + 7);
+export const said = (s: Study) => (s.state === "done" ? s.answer : live(s) || s.state === "rest" ? s.short : ""), tagW = (s: Study) => Math.max(27, codeWide(s, 12) + 7);
 const KIND = { decision: "Decision", fault: "Fault", signature: "Signature", start: "Start" };
 export const ask = (x: Study) => x.question?.text || (x.question ? KIND[x.question.kind] : ""), age = (s: State, x: Study) => (x.since ? span(s.now - x.since) : "");
 export const cls = (s: Study) => (s.state === "wait" ? "need" : s.state === "run" ? "run" : s.state);
 // The page has classes of its own with short names. So each class that is only for the paint of this view gets a prefix
-const COMMON = new Set(["need", "run", "sel", "turns", "beats"]);
+const COMMON = new Set(["laba", "labb", "labc", "labd", "teampast", "teamnow", "teamlater", "teamsign", "need", "run", "sel", "turns", "beats"]);
 export const own = (svg: string, prefix: string) => svg.replace(/ class="([^"]*)"/g, (_, v: string) => (v.trim() ? ` class="${v.trim().split(/\s+/).map((c) => (COMMON.has(c) ? c : prefix + c)).join(" ")}"` : ""));
 
 // ---------- studies ----------
@@ -21,7 +21,7 @@ export type Form = { tag: number; gap: number; bend: number; low?: boolean };   
 export type Tag = { s: Study; x: number; y: number; w: number; h: number; label: string; lx: number };
 export function tagged(t: Tag, marks: Mark[], extra = ""): string {
   const { s } = t; marks.push({ id: s.id, what: "study", x: t.x, y: t.y, w: t.w, h: t.h });
-  return `<g data-for="${s.id}" class="${cls(s)}">${extra}${rect("tag", t.x, t.y, t.w, t.h)}${text(t.x + t.w / 2, t.y + t.h / 2 + 4.3, s.code, { size: 12, weight: s.state === "ended" ? 500 : 700, anchor: "middle" })}${t.label ? text(t.lx, t.y + t.h / 2 + 4.3, t.label, { size: 12, weight: 600 }) : ""}</g>`;
+  return `<g data-for="${s.id}" class="${cls(s)}">${extra}${rect("tag", t.x, t.y, t.w, t.h)}${codeText(t.x + t.w / 2, t.y + t.h / 2 + 4.3, s, { size: 12, weight: s.state === "ended" ? 500 : 700, anchor: "middle" })}${t.label ? text(t.lx, t.y + t.h / 2 + 4.3, t.label, { size: 12, weight: 600 }) : ""}</g>`;
 }
 export const order = (xs: Study[]) => [...xs].sort((a, b) => Number(b.state === "wait") - Number(a.state === "wait") || Number(live(b)) - Number(live(a)));
 export function hold(xs: Study[], h: number, f: Form, words: boolean): { w: number; list: boolean; cols: number } | null {   // tags in columns, or a list with words beside the tags
@@ -85,14 +85,14 @@ export function lanes(a: number[], b: number[]): { lane: number[]; most: number 
 // ---------- sheets with questions ----------
 export const HEAD = 19;
 export type Sheet = { s: Study; x: number; y: number; w: number; h: number; lines: string[]; fs: number; low: boolean };   // low: the time stands under the code
-const narrow = (s: State, x: Study, w: number) => wide(x.code, 13, 700) + wide(age(s, x), 12, 600) + 19 > w;
+const narrow = (s: State, x: Study, w: number) => codeWide(x, 13) + wide(age(s, x), 12, 600) + 19 > w;
 export function sheet(s: State, x: Study, w: number, fs: number, full: boolean, under = false): Sheet | null {
   const when = age(s, x), low = !!when && (under || narrow(s, x, w)), lines = full ? wrap(ask(x), w - 14, fs, 600) : []; if (longest(lines, fs, 600) > w - 13) return null;
   return { s: x, x: 0, y: 0, w, h: HEAD + (low ? 18 : 0) + (lines.length ? lines.length * fs * 1.21 + 8 : 0), lines, fs, low };
 }
 export function paper(q: Sheet, s: State, marks: Mark[]): string {
   marks.push({ id: q.s.id, what: "question", x: q.x, y: q.y, w: q.w, h: q.h }); const when = age(s, q.s), y = q.y + HEAD + (q.low ? 18 : 0), fits = wide(when, 12, 600) < q.w - 3;
-  return `<g data-for="${q.s.id}" class="need">${rect("sheet", q.x, q.y, q.w, q.h)}${rect("strip", q.x, q.y, q.w, HEAD)}${text(q.low ? q.x + q.w / 2 : q.x + 7, q.y + 14, q.s.code, { size: 13, weight: 700, cls: "on", anchor: q.low ? "middle" : "start" })}${when && fits ? (q.low ? text(q.x + q.w / 2, q.y + HEAD + 13.5, when, { size: 12, weight: 600, anchor: "middle" }) : text(q.x + q.w - 7, q.y + 14, when, { size: 12, weight: 600, anchor: "end", cls: "on" })) : ""}${q.lines.map((t, i) => text(q.x + 7, y + 3 + q.fs + i * q.fs * 1.21, t, { size: q.fs, weight: 600 })).join("")}</g>`;
+  return `<g data-for="${q.s.id}" class="need">${rect("sheet", q.x, q.y, q.w, q.h)}${rect("strip", q.x, q.y, q.w, HEAD)}${codeText(q.low ? q.x + q.w / 2 : q.x + 7, q.y + 14, q.s, { size: 13, weight: 700, cls: "on", anchor: q.low ? "middle" : "start" })}${when && fits ? (q.low ? text(q.x + q.w / 2, q.y + HEAD + 13.5, when, { size: 12, weight: 600, anchor: "middle" }) : text(q.x + q.w - 7, q.y + 14, when, { size: 12, weight: 600, anchor: "end", cls: "on" })) : ""}${q.lines.map((t, i) => text(q.x + 7, y + 3 + q.fs + i * q.fs * 1.21, t, { size: q.fs, weight: 600 })).join("")}</g>`;
 }
 // Sheets in a row, in the order in which their lines come, each as near to its line as it can be. Too many for one row stand in two or more
 export function sheetRow(s: State, xs: { s: Study; x: number }[], areas: [number, number][], most: number): { sheets: Sheet[]; to: number[]; h: number } {

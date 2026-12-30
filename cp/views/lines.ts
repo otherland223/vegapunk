@@ -1,25 +1,24 @@
 // What the two start views share (tracks and stages): how a project is named, its ring, its small plate, the name plate of a lab, the
 // legend. They measure in units: a pen multiplies all by u, so a drawing with few projects gets larger without another plan.
-import { back, esc, n, text, wide, type Lab, type State, type Study, type Weight } from "./kit.ts";
+import { back, codeText, codeWide, esc, n, text, wide, type Lab, type State, type Study, type Weight } from "./kit.ts";
 import { costWord, kind, off, open, path, ranked, rect, stateWord, teams, type Team } from "./forms.ts";
 
-export type Crew = Team & { key: string; shared: boolean; open: Study[]; rest: Study[] };   // open: not finished and not ended, the most urgent first
+export type Crew = Team & { key: string; open: Study[]; rest: Study[] };   // open: not finished and not ended, the most urgent first
 export function crews(s: State): Crew[] {   // the labs with something that waits stand first, else in their order. Last what was made outside
-  const all = teams(s).map((t, i): Crew => { const l: Lab = s.labs[i], xs = [...t.studies].sort(ranked(s)); return { ...t, key: l.key, shared: !!l.shared, open: xs.filter((x) => x.state !== "done" && x.state !== "ended"), rest: xs.filter((x) => x.state === "done" || x.state === "ended") }; });
-  const waits = (c: Crew) => c.open.some((x) => x.state === "wait"), out: Crew = { key: "", shared: false, name: "Made outside", note: "", tone: "", own: false, busy: false, stages: [], studies: s.outside, open: [], rest: s.outside };
+  const all = teams(s).map((t, i): Crew => { const l: Lab = s.labs[i], xs = [...t.studies].sort(ranked(s)); return { ...t, key: l.key, open: xs.filter((x) => x.state !== "done" && x.state !== "ended"), rest: xs.filter((x) => x.state === "done" || x.state === "ended") }; });
+  const waits = (c: Crew) => c.open.some((x) => x.state === "wait"), out: Crew = { key: "", name: "Made outside", note: "", tone: "", own: false, busy: false, stages: [], studies: s.outside, open: [], rest: s.outside };
   return [...all.filter(waits), ...all.filter((c) => !waits(c)), ...(s.outside.length ? [out] : [])];
 }
 export type Pen = ReturnType<typeof pen>;
 export const pen = (u: number, dx = 0) => ({ u,
   t: (x: number, y: number, s: string, size = 13, weight: Weight = 500, cls = "", anchor: "start" | "middle" | "end" = "start") => text(dx + x * u, y * u, s, { size: size * u, weight, cls, anchor }),
   r: (x: number, y: number, w: number, h: number, c: string, more = "") => rect(dx + x * u, y * u, w * u, h * u, c, more),
+  code: (x: number, y: number, s: Study, size: number, cls = "code") => codeText(dx + x * u, y * u, s, { size: size * u, weight: 700, cls }),
   h: (x: number, X: number, y: number, c: string) => path(`M${n(dx + x * u)} ${n(y * u)}H${n(dx + X * u)}`, c),
   v: (x: number, y: number, Y: number, c: string) => path(`M${n(dx + x * u)} ${n(y * u)}V${n(Y * u)}`, c),
   ring: (x: number, y: number, k: number, cls = "") => [6.3, 2.8].map((r) => `<circle cx="${n(dx + (x + 6.8) * u)}" cy="${n((y - 4.4) * u)}" r="${n(r * u)}" class="ring"/>`).join("") + text(dx + (x + 16) * u, y * u, String(k), { size: 13 * u, weight: 700, cls }),
   box: (x: number, y: number, w: number, h: number) => ({ x: dx + x * u, y: y * u, w: w * u, h: h * u }) });
 export const ringWide = (x: Study) => (back(x) ? 16 + wide(String(back(x)), 13, 700) : 0);
-// two overlapping rings: more than one team
-export const sign = (x: number, y: number, u: number) => [4.5, 10.5].map((q) => `<circle cx="${n(x + q * u)}" cy="${n(y + 7 * u)}" r="${n(4.2 * u)}" class="sign"/>`).join("");
 // "1 waiting, 2 working", the longest version first
 export function counts(c: Crew): string[] {
   const k = (s: Study["state"]) => c.studies.filter((x) => x.state === s).length, w = k("wait"), r = k("run"), e = k("ended"), main = [w ? `${w} waiting` : "", r ? `${r} working` : ""].filter(Boolean).join(", ") || (c.busy ? "looks for new questions" : c.open.length || c.rest.length ? "idle" : "no project yet"), ended = e ? `${e} ended early` : "";
@@ -27,27 +26,27 @@ export function counts(c: Crew): string[] {
 }
 
 // a small plate for a project without a row or a room of its own. full: its name, how it stands, its ring and cost. says: without ring and
-// cost. name: code and name. code: with its ring, bare: the code alone. A project without a code has its name in its place
+// cost. name: code and name. code: with its ring, bare: the code alone.
 export type Chip = "full" | "says" | "name" | "code" | "bare";
 const chipWord = (x: Study, end: string, stage = "") => { const w = x.state === "rest" ? stage || stateWord(x) : stateWord(x); return w === end ? "" : w; };
-const parts = (x: Study, how: Chip, end: string, stage?: string) => ({ code: x.code || x.short, name: x.code && how !== "code" && how !== "bare" ? x.short : "", word: how === "full" || how === "says" ? chipWord(x, end, stage) : "", ring: (how === "full" || how === "code") && back(x) > 0, cost: how === "full" ? costWord(x) : "" });
+const parts = (x: Study, how: Chip, end: string, stage?: string) => ({ name: how !== "code" && how !== "bare" ? x.short : "", word: how === "full" || how === "says" ? chipWord(x, end, stage) : "", ring: (how === "full" || how === "code") && back(x) > 0, cost: how === "full" ? costWord(x) : "" });
 export function chipWide(x: Study, how: Chip, end: string, stage?: string): number {
-  const q = parts(x, how, end, stage); return wide(q.code, 13, 700) + (q.name ? wide(q.name, 13) + 6 : 0) + (q.word ? wide(q.word, 13, 600) + 7 : 0) + (q.ring ? ringWide(x) + 7 : 0) + (q.cost ? wide(q.cost, 12) + 9 : 0) + (x.state === "run" ? 10 : 0) + 13;
+  const q = parts(x, how, end, stage); return codeWide(x, 13) + (q.name ? wide(q.name, 13) + 6 : 0) + (q.word ? wide(q.word, 13, 600) + 7 : 0) + (q.ring ? ringWide(x) + 7 : 0) + (q.cost ? wide(q.cost, 12) + 9 : 0) + (x.state === "run" ? 10 : 0) + 13;
 }
 export function chip(p: Pen, x: Study, X: number, Y: number, w: number, h: number, how: Chip, end: string, id: string, stage?: string): string {
   const b = Y + h / 2 + 4.6, q = parts(x, how, end, stage); let xx = X + 6, o = p.r(X, Y, w, h, "card"); const hatched = x.state === "ended";
   if (hatched) o += p.r(X + 1, Y + 1, w - 2, h - 2, "plain", ` fill="url(#${id}hatch)"`) + p.r(X + 3, Y + 2, w - 6, h - 4, "clear");
   if (x.state === "run") { o += p.r(xx, b - 8, 7, 7, "now beats"); xx += 10; }
-  o += p.t(xx, b, q.code, 13, 700, "code"); xx += wide(q.code, 13, 700) + 6; if (q.name) { o += p.t(xx, b, q.name, 13, 500, "topic"); xx += wide(q.name, 13) + 7; } if (q.word) { o += p.t(xx, b, q.word, 13, 600, "state"); xx += wide(q.word, 13, 600) + 6; }
+  o += p.code(xx, b, x, 13); xx += codeWide(x, 13) + 6; if (q.name) { o += p.t(xx, b, q.name, 13, 500, "topic"); xx += wide(q.name, 13) + 7; } if (q.word) { o += p.t(xx, b, q.word, 13, 600, "state"); xx += wide(q.word, 13, 600) + 6; }
   if (q.ring) o += p.ring(xx + 1, b, back(x), "state"); if (q.cost) o += p.t(X + w - 6, b, q.cost, 12, 500, "quiet", "end");
   return `<g data-for="${x.id}" class="room ${kind(x)}">${o}${stage ? `<title>${esc(`${x.title || x.short}, ${stage}`)}</title>` : ""}</g>`;
 }
 
 // The name plate of a lab, with a small arrow because a click shows the lab. says: what waits and works stands at the right, or with below under the name
 export function nameplate(p: Pen, c: Crew, x: number, y: number, w: number, h: number, size: number, title: string[], says = true, below = false): string {
-  const cls = c.own ? "name" : "", left = x + 10 + (c.shared ? 22 : 0), i = title.length - 1, end = left + wide(title[i] || "", size, 700), y0 = y + h / 2 + size * 0.35 - (i * (size + 1)) / 2 - (below && c.key ? 8 : 0), yy = y0 + i * (size + 1), ax = p.box(end + 8, yy - size * 0.36, 0, 0);
-  const say = !says || !c.key ? "" : below ? counts(c).find((q) => wide(q, 12) <= w - 20) || "" : counts(c).find((q) => wide(q, 13) <= x + w - 10 - end - 34) || "", arrow = c.key && !c.shared ? path(`M${n(ax.x)} ${n(ax.y - 4 * p.u)}L${n(ax.x + 4 * p.u)} ${n(ax.y)}L${n(ax.x)} ${n(ax.y + 4 * p.u)}`, "arrow") : "";
-  return `<g class="lab ${c.tone}">${p.r(x, y, w, h, `plate${c.own ? "" : " quietly"}`)}${c.shared ? sign(p.box(x + 9, 0, 0, 0).x, (y0 - 11) * p.u, p.u) : ""}${title.map((t, k) => p.t(left, y0 + k * (size + 1), t, size, 700, cls)).join("")}${arrow}${say ? (below ? p.t(left, yy + 17, say, 12, 500, cls) : p.t(x + w - 10, yy, say, 13, 600, cls, "end")) : ""}</g>`;
+  const cls = c.own ? "name" : "", left = x + 10, i = title.length - 1, end = left + wide(title[i] || "", size, 700), y0 = y + h / 2 + size * 0.35 - (i * (size + 1)) / 2 - (below && c.key ? 8 : 0), yy = y0 + i * (size + 1), ax = p.box(end + 8, yy - size * 0.36, 0, 0);
+  const say = !says || !c.key ? "" : below ? counts(c).find((q) => wide(q, 12) <= w - 20) || "" : counts(c).find((q) => wide(q, 13) <= x + w - 10 - end - 34) || "", arrow = c.key ? path(`M${n(ax.x)} ${n(ax.y - 4 * p.u)}L${n(ax.x + 4 * p.u)} ${n(ax.y)}L${n(ax.x)} ${n(ax.y + 4 * p.u)}`, "arrow") : "";
+  return `<g class="lab ${c.tone}">${p.r(x, y, w, h, `plate${c.own ? "" : " quietly"}`)}${title.map((t, k) => p.t(left, y0 + k * (size + 1), t, size, 700, cls)).join("")}${arrow}${say ? (below ? p.t(left, yy + 17, say, 12, 500, cls) : p.t(x + w - 10, yy, say, 13, 600, cls, "end")) : ""}</g>`;
 }
 
 type Item = [string, (p: Pen, x: number, y: number) => string, boolean];

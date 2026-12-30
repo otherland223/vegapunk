@@ -1,8 +1,8 @@
 // Where the rooms stand: which labs share a row, how wide and how high each room is. Only numbers and words, nothing is drawn here.
-import { back, longest, money, tone, wide, wrap, type Lab, type State, type Study } from "../kit.ts";
+import { codeWide, back, longest, money, tone, wide, wrap, type Lab, type State, type Study } from "../kit.ts";
 
 export type House = { name: string; tone: string; own: boolean; busy: boolean; rooms: Room[] };   // own: false for what was made outside the factory
-export type Room = { x: Study; stages: Lab["stages"]; code: string; cost: string; topic: string; state: string; stage: string };
+export type Room = { x: Study; stages: Lab["stages"]; cost: string; topic: string; state: string; stage: string };
 export type Mode = { topic: number; stage: boolean; bar: boolean; ring: number; tight: number };   // topic: how many lines it may have. stage: also for what rests
 // ring: how high the place for the rings is at least
 // tight 0: the same facts stand at the same height in all rooms of a row. 1: each room by itself. 2: only the code, and the stage of what waits or works
@@ -19,7 +19,7 @@ const word = (x: Study) => (x.state === "wait" ? ASKS[x.question?.kind || "decis
 
 // one house for each lab name: a lab that also runs experiments is one team
 export function houses(s: State): House[] {
-  const room = (l: Pick<Lab, "stages"> | null) => (x: Study): Room => ({ x, stages: l?.stages || [], code: x.code, cost: x.cost === null ? "$?" : money(x.cost).replace("under $1", "<$1"), topic: x.short, state: word(x), stage: l?.stages[x.stage]?.name || "" });
+  const room = (l: Pick<Lab, "stages"> | null) => (x: Study): Room => ({ x, stages: l?.stages || [], cost: x.cost === null ? "$?" : money(x.cost).replace("under $1", "<$1"), topic: x.short, state: word(x), stage: l?.stages[x.stage]?.name || "" });
   const at = (x: Study) => (x.state === "wait" ? s.waiting.indexOf(x.id) - 1000 : 0), out = [...new Set(s.labs.map((l) => l.name))].map((name): House => { const ls = s.labs.filter((l) => l.name === name);
     return { name, tone: tone(s.labs, name), own: true, busy: ls.some((l) => l.busy), rooms: ls.flatMap((l) => l.studies.map(room(l))).sort((a, b) => at(a.x) - at(b.x) || RANK.indexOf(a.x.state) - RANK.indexOf(b.x.state) || (b.x.cost || 0) - (a.x.cost || 0)) }; });
   return s.outside.length ? [...out, { name: "Made outside", tone: "", own: false, busy: false, rooms: s.outside.map(room(null)) }] : out;
@@ -30,7 +30,7 @@ export const inner = (w: number, u: number) => w - 2 * PAD * u;
 // the words of a room in this mode
 export function says(r: Room, mode: Mode): Room { const on = live(r.x); return { ...r, cost: mode.tight === 2 ? "" : r.cost, topic: mode.topic ? r.topic : "", state: mode.tight === 2 || (mode.tight && on && !mode.topic) ? "" : mode.tight && r.x.state === "done" && wide(r.state, 13, 700) > 60 ? "Done" : r.state, stage: mode.stage || on ? r.stage : "" }; }
 const words = (r: Room, mode: Mode, u: number) => { const q = says(r, mode); return Math.max(longest(q.state.split(" "), 13 * u, 700), longest(q.topic.split(" "), 13 * u), longest(q.stage.split(" "), 12 * u, mode.tight ? 700 : 500)); };
-const least1 = (r: Room, mode: Mode, u: number) => Math.ceil(Math.max(wide(r.code, 15 * u, 700) + (mode.tight === 2 ? 0 : wide(r.cost, 12 * u) + 8 * u), words(r, mode, u), (mode.tight === 2 ? 24 : 40) * u) + 2 * PAD * u + 2);
+const least1 = (r: Room, mode: Mode, u: number) => Math.ceil(Math.max(codeWide(r.x, 15 * u) + (mode.tight === 2 ? 0 : wide(r.cost, 12 * u) + 8 * u), words(r, mode, u), (mode.tight === 2 ? 24 : 40) * u) + 2 * PAD * u + 2);
 // wide enough that no word is lost: the topic keeps to its lines, state and stage to two
 const need = (r: Room, mode: Mode, u: number) => { const q = says(r, mode); let m = least1(r, mode, u); for (let i = 0; i < 60; i++, m += 4 * u) { const w = inner(m, u); if (lines(q.topic, w, 13 * u, 500) <= mode.topic && lines(q.state, w, 13 * u, 700) <= 2 && lines(q.stage, w, 12 * u, mode.tight ? 700 : 500) <= (mode.tight ? 3 : 2)) break; } return m; };
 const lines = (t: string, w: number, size: number, weight: 500 | 700) => wrap(t, w, size, weight).length;

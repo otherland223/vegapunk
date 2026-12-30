@@ -1,5 +1,5 @@
 // The small parts: a cabin with its hanger, a mast, a flag, the wheel of a cable, a ticket with a question, and lines that stop before words.
-import { longest, n, span, text, wide, wrap, type Mark, type State, type Study } from "../kit.ts";
+import { codeText, codeWide, codeOver, tilesWide, longest, n, span, text, wide, wrap, type Mark, type State, type Study } from "../kit.ts";
 
 export type Box = { x: number; y: number; X: number; Y: number };
 export type Word = { x: number; y: number; t: string; size?: number; weight?: 500 | 600 | 700; end?: boolean; mid?: boolean; cls?: string };
@@ -26,20 +26,20 @@ export function dice(key: string): () => number { let h = 7; for (const c of key
 // When one cable holds several cabins, each waiting one has a number, the same on its cabin and on its ticket: its place in the order in which they wait
 export type Nums = Map<string, number>;
 export const numW = (k: number | undefined) => (k ? wide(String(k), 12, 600) + 9 : 0);
-export const cabinW = (s: Study, phone: boolean, k?: number) => Math.max(phone ? 38 : 30, wide(s.code, 12, 700) + 10) + numW(k);
+export const cabinW = (s: Study, phone: boolean, k?: number) => Math.max(phone ? 38 : 30, codeWide(s, 12) + 10) + numW(k);
 export function cabin(s: Study, x: number, rail: number, hang: number, w: number, h: number, marks: Mark[], k?: number): string {
   const u = numW(k), y = rail + hang, c = x + w / 2; marks.push({ id: s.id, what: "study", x, y, w, h });
-  return `<g data-for="${s.id}" class="${kind(s)}">${path("grip", `M${n(c - 5)} ${n(rail)}h10`)}${path("hang", `M${n(c)} ${n(rail)}V${n(y)}`)}<rect class="cabin" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="4"/>${k ? `${text(x + 5, y + h / 2 + 4.3, String(k), { size: 12, weight: 600 })}${path("split", `M${n(x + u)} ${n(y + 2.5)}V${n(y + h - 2.5)}`)}` : ""}${text(c + u / 2, y + h / 2 + 4.3, s.code, { size: 12, weight: s.state === "ended" ? 500 : 700, anchor: "middle" })}</g>`;
+  return `<g data-for="${s.id}" class="${kind(s)}">${path("grip", `M${n(c - 5)} ${n(rail)}h10`)}${path("hang", `M${n(c)} ${n(rail)}V${n(y)}`)}<rect class="cabin" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="4"/>${k ? `${text(x + 5, y + h / 2 + 4.3, String(k), { size: 12, weight: 600 })}${path("split", `M${n(x + u)} ${n(y + 2.5)}V${n(y + h - 2.5)}`)}` : ""}${codeText(c + u / 2, y + h / 2 + 4.3, s, { size: 12, weight: s.state === "ended" ? 500 : 700, anchor: "middle" })}</g>`;
 }
 export const mast = (x: number, y: number, h: number) => path("mast", `M${n(x - 5.5)} ${n(y)}h11M${n(x)} ${n(y)}L${n(x - 3)} ${n(y + h)}M${n(x)} ${n(y)}L${n(x + 3)} ${n(y + h)}`);
-export type Flag = { s: Study; lines: string[]; w: number; h: number };
+export type Flag = { s: Study; lines: string[]; w: number; h: number; tall?: boolean };   // tall: the tiles of the teams stand below the code
 export function flagOf(s: Study, room: number, words: boolean, high: number): Flag {
-  const c = wide(s.code, 12, 700), bare = { s, lines: [] as string[], w: c + 18, h: high }; if (!words || !s.answer) return bare;
+  const c = codeWide(s, 12), bare = { s, lines: [] as string[], w: c + 18, h: high }; if (s.teams && c + 18 > room) return { ...bare, w: Math.max(wide(s.code, 12, 700), tilesWide(s.teams, 12)) + 18, h: Math.max(high, 31), tall: true }; if (!words || !s.answer) return bare;
   const lines = wrap(s.answer, room - c - 26, 12); if (lines.length > 2 || longest(lines, 12) > room - c - 26) return bare; return { s, lines, w: c + 26 + longest(lines, 12), h: Math.max(high, lines.length * 13 + 6) };
 }
 export function flag(f: Flag, x: number, y: number, left: boolean, marks: Mark[]): string {   // a pennant from the pole at x to one side
-  const d = left ? -1 : 1, X = x + d * f.w, m = y + f.h / 2, a = left ? X + 11 : x + 6, c = wide(f.s.code, 12, 700); marks.push({ id: f.s.id, what: "study", x: Math.min(x, X), y, w: f.w, h: f.h });
-  return `<g data-for="${f.s.id}" class="${kind(f.s)}">${path("flag", `M${n(x)} ${n(y)}H${n(X)}L${n(X - d * 6)} ${n(m)}L${n(X)} ${n(y + f.h)}H${n(x)}Z`)}${text(a, m + 4.3, f.s.code, { size: 12, weight: 700 })}${f.lines.map((t, i) => text(a + c + 6, m + 4.3 + (i - (f.lines.length - 1) / 2) * 13, t, { size: 12 })).join("")}</g>`;
+  const d = left ? -1 : 1, X = x + d * f.w, m = y + f.h / 2, a = left ? X + 11 : x + 6, c = codeWide(f.s, 12); marks.push({ id: f.s.id, what: "study", x: Math.min(x, X), y, w: f.w, h: f.h });
+  return `<g data-for="${f.s.id}" class="${kind(f.s)}">${path("flag", `M${n(x)} ${n(y)}H${n(X)}L${n(X - d * 6)} ${n(m)}L${n(X)} ${n(y + f.h)}H${n(x)}Z`)}${f.tall ? codeOver((x + X - d * 6) / 2, m + 4.3, f.s, { size: 12, weight: 700 }) : codeText(a, m + 4.3, f.s, { size: 12, weight: 700 })}${f.lines.map((t, i) => text(a + c + 6, m + 4.3 + (i - (f.lines.length - 1) / 2) * 13, t, { size: 12 })).join("")}</g>`;
 }
 export function wheel(x: number, y: number, r: number, s: State, held: boolean, turns: boolean): string {
   const g = `${ring("rim", x, y, r)}${ring("rim", x, y, r * 0.3)}${path("spoke", range(6).map((i) => { const a = (i * Math.PI) / 3; return `M${n(x + r * 0.3 * Math.cos(a))} ${n(y + r * 0.3 * Math.sin(a))}L${n(x + r * Math.cos(a))} ${n(y + r * Math.sin(a))}`; }).join(""))}`;
@@ -54,15 +54,15 @@ export const fir = (x: number, y: number, h: number) => path("fir", `M${n(x)} ${
 // ---------- tickets with questions ----------
 const HEAD = 19, KIND = { decision: "Decision", fault: "Fault", signature: "Signature", start: "Start" };
 export type Ticket = { s: Study; x: number; y: number; w: number; h: number; lines: string[]; fs: number; low: boolean; num?: number; stage: string };   // low: the time stands under the code
-const narrow = (s: State, x: Study, w: number, k?: number) => numW(k) + wide(x.code, 13, 700) + wide(age(s, x), 12, 600) + 19 > w;
+const narrow = (s: State, x: Study, w: number, k?: number) => numW(k) + codeWide(x, 13) + wide(age(s, x), 12, 600) + 19 > w;
 export function ticket(s: State, x: Study, w: number, fs: number, full: boolean, low: boolean, num?: number): Ticket | null {
   const lines = full ? wrap(x.question?.text || KIND[x.question?.kind || "decision"], w - 14, fs) : []; if (longest(lines, fs) > w - 13) return null;
-  const stage = s.labs.find((l) => l.studies.some((q) => q.id === x.id))?.stages[x.stage]?.name || "", room = w - 14 - numW(num) - wide(x.code, 13, 700) - (low ? 0 : wide(age(s, x), 12, 600) + 10) - 9;
+  const stage = s.labs.find((l) => l.studies.some((q) => q.id === x.id))?.stages[x.stage]?.name || "", room = w - 14 - numW(num) - codeWide(x, 13) - (low ? 0 : wide(age(s, x), 12, 600) + 10) - 9;
   return { s: x, num, stage: wide(stage, 12, 600) <= room ? stage : "", x: 0, y: 0, w, h: HEAD + (low ? 17 : 0) + (lines.length ? lines.length * fs * 1.22 + 8 : 0), lines, fs, low };
 }
 export function paper(q: Ticket, s: State, marks: Mark[]): string {
   marks.push({ id: q.s.id, what: "question", x: q.x, y: q.y, w: q.w, h: q.h }); const u = numW(q.num), when = age(s, q.s), y = q.y + HEAD + (q.low ? 17 : 0), box = (c: string, h: number) => `<rect class="${c}" x="${n(q.x)}" y="${n(q.y)}" width="${n(q.w)}" height="${n(h)}"/>`;
-  return `<g data-for="${q.s.id}" class="need">${box("ticket", q.h)}${box("top", HEAD)}${q.num ? `${text(q.x + 6, q.y + 14, String(q.num), { size: 12, weight: 600, cls: "on" })}${path("split", `M${n(q.x + 1 + u)} ${n(q.y + 3)}V${n(q.y + HEAD - 3)}`)}` : ""}${text(q.x + 7 + u, q.y + 14, q.s.code, { size: 13, weight: 700, cls: "on" })}${q.stage ? text(q.x + 7 + u + wide(q.s.code, 13, 700) + 9, q.y + 14, q.stage, { size: 12, weight: 600, cls: "on" }) : ""}${when ? (q.low ? text(q.x + 7, q.y + HEAD + 13, when, { size: 12, weight: 600 }) : text(q.x + q.w - 7, q.y + 14, when, { size: 12, weight: 600, anchor: "end", cls: "on" })) : ""}${q.lines.map((t, i) => text(q.x + 7, y + 3 + q.fs + i * q.fs * 1.22, t, { size: q.fs })).join("")}</g>`;
+  return `<g data-for="${q.s.id}" class="need">${box("ticket", q.h)}${box("top", HEAD)}${q.num ? `${text(q.x + 6, q.y + 14, String(q.num), { size: 12, weight: 600, cls: "on" })}${path("split", `M${n(q.x + 1 + u)} ${n(q.y + 3)}V${n(q.y + HEAD - 3)}`)}` : ""}${codeText(q.x + 7 + u, q.y + 14, q.s, { size: 13, weight: 700, cls: "on" })}${q.stage ? text(q.x + 7 + u + codeWide(q.s, 13) + 9, q.y + 14, q.stage, { size: 12, weight: 600, cls: "on" }) : ""}${when ? (q.low ? text(q.x + 7, q.y + HEAD + 13, when, { size: 12, weight: 600 }) : text(q.x + q.w - 7, q.y + 14, when, { size: 12, weight: 600, anchor: "end", cls: "on" })) : ""}${q.lines.map((t, i) => text(q.x + 7, y + 3 + q.fs + i * q.fs * 1.22, t, { size: q.fs })).join("")}</g>`;
 }
 // Tickets in the order of their cables, each as near to its own as it can be. Too many for one row stand in two
 export function desk(s: State, xs: { s: Study; x: number }[], x0: number, x1: number, most: number, nums: Nums): { list: Ticket[]; to: number[]; h: number } {

@@ -12,17 +12,17 @@ const group = (r: Row) => (r.outside ? "out" : r.state === "stop" && r.replacedB
 // a lab that looks for new questions works without a study, so no row would show it
 export const atIdeas = (d: Front): string => d.rooms.filter((r) => r.busy).map((r) => `<p class="ideas">The ${esc(r.name)} works on its ideas.</p>`).join("");
 
-type Plate = (r: Row) => { tone: string; href: string; sign?: string } | null;   // sign: a job of a project has the sign of its team, and no colour of a lab
-export const studyRows = (xs: Row[], all: Row[], d: Front, plate: Plate = () => null): string => (xs.length ? `<ol class="studies">${xs.map(rowOf(all, d, "state", plate)).join("")}</ol>` : "");
-function rowOf(rs: Row[], d: Front, by: "state" | "lab", plate: Plate = () => null, now = Date.now() / 1000): (r: Row) => string {
+type Plate = (r: Row) => { tone: string; href: string } | null;
+type Mark = (r: Row) => string;   // HTML: the mark of a project on which more than one team works
+function rowOf(rs: Row[], d: Front, by: "state" | "lab", plate: Plate = () => null, mark: Mark = () => "", now = Date.now() / 1000): (r: Row) => string {
   const live = new Map(d.live.map((s) => [s.id, s])), code = new Map(rs.map((r) => [r.id, r.topic || r.code]));
   const fact = (r: Row) => { const s = live.get(r.id), g = group(r); return g === "you" ? s?.ask || "" : g === "run" ? r.stage : g === "old" ? `Replaced by ${code.get(r.replacedBy) || r.replacedBy}` : g === "stop" ? (by === "lab" ? "Ended early" : `At ${r.stage[0].toLowerCase()}${r.stage.slice(1)}`) : g === "pause" ? `${r.paused ? `Paused by ${r.paused === "you" ? "you" : "the factory"}. ` : ""}${r.kind === "e" || r.at < 1 ? r.stage : `At ${r.stage[0].toLowerCase()}${r.stage.slice(1)}`}` : r.outcome ? (by === "lab" ? finished(OUTCOME[r.outcome]) : OUTCOME[r.outcome]) : "Finished"; };
   const word = (r: Row) => { const s = live.get(r.id); return group(r) !== "you" ? "" : `<i class="word">${ASKS[s?.type === "fault" ? "fault" : s?.level === SIGNED ? "signature" : "decision"]}</i> `; };   // the one word in the colour of what waits, as in the drawing
   const when = (r: Row) => { const s = live.get(r.id); return s?.need ? (s.since ? span(now - s.since) : "") : s ? "now" : r.finished || r.last ? day(r.finished || r.last) : r.dateText.replace(/^(\d+ [A-Z][a-z]{2})[a-z]*$/, "$1") || "never"; };
-  return (r: Row) => `<li><a class="row${r.state === "you" ? " need" : r.state === "run" ? " run" : ""}" href="${esc(r.href)}" data-study="${esc(r.id)}" data-code="${esc(r.code)}"><b>${by === "state" && plate(r) ? `${plate(r)!.sign || `<i class="sq ${plate(r)!.tone}"></i>`}<span class="vh">${esc(r.lab)}, </span>` : ""}${esc(r.code)}</b><strong>${esc(r.title || r.question)}</strong><small>${word(r)}${esc(fact(r))}</small><em>${esc(when(r))}</em></a></li>`;
+  return (r: Row) => `<li><a class="row${r.state === "you" ? " need" : r.state === "run" ? " run" : ""}" href="${esc(r.href)}" data-study="${esc(r.id)}" data-code="${esc(r.code)}"><b>${by === "state" && plate(r) ? `<i class="sq ${plate(r)!.tone}"></i><span class="vh">${esc(r.lab)}, </span>` : ""}${esc(r.code)}</b><strong>${esc(r.title || r.question)}${mark(r)}</strong><small>${word(r)}${esc(fact(r))}</small><em>${esc(when(r))}</em></a></li>`;
 }
-export function studies(rs: Row[], d: Front, by: "state" | "lab", plate: (r: Row) => { tone: string; href: string } | null = () => null): string {   // plate: the colour and the page of the lab of a project
-  const live = new Map(d.live.map((s) => [s.id, s])), turn = new Map(d.live.map((s, i) => [s.id, i])), row = rowOf(rs, d, by, plate);
+export function studies(rs: Row[], d: Front, by: "state" | "lab", plate: Plate = () => null, mark: Mark = () => ""): string {   // plate: the colour and the page of the lab of a project
+  const live = new Map(d.live.map((s) => [s.id, s])), turn = new Map(d.live.map((s, i) => [s.id, i])), row = rowOf(rs, d, by, plate, mark);
   const sorted = [...rs].sort((a, b) => rank(a) - rank(b) || (turn.get(a.id) ?? 0) - (turn.get(b.id) ?? 0) || (b.finished || b.last) - (a.finished || a.last));
   const labs = [...new Set(sorted.map((r) => r.lab || "No lab"))].sort((a, b) => a.localeCompare(b));
   const parts: { key: string; name: string; xs: Row[] }[] = by === "state" ? GROUPS.map(([key, name]) => ({ key, name, xs: sorted.filter((r) => group(r) === key) })) : labs.map((name) => ({ key: name, name, xs: sorted.filter((r) => (r.lab || "No lab") === name) }));

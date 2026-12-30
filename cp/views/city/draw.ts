@@ -1,6 +1,6 @@
 // City, an elevation as an architect draws it. Every study is a tower that grows one storey for each stage. See README.md in this folder.
-import { back, headline, longest, n, plural, studies, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study } from "../kit.ts";
-import { bend, clamp, counts, dice, kind, line, live, paper, path, person, range, rect, ring, say, sheet, sheetFits, sum, tag, tagW, thick, tight, type Sheet, type Word } from "./base.ts";
+import { codeText, codeWide, back, headline, longest, n, plural, studies, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study } from "../kit.ts";
+import { bend, clamp, counts, dice, kind, line, live, paper, path, person, range, rect, ring, say, sheet, sheetFits, sum, tagW, thick, tight, type Sheet, type Word } from "./base.ts";
 import { drawn, more, outside, waitMore, whole } from "./fold.ts";
 import { crane, crown, facade, frame, ruin, slabs, tree, walker } from "./parts.ts";
 
@@ -15,7 +15,7 @@ const answersOf = (s: State) => [...new Set(studies(s).map((v) => v.answer).filt
 
 // ---------- one street: blocks side by side, their towers on the ground line ----------
 type Street = { blocks: Block[]; slot: number; signs: number };
-const least = (b: Block) => Math.max(0, ...b.lab.studies.filter((v) => !v.code).map((v) => tagW(v) + 18));   // a project without a code has its whole name on the tower
+const least = (b: Block) => Math.max(0, ...b.lab.studies.filter((v) => v.teams).map((v) => tagW(v) + 18));   // the mark of the teams stands beside the code
 const need = (b: Block, slot: number) => Math.max(Math.max(1, b.lab.studies.length) * Math.max(slot, least(b)) + 6, signOf(b, 130).w);
 const GAP = 16;
 function street(q: Street, x0: number, W: number, top: number, ground: number, s: State, marks: Mark[], holds: Hold[], phone: boolean): string {
@@ -32,7 +32,7 @@ function street(q: Street, x0: number, W: number, top: number, ground: number, s
       if (pile) b += slabs(cx, ground, Math.min(tw - 4, 34), pile, dice(t.code));
       const ty = done ? ground - slab - (slab ? bh / 2 + 3 : bh / 2 + Math.min(sh * 0.4, 12)) : Math.min(Math.max((y1 + y2) / 2, y2 + bh / 2 + 1), ground - bh / 2 - (slab ? slab + 1.5 : 1.5)), my = Math.min(ty - bh / 2, ground - (phone ? 26 : 18));
       if (done) { b += crown(kinds.indexOf(t.answer), cx, y1, tw, st); }
-      b += rect("tag", cx - bw / 2, ty - bh / 2, bw, bh, 2) + text(cx, ty + 4.3, tag(t), { size: 12, weight: t.state === "ended" ? 500 : 700, anchor: "middle" });
+      b += rect("tag", cx - bw / 2, ty - bh / 2, bw, bh, 2) + codeText(cx, ty + 4.3, t, { size: 12, weight: t.state === "ended" ? 500 : 700, anchor: "middle" });
       marks.push({ id: t.id, what: "study", x: Math.min(l, cx - bw / 2), y: Math.min(done ? y1 : y2, my), w: Math.max(tw, bw), h: ground - Math.min(done ? y1 : y2, my) });
       if (t.state === "wait") { b += path("hold", `M${n(cx)} ${n(ty + bh / 2)}V${n(ground)}`, ` stroke-width="${thick(s, t)}"`); holds.push({ s: t, x: cx, y: ground }); }
       // the answer above the crown. In a dense street every second one stands higher
@@ -63,7 +63,7 @@ type Desk = { list: Sheet[]; to: number[]; you: number; h: number; notes: Map<st
 const YOU = 118;
 function desk(s: State, xs: Hold[], x0: number, x1: number, stageOf: (v: Study) => string, most: number): Desk | null {
   const G = 8, N = xs.length, room = x1 - x0 - YOU - G * 2, mid = (x0 + x1) / 2, notes = new Map(xs.map((v) => [v.s.id, stageOf(v.s)])); if (!N) return { list: [], to: [], you: mid - YOU / 2, h: 0, notes };
-  const min = Math.max(104, ...xs.map((v) => wide(stageOf(v.s), 12, 600) + 15), ...xs.map((v) => wide(tag(v.s), 13, 700) + 72)); let rows = 1; while ((room + G) / Math.ceil(N / rows) - G < min + (rows - 1) * 5) if (++rows > 6) return null; const cols = Math.ceil(N / rows), cw = Math.min((room + G) / cols - G, 260), w = cw - (rows - 1) * 5; let list: Sheet[] | null = null;
+  const min = Math.max(104, ...xs.map((v) => wide(stageOf(v.s), 12, 600) + 15), ...xs.map((v) => codeWide(v.s, 13) + 72)); let rows = 1; while ((room + G) / Math.ceil(N / rows) - G < min + (rows - 1) * 5) if (++rows > 6) return null; const cols = Math.ceil(N / rows), cw = Math.min((room + G) / cols - G, 260), w = cw - (rows - 1) * 5; let list: Sheet[] | null = null;
   if (rows === 1) for (const fs of [14, 13, 12]) { const q = xs.map((v) => sheet(v.s, w, fs, true)); if (q.every((v) => v && v.h + 16 <= most)) { list = q as Sheet[]; break; } } list ||= xs.map((v) => sheet(v.s, w, 12, false)!); { const h = Math.max(...list.map((q) => q.h)) + 18; for (const q of list) q.h = h; } if (!xs.every((v) => sheetFits(s, v.s, w))) return null;
   type Item = { want: number; w: number; g: number }; const groups = range(cols).map((c): Item => { const g = xs.slice(c * rows, (c + 1) * rows); return { want: sum(g.map((v) => v.x)) / g.length - cw / 2, w: cw, g: c }; }), at = groups.filter((q) => q.want + cw / 2 < mid).length, items = [...groups.slice(0, at), { want: mid - YOU / 2, w: YOU, g: -1 }, ...groups.slice(at)]; let edge = x0 - G; for (const q of items) { q.want = Math.max(q.want, edge + G); edge = q.want + q.w; } let lim = x1 + G; for (const q of [...items].reverse()) { q.want = Math.min(q.want, lim - G - q.w); lim = q.want; }
   const h1 = Math.max(...list.map((q) => q.h)), to: number[] = []; list.forEach((q, i) => { const c = Math.floor(i / rows), at2 = groups[c].want, n0 = Math.min(rows, N - c * rows), r = n0 - 1 - (i % rows); q.x = at2 + (rows - 1) * 5; q.y = r * (h1 + 5); to.push(r ? at2 + 1.5 + (n0 - 1 - r) * 5 : clamp(xs[i].x, q.x + 10, q.x + q.w - 10)); });

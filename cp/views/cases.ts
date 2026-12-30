@@ -1,5 +1,5 @@
 // The fixed cases that every visualization must hold. All names are invented. try.ts shows them, test/views.test.ts checks them.
-import type { Lab, Sign, Stage, State, Study } from "./kit.ts";
+import type { Lab, Leg, Sign, Stage, State, Study, TeamKind } from "./kit.ts";
 
 const NOW = 1_800_000_000, H = 3600, D = 86400;
 const st = (...xs: (string | [string, Sign])[]): Stage[] => xs.map((x) => (typeof x === "string" ? { name: x, sign: "" } : { name: x[0], sign: x[1] }));
@@ -28,6 +28,16 @@ const worn = (): Lab[] => [
   lab("Paper Boats Lab", TEST, [[1, { code: "P20", short: "Wax or no wax", rounds: at(0, 3), cost: 49 }], [4, { code: "P22", short: "One crew or three", rounds: [6, 0, 1], cost: 105, ...ask("Runs of P22 broke off three times. Go on?", 58, "fault") }], [2, { code: "P23", short: "Long or short keel", state: "ended", cost: 41 }]], { note: "Experiments" }),
   lab("Night Train Lab", LONG, [[4, { code: "N31", short: "Sleep between towns", rounds: [1, 2, 1, 4], cost: 26, ...ask("The archive wants a contract for N31. Sign it, or take other data?", 720) }], [5, { code: "N33", short: "Late trains", rounds: [0, 1, 0, 2, 0, 5], cost: 71 }], [10, { code: "N35", short: "Window or aisle", state: "done", answer: "Could not be tested", rounds: [0, 2, 4, 1, 1, 3, 0, 0, 1, 2], cost: 58 }], [7, { code: "N36", short: "A quiet carriage", state: "ended", after: "N33", rounds: [1, 0, 1, 2, 0, 3, 1, 4] }], [2, { code: "Y41", short: "Bees and corners", rounds: [0, 2, 5], cost: 19 }], [0, { code: "Y42", rounds: [2] }]]),
   lab("Kettle Tools Lab", SOFT, [[4, { code: "R51", short: "Kettle timer", rounds: [5, 9, 4, 12], cost: 455, ...ask("How should the kettle timer go on?", 980) }], [1, { code: "R54", short: "Cup counter", rounds: [2, 3], cost: 22 }]])];
+// projects with a plan. One team, before the lab has made its job; two teams, the second one works; two teams, you decide between them; three teams, all done
+const legs = (now: number, ...ks: TeamKind[]): Leg[] => ks.map((k, i) => ({ name: { d: "Discovery", r: "Research", s: "Software", e: "Experiment" }[k], kind: k, state: i < now ? "past" : i === now ? "now" : "later", cost: i > now ? null : 9 }));
+const own = (name: string, stages: Stage[], n: number, b: Bit, team: string) => lab(`${name}, ${team}`, stages, [[n, { title: `${name} and a few more words of the title`, short: name, ...b }]], { project: team });
+const FIND = st(["Look around", "shelf"], ["Ideas", "cards"], ["Try out", "flask"], ["Choose", "scales"], ["You decide", "desk"], ["Handed over", "rest"]);
+const teams = (): Lab[] => [
+  lab("Wandering Moss Lab", LONG, [[6, { code: "W21", short: "Slow moss", rounds: [0, 0, 2, 1, 0, 3, 2], cost: 54, ...ask("Does W21 claim too much? Keep the claim, or make it smaller?", 31) }], [10, { code: "W09", short: "A wall in winter", state: "done", answer: "Yes", rounds: at(9, 4), cost: 122 }]]),
+  own("Compare two recipes", [{ name: "Reads the goal", sign: "desk" }, ...SOFT], 0, { code: "RECIPE", state: "run", since: NOW - 300, cost: 0 }, "Software"),
+  own("Weigh a small boat", SOFT, 2, { code: "BOAT", state: "run", since: NOW - 1900, rounds: at(1, 3), cost: 31, teams: legs(1, "d", "s") }, "Software"),
+  own("Count birds by ear", FIND, 4, { code: "BIRDS", rounds: at(3, 2), cost: 12, teams: legs(0, "d", "s"), ...ask("Go on with the ear trainer, change direction, or stop?", 26) }, "Discovery"),
+  own("A clock for tides", SOFT, 6, { code: "TIDES", state: "done", answer: "Works", cost: 88, teams: legs(3, "d", "r", "s") }, "Software")];
 const TOPIC = ["Moss at night", "Rivers and memory", "Which lamp is right", "Slow trains", "Two kinds of rain", "Words for colours", "Maps without north", "Bees in the attic", "How long is short", "Reading a tide"], CASES = ["Yes", "No", "Answered", "No difference", "Could not be tested"];
 function crowd(names: [string, Stage[]][], total: number, waits: number, runs: number, seed: number): Lab[] {
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, labs = names.map(([n, s]) => lab(n, s, [])), sum = () => labs.reduce((a, l) => a + l.studies.length, 0);
@@ -46,6 +56,7 @@ export const CASES_OF: Record<string, State> = {
   "nothing waits": state(healthy),
   "12 wait, 5 run": state(crowd(SOME, 45, 12, 5, 87)),
   "9 labs, 60 studies": state(crowd([...SOME, ["Bridges Lab", LONG], ["Letter Lab", LONG], ["Shadow Lab", LONG]], 60, 6, 3, 199)),
+  "projects of teams": state(teams()),
   "unknown stages": state([lab("Glass Workshop", st("Sand", "Fire", "Slow cooling in the oven", "Polish", "Sold"), [[1, { code: "G01", short: "Green bottle", ...ask("Is the fire hot enough?", 30) }], [2, { code: "G02", short: "Window", state: "run", since: NOW - 600 }], [4, { code: "G03", state: "done", answer: "Yes" }]]), lab("One Room Lab", st("Everything", "Finished"), [[0, { code: "R1", state: "run", since: NOW - 60 }]]),
     lab("A Laboratory With A Very Long Name", st(...Array.from({ length: 14 }, (_, i) => `Step ${i + 1}`)), [[6, { code: "V07", short: "A topic as long as it is", ...ask("Who carries the seventh step of the fourteen steps to the next room?", 900, "signature") }], [12, { code: "V13" }]])], { outside: [], record: { runs: 3, data: null, days: [0, 0, 0, 0, 0, 0, 0], month: 0 }, queue: { ready: 0, held: 0 } }),
   "no labs": state([], { outside: [], record: { runs: 0, data: null, days: [0, 0, 0, 0, 0, 0, 0], month: 0 }, queue: { ready: 0, held: 0 } }) };

@@ -1,10 +1,10 @@
 // A full harbour: the smallest ships lie one after the other, each as wide as its words. The same numbers as grid() of the kit gives.
-import { hallHigh, longest, roomWide, wide, wrap, type Cell, type Grid, type Lane, type Says, type State, type Study, type Team } from "../kit.ts";
+import { codeWide, hallHigh, longest, roomWide, wide, wrap, type Cell, type Grid, type Lane, type Says, type State, type Study, type Team } from "../kit.ts";
 
 export const HIGH = 24;   // one line of ships with its gap
 export function dense(s: State, ts: Team[], names: string[], at: (x: Study) => number, says: (x: Study, f: Says) => Says, W: number, H: number, chips: boolean, u: number): Grid | null {
   const f: Says = { cost: false, topic: 0, state: false, back: false, small: true }, side = Math.min(W * 0.26, longest(ts.map((t) => t.name), 15 * u, 700) + 18 * u), R = W - side, own = (x: Study) => Math.max(roomWide(x, says(x, f), u), (x.state === "ended" ? 46 : 38) * u) + 11 * u, sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0), rank = (x: Study) => (x.state === "wait" ? 2 : x.state === "run" ? 1 : 0);
-  if (chips && sum(s.outside.map((x) => wide(x.code, 13 * u, 700) + 16 * u)) > side - 66 * u) return null;
+  if (chips && sum(s.outside.map((x) => codeWide(x, 13 * u) + 16 * u)) > side - 66 * u) return null;
   const cell = (t: Team, i: number) => t.studies.filter((x) => at(x) === i).sort((a, b) => rank(b) - rank(a)), least = names.map((g, i) => Math.max(longest(g.split(" "), 12 * u, 700) + 12 * u, ...ts.flatMap((t) => cell(t, i).map(own)))), want = names.map((_, i) => Math.max(least[i], ...ts.map((t) => sum(cell(t, i).map(own))))); if (sum(least) > R) return null;
   const free = R - sum(least), more = sum(want.map((w, i) => w - least[i])), cols = least.map((l, i) => l + (free >= more ? want[i] - l + (free - more) / names.length : (free * (want[i] - l)) / more)), left = cols.map((_, i) => side + sum(cols.slice(0, i)));
   const flow = (xs: Study[], w: number): { x: Study; w: number }[][] => { const out: { x: Study; w: number }[][] = []; let used = Infinity; for (const x of xs) { const q = own(x); if (used + q > w + 0.5) { out.unshift([]); used = 0; } out[0].push({ x, w: q }); used += q; } return out; };

@@ -17,7 +17,7 @@ An airport seen from above, drawn with thin lines. The terminal lies in the midd
 - Each pier takes the richest words that fit: topics, then topics of what waits or works, then only the loops, then nothing.
 - When the names of the stages do not fit on the roofs, the gates have numbers, and the name stands under each plane that waits or works.
 - With many questions the sheets have only code and time.
-- A project of several teams has no code. Its plane carries the first letters of its name, and the name stands under it.
+- When more than one team works on a project, its plane carries their tiles behind the code.
 - Each line has its own lane in the terminal, so none crosses another.
 - On a phone the tower is on top, the piers follow one under the other, and all lines go up at the left.
 - When there is more than the picture can hold, it shows the most urgent questions and the newest studies of each lab, and says `and 31 more` where the others belong. The headline still counts all (`fold.ts`).

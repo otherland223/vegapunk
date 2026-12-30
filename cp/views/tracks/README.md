@@ -6,4 +6,4 @@ A lab is a block. Its name plate stands at the left, the names of its stages at 
 
 What is finished or ended has no way to go, so it is a small plate in the last line of its lab. At most six open projects of a lab have a line. In a full factory it can be fewer: then what waits and what works keeps its line as long as it can, and the others are small plates.
 
-Labs with something that waits for you stand first. A lab that was made for one job of a project with several teams has a neutral plate with the sign of its team, because it is no standing lab.
+Labs with something that waits for you stand first. When more than one team works on a project, its line starts with a tile for each team that is done and ends with an open tile for each later one. On a phone the tiles stand behind the code.

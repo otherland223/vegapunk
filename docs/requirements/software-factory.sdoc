@@ -1423,6 +1423,23 @@ ACCEPTANCE: >>>
 SOURCE: owner decision 2026-12-29, projects with several teams
 STATUS: PROPOSED
 
+[REQUIREMENT]
+UID: SF-PRJ-010
+TITLE: The stage of each project can be seen
+STATEMENT: >>>
+The web page shall show each project exactly once in every drawing and in the list, in the lab of the team that works on it now and at the stage of that team where it stands, and when more than one team works on it the project shall say so.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A project with one team shows the stages of that team in every drawing and size, and its stage can be read there, in the list and on its page.
+- Before its job exists it stands before the first stage, with words that say so.
+- The overview, the display area and the page of the project name the same sum, and it is what was spent.
+<<<
+SOURCE: owner decision 2026-12-30, no separate area for projects with a plan
+STATUS: PROPOSED
+
 [[/SECTION]]
 
 [[SECTION]]

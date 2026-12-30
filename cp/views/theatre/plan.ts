@@ -1,5 +1,5 @@
 // Who sits in which part of the house, and how high each part is. Only numbers, nothing is drawn here.
-import { open, ranked, roomHigh, roomWide, teams, wrap, type LabName, type Says, type State, type Study } from "../kit.ts";
+import { open as hot, ranked, resting, roomHigh, roomWide, teams, wrap, type LabName, type Says, type State, type Study } from "../kit.ts";
 
 export type Seat = { x: Study; f: Says; dx: number; dy: number; w: number; h: number };
 export type Part = { name: string; note: string; n: number; h: number; hall: number; seats: Seat[]; doors: Seat[] };
@@ -18,7 +18,7 @@ export function saysOf(s: State, f: Says): (x: Study) => Says {   // how far it 
   const of = new Map(teams(s).flatMap((t) => t.studies.map((x) => [x.id, t]))); return (x) => { const t = of.get(x.id)!, k = t.stages.length - 1 - x.stage; return { ...f, stage: x.state === "done" ? "" : x.state === "ended" || f.small ? t.stages[x.stage].name : `${t.stages[x.stage].name}, ${k} to go` }; };
 }
 export function plan(s: State, W: number, H: number, m: Mode, u: number, who: (x: Study) => LabName): Plan | null {
-  const gs = groups(s), side = 112 * u, P = 6 * u, G = 6 * u, says = saysOf(s, m.f), tight = m.tags, parts: Part[] = [], R = W - side - 2 * P - 3;
+  const still = resting(teams(s).flatMap((t) => t.studies)), open = (x: Study) => hot(x) || still.includes(x), gs = groups(s), side = 112 * u, P = 6 * u, G = 6 * u, says = saysOf(s, m.f), tight = m.tags, parts: Part[] = [], R = W - side - 2 * P - 3;
   const rows = (xs: Study[], f: (x: Study) => Says, y: number, least: number, most: number, out: Seat[]): number => { if (!xs.length) return y; const tag = f(xs[0]).small, min = Math.max(least, ...xs.map((x) => roomWide(x, f(x), u, tag ? who(x).no : who(x).short))), k0 = Math.max(1, Math.min(Math.floor((R + G) / (min + G)), Math.max(xs.length, Math.floor((R + G) / (most + G))))), k = xs.length > k0 ? Math.ceil(xs.length / Math.ceil(xs.length / k0)) : k0, w = (R + G) / k - G, wait = xs.filter((x) => x.state === "wait"), low = wait.slice(0, k), rest = xs.filter((x) => !low.includes(x)); if (min > R) return Infinity;
     const last = [...low, ...rest.splice(Math.max(0, rest.length - (xs.length % k && xs.length > k ? Math.max(0, xs.length % k - low.length) : k - low.length)))], first = rest.length % k, lines = [...(first ? [rest.slice(0, first)] : []), ...Array.from({ length: Math.floor(rest.length / k) }, (_, i) => rest.slice(first + i * k, first + i * k + k)), last]; for (const l of lines) { const h = Math.max(...l.map((x) => roomHigh(x, w, f(x), u))); l.forEach((x, i) => out.push({ x, f: f(x), dx: side + P + 1.5 + i * (w + G), dy: y, w, h })); y += h + G; } return y; };
   // the smallest boxes stand one after the other, each as wide as its words, and what waits stands in the last line

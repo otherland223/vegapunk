@@ -1,10 +1,11 @@
 // The way of one project: the name plate of its lab, one room for each stage, and the rounds of a stage as rows. What happened comes from
 // visits() in story.ts, the stages and the roles from planOf() in lab.ts. Nothing is counted here that the ledger does not hold.
 // A room is a link (?stage=), so it works without a script. static/way.js opens the rounds in place and draws the line to the card.
-import { ASKS } from "../views/kit.ts";
+import { ASKS, TEAM_SIGNS } from "../views/kit.ts";
 import { check, rounds as asked, type Fact1 } from "./decide.ts";
 import { dollars, dur, esc, longDay, num, plural, rounds, stamp } from "./html.ts";
 import type { Plan } from "./lab.ts";
+import { checkSay } from "./mechanics.ts";
 import type { Kind, Model, Proj } from "./model.ts";
 import { ago, roleWord, spent } from "./now.ts";
 import { lastTests } from "./rows.ts";
@@ -76,8 +77,7 @@ export function rings(n: number, wide = false, step = 7): string {   // one ring
   return `<svg class="rings" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">${Array.from({ length: k }, (_, i) => { return `<circle cx="${f(s / 2)}" cy="${f(s / 2)}" r="${f((s - 4) / 2 - (k - 1 - i) * p)}"/>`; }).join("")}</svg>`;
 }
 const bar = (px: number) => `<svg class="cbar" width="${Math.round(px)}" height="6" aria-hidden="true"><rect width="100%" height="6"/></svg>`;
-export const SIGNS: Record<Kind, string> = { r: '<circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/>', e: '<path d="M8 3h8M10 3v6L4.500 20h15L14 9V3M7.500 15h9"/>', s: '<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>', d: '<circle cx="12" cy="12" r="9"/><path d="M16 8l-2.500 5.500L8 16l2.500-5.500z"/>' };
-export const signOf = (k: Kind) => `<svg class="sgn" viewBox="0 0 24 24" aria-hidden="true">${SIGNS[k]}</svg>`;
+export const signOf = (k: Kind) => `<svg class="sgn" viewBox="0 0 24 24" aria-hidden="true">${TEAM_SIGNS[k]}</svg>`;
 const back = (n: number) => `${num(n)}× back`;
 export type Plate = { tone: string; kind: Kind; lab: string /* HTML */; note: string };
 
@@ -117,6 +117,6 @@ export function proof(m: Model, p: Proj | undefined, c: { point: any | null; des
 const REC: Record<string, string> = { dataset: "the data set", split: "the split of the data", test_suite: "the tests", rederivation: "the second calculation", novelty: "the search for older work", convergence: "the weighing of the claims", card: "the question card" };
 export function needs(xs: string[], kind: Kind): string[] {
   return xs.map((s) => { const r = s.match(/^record '(\w+)' from a passed run/)?.[1];
-    return r ? `${REC[r] || `the ${r.replace(/_/g, " ")}`}, on record from a passed run` : /^reviewer verdict ACCEPT/.test(s) ? "a reviewer who accepts it" : /^a passing green_check/.test(s) ? (kind === "s" ? "a check in which every test passes" : "a check in which every key number matches") : /^a passing red_check/.test(s) ? "a check of the new tests before the program is built" : /^open blocking HIP record/.test(s) ? "your answer to the open question" : /^the owner's answer .*mismatched primary number/.test(s) ? "your answer about a main number that did not match" : /^the interview about /.test(s) ? s.replace(/ \(\w+, record \d+\)$/, "").replace(/^the interview (.*) is not over$/, "the end of the interview $1") : /^the work departs from the must card /.test(s) ? `your answer about card ${s.match(/EC-\d+/)?.[0] || ""}` : /^owner verdict/.test(s) ? "your signature" : s; });
+    return checkSay(s, kind !== "s") ?? (r ? `${REC[r] || `the ${r.replace(/_/g, " ")}`}, on record from a passed run` : /^reviewer verdict ACCEPT/.test(s) ? "a reviewer who accepts it" : /^open blocking HIP record/.test(s) ? "your answer to the open question" : /^the owner's answer .*mismatched primary number/.test(s) ? "your answer about a main number that did not match" : /^the interview about /.test(s) ? s.replace(/ \(\w+, record \d+\)$/, "").replace(/^the interview (.*) is not over$/, "the end of the interview $1") : /^the work departs from the must card /.test(s) ? `your answer about card ${s.match(/EC-\d+/)?.[0] || ""}` : /^owner verdict/.test(s) ? "your signature" : s); });
 }
 

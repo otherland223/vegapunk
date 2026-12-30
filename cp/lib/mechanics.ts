@@ -9,6 +9,19 @@ type Question = { id: string; when: string; from?: string[]; judges?: boolean; m
 type Limit = { meaning: string; value?: number; exploratory?: number; confirmatory?: number };
 export type Form = { name: string; purpose?: string; problem?: string; modes?: string[]; limits?: Record<string, Limit>; roles?: Record<string, Role>; lab?: Work; steps?: Step[]; back?: Way[]; questions?: Question[]; startable?: boolean; core?: string[] };   // core: what the core asks for every team
 
+// What a check by a program looks at, in plain words. gates.py says of every check "(every key number matched)", which is true for research only.
+// The only place with these words: the page of a project and the text of a question both read them here.
+const CHECKS: Record<string, string> = {
+  req_check: "a program check of the requirements: each has its own number and clear words, and each one that a test must prove says what the test should see",
+  design_check: "a program check of the design: every requirement that must be met has its place in it, no two parts of the work change the same files, and everything it needs can be installed",
+  red_check: "a program check of the new tests, before the program is built: they run, every requirement that must be met has one, and none is already met",
+  green_check: "a program check of what was built: it can be built and started, and every test passes",
+  verify_check: "a second full program check: it can be built and started again, and every test passes",
+  release_check: "a last full program check: every test passes, and the user guide, the list of changes and the notes for operation are there" };
+export function checkSay(missing: string, numbers: boolean): string | null {   // missing: a line of gate_status() in gates.py. numbers: the team checks numbers and not software. null: the line is about something else
+  const k = missing.match(/^a passing (\w+)/)?.[1]; return !k ? null : numbers && k === "green_check" ? "a check in which every key number matches" : Object.hasOwn(CHECKS, k) ? CHECKS[k] : `a program check that passes (${words(k).toLowerCase()})`;
+}
+
 export type Who = { key: string; name: string; task: string; kind: "agent" | "program"; role: Role; judge: boolean };   // judge: its verdict decides
 export type Back = { to: string; toName: string; by: string[]; owner: boolean; when: string; who: string[]; limit: { n: number; meaning: string } | null };   // to "": a new round at the same stage
 export type Station = {

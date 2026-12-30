@@ -29,7 +29,8 @@ Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Wei
 
 ## Forms
 - **The room** is the basic form: a rectangle with a wall edge, 3 px in the picture and 1 px in the page, and half of that in a dark picture, corners 4 px or none. One room, one piece of work. Only what somebody says in an interview has round corners, 14 px: speech is no room.
-- **The name plate:** a full bar in the lab colour with sign and name. It says whose rooms these are. Projects of several teams have a neutral plate, because they belong to no lab.
+- **The name plate:** a full bar in the lab colour with sign and name. It says whose rooms these are.
+- **The teams of a project:** when more than one works on it, a small tile with its sign for each: done in the team colour named above, present with a wall edge, later dashed.
 - **The ring:** a sign of two rings with a number: how often work was sent back. Pages, Tracks and Stage rooms use this sign. On the metro map one ring with a number stands at the station, and a room on the page of a project has one ring for each time.
 - **The track:** a solid line in the mark colour for the stages that are done, ending at the room of the stage where the project stands. Only the last piece before the room of a working project is dashed.
 - **The display area:** one closed box with a head in the lab colour. It shows what was chosen: a question, a project or a lab. The picture only marks the choice, it does not move.
@@ -42,7 +43,7 @@ Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Wei
 
 ## Space
 A grid of 8. Rooms of one lab touch each other, labs stand apart by 24 or more, blocks by 40. Edges line up across the page. An area without content is either closed or has a reason.
-**Calm but not sparse:** a room carries code, name, state, stage, cost and rounds. A reader finds six facts in it without a click, in three steps of weight. If a picture has fewer than three facts, it should be a sentence.
+**Calm but not sparse:** a room carries code, name, state, stage, cost and rounds. A reader finds six facts in it without a click, in three steps of weight.
 
 ## Pictures
 How a change is checked before anybody sees it: [Review](REVIEW.md).

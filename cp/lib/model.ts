@@ -15,8 +15,8 @@ export type State = "you" | "run" | "pause" | "stop" | "done";
 export type Kind = "r" | "e" | "s" | "d";
 const BELT: Record<string, Kind> = { software: "s", discovery: "d" };   // the team of a ledger. Another team takes the look of research, with its own stages
 export const beltOf = (m: { views: { overview?: any } }): Kind => BELT[String(m.views.overview?.pack)] || "r";
-export const SEVERAL = "mission";   // the ledger of the projects with several teams (factory/core/missions.py). The page never says this word
-export type Part = { project: string; title: string; team: string; step: number; round: number };   // the project and the turn that a lab was made for
+export const SEVERAL = "mission";   // the ledger of the projects with a plan of one or more teams (factory/core/missions.py). The page never says this word
+export type Part = { project: string; code: string; title: string; team: string; step: number; round: number; now: boolean };   // the project and the turn that a lab was made for. now: this team works on it at present
 export type Proj = {
   id: string; code: string; title: string; ask: string; lab: string; kind: string; belt: Kind; status: string; stage: string; at: number; count: string; mode: string;
   full: string; state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; passed?: number; view: any;   // passed: how many of its stages a finished project has behind it
@@ -50,6 +50,9 @@ export function short(s: string, max: number): string {   // never cuts inside a
   const t = s.replace(/\s+/g, " ").trim();
   return t.length <= max ? t : t.slice(0, max).replace(/\s+\S*$/, "").replace(/\s*\([^()]*$/, "").replace(/[\s,;:\-]+$/, "") + "…";
 }
+
+// the beginning of a title that can stand alone: whole words, no dots, and no "of" or "the" at its end
+export const opening = (s: string, max: number) => { let t = short(s, max).replace(/…$/, ""); if (t !== s.trim()) while (/\s(a|an|the|of|for|to|in|on|at|by|with|from|and|or|that|which|is|as|per)$/i.test(t)) t = t.replace(/\s+\S+$/, ""); return t; };
 
 export function codeOf(id: string): string {   // "labT-t36" is T36, "k43" is K43, "moss-01" is M01
   const last = id.split("-").pop() || id;
@@ -92,8 +95,8 @@ export class Model {
   }
   labName(lab: string): string {
     const own = this.ledgerProjects().find((p) => p.kind === "lab" && p.lab === lab);
-    const part = this.partOf(lab);   // every team of a project gets a lab with the title of the project: only the team tells them apart
-    return this.words.labs[lab]?.name || (part ? `${short(part.title, 24)}, ${part.team}${part.round > 1 ? ` ${part.round}` : ""}` : own ? String(own.title).split(":")[0] : lab || "No lab");
+    const part = this.partOf(lab);   // a lab that was made for a project has no name of its own: it gets the beginning of the title, and its team
+    return this.words.labs[lab]?.name || (part ? `${opening(part.title, 24)}, ${part.team}${part.round > 1 ? ` ${part.round}` : ""}` : own ? String(own.title).split(":")[0] : lab || "No lab");
   }
 
   stamp(p: { id: string; status: string; stage: string }): string {
@@ -155,7 +158,7 @@ export class Model {
       const state: State = reported ? "done" : ["stopped", "dropped"].includes(p.status) || (fresh && w.ended) ? "stop" : need.has(p.id) ? "you" : run.has(p.id) ? "run" : "pause";
       // the ledger cuts the question of a study at 80 characters, its card has all of it
       const part = this.partOf(p.lab), cut = String(p.title).replace(/^[A-Z]{1,2}\d+[: ]+/, ""), asked = p.kind === "project" ? String(parse((card.get(p.id) as any)?.body).question || "").trim() : "", full = cut && asked.startsWith(cut.trim()) ? asked : "";
-      return { id: p.id, code: w.code || (part ? `${part.project.slice(0, 4).toUpperCase()}-${part.step}` : codeOf(p.id)), title: w.title || (full ? short(full, 80) : cut), full, ask: w.ask || "", lab: this.labKey(p.lab), kind: p.kind, belt, status: p.status, stage: p.stage,
+      return { id: p.id, code: w.code || (part ? `${part.code.slice(0, 4)}-${part.step}` : codeOf(p.id)), title: w.title || (full ? short(full, 80) : cut), full, ask: w.ask || "", lab: this.labKey(p.lab), kind: p.kind, belt, status: p.status, stage: p.stage,
                at, count: n, mode: p.mode, state, words: w, fresh, cost: s?.cost || none, runs: s?.n || 0, failed: s?.failed || 0, last: s?.last || 0, reported: reported ? when.get(p.id) || s?.last || 0 : 0, design: d?.now || null, passed: belt === "e" && !out.get(p.id) ? STAGES.e.length - 1 : STAGES[belt].length, view: p };
     });
   }

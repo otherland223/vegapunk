@@ -1,4 +1,4 @@
-"""The two projects of the demo that several teams work on. Everything here is invented, like in studies.py: no tool, page or price below is real.
+"""The two projects of the demo that go through two teams. Everything here is invented, like in studies.py: no tool, page or price below is real.
 
 First comes Discovery, then the owner decides, then Software. `notes` is at its second team, `cites` waits for the owner between the two.
 A project: id, title, short, limit (dollars), goal, days (its first run was that many days ago), found (what each search says), cost of the

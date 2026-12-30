@@ -6,7 +6,7 @@ import type { Kind } from "./model.ts";
 import { signOf } from "./way.ts";
 
 export const WORK: Record<Kind, string> = { r: "Study", e: "Experiment", s: "Software", d: "Discovery" }, CREW: Record<Kind, string> = { r: "Research team", e: "Experiment team", s: "Software team", d: "Discovery team" };
-// kind: "Lab", "Study", "Question". first: said in place of it as long as the owner has chosen nothing. tone "": no standing lab, so no colour
+// kind: "Lab", "Study", "Question". first: said in place of it as long as the owner has chosen nothing. tone "": no lab, so no colour
 export function paneHead(o: { kind: string; more?: string; name: string; tone: string; sign: Kind | ""; first?: string }): string {
   return `<header class="pane-hd ${o.tone || "plain"}">${o.sign ? signOf(o.sign) : ""}<p><small><span class="if-chosen">${esc(o.kind)}</span><span class="if-first">${esc(o.first || o.kind)}</span>${o.more ? `, ${o.more}` : ""}</small><b>${esc(o.name)}</b></p></header>`;
 }

@@ -1,5 +1,5 @@
 // Harbour: each lab has a pier, and a project lies the further out the longer nothing has happened to it. README.md has the idea.
-import { door, grid, hatching, headline, inOrder, keys, legend, n, none, open, path, plate, plateHigh, plural, ranked, rect, room, roomHigh, roomWide, span, teams, text, wrap, type Door, type Draw, type Grid, type GridMode, type Key, type Mark, type Says, type Size, type State, type Study, type Team } from "../kit.ts";
+import { door, grid, hatching, headline, inOrder, keys, legend, n, none, open, path, plate, plateHigh, plural, ranked, rect, resting, room, roomHigh, roomWide, span, teams, text, wrap, type Door, type Draw, type Grid, type GridMode, type Key, type Mark, type Says, type Size, type State, type Study, type Team } from "../kit.ts";
 import { dense } from "./dense.ts";
 
 const M = 2, NONE = "Each lab gets a pier here, and its projects lie along it.", DAY = 86400;
@@ -19,7 +19,7 @@ function ship(x: Study, X: number, y: number, w: number, h: number, f: Says, u: 
 }
 const draw: Draw = (s, size) => {
   if (!s.labs.length && !s.outside.length) return none(size, s, NONE, label(s));
-  const ts = fleet(s), stage = new Map(ts.flatMap((t) => t.studies.map((x) => [x.id, t.stages[x.stage]?.name || ""]))), sayOf = (x: Study, f: Says): Says => ({ ...f, stage: open(x) || (f.cost && x.state !== "done") ? stage.get(x.id) : "" });
+  const ts = fleet(s), stage = new Map(ts.flatMap((t) => t.studies.map((x) => [x.id, t.stages[x.stage]?.name || ""]))), still = resting(ts.flatMap((t) => t.studies)), sayOf = (x: Study, f: Says): Says => ({ ...f, stage: open(x) || still.includes(x) || (f.cost && x.state !== "done") ? stage.get(x.id) : "" });
   if (size.phone) return phone(s, size, ts, sayOf);
   const W = size.w - 2 * M, id = size.id, count = ts.reduce((a, t) => a + t.studies.length, 0), far = Math.max(2, ...ts.flatMap((t) => t.studies.map((x) => column(x, s.now)))), names = [...WHEN.map((w) => w[0]), NEVER].slice(0, far + 1), us = size.name === "large" ? [1.6, 1.4, 1.2, 1] : count < 12 ? [1.3, 1.15, 1] : count < 26 ? [1.15, 1] : [1]; let p: Grid | null = null;
   const title = (f: Says) => (s.stopped && f.small ? [] : TITLE), Q = 8, high = (f: Says, u: number) => size.h - 2 * M - 12 * u - legend(s, title(f), signs(s, id, f.back), M, 0, W, u).h;

@@ -58,7 +58,7 @@ test("the pages of the demo do not contradict each other: how long a project wai
   const list = (await ask("/studies")).body, HOURS: Record<string, number> = { minute: 1 / 60, hour: 1, day: 24 }, hours = (s: string) => { const m = s.match(/(\d+) (minute|hour|day)s?/)!; return Number(m[1]) * HOURS[m[2]]; };
   const waiting = [...list.matchAll(/<a class="row need" href="(\/project\/[a-z0-9-]+)"[\s\S]*?<em>([^<]*)<\/em><\/a>/g)]; assert.ok(waiting.length >= 5, `${waiting.length} wait`);
   for (const [, url, em] of waiting) { const h = (await ask(url)).body, t = plain(h.split('class="stand"')[1].split("</p>")[0]);
-    const [, wait, last] = t.match(/for (\d+ \w+)\s*\. The last run ended (.+?) ago/) || assert.fail(`${url}: ${t}`); assert.equal(wait.trim(), em, `${url}: the list and the page name one time`);
+    const [, wait, last = "99 days"] = t.match(/for (\d+ \w+)\s*\. (?:The last run ended (.+?) ago|No team works)/) || assert.fail(`${url}: ${t}`); assert.equal(wait.trim(), em, `${url}: the list and the page name one time`);
     assert.ok(hours(wait) <= hours(last) + 1, `${url} waits ${wait}, but a run ended only ${last} ago`); }
   const web = (await ask("/project/web-02")).body, room = web.split('data-room="3"')[1].split("</a>")[0], back = Number(plain(room).match(/(\d+)× back/)![1]), text = plain(web);
   assert.equal(back, 3); assert.match(text, /Checks sent the work back 3 times/); assert.ok(!/after \d+ repairs/.test(text));
@@ -69,7 +69,8 @@ test("the start page says the same as the pages behind it: how many wait, what a
   assert.equal(n, new Set([...home.split('class="asks')[1].split("</ol>")[0].matchAll(/data-study="([^"]+)"/g)].map((m) => m[1])).size, "the list"); assert.equal(n, [...map.matchAll(/class="[^"]*room[^"]* need"/g)].length, "the rooms that wait in the picture");
   assert.equal(n, [...map.matchAll(/>(\d+) waiting/g)].reduce((a, m) => a + Number(m[1]), 0), "the bars of the labs"); assert.ok(!/href="[^"]*\?lab="/.test(home));
   const money = (await ask("/money")).body, slugs = [...home.matchAll(/data-lab-of="([^"]+)" title="([^"]+)"/g)]; assert.ok(slugs.length >= 5);
-  for (const [, slug, name] of slugs) { const pane = plain((await ask(`/frag/side/lab:${encodeURIComponent(slug)}`)).body), sum = Number(pane.match(/Together (?:\d+% of all money )?\$([\d,]+)/)![1].replace(",", "")), all = Number(plain(money.slice(money.indexOf(`<title>${name}:`))).match(/\$([\d,.]+)/)![1].replace(",", ""));
+  const large = slugs.filter(([, , name]) => money.includes(`<title>${name}:`)); assert.ok(large.length >= 5, "the others stand together as smaller labs");
+  for (const [, slug, name] of large) { const pane = plain((await ask(`/frag/side/lab:${encodeURIComponent(slug)}`)).body), sum = Number(pane.match(/Together (?:\d+% of all money )?\$([\d,]+)/)![1].replace(",", "")), all = Number(plain(money.slice(money.indexOf(`<title>${name}:`))).match(/\$([\d,.]+)/)![1].replace(",", ""));
     assert.ok(Math.abs(sum - all) <= 0.5, `${name}: ${sum} beside the picture, ${all} on /money`); const parts = [...pane.split("Cost by project")[1].split("Together")[0].matchAll(/\$(\d+)/g)].reduce((a, m) => a + Number(m[1]), 0); assert.ok(Math.abs(parts - sum) <= 4, `${name}: its parts make ${parts}, the sum is ${sum}`); }
   const results = (await ask("/results")).body, shown = new Set([...results.matchAll(/data-study="([a-z]+-\d+)"/g)].map((m) => m[1])), done = [...map.matchAll(/data-for="([a-z]+-\d+)" class="[^"]*room[^"]*done"/g)].map((m) => m[1]); assert.ok(done.length >= 8); for (const id of done) assert.ok(shown.has(id), `${id} is finished in the picture and stands under the results`);
 });

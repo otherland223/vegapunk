@@ -1,5 +1,5 @@
 // The small parts of the street: a house, a crane, a person, a paper on the desk.
-import { esc, n, span, text, wide, wrap, type Mark, type State, type Study } from "../kit.ts";
+import { codeText, codeWide, esc, n, span, text, wide, wrap, type Mark, type State, type Study } from "../kit.ts";
 
 export const says = (x: Study) => (x.state === "wait" ? "need" : x.state);
 export const isLive = (x: Study) => x.state === "wait" || x.state === "run";
@@ -43,8 +43,8 @@ export function crane(x: number, ground: number, y: number, reach: number, load:
 
 // what waits: papers on your desk. 0: with the question, 1: with the topic, 2: only the plates
 export function papers(xs: Study[], s: State, level: number, x: number, y: number, w: number, phone = false): { svg: string; h: number; marks: Mark[] } {
-  const marks: Mark[] = [], P = phone ? 24 : 18, plateW = (q: Study) => wide(q.code, 13, 700) + wide(q.since ? span(s.now - q.since) : "waits", 13) + 20;
-  const plate = (q: Study, px: number, py: number) => `<rect class="plate" x="${n(px)}" y="${n(py)}" width="${n(plateW(q))}" height="${P}"/>${text(px + 7, py + P / 2 + 4.6, q.code, { size: 13, weight: 700, cls: "on" })}${text(px + 13 + wide(q.code, 13, 700), py + P / 2 + 4.6, q.since ? span(s.now - q.since) : "waits", { size: 13, cls: "on" })}`;
+  const marks: Mark[] = [], P = phone ? 24 : 18, plateW = (q: Study) => codeWide(q, 13) + wide(q.since ? span(s.now - q.since) : "waits", 13) + 20;
+  const plate = (q: Study, px: number, py: number) => `<rect class="plate" x="${n(px)}" y="${n(py)}" width="${n(plateW(q))}" height="${P}"/>${codeText(px + 7, py + P / 2 + 4.6, q, { size: 13, weight: 700, cls: "on" })}${text(px + 13 + codeWide(q, 13), py + P / 2 + 4.6, q.since ? span(s.now - q.since) : "waits", { size: 13, cls: "on" })}`;
   const most = Math.max(0, ...xs.map(plateW)); let svg = "", at = y;
   if (level === 2) { const cw = most + 8, per = Math.max(1, Math.floor((w + 8) / cw)); xs.forEach((q, i) => { const px = x + (i % per) * cw, py = y + Math.floor(i / per) * (P + 4); svg += `<g data-for="${q.id}" class="need">${plate(q, px, py)}</g>`; marks.push({ id: q.id, what: "question", x: px, y: py, w: plateW(q), h: P }); at = py + P; }); return { svg, h: at, marks }; }
   const per = phone ? 1 : Math.max(1, Math.min(xs.length, Math.floor((w + 10) / (level ? 150 : 176)))), cw = Math.min(phone ? w : 270, (w - (per - 1) * 10) / per);

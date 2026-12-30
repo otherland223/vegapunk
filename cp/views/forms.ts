@@ -1,6 +1,6 @@
 // The forms of docs/IDENTITY.md for all drawings: room, name plate, bar, rings, hatching, legend. Views import them through kit.ts.
 // Each form has a class for its paint. A view copies forms.css to the head of its style.css, because the check reads that file alone.
-import { back, longest, money, n, text, tone, wide, wrap, type Lab, type Mark, type Size, type State, type Study, type Weight } from "./kit.ts";
+import { back, codeText, codeWide, longest, money, n, text, tone, wide, wrap, type Lab, type Mark, type Size, type State, type Study, type Weight } from "./kit.ts";
 
 export const rect = (x: number, y: number, w: number, h: number, c: string, more = "") => `<rect x="${n(x)}" y="${n(y)}" width="${n(Math.max(0, w))}" height="${n(Math.max(0, h))}" class="${c}"${more}/>`;
 export const path = (d: string, c: string) => `<path d="${d}" class="${c}"/>`;
@@ -14,14 +14,14 @@ export const open = (x: Study) => x.state === "wait" || x.state === "run";
 
 // ---------- who the labs are ----------
 export type Team = { name: string; note: string; tone: string; own: boolean; busy: boolean; stages: Lab["stages"]; studies: Study[] };
-export const teams = (s: State): Team[] => s.labs.map((l) => ({ name: l.name, note: l.note, tone: l.shared ? "" : tone(s.labs, l.name), own: !l.shared, busy: l.busy, stages: l.stages, studies: l.studies }));
+export const teams = (s: State): Team[] => s.labs.map((l) => ({ name: l.name, note: l.note, tone: tone(s.labs, l.name), own: true, busy: l.busy, stages: l.stages, studies: l.studies }));
 export type Wing = { stages: Lab["stages"]; teams: Team[] };   // the labs that work through the same stages
 export function wings(s: State): Wing[] {
   const out: Wing[] = [], key = (t: Pick<Lab, "stages">) => JSON.stringify(t.stages.map((g) => g.name)); for (const t of teams(s)) { const w = out.find((q) => key(q) === key(t)); if (w) w.teams.push(t); else out.push({ stages: t.stages, teams: [t] }); } return out;
 }
-// one or two words that tell a lab from all others: "Wandering" for "Wandering Moss Lab"
+// one or two words that tell a lab from all others: "Wandering" for "Wandering Moss Lab". A lab that was made for a project has the name of the project before a comma
 export function shortNames(s: State): Map<string, string> {
-  const all = [...new Set(s.labs.map((l) => l.name))]; return new Map(all.map((a) => { const w = a.split(/\s+/); for (let k = 1; k < w.length; k++) { const t = w.slice(0, k).join(" "); if (t.length > 2 && !/^(the|an?)$/i.test(w[k - 1]) && all.filter((b) => b === t || b.startsWith(`${t} `)).length === 1) return [a, t.replace(/[,.:]$/, "")]; } return [a, a]; }));
+  const all = [...new Set(s.labs.map((l) => l.name))]; return new Map(all.map((a) => { const p = a.split(", ")[0]; if (p !== a && all.filter((b) => b === p || b.startsWith(`${p}, `)).length === 1) return [a, p]; const w = a.split(/\s+/); for (let k = 1; k < w.length; k++) { const t = w.slice(0, k).join(" "); if (t.length > 2 && !/^(the|an?)$/i.test(w[k - 1]) && all.filter((b) => b === t || b.startsWith(`${t} `)).length === 1) return [a, t.replace(/[,.:]$/, "")]; } return [a, a]; }));
 }
 export const toneOf = (s: State): Map<string, string> => new Map(teams(s).flatMap((t) => t.studies.map((x) => [x.id, t.tone])));
 const RANK = ["wait", "run", "rest", "done", "ended"];
@@ -61,17 +61,17 @@ export const roomHigh = (x: Study, w: number, f: Says, u: number) => (headOf(f) 
 export const roomWide = (x: Study, f: Says, u: number, who = ""): number => keep(x, `wide ${u} ${mode(f)} ${who}`, () => least(x, f, u, who));
 function least(x: Study, f: Says, u: number, who: string): number {   // the least width: no word is cut and the topic keeps to its lines
   const one = (t: string, size: number, weight: Weight) => Math.max(0, ...t.split(" ").map((q) => wide(q, size * u, weight)));
-  let m = Math.max(wide(x.code, codeOf(f) * u, 700) + (f.small && f.stage ? wide(f.stage, 12 * u) + 6 * u : 0) + (f.who && !f.small ? wide(who, 12 * u) + 8 * u : f.cost === true ? wide(costWord(x), 12 * u) + 8 * u : 0), f.topic ? one(x.short, 13, 500) : 0, speaks(x, f) ? one(stateWord(x), 13, 700) : 0, f.stage && !f.small ? one(f.stage, 12, 500) : 0, f.back && back(x) ? wide(`${back(x)}× back`, 12 * u) : 0) + (f.small ? (f.who ? 25 : 10) : 16) * u + 1;
+  let m = Math.max(codeWide(x, codeOf(f) * u) + (f.small && f.stage ? wide(f.stage, 12 * u) + 6 * u : 0) + (f.who && !f.small ? wide(who, 12 * u) + 8 * u : f.cost === true ? wide(costWord(x), 12 * u) + 8 * u : 0), f.topic ? one(x.short, 13, 500) : 0, speaks(x, f) ? one(stateWord(x), 13, 700) : 0, f.stage && !f.small ? one(f.stage, 12, 500) : 0, f.back && back(x) ? wide(`${back(x)}× back`, 12 * u) : 0) + (f.small ? (f.who ? 25 : 10) : 16) * u + 1;
   if (f.topic) while (wrap(x.short, m - 16 * u, 13 * u).length > f.topic) m += 4; return m;
 }
 // one room. edge: "wall" with its ink edge, or "bare" for a part of a larger room. low: the dashes of a working agent run at the lower edge
 export function room(x: Study, X: number, Y: number, w: number, h: number, f: Says, o: { u: number; id: string; edge: string; tone?: string; who?: string; stages?: number; low?: boolean }): string {
   const { u, id } = o, P = (f.small ? 5 : 8) * u, low = f.small ? 3 : 4, base = Y + (f.small ? Math.min(15.5 * u, h - 6.5 * u) : (f.head ? 16 : 18) * u), over = x.state === "ended"; let s = rect(X, Y, w, h, `${o.edge} ground`), y = Y + headOf(f) * u;
-  const ls = words(x, w, f, u), high = roomHigh(x, w, f, u); if (over) s += rect(X + 1.5, Y + 1.5, w - 3, h - 3, "plain", ` fill="url(#${id}hatch)"`) + (f.small ? rect(X + 1.5, Y + 1.5, wide(x.code, 13 * u, 700) + (f.who ? 23 : 8) * u, h - 3, "clear") : rect(X + 1.5, Y + 1.5, w - 3, Math.min(h - 3, high - 12 * u), "clear"));
+  const ls = words(x, w, f, u), high = roomHigh(x, w, f, u); if (over) s += rect(X + 1.5, Y + 1.5, w - 3, h - 3, "plain", ` fill="url(#${id}hatch)"`) + (f.small ? rect(X + 1.5, Y + 1.5, codeWide(x, 13 * u) + (f.who ? 23 : 8) * u, h - 3, "clear") : rect(X + 1.5, Y + 1.5, w - 3, Math.min(h - 3, high - 12 * u), "clear"));
   if (f.head) s += `<g class="${o.tone || "none"}">${rect(X, Y, w, (f.small ? 20 : HEAD - 2) * u, o.tone ? `${o.edge} plate` : `${o.edge} plate out`)}</g>`;
   const strip = f.small && f.who ? 15 * u : 0; if (strip) s += `<g class="${o.tone || "none"}">${rect(X, Y, strip, h, o.tone ? `${o.edge} plate` : `${o.edge} plate out`)}</g>` + text(X + strip / 2, Y + h / 2 + 4.3 * u, o.who || "", { size: 12 * u, weight: 700, anchor: "middle", cls: o.tone ? "name" : "" });
-  s += text(X + P + strip, base, x.code, { size: codeOf(f) * u, weight: 700, cls: f.head ? (o.tone ? "name" : "") : "code" }) + (f.who && !f.small && o.who ? text(X + w - P, base, o.who, { size: 12 * u, anchor: "end", cls: f.head && o.tone ? "name" : "quiet" }) : f.cost === true ? text(X + w - P, base, costWord(x), { size: 12 * u, anchor: "end", cls: f.head ? (o.tone ? "name" : "") : "quiet" }) : "");
-  if (f.small && f.stage) s += text(X + P + strip + wide(x.code, 13 * u, 700) + 6 * u, base, f.stage, { size: 12 * u, cls: "quiet" });
+  s += codeText(X + P + strip, base, x, { size: codeOf(f) * u, weight: 700, cls: f.head ? (o.tone ? "name" : "") : "code" }) + (f.who && !f.small && o.who ? text(X + w - P, base, o.who, { size: 12 * u, anchor: "end", cls: f.head && o.tone ? "name" : "quiet" }) : f.cost === true ? text(X + w - P, base, costWord(x), { size: 12 * u, anchor: "end", cls: f.head ? (o.tone ? "name" : "") : "quiet" }) : "");
+  if (f.small && f.stage) s += text(X + P + strip + codeWide(x, 13 * u) + 6 * u, base, f.stage, { size: 12 * u, cls: "quiet" });
   if (f.head) y += 3 * u; for (const q of ls) { y += q.h; s += text(X + P, y - 4 * u, q.t, { size: q.size, weight: q.weight, cls: q.cls }); }
   if (f.bar && o.stages) s += bar(X + P, y + 3 * u, Math.min(w - 2 * P, 96 * u), x, o.stages, u);
   if (x.state === "run") s += path(f.small && f.who ? `M${n(X + 19 * u)} ${n(Y + h - low)}H${n(X + w - 4)}` : o.low === false ? `M${n(X + 6)} ${n(Y + 4)}H${n(X + w - 6)}` : `M${n(X + 6)} ${n(Y + h - low)}H${n(X + w - 6)}`, "work flows");

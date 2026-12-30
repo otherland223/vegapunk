@@ -33,7 +33,7 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 |---|---|
 | **Overview** `/` | What waits for you, and each open project as a line that ends at its stage. A project, a lab or a question that you click opens in the display area at the left, with your choices. |
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line and what changed since yesterday. |
-| **A project with several teams** `/project/<name>` | Its goal, its teams as rooms, the locked results, the costs against the limit, and all its questions. |
+| **A project made with a plan** `/project/<name>` | Its goal, stages or teams, the locked results, the costs against the limit, and all its questions. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
 | **One project** `/project/<id>` | Its stages as a row of rooms, its question to you or its answer, and its report. Click a room for its rounds. |
 | **One lab** `/lab/<key>` | A room for each stage with its projects, who works there, what is checked, when you are asked, and where work can go back to. Click a stage for its rules. |
@@ -86,7 +86,7 @@ No dependencies and no build step: `server.ts` makes the pages, `lib/` holds the
 | The level of a question | `lib/risk.ts` |
 | Interviews | `lib/interviews.ts` |
 | Colours, fonts and sizes | `static/tokens.css`, the only file that names them. `static/theme.js` follows the system |
-| The demo | `demo/studies.py` holds the labs and studies, `demo/plans.py` the projects with several teams |
+| The demo | `demo/studies.py` holds the labs and studies, `demo/plans.py` the two with two teams |
 
 Tests: `node --test cp/test/*.test.ts`. They use invented data and their own folders.
 

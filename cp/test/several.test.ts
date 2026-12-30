@@ -1,8 +1,8 @@
-// Projects that several teams work on (lib/several.ts): the page of a project, the list, the overview, an answer that reaches the ledger of
+// Projects with a plan of one or more teams (lib/several.ts): the page of a project, the list, the overview, an answer that reaches the ledger of
 // the projects, a locked result that was changed, and a team ledger that the page does not read. Real functions of the factory made the data (demo/seed.py).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -16,7 +16,7 @@ for (const n of TEAMS) { mkdirSync(join(at(n), "control"), { recursive: true });
 for (const [what, n] of [["create", "research"], ["software", "software"], ["discovery", "discovery"], ["projects", "projects"]]) execFileSync("python3", [join(ROOT, "cp", "demo", "seed.py"), what], { env: { ...process.env, FACTORY_STATE: at(n) } });
 after(() => rmSync(TMP, { recursive: true, force: true }));
 
-const { loadConfig, other } = await import("../lib/config.ts"), { Model } = await import("../lib/model.ts"), { Pages } = await import("../lib/pages.ts"), { run: action, viewJson } = await import("../lib/factory.ts"), S = await import("../lib/several.ts");
+const { loadConfig, other } = await import("../lib/config.ts"), { Model } = await import("../lib/model.ts"), { Pages } = await import("../lib/pages.ts"), { run: action, viewJson } = await import("../lib/factory.ts"), S = await import("../lib/several.ts"), { VIEWS } = await import("../lib/catalog.ts"), { SIZES } = await import("../views/kit.ts"), { checkSay } = await import("../lib/mechanics.ts"), { checkDrawing, fitting } = await import("../lib/viewcheck.ts");
 const EXTRA = [{ name: "software", state: at("software"), bin: join(ROOT, "bin", "factory-sw") }, { name: "discovery", state: at("discovery"), team: "discovery" }, { name: "projects", state: at("projects"), bin: join(ROOT, "bin", "factory-project") }];
 const site = async (names = TEAMS) => { const cfg = loadConfig(), ms = [cfg, ...EXTRA.map((e) => other(cfg, e))].map((c) => new Model(c, new DatabaseSync(c.ledger, { readOnly: true }))).filter((m, i) => names.includes(TEAMS[i])); for (const m of ms) m.views = { overview: await viewJson(m.cfg, ["overview"]), points: await viewJson(m.cfg, ["points"]) }; return new Pages(ms); };
 const text = (h: string) => h.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), part = (h: string, id: string) => h.split(`id="${id}"`)[1].split("</section>")[0];
@@ -27,7 +27,7 @@ test("the page of a project has its goal, its teams with their state, the locked
   assert.match(text(part(h, "goal")), /We are a group of four/);
   assert.match(way, /Team 1 of 2 Discovery Done .*You Go on .*Only on our own computers\. It must never change a note\..*Team 2 of 2 Software Works now/);
   assert.match(text(part(h, "results")), /From the Discovery team Locked\. The next team gets exactly these 2 files.*brief\.md.*Smallest useful version.*sources\.md/);
-  assert.match(text(part(h, "costs")), /\$72\.60 of \$150 used or held, \$77\.40 left .*Discovery \$13\.60 Software \$59\.00/);
+  assert.match(text(part(h, "costs")), /\$47\.60 of \$150 spent, \$77\.40 left .*Discovery \$13\.60 Software \$34\.00 Held \$25\.00 \$25\.00 is held and not spent/);
   for (const j of ["notess1-d1", "notess2-s01"]) { assert.ok(h.includes(`href="/project/${j}"`), j); assert.ok(all.project(j)!.includes('<a href="/project/notes">Lab notebook search</a>'), `${j} leads back`); }
   assert.ok(!h.includes('id="needs"')); assert.ok(!/mission/i.test(text(h)), "the word of the code stays in the code");
 });
@@ -44,11 +44,47 @@ test("no raw id, path or checksum stands in a sentence, an answer still carries 
   assert.match(text(part(all.project("notes")!, "now")), /Software .*Stage \d of 6, /); assert.ok(part(h, "costs").includes('class="bar1"') && !part(h, "costs").includes("<table"));
   const p = all.several().find((x) => x.id === "cites")!; assert.equal(S.named(p, "job citess1-d1, xcitess1-d1, /a/citess1-d1/b"), "The discovery job, xcitess1-d1, /a/citess1-d1/b", "only a whole id, and never inside a path");
 });
-test("in the list and on the overview a project stands above its jobs, and it is no lab and no job of the drawing", () => {
-  const list = all.studyList("state"), top = list.split("Projects with their teams")[1].split("</section>")[0], rest = list.split("</section>").slice(1).join("");
-  for (const [p, j] of [["cites", "citess1-d1"], ["notes", "notess1-d1"], ["notes", "notess2-s01"]]) { assert.ok(top.indexOf(`href="/project/${p}"`) >= 0 && top.indexOf(`href="/project/${p}"`) < top.indexOf(`href="/project/${j}"`), `${j} below ${p}`); assert.ok(!rest.includes(`/project/${j}"`), `${j} stands once`); }
-  const home = all.fragment("projects")!; assert.match(text(home), /Lab notebook search Discovery done Software works now \$72\.60 of \$150/); assert.match(text(home), /A citation checker Discovery done You decide Software later/);
-  const labs = all.studyList("lab"); assert.ok(!labs.split("</section>").slice(1).join("").includes("notess2-s01"));
+test("in the list a project stands once, in place of its jobs, with its teams as a mark and the stage of the team that works on it", () => {
+  for (const by of ["state", "lab"] as const) { const list = all.studyList(by); assert.ok(!/Projects with/.test(text(list)));
+    for (const p of ["cites", "notes"]) assert.equal(list.split(`href="/project/${p}"`).length - 1, 1, p); for (const j of ["citess1-d1", "notess1-d1", "notess2-s01"]) assert.ok(!list.includes(`/project/${j}"`), j);
+    assert.match(text(list), /NOTES Lab notebook search 2 teams/); }
+});
+// The error of 2026-12-30: a project with one team stood in an area of its own with "Software" as its only stage, so nobody could see that it was at Requirements.
+// @relation(SF-PRJ-010, scope=function)
+test("the stage of a project with one team can be read on the overview in every drawing, in the list and on its page, and its cost is one sum", async () => {
+  const TITLE = "Sort the seeds of a small garden by season", at1 = async (job: boolean) => { const pages = await site(), row = pages.models.find((x) => S.isSeveral(x))!.views.overview!.projects.find((p: any) => p.id === "notes")!; row.title = TITLE; row.plan.teams = ["software"];
+    row.plan.steps = [{ ...row.plan.steps[row.plan.steps.length - 1], step: 1, ...(job ? {} : { jobs: [], state: "working" }) }]; row.plan.packages = [];
+    const gone = ["notess1-d1", ...(job ? [] : ["notess2-s01"])]; for (const m of pages.models) m.views.overview!.projects = m.views.overview!.projects.filter((p: any) => !gone.includes(p.id));   // no job of an earlier team
+    return pages; };
+  for (const [job, stage] of [[true, "Tests"], [false, "Reads the goal"]] as const) { const pages = await at1(job), s = pages.state(), x = s.labs.flatMap((l) => l.studies.map((x) => ({ x, l }))).filter((q) => q.x.id === "notes");
+    assert.equal(x.length, 1); assert.equal(x[0].l.stages[x[0].x.stage].name, stage); assert.equal(x[0].l.name, "Sort the seeds, Software"); assert.equal(x[0].l.stages.length, job ? 7 : 8, "six stages of the team, the end, and the place before them"); assert.equal(x[0].x.teams, undefined, "one team needs no mark");
+    const own = { ...s, labs: s.labs.map((l) => (l === x[0].l ? { ...l, stages: l.stages.map((q, i) => (i === x[0].x.stage ? { ...q, name: "Here" } : q)) } : l)) };   // a name that no other lab has
+    for (const [id, v] of Object.entries(VIEWS)) for (const z of SIZES) { const d = fitting(v.draw!, own, { ...z, id: "t-" }, v.css); assert.equal(d.marks.filter((m) => m.id === "notes" && m.what === "study").length, 1, `${id}, ${z.name}: once`);
+      const words = [...d.svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1]).join(" "); assert.ok(words.includes("Here") || /<title>[^<]*Here/.test(d.svg), `${id}, ${z.name}: the stage of this lab is named`);   // Running track says the rarest names only under the pointer
+      const real = [...fitting(v.draw!, s, { ...z, id: "t-" }, v.css).svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1]).join(" "); assert.ok(stage.split(" ").every((w) => real.includes(w)), `${id}, ${z.name}: "${stage}" can be read`); }
+    const home = pages.overview(); assert.ok(!/Projects with|data-frag="\/frag\/projects/.test(home)); const list = pages.studyList("state"); assert.equal(list.split('href="/project/notes"').length - 1, 1); assert.match(text(list), new RegExp(`NOTES ${TITLE} ${stage}`));
+    if (!job) continue; const spent = S.spentBy(pages.several().find((p) => p.id === "notes")!), sum = `$${spent.toFixed(2)}`; assert.equal(x[0].x.cost, spent);
+    const side = text(pages.side("notes")!), page = pages.project("notes")!; for (const [where, t] of [["side", side], ["page", text(part(page, "costs"))]]) { assert.ok(t.includes(`${sum} of $150`), `${where}: ${t}`); } assert.match(side, /Tests, stage 3 of 6/); assert.match(text(page), /Stage 3 of 6/);
+    assert.ok(page.includes('href="/project/notess2-s01"') && pages.project("notess2-s01")!.includes('href="/project/notes"'), "both pages lead to each other"); assert.equal(pages.side("notess2-s01"), pages.side("notes"), "a job opens its project"); }
+});
+// The fixed cases of cp/views/cases.ts are less full than the demo, and there the tiles of two teams once ran out of their boxes
+test("with all labs of the demo every drawing holds the interface, also when the tiles of the teams do not fit", () => {
+  const s = all.state(), seen = new Set<string>(); assert.ok(s.labs.length >= 8);
+  for (const [id, v] of Object.entries(VIEWS)) for (const z of SIZES) { const { bad, d } = checkDrawing((q, y) => fitting(v.draw!, q, y, v.css), s, { ...z, id: "q-" }, v.css); assert.deepEqual(bad.filter((b) => !b.startsWith("teams:")), [], `${id}, ${z.name}`); seen.add(/teamsign/.test(d!.svg) ? "tiles" : /teamnow/.test(d!.svg) ? "number" : "none"); }
+  assert.ok(seen.has("tiles") && seen.has("number"), [...seen].join());
+});
+test("a job that the plan does not name yet belongs to its project already, so it never stands beside it", async () => {
+  const pages = await site(), row = pages.models.find((x) => S.isSeveral(x))!.views.overview!.projects.find((p: any) => p.id === "notes")!; row.plan.steps[1].jobs = [];
+  const ids = pages.state().labs.flatMap((l) => l.studies.map((x) => `${x.id} ${l.stages[x.stage].name}`)); assert.ok(ids.includes("notes Tests"), ids.join()); assert.ok(!ids.some((x) => x.startsWith("notess2")) && !pages.state().running.includes("notess2-s01") && !pages.studyList("state").includes("/project/notess2-s01"));
+});
+test("the lab of a project says how long it works, and the page Teams says when the project waits for you", async () => {
+  const pages = await site(), x = pages.state().labs.flatMap((l) => l.studies).find((x) => x.id === "notes")!; assert.equal(x.state, "run"); assert.ok(x.since > 0, "since when it works");
+  const t = text(pages.teams()); assert.match(t, /A citation checker, Discovery 1 waits for you/); assert.match(t, /Lab notebook search, Software 1 working/); assert.ok(!/A job is the part/.test(t));
+});
+test("every check of the software team is said in plain words, and what a check of another team looks for stays right", () => {
+  const src = readFileSync(join(ROOT, "factory", "packs", "software", "pack.py"), "utf8"), kinds = [...new Set([...src.matchAll(/pass:(\w+)/g)].map((m) => m[1]))]; assert.ok(kinds.length >= 5, String(kinds));
+  for (const k of kinds) { const t = checkSay(`a passing ${k} (every key number matched)`, false)!; assert.ok(t.length > 40 && !/_|key number|pass that/.test(t), `${k}: ${t}`); }
+  assert.match(checkSay("a passing green_check (every key number matched)", true)!, /every key number matches/); assert.equal(checkSay("reviewer verdict ACCEPT", false), null);
 });
 test("when the page does not read the ledgers of the teams, the plan and the costs stay and the links to the jobs are gone", async () => {
   const h = (await site(["research", "projects"])).project("notes")!;

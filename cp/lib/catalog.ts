@@ -4,9 +4,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { esc } from "./html.ts";
-import { SIZES, studies, type Draw, type Size, type State } from "../views/kit.ts";
+import { SIZES, studies, teamsSay, type Draw, type Size, type State } from "../views/kit.ts";
 import { inside, within } from "./inside.ts";
-import { checkCode, toml, unsafe, type Info } from "./viewcheck.ts";
+import { checkCode, fitting, toml, unsafe, type Info } from "./viewcheck.ts";
 
 export const ROOT = process.env.FACTORY_CP_VIEWS || join(dirname(fileURLToPath(import.meta.url)), "..", "views");   // another folder: for the tests
 export const folders = (root = ROOT) => (existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []).filter((d) => d.isDirectory() && /^[a-z][a-z0-9-]{0,30}$/.test(d.name) && existsSync(join(root, d.name, "view.toml"))).map((d) => ({ id: d.name, dir: join(root, d.name) })).sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -37,18 +37,18 @@ export const styles = (only = "") => Object.values(VIEWS).filter((v) => v.css &&
 
 const at = (z: (typeof SIZES)[number], id: string): Size => ({ ...z, id: `${id}-${z.name}-` });
 export function drawing(v: View, s: State, size: Size): { h: number; label: string; svg: string; marks: ReturnType<Draw>["marks"]; doors?: ReturnType<Draw>["doors"] } | null {
-  try { const d = v.draw!(s, size), bad = unsafe(d.svg); if (bad.length || !(d.h > 0)) throw new Error(bad[0] || "no height"); return d; } catch (e) { console.error(`view ${v.id}: ${(e as Error).message}`); return null; }
+  try { const d = fitting(v.draw!, s, size, v.css), bad = unsafe(d.svg); if (bad.length || !(d.h > 0)) throw new Error(bad[0] || "no height"); return d; } catch (e) { console.error(`view ${v.id}: ${(e as Error).message}`); return null; }
 }
 const SAY = { wait: "waits for you", run: "running", rest: "idle", done: "finished", ended: "ended early" };
 // slug: how the address names the lab of a drawing, "" when it has no page. A lab that stands twice in a drawing has one slug
 export function place(v: View, s: State, href: (id: string) => string, key: (id: string) => string, slug: (name: string) => string = () => ""): string {   // on the home page: the drawing for each width, with its marks
-  const all = new Map(studies(s).map((x) => [x.id, x])), labs = new Map(s.labs.map((l) => [`lab:${l.key}`, { name: l.name, slug: l.shared ? "" : slug(l.name) }])), home = new Map(s.labs.flatMap((l) => l.studies.map((x) => [x.id, l.shared ? "" : slug(l.name)])));
+  const all = new Map(studies(s).map((x) => [x.id, x])), labs = new Map(s.labs.map((l) => [`lab:${l.key}`, { name: l.name, slug: slug(l.name) }])), home = new Map(s.labs.flatMap((l) => l.studies.map((x) => [x.id, slug(l.name)])));
   const one = (name: string) => { const z = SIZES.find((x) => x.name === name)!, d = drawing(v, s, at(z, v.id)); if (!d) return ""; const seen = new Set<string>(), door = new Map((d.doors || []).map((q) => [q.id, `${q.x.toFixed(1)} ${q.y.toFixed(1)} ${q.lane.toFixed(1)}`]));
     // a study that waits is reached at its question, any other one at its place; the second mark of a study is for the pointer alone
     const marks = d.marks.filter((m) => all.has(m.id)), plates = d.marks.filter((m) => labs.get(m.id)?.slug), main = (m: (typeof marks)[number]) => (all.get(m.id)!.state === "wait" ? "question" : "study") === m.what;
     // the order of the marks is the way through them by keyboard
     const link = (m: (typeof marks)[number]) => { const x = all.get(m.id)!, first = main(m) && !seen.has(m.id); if (first) seen.add(m.id);
-      return `<a class="mark ${x.state === "wait" ? "need" : x.state}" href="${esc(href(x.id))}" data-in="${esc(home.get(x.id) || "")}" data-study="${esc(x.id)}" data-code="${esc(key(x.id))}"${first && door.has(x.id) ? ` data-door="${door.get(x.id)}"` : ""}${first ? ` aria-label="${esc(`${x.code}${x.short ? ` ${x.short}` : ""}, ${SAY[x.state]}${x.question?.text ? `: ${x.question.text}` : ""}`)}"` : ' tabindex="-1" aria-hidden="true"'}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/><title>${esc(x.title || x.short)}</title></a>`; };
+      return `<a class="mark ${x.state === "wait" ? "need" : x.state}" href="${esc(href(x.id))}" data-in="${esc(home.get(x.id) || "")}" data-study="${esc(x.id)}" data-code="${esc(key(x.id))}"${first && door.has(x.id) ? ` data-door="${door.get(x.id)}"` : ""}${first ? ` aria-label="${esc(`${x.code}${x.short ? ` ${x.short}` : ""}, ${SAY[x.state]}${x.teams ? `, ${teamsSay(x)}` : ""}${x.question?.text ? `: ${x.question.text}` : ""}`)}"` : ' tabindex="-1" aria-hidden="true"'}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/><title>${esc([x.title || x.short, teamsSay(x)].filter(Boolean).join(". "))}</title></a>`; };
     const named = new Set<string>(), lab = (m: (typeof marks)[number]) => { const l = labs.get(m.id)!, again = named.has(l.slug); named.add(l.slug); return `<a class="mark plate1" href="/?lab=${esc(encodeURIComponent(l.slug))}" data-study="lab:${esc(l.slug)}" data-code="" data-in="${esc(l.slug)}"${again ? ' tabindex="-1" aria-hidden="true"' : ` aria-label="${esc(`${l.name}, show this lab`)}"`}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/><title>${esc(l.name)}: what it does, what waits and what it found</title></a>`; };
     return `<svg class="${name}" viewBox="0 0 ${z.w} ${Math.ceil(d.h)}" role="group" aria-label="${esc(d.label)}">${inside(v.id, d.svg.replace(/ data-for="(lab:[^"]*)"/g, (_, k) => ` data-for="lab:${esc(labs.get(k)?.slug || "")}"`))}${plates.map(lab).join("")}${marks.map(link).join("")}</svg>`; };
   const h = ["broad", "wide", "mid", "slim"].map(one).join(""); return h ? `<div class="draw${s.stopped ? " halt" : ""}">${h}</div>` : "";

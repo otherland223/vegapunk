@@ -1,5 +1,5 @@
 // A yard in plan. The hulls lie parallel to the shore and move sideways on rails, stage by stage, from the shed to the water.
-import { back, text, wide, wrap, type Lab, type Study } from "../kit.ts";
+import { codeText, back, text, wide, wrap, type Lab, type Study } from "../kit.ts";
 import { tool, type Eye } from "./eye.ts";
 import { circle, line, lines, path, rect, type P } from "./pen.ts";
 export const GAP = 5;
@@ -45,7 +45,7 @@ export function build(lab: Lab, q: Plan, X: number, Y: number, w: number, h: num
       g += hull(x, yy, len, k.th, k.bow, v.stage === last, "tag"); if (v.state === "run") { const a = x - 4.5, b = x + len - k.bow * 0.5; g += `<g class="crane">${rect("beam", a, yy - 3.5, 4, k.th + 7)}${rect("beam", b, yy - 3.5, 4, k.th + 7)}${lines("gird", [[[a, yy - 2.5], [b + 4, yy - 2.5]], [[a, yy + k.th + 2.5], [b + 4, yy + k.th + 2.5]]])}</g>`; }
       if (plates > 0) g += lines("plate", Array.from({ length: plates }, (_, z): [P, P] => [[px + z * 2, yy + 3], [px + z * 2, yy + k.th - 3]])); if (nb && free > 26) { const t = `${nb}×`; if (plates * 2 + wide(t, 12) + 4 < free) g += (wet ? "" : rect(f, px + plates * 2, yy + k.th / 2 - 6, wide(t, 12) + 4, 12)) + text(px + plates * 2 + 2, yy + k.th / 2 + 4.3, t, { size: 12, cls: "soft" }); }
       const words = v.stage === last && !nb ? v.answer : ""; if (words && wide(words, 12) + 6 < pw - len) g += text(px + 1, yy + k.th / 2 + 4.3, words, { size: 12 }); else if (open(v) && col === inRow - 1 && v.short) { const x2 = px + (nb ? plates * 2 + wide(`${nb}×`, 12) + 8 : 0); if (x2 + wide(v.short, 12, 600) < x1) g += rect(f, x2 - 3, yy + k.th / 2 - 7, wide(v.short, 12, 600) + 6, 14) + text(x2, yy + k.th / 2 + 4.3, v.short, { size: 12, weight: 600, cls: "red" }); }
-      ships += `<g data-for="${v.id}" class="${kind(v)}">${g}${text(x + k.tw / 2 + (k.tw > 44 ? 5 : 1), yy + k.th / 2 + 4.4, v.code, { size: 12.5, weight: 700, anchor: "middle", cls: "code" })}</g>`; spots.push({ s: v, x, y: yy, w: len, h: k.th }); if (v.state === "wait") waits.push({ s: v, x: x + len - 2, y: yy + k.th / 2 }); }); d += hh; });
+      ships += `<g data-for="${v.id}" class="${kind(v)}">${g}${codeText(x + k.tw / 2 + (k.tw > 44 ? 5 : 1), yy + k.th / 2 + 4.4, v, { size: 12.5, weight: 700, anchor: "middle", cls: "code" })}</g>`; spots.push({ s: v, x, y: yy, w: len, h: k.th }); if (v.state === "wait") waits.push({ s: v, x: x + len - 2, y: yy + k.th / 2 }); }); d += hh; });
   // the shore: a wall with bollards
   svg += line("cut", [[X, at(quay)], [X + w, at(quay)]]) + line("f", [[X, at(quay + 3)], [X + w, at(quay + 3)]]); for (let v = X + 14; v < X + w - 6; v += 26) svg += circle("k", v, at(quay - 3), 1.6);
   // ways: along the step to the edge of the yard, then over the shore. The one from farthest inland keeps outside

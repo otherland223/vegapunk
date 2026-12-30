@@ -2,9 +2,10 @@
 // open questions and the run times in the ledger. Plain values, nothing is escaped here and nothing is written by hand.
 import { blocks } from "./belts.ts";
 import type { Group, Kind as Ask } from "./decide.ts";
-import { STAGES, type Card, type Kind, type Model, type Proj } from "./model.ts";
+import { opening, STAGES, type Card, type Kind, type Model, type Proj } from "./model.ts";
 import { levelOf } from "./risk.ts";
 import { rows, type Row } from "./rows.ts";
+import { inside, owners, placeOf, projectsOf } from "./several.ts";
 
 export type Live = {
   id: string; key: string; href: string; code: string; short: string; title: string; labKey: string; lab: string; kind: Kind | "";   // kind "": a lab or the factory itself asks
@@ -36,10 +37,15 @@ export function front(vs: Source[], rs: Row[] = rows(vs)): Front {
     }
     run.push(...v.projects.filter((p) => p.state === "run").map(of));
   }
-  const live: Live[] = [...order(open).map(({ text: _, ...x }) => x), ...run], left = new Set(live), rooms: Room[] = [];
+  // a project with a plan stands here once, whoever asks or works for it: the project, one of its labs or one of its jobs
+  const ms = vs.map((v) => v.m), own = owners(ms), jobs = vs.flatMap((v) => v.projects), seen = new Set<string>(), live: Live[] = [], busy = new Set(ms.flatMap((m) => m.running().map((r) => own.get(r.project)?.id)));
+  const whole = (p: ReturnType<typeof projectsOf>[number], x?: Live): Live => { const q = placeOf(p, jobs); return { type: "", ask: "", since: 0, runs: [], last: 0, level: 0, need: false, ...x, id: p.id, key: p.id, href: `/project/${p.id}`, code: p.code, short: x?.need ? p.m.words.projects[p.id]?.short || opening(p.title, 24) : "", title: p.title, labKey: q.lab, lab: q.name, kind: q.kind, at: Math.max(0, q.at - q.first), stage: q.stages[q.at].name }; };
+  for (const x of [...order(open).map(({ text: _, ...x }) => x), ...run]) { const p = own.get(x.id); if (!p) live.push(x); else if (!seen.has(p.id)) { seen.add(p.id); live.push(whole(p, x)); } }
+  for (const p of projectsOf(ms)) if (p.status === "active" && busy.has(p.id) && !seen.has(p.id)) { const ts = ms.flatMap((m) => inside(p).flatMap((id) => times(m, id))); live.push(whole(p, { runs: ts.map((t) => Number(t.started)), last: Math.max(0, ...ts.map((t) => Number(t.ended || t.started))), since: Math.min(...ts.filter((t) => !t.ended).map((t) => Number(t.started)), Date.now() / 1000) } as Live)); }   // the lab itself works, before the job exists
+  const left = new Set(live), rooms: Room[] = [];
   for (const b of blocks(vs.map((v) => v.m), new Map(vs.map((v) => [v.m, v.projects])))) for (const l of b.labs) {
     const mine = live.filter((x) => left.has(x) && x.labKey === l.key && (x.kind === b.kind || (!x.kind && b.kind !== "e"))); mine.forEach((x) => left.delete(x));
-    rooms.push({ key: l.key, name: l.name, kind: b.kind, stages: STAGES[b.kind].length, finished: l.done.length, busy: !!l.busy, live: mine });
+    rooms.push({ key: l.key, name: l.name, kind: b.kind, stages: STAGES[b.kind].length, finished: l.done.length, busy: !!l.busy && !own.has(l.id), live: mine });
   }
   if (left.size) rooms.push({ key: "", name: "The factory", kind: "", stages: 1, finished: 0, busy: false, live: [...left] });   // a question that belongs to no lab is never left out
   return { live, rooms };

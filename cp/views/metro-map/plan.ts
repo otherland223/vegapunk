@@ -1,5 +1,5 @@
 // Where the stations and the lines are. Only numbers and words, nothing is drawn here.
-import { back, costWord, longest, plateSays, ranked, stateWord, teams, wide, wings, wrap, type State, type Study, type Team, type Wing } from "../kit.ts";
+import { codeWide, back, costWord, longest, plateSays, ranked, stateWord, teams, wide, wings, wrap, type State, type Study, type Team, type Wing } from "../kit.ts";
 
 export type Row = { x: Study; y: number; topic: string[]; state: string[] };   // y: the height of the line in its block
 export type Block = { team: Team; h: number; rows: Row[]; all: { x: Study; dx: number; dy: number; w: number }[] };   // all: the plates of a block that has one line for all
@@ -19,7 +19,7 @@ export function plan(s: State, W: number, H: number, u: number, lines: 0 | 1 | 2
   const by = ranked(s), ws: (Wing | null)[] = [...wings(s), ...(s.outside.length ? [null] : [])], out: Team = { name: "Made outside", note: "", tone: "", own: false, busy: false, stages: [], studies: s.outside }, all = teams(s), xs = [...all.flatMap((t) => t.studies), ...s.outside], P = 8 * u;
   const says = longest([...all.flatMap((t) => [...t.note.split(" "), ...plateSays(t).slice(0, 1).flatMap((q) => q.split(" "))])], 13 * u); let side = Math.max(longest([...all, out].flatMap((t) => t.name.split(" ")), 15 * u, 700), says, 78 * u) + 18 * u; while (side < W * (lines === 1 ? 0.13 : 0.16) && all.some((t) => wrap(t.name, side - 2 * P, 15 * u, 700).length > 2)) side += 4;
   const fit = (ts: string[], size: number, weight: 500 | 700, k: number) => { let w = longest(ts.flatMap((t) => t.split(" ")), size, weight); while (ts.some((t) => wrap(t, w, size, weight).length > k)) w += 4; return w; };
-  const code = most(xs.map((x) => wide(x.code, 15 * u, 700))) + P, topic = lines && xs.some((x) => x.short) ? fit(xs.map((x) => x.short), 13 * u, 500, lines) + P * 1.5 : 0, state = Math.max(44 * u, fit(xs.map(stateWord), 13 * u, 700, lines || 1)) + P, cost = most([wide("Cost", 12 * u), ...xs.map((x) => wide(costWord(x), 12 * u))]) + P, bk = xs.some(back) ? wide("back", 12 * u) + P : 0;
+  const code = most(xs.map((x) => codeWide(x, 15 * u))) + P, topic = lines && xs.some((x) => x.short) ? fit(xs.map((x) => x.short), 13 * u, 500, lines) + P * 1.5 : 0, state = Math.max(44 * u, fit(xs.map(stateWord), 13 * u, 700, lines || 1)) + P, cost = most([wide("Cost", 12 * u), ...xs.map((x) => wide(costWord(x), 12 * u))]) + P, bk = xs.some(back) ? wide("back", 12 * u) + P : 0;
   const x0 = side + P + code + topic, room = W - x0 - P * 1.5 - state - cost - bk, least = lines === 2 ? 33 : 18.5, need = (t: Team) => (wrap(t.name, side - 2 * P, 15 * u, 700).length * 17 + (lines === 1 && t.studies.length < 2 ? 0 : wrap(plateSays(t)[0] || "", side - 2 * P, 13 * u).length * 16) + wrap(t.note, side - 2 * P, 13 * u).length * 16 + 9) * u;
   const nets: Omit<Net, "blocks">[] = []; for (const w of ws) { if (!w) { nets.push({ wing: null, stops: [], names: [], head: 6 * u, ends: [] }); continue; } const n = w.stages.length, seg = Math.min(room / n, 110 * u); if (seg < 31 * u) return null; const stops = w.stages.map((_, i) => x0 + (i + 0.72) * seg), h = heads(stops, w.stages, w.stages.map((_, i) => w.teams.some((t) => t.studies.some((x) => x.stage === i && (x.state === "wait" || x.state === "run")))), x0 - 20 * u, W - bk - cost - state, u); if (!h) return null; nets.push({ wing: w, stops, ...h, ends: [] }); }
   for (let rh = 40; rh >= least; rh -= rh > 22 ? 1 : 0.5) {
@@ -29,7 +29,7 @@ export function plan(s: State, W: number, H: number, u: number, lines: 0 | 1 | 2
 }
 // a full factory: one line for each lab. The projects stand at their station, and a ring counts how often the work of the lab was sent back there
 export function lean(s: State, W: number, H: number, u: number, tight = false): Plan | null {
-  const by = ranked(s), all = teams(s), side = Math.min(W * 0.24, longest(all.map((t) => t.name), 15 * u, 700) + 18 * u), nets: Net[] = [], tag = (x: Study) => wide(x.code, 13 * u, 700) + (tight ? 9 : 12) * u, G = (tight ? 3 : 4) * u;
+  const by = ranked(s), all = teams(s), side = Math.min(W * 0.24, longest(all.map((t) => t.name), 15 * u, 700) + 18 * u), nets: Net[] = [], tag = (x: Study) => codeWide(x, 13 * u) + (tight ? 9 : 12) * u, G = (tight ? 3 : 4) * u;
   const ws: (Wing | null)[] = [...wings(s), ...(s.outside.length && !tight ? [null] : [])], D = tight ? { line: 21, high: 22, pad: 24 } : { line: 25, high: 27, pad: 29 }; if (tight && sum(s.outside.map((x) => tag(x) + G)) > side - 68 * u) return null;
   for (const w of ws) {
     if (!w) { let x = side + 8 * u; const h = 34 * u; nets.push({ wing: null, stops: [], names: [], head: 8 * u, ends: [], blocks: [{ team: { name: "Made outside", note: "", tone: "", own: false, busy: false, stages: [], studies: s.outside }, h, rows: [], all: s.outside.map((q) => { const at = { x: q, dx: x, dy: 5 * u, w: tag(q) }; x += at.w + G; return at; }) }] }); continue; }

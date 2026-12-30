@@ -1,4 +1,4 @@
-import { back, count, headline, longest, money, plural, span, studies, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study } from "../kit.ts";
+import { codeText, codeWide, back, count, headline, longest, money, plural, span, studies, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study } from "../kit.ts";
 import { circle, line, lines, oval, poly, rect, type P } from "./pen.ts";
 import { DX, tool, WIDTH } from "./tools.ts";
 
@@ -16,13 +16,13 @@ const waited = (s: State, x: Study, w = 999) => { const t = x.since ? span(s.now
 // Every stage keeps its place in the row. A room is as wide as its name or as the studies in it; when there is not enough space, a
 // stage in which nobody stands becomes a narrow bay without its name.
 function rooms(lab: Lab, from: number, to: number, w: number, rows: number, tag: number, fill: number): { rooms: Room[]; w: number } | null {
-  const xs = lab.stages.slice(from, to).map((g, k) => { const ss = lab.studies.filter((s) => s.stage === from + k), size = (s: Study) => Math.max(tag, wide(s.code, 12.5, 700) + 9) + 4 + (s.state === "run" ? LIFE : 0), cols: number[] = []; ss.forEach((s, i) => { const c = Math.floor(i / rows); cols[c] = Math.max(cols[c] || 0, size(s)); }); return { g, ss, cols, need: cols.reduce((a, b) => a + b, 0) + (ss.length ? 6 : 0), name: wide(g.name, 12, from + k === lab.stages.length - 1 ? 700 : 500) + 9 }; });
+  const xs = lab.stages.slice(from, to).map((g, k) => { const ss = lab.studies.filter((s) => s.stage === from + k), size = (s: Study) => Math.max(tag, codeWide(s, 12.5) + 9) + 4 + (s.state === "run" ? LIFE : 0), cols: number[] = []; ss.forEach((s, i) => { const c = Math.floor(i / rows); cols[c] = Math.max(cols[c] || 0, size(s)); }); return { g, ss, cols, need: cols.reduce((a, b) => a + b, 0) + (ss.length ? 6 : 0), name: wide(g.name, 12, from + k === lab.stages.length - 1 ? 700 : 500) + 9 }; });
   let ws = xs.map((x) => Math.max(x.need, x.name)), named = xs.map(() => true), sum = ws.reduce((a, b) => a + b, 0);
   if (sum > w) { named = xs.map((x) => x.ss.length > 0); ws = xs.map((x, i) => (named[i] ? Math.max(x.need, x.name) : 7)); sum = ws.reduce((a, b) => a + b, 0); if (sum > w) return null;
     for (const i of xs.map((_, i) => i).filter((i) => !named[i]).sort((a, b) => xs[a].name - xs[b].name)) if (sum - 7 + xs[i].name <= w) { sum += xs[i].name - 7; ws[i] = xs[i].name; named[i] = true; } }
   const full = Math.min(w, Math.max(sum * 1.5, w * fill)), more = (full - sum) / Math.max(1, named.filter(Boolean).length); let x = 0;
   const out = xs.map((q, i): Room => { const rw = ws[i] + (named[i] ? more : 0), r: Room = { from: x, w: rw, name: named[i] ? q.g.name : "", at: from + i, tags: [] }, free = rw - q.need, gap = Math.min(10, free / (q.cols.length + 1)); let c = x + (rw - q.cols.reduce((a, b) => a + b, 0) - gap * (q.cols.length - 1)) / 2;
-    q.cols.forEach((cw, k) => { for (let row = 0; row < rows; row++) { const s = q.ss[k * rows + row]; if (!s) break; const life = s.state === "run" ? LIFE : 0, tw = Math.max(tag, wide(s.code, 12.5, 700) + 9); r.tags.push({ s, w: tw, h: 18, x: c + 2 + life + (cw - 4 - life - tw) / 2, row, pile: 0, wire: 0 }); } c += cw + gap; });
+    q.cols.forEach((cw, k) => { for (let row = 0; row < rows; row++) { const s = q.ss[k * rows + row]; if (!s) break; const life = s.state === "run" ? LIFE : 0, tw = Math.max(tag, codeWide(s, 12.5) + 9); r.tags.push({ s, w: tw, h: 18, x: c + 2 + life + (cw - 4 - life - tw) / 2, row, pile: 0, wire: 0 }); } c += cw + gap; });
     x += rw; return r; });
   return { rooms: out, w: x };
 }
@@ -51,7 +51,7 @@ function tagged(f: Floor, t: Tag, x0: number, marks: Mark[]): string {   // the 
   if (h > 1) { svg += poly("sheet", [[x + t.w, y], [x + t.w + sd, y - sd * 0.8], [x + t.w + sd, top - sd * 0.8], [x + t.w, top]]) + rect("sheet", x, top, t.w, h); const k = Math.min(n, Math.floor(h / 1.5)); svg += lines("edge", Array.from({ length: Math.max(0, k - 1) }, (_, i): [P, P] => [[x, y - ((i + 1) * h) / k], [x + t.w, y - ((i + 1) * h) / k]])); }
   if (t.s.state === "run") svg += person("man", x - LIFE / 2 - 1, y, Math.min(1, t.h / 18));
   marks.push({ id: t.s.id, what: "study", x: x, y: top - t.h, w: t.w, h: t.h });
-  return `<g data-for="${t.s.id}" class="${kind(t.s)}">${svg}${rect("tag", x, top - t.h, t.w, t.h)}${text(x + t.w / 2, top - t.h / 2 + 4.5, t.s.code, { size: 12.5, weight: 700, anchor: "middle", cls: "code" })}</g>`;
+  return `<g data-for="${t.s.id}" class="${kind(t.s)}">${svg}${rect("tag", x, top - t.h, t.w, t.h)}${codeText(x + t.w / 2, top - t.h / 2 + 4.5, t.s, { size: 12.5, weight: 700, anchor: "middle", cls: "code" })}</g>`;
 }
 function piles(f: Floor): void {   // as high as the floor has room, the same measure on the whole floor
   const ts = f.rooms.flatMap((r) => r.tags), most = Math.max(0, ...ts.map((t) => back(t.s))); if (!most) return;
@@ -72,8 +72,8 @@ const wire = (id: string, ps: P[], more = "") => `<g data-for="${id}" class="nee
 
 // ---------- your floor ----------
 function board(s: State, x: Study, bx: number, by: number, w: number, h: number, q: string[], marks: Mark[]): string {
-  marks.push({ id: x.id, what: "question", x: bx, y: by, w, h }); const tight = s.waiting.some((id) => { const z = studies(s).find((v) => v.id === id); return z && wide(waited(s, z), 12, 600) > w - 3; }), t = waited(s, x, tight ? 0 : 999), one = s.waiting.every((id) => { const q = studies(s).find((z) => z.id === id); return !q || wide(q.code, 14, 700) + wide(waited(s, q), 12, 600) + 26 <= w; });
-  return `<g data-for="${x.id}" class="need">${poly("d i", [[bx, by], [bx + 5, by - 5], [bx + w + 5, by - 5], [bx + w + 5, by + h - 5], [bx + w, by + h], [bx + w, by]])}${rect("paper w i", bx, by, w, h)}${rect("flag", bx, by, w, 4)}${text(bx + (one ? 9 : w / 2), by + 20, x.code, { size: 14, weight: 700, cls: "red", anchor: one ? "start" : "middle" })}${t ? text(one ? bx + w - 9 : bx + w / 2, by + (one ? 20 : 35), t, { size: 12, weight: 600, cls: "red", anchor: one ? "end" : "middle" }) : ""}${q.map((l, i) => text(bx + 9, by + 38 + i * 16, l, { size: 13, weight: 600 })).join("")}</g>`;
+  marks.push({ id: x.id, what: "question", x: bx, y: by, w, h }); const tight = s.waiting.some((id) => { const z = studies(s).find((v) => v.id === id); return z && wide(waited(s, z), 12, 600) > w - 3; }), t = waited(s, x, tight ? 0 : 999), one = s.waiting.every((id) => { const q = studies(s).find((z) => z.id === id); return !q || codeWide(q, 14) + wide(waited(s, q), 12, 600) + 26 <= w; });
+  return `<g data-for="${x.id}" class="need">${poly("d i", [[bx, by], [bx + 5, by - 5], [bx + w + 5, by - 5], [bx + w + 5, by + h - 5], [bx + w, by + h], [bx + w, by]])}${rect("paper w i", bx, by, w, h)}${rect("flag", bx, by, w, 4)}${codeText(bx + (one ? 9 : w / 2), by + 20, x, { size: 14, weight: 700, cls: "red", anchor: one ? "start" : "middle" })}${t ? text(one ? bx + w - 9 : bx + w / 2, by + (one ? 20 : 35), t, { size: 12, weight: 600, cls: "red", anchor: one ? "end" : "middle" }) : ""}${q.map((l, i) => text(bx + 9, by + 38 + i * 16, l, { size: 13, weight: 600 })).join("")}</g>`;
 }
 function facts(s: State): string[] {
   return [s.stopped ? "Stopped: nothing new starts" : "One runner starts all work", `${plural(s.queue.ready, "task")} can start, ${s.queue.held.toLocaleString("en-US")} held`, `${plural(s.record.runs, "run")} on record`, ...(s.record.data === null ? [] : [plural(s.record.data, "data set")]), `${money(s.record.month)} this month`];
@@ -88,7 +88,7 @@ function you(s: State, x: number, y: number): string {   // at a desk, seen from
   return `<g class="${s.waiting.length ? "asked" : ""}">${poly("d i", [[x + 62, y - 14], [x + 76, y - 26], [x + 76, y - 42], [x + 62, y - 30]])}${poly("w i", [[x, y - 30], [x + 62, y - 30], [x + 76, y - 42], [x + 14, y - 42]])}${rect("w i", x, y - 30, 62, 16)}${rect("w i", x + 32, y - 58, 24, 15)}${line("i", [[x + 44, y - 43], [x + 44, y - 38]])}<path class="you" d="M${x + 15} ${y - 10}v-19q0 -8 12 -8t12 8v19Z"/>${circle("head", x + 27, y - 44, 7)}${rect("w i", x + 13, y - 24, 28, 16)}${lines("i", [[[x + 27, y - 8], [x + 27, y - 2]], [[x + 17, y - 1], [x + 37, y - 1]]])}</g>`;
 }
 function outside(s: State, x: number, y: number, tag: number, marks: Mark[]): { svg: string; w: number } {   // made by hand: they stand on the ground beside the building
-  let c = x, svg = ""; for (const o of s.outside) { const w = Math.max(tag, wide(o.code, 12.5, 700) + 9), h = tag > 34 ? 24 : 18; marks.push({ id: o.id, what: "study", x: c, y: y - h, w, h }); svg += `<g data-for="${o.id}" class="${o.state}">${rect("tag", c, y - h, w, h)}${text(c + w / 2, y - h / 2 + 4.5, o.code, { size: 12.5, weight: 700, anchor: "middle", cls: "code" })}</g>`; c += w + 6; }
+  let c = x, svg = ""; for (const o of s.outside) { const w = Math.max(tag, codeWide(o, 12.5) + 9), h = tag > 34 ? 24 : 18; marks.push({ id: o.id, what: "study", x: c, y: y - h, w, h }); svg += `<g data-for="${o.id}" class="${o.state}">${rect("tag", c, y - h, w, h)}${codeText(c + w / 2, y - h / 2 + 4.5, o, { size: 12.5, weight: 700, anchor: "middle", cls: "code" })}</g>`; c += w + 6; }
   return { svg, w: c - x };
 }
 function title(s: State, w: number): { svg: string; w: number } {
@@ -101,7 +101,7 @@ function title(s: State, w: number): { svg: string; w: number } {
 function sheet(s: State, w: number, h: number): { h: number; svg: string; marks: Mark[] } {
   const marks: Mark[] = [], left = 126, waits = s.waiting.length, L = s.labs.length;
   // your floor: how much room the questions get
-  const outs = s.outside.map((o) => Math.max(33, wide(o.code, 12.5, 700) + 9) + 6), owide = outs.reduce((a, b) => a + b, 0), ttl = title(s, w), rows: Study[][] = []; let c = w;
+  const outs = s.outside.map((o) => Math.max(33, codeWide(o, 12.5) + 9) + 6), owide = outs.reduce((a, b) => a + b, 0), ttl = title(s, w), rows: Study[][] = []; let c = w;
   if (owide && ttl.w + 78 + owide <= w) rows.push([...s.outside]); else if (owide) { rows.push([]); c = 0; s.outside.forEach((o, i) => { if (c + outs[i] > w - 60) { rows.push([]); c = 0; } rows[rows.length - 1].push(o); c += outs[i]; }); }
   const beside = rows.length > 0 && c === w, head = 26 + (beside ? 0 : rows.length * 24), sep = waits > 8 ? 7 : 11, bx0 = waits > 8 ? 139 : 148, bw = waits ? Math.min(250, (w - bx0 - 26 - (waits - 1) * sep) / waits) : 0, all = new Map(s.labs.flatMap((l) => l.studies).map((x) => [x.id, x]));
   const ask = s.waiting.map((id) => wrap(all.get(id)?.question?.text || "", bw - 18, 13, 600)), tall = Math.max(0, ...ask.map((q) => q.length)), room = (h - head - 100) / Math.max(1, L), text_ = tall > 0 && bw > 118 && longest(ask.flat(), 13, 600) <= bw - 18 && tall <= (room > 74 ? 5 : 3), slim = waits > 0 && bw < 96, bh = waits ? (text_ ? 33 + tall * 16 : slim ? 41 : 29) : 0;
@@ -120,7 +120,7 @@ function sheet(s: State, w: number, h: number): { h: number; svg: string; marks:
     const nm = wrap(f.lab.name, left - 4, 13, 700), nt = note(f.lab), fit = (f.p - 2) / (nm.length + nt.length), k = fit < 15 && wide(nt.join(", "), 12) < left - 4 ? [nt.join(", ")] : fit < 13 ? nt.slice(-1) : nt, gap = Math.max(13, Math.min(15, (f.p - 2) / (nm.length + k.length))), y0 = f.y + TH - 3 - (nm.length + k.length - 1) * gap;
     svg.push(nm.map((t, q) => text(0, y0 + q * gap, t, { weight: 700 })).join("") + k.map((t, q) => text(0, y0 + (nm.length + q) * gap, t, { size: 12, cls: "soft" })).join(""));
   });
-  rows.forEach((r, i) => { const ww = r.reduce((a, o) => a + Math.max(33, wide(o.code, 12.5, 700) + 9) + 6, 0) - 6, y0 = beside ? 20 : 26 + i * 24 + 18, x0 = beside ? w - ww : 60; if (!i) svg.push(text(x0 - 8, y0 - 4.5, "Outside", { size: 12, anchor: "end", cls: "soft" })); svg.push(outside({ ...s, outside: r }, x0, y0, 33, marks).svg); });
+  rows.forEach((r, i) => { const ww = r.reduce((a, o) => a + Math.max(33, codeWide(o, 12.5) + 9) + 6, 0) - 6, y0 = beside ? 20 : 26 + i * 24 + 18, x0 = beside ? w - ww : 60; if (!i) svg.push(text(x0 - 8, y0 - 4.5, "Outside", { size: 12, anchor: "end", cls: "soft" })); svg.push(outside({ ...s, outside: r }, x0, y0, 33, marks).svg); });
   if (!L) { y = head + 118; svg.push(poly("h", [[left, y - 16], [w - 60, y - 16], [w - 2, y - 64], [left + 58, y - 64]]) + text(left + (w - left) / 2 - 10, y - 36, "There is no lab yet", { size: 14, anchor: "middle", cls: "soft" })); }
   // your floor and the boards on it
   const Y = y + fan + deskH, dy = deskH - 4, sx = dy * DX, W = w - sx - 2, a: P = [0, Y], b: P = [W, Y];

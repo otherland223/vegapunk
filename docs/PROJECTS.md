@@ -42,7 +42,7 @@ words: finished. 0.40 USD spent. The result: .../software/projects/wordss2-s01
 
 `run` goes one step forward, and `--work` also starts agents, which costs money. `systemd/factory-projects.timer` looks every five minutes and tells you what waits. For a project that you made with `--auto-work` it also starts the agents, and so does a plain `run`. For any other project paid work starts only by hand: with `run --work`, or with the team's own `pilot` or `work`. The timers of the teams skip it. `status` shows where each project stands. `questions` lists the open questions of all projects and teams, each with the command that answers it.
 
-On the [web page](../cp/README.md#more-than-one-factory) a project has its own page: its teams, the locked results, the costs and all questions.
+On the [web page](../cp/README.md#more-than-one-factory) a project is one row, in the lab of the team that works on it now and with the stages of that team. With more than one team, small tiles say which are done, which works and which come later. Its own page has its teams, the locked results, the costs and all questions.
 
 ## What is handed over
 

@@ -82,6 +82,10 @@ The order of `marks` is the way through the studies by keyboard: put what waits 
   Name every other class as you like: the frame puts `d-` before it, in the drawing and in `style.css`, so no rule of the page meets it
   (`lib/inside.ts`). `try.ts` draws with the styles of the site.
 
+- **More than one team:** a study with `teams` shows their tiles. Write the code of a study with `codeText()` and measure it with `codeWide()`,
+  then they come by themselves. In a round thing use `codeOver()` and `codeHalf()` ([teams.ts](teams.ts)). When a full drawing has no room for them, the page
+  draws it again with one tile that holds the number of teams, and then with the code alone.
+
 ## Rules, checked by the test
 
 - Every study and every waiting question is there. Lab names, and the stages where something waits or runs, can be read.

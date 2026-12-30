@@ -8,4 +8,4 @@ It is the same picture as the page of a lab and the page of a project, so a read
 
 A plate says the code, the cost, the topic, the state, and after a ring how often a check sent the project back. When the place gets small, first the topics go, then the plates get lower, and in the end a plate is the code with its ring and the name plates stand at the left.
 
-A lab that was made for one job of a project with several teams has a neutral plate with the sign of its team, because it is no standing lab.
+When more than one team works on a project, their tiles stand behind its code.

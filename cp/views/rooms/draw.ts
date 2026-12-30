@@ -1,5 +1,5 @@
 // Rooms: a name plate for each lab, a room for each project, and halls with a door to each room that waits. README.md has the idea.
-import { back, headline, n, plural, text, wide, wrap, type Draw, type Mark, type Size, type State, type Study } from "../kit.ts";
+import { codeText, back, headline, n, plural, text, wide, wrap, type Draw, type Mark, type Size, type State, type Study } from "../kit.ts";
 import { apart, highOf, houses, inner, linesOf, MODES, PAD, plan, says, type Block, type House, type Lines, type Mode, type Placed, type Room } from "./plan.ts";
 
 const rect = (x: number, y: number, w: number, h: number, c: string, more = "") => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" class="${c}"${more}/>`;
@@ -24,7 +24,7 @@ function halves(k: number, x: number, wall: number, w: number, free: number, up:
 function room(p: Placed, x: number, y: number, up: boolean, all: Lines | null, mode: Mode, u: number, own: boolean, size: Size): string {
   const { w, h } = p, r = says(p.r, mode), k = back(r.x), gap = PAD * u, max = inner(w, u), f = all || linesOf(p.r, max, mode, u), high = highOf({ ...f, back: false }, mode, u) - (mode.tight ? 1 : 6) * u, ty = up ? y + h - high - 6 * u : y + 2 * u, over = r.x.state === "ended";
   let o = rect(x, y, w, h, `wall${own ? "" : " outside"}`), yy = ty + 19 * u; if (over) o += rect(x + 1.5, y + 1.5, w - 3, h - 3, "plain", ` fill="url(#${size.id}hatch)"`) + rect(x + 1.5, Math.max(y + 1.5, up ? ty : 0), w - 3, Math.min(high + 2 * u, h - 3), "clear");
-  o += text(x + gap, yy, r.code, { size: 15 * u, weight: 700, cls: "code" }) + (r.cost ? text(x + w - gap, yy, r.cost, { size: 12 * u, anchor: "end", cls: "quiet" }) : ""); yy += 1 * u;
+  o += codeText(x + gap, yy, r.x, { size: 15 * u, weight: 700, cls: "code" }) + (r.cost ? text(x + w - gap, yy, r.cost, { size: 12 * u, anchor: "end", cls: "quiet" }) : ""); yy += 1 * u;
   if (f.topic) wrap(r.topic, max, 13 * u).slice(0, f.topic).forEach((t, i) => (o += text(x + gap, yy + (i + 1) * 15 * u, t, { size: 13 * u, cls: "topic" }))); yy += f.topic * 15 * u + (f.topic && f.state ? 3 * u : 0);
   wrap(r.state, max, 13 * u, 700).forEach((t, i) => (o += text(x + gap, yy + (i + 1) * 15 * u, t, { size: 13 * u, weight: 700, cls: "state" }))); yy += f.state * 15 * u;
   if (mode.bar) { const parts = r.stages.length - 1, bw = Math.min(max, 96 * u) / Math.max(1, parts); for (let i = 0; i < parts; i++) { const now = i === r.x.stage, c = bw - (parts > 1 ? 2 : 0); o += rect(x + gap + i * bw, yy + 6 * u, c, 5 * u, i < r.x.stage ? "past" : "next") + (now ? rect(x + gap + i * bw, yy + 6 * u, c / 2, 5 * u, `here${r.x.state === "run" ? " beats" : ""}`) : ""); } yy += 13 * u; }

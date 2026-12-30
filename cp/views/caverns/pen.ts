@@ -1,5 +1,5 @@
 // The small parts that this drawing is made of: lines, plates with codes, cards with questions, the head line.
-import { back, headline, longest, n, plural, span, studies, text, wide, wrap, type Lab, type Mark, type State, type Study } from "../kit.ts";
+import { codeText, codeWide, back, headline, longest, n, plural, span, studies, text, wide, wrap, type Lab, type Mark, type State, type Study } from "../kit.ts";
 
 export const rect = (c: string, x: number, y: number, w: number, h: number, r = 0) => `<rect class="${c}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${r ? ` rx="${n(r)}"` : ""}/>`;
 export const line = (c: string, ...p: number[]) => `<path class="${c}" d="M${p.map(n).join(" ")}"/>`;
@@ -34,23 +34,23 @@ export const find = (s: State, id: string) => studies(s).find((x) => x.id === id
 export const part = (x: Study, svg: string, more = "") => `<g data-for="${x.id}" class="${cls(x)}${more}">${svg}</g>`;
 
 // ---------- a study: a plate with its code ----------
-export const tagW = (s: Study) => Math.max(28, wide(s.code, 12, 700) + 8);
+export const tagW = (s: Study) => Math.max(28, codeWide(s, 12) + 8);
 export function plate(s: Study, x: number, y: number, w: number, h: number, marks: Mark[], extra = ""): string {
   marks.push({ id: s.id, what: "study", x, y, w, h });
-  return part(s, `${extra}${rect("tag", x, y, w, h, 2)}${text(x + w / 2, y + h / 2 + 4.3, s.code, { size: 12, weight: s.state === "ended" ? 500 : 700, anchor: "middle", cls: "code" })}`);
+  return part(s, `${extra}${rect("tag", x, y, w, h, 2)}${codeText(x + w / 2, y + h / 2 + 4.3, s, { size: 12, weight: s.state === "ended" ? 500 : 700, anchor: "middle", cls: "code" })}`);
 }
 
 // ---------- a card with a question ----------
 export const HEAD = 19;
 export type Card = { s: Study; w: number; h: number; lines: string[]; fs: number; low: boolean; when: string };   // low: the time stands under the code
 export function card(s: State, x: Study, w: number, fs: number, full: boolean): Card | null {
-  const when = age(s, x), low = !!when && wide(x.code, 13, 700) + wide(when, 12, 600) + 20 > w, lines = full ? wrap(asked(x), w - 15, fs, 500) : [];
+  const when = age(s, x), low = !!when && codeWide(x, 13) + wide(when, 12, 600) + 20 > w, lines = full ? wrap(asked(x), w - 15, fs, 500) : [];
   if (longest(lines, fs, 500) > w - 14 || (low && wide(when, 12, 600) > w - 5)) return null;
   return { s: x, w, h: HEAD + (low ? 18 : 0) + (lines.length ? lines.length * fs * 1.24 + 9 : 0), lines, fs, low, when };
 }
 export function cardAt(q: Card, x: number, y: number, marks: Mark[], h = q.h): string {
   marks.push({ id: q.s.id, what: "question", x, y, w: q.w, h }); const y1 = y + HEAD + (q.low ? 18 : 0);
-  return part(q.s, `${rect("sheet", x, y, q.w, h)}${rect("strip", x, y, q.w, HEAD)}${text(q.low ? x + q.w / 2 : x + 7, y + 14, q.s.code, { size: 13, weight: 700, cls: "on", anchor: q.low ? "middle" : "start" })}${q.when ? (q.low ? text(x + q.w / 2, y + HEAD + 13.5, q.when, { size: 12, weight: 600, anchor: "middle" }) : text(x + q.w - 7, y + 14, q.when, { size: 12, weight: 600, anchor: "end", cls: "on" })) : ""}${q.lines.map((t, i) => text(x + 7, y1 + 3 + q.fs + i * q.fs * 1.24, t, { size: q.fs })).join("")}`);
+  return part(q.s, `${rect("sheet", x, y, q.w, h)}${rect("strip", x, y, q.w, HEAD)}${codeText(q.low ? x + q.w / 2 : x + 7, y + 14, q.s, { size: 13, weight: 700, cls: "on", anchor: q.low ? "middle" : "start" })}${q.when ? (q.low ? text(x + q.w / 2, y + HEAD + 13.5, q.when, { size: 12, weight: 600, anchor: "middle" }) : text(x + q.w - 7, y + 14, q.when, { size: 12, weight: 600, anchor: "end", cls: "on" })) : ""}${q.lines.map((t, i) => text(x + 7, y1 + 3 + q.fs + i * q.fs * 1.24, t, { size: q.fs })).join("")}`);
 }
 
 // ---------- the head line: what waits, what runs, what is finished, and the work from outside of the labs ----------

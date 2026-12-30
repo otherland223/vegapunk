@@ -2,9 +2,11 @@
 // A visualization is one function: it gets the state of the factory and a size, and gives back a drawing with marks.
 // It knows no lab and no stage by name: all names come with the state.
 import { wide } from "../lib/type.ts";
+import type { Leg } from "./teams.ts";
 export { wide };
 export * from "./forms.ts";   // room, name plate, bar, hatching and legend, drawn as docs/IDENTITY.md says
 export * from "./grid.ts";    // rows of labs and columns that they share
+export * from "./teams.ts";   // the mark of a project on which more than one team works
 export * from "./lines.ts";   // projects as plates on lines or in rooms, for the two start views
 
 // ---------- what a visualization gets ----------
@@ -23,7 +25,7 @@ export type Lab = {
   key: string; name: string;
   note: string;           // what tells it from a lab with the same name, such as "Experiments"
   busy: boolean;          // the lab works on ideas of its own, without a study
-  shared?: boolean;       // no lab: the projects on which several teams work, one after the other. Its stages are the teams and your decisions between them. It has no colour
+  project?: string;       // the lab was made for one project: the name of its team
   stages: Stage[];        // in their order; the last one is where finished studies stand. Any number, any names
   studies: Study[];
 };
@@ -33,7 +35,7 @@ export const SIGNS = ["desk", "shelf", "cabinets", "board", "door", "screen", "c
 export type Sign = (typeof SIGNS)[number] | "";
 export type Study = {
   id: string;             // the name of the study for marks and data-for; never shown
-  code: string;           // "M30", at most 6 letters. "" for a project of several teams, which has only its name
+  code: string;           // "M30", at most 6 letters
   short: string;          // its topic, at most 24 letters, or ""
   title: string;
   state: "wait" | "run" | "rest" | "done" | "ended";   // waits for the owner, an agent works, nothing happens, finished, ended early or replaced
@@ -45,6 +47,8 @@ export type Study = {
   last: number;           // its last run or the day it finished; 0 when not known
   answer: string;         // of a finished study, or of a small test that is done: "Yes", "No difference". At most 24 letters
   after: string;          // of a replaced study: the code of the one that took its place
+  tight?: boolean;        // its drawing has no room for a tile for each team (teams.ts): one tile with their number stands there
+  teams?: Leg[];          // only when more than one team works on it, in their order. Its lab and its stages are those of the present team. codeText() draws them
 };
 export type Question = { text: string; kind: "decision" | "fault" | "signature" | "start" };
 
@@ -82,6 +86,8 @@ export function wrap(s: string, max: number, size = 13, weight: Weight = 500): s
   return out;
 }
 export const longest = (xs: string[], size = 13, weight: Weight = 500) => Math.max(0, ...xs.map((x) => wide(x, size, weight)));
+// Projects that rest need the name of their stage as well: a drawing that names it only for those that wait or work asks this. Many of them would fill the picture
+export const resting = (xs: Study[]): Study[] => { const v = xs.filter((x) => x.state === "rest"); return v.length < 4 ? v : []; };
 export const studies = (s: State): Study[] => [...s.labs.flatMap((l) => l.studies), ...s.outside];
 export const back = (x: Study) => x.rounds.reduce((a, b) => a + b, 0);
 export const plural = (k: number, one: string, many = `${one}s`) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;

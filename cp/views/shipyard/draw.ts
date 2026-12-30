@@ -1,4 +1,4 @@
-import { back, count, headline, money, plural, span, studies, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study, type Weight } from "../kit.ts";
+import { codeText, codeWide, back, count, headline, money, plural, span, studies, text, wide, wrap, type Draw, type Lab, type Mark, type Size, type State, type Study, type Weight } from "../kit.ts";
 import { type Eye } from "./eye.ts";
 import { circle, line, lines, rect, type P } from "./pen.ts";
 import { build, GAP, plan, type Drawn, type Kit, type Plan } from "./yard.ts";
@@ -7,10 +7,10 @@ import { lanes } from "./ways.ts";
 type Way = { s: Study; ps: P[]; x: number; up: boolean };
 const kind = (s: Study) => (s.state === "wait" ? "need" : s.state);
 const waited = (s: State, x: Study) => (x.since ? span(s.now - x.since) : ""), brief = (t: string) => t.replace(/ ([a-z])[a-z]+$/, " $1");
-const tagW = (s: Study, min: number) => Math.max(min, wide(s.code, 12.5, 700) + (min < 33 ? 5 : 9));   // below 33: a crowded row, everything stands closer
+const tagW = (s: Study, min: number) => Math.max(min, codeWide(s, 12.5) + (min < 33 ? 5 : 9));   // below 33: a crowded row, everything stands closer
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
-const plates = (lab: Lab, phone: boolean, size: number): Kit => ({ tw: Math.max(phone ? 38 : size > 1 ? 46 : 32, ...lab.studies.map((x) => wide(x.code, 12.5, 700) + (size > 1 ? 18 : 7))), th: phone ? 24 : [16, 17, 20][size], bow: phone ? 15 : [11, 13, 20][size] });
+const plates = (lab: Lab, phone: boolean, size: number): Kit => ({ tw: Math.max(phone ? 38 : size > 1 ? 46 : 32, ...lab.studies.map((x) => codeWide(x, 12.5) + (size > 1 ? 18 : 7))), th: phone ? 24 : [16, 17, 20][size], bow: phone ? 15 : [11, 13, 20][size] });
 const way = (w: { s: Study; ps: P[] }) => `<g data-for="${w.s.id}" class="need">${line("back", w.ps)}${line("wire", w.ps)}</g>`;
 const mark = (d: Drawn, marks: Mark[]) => { for (const t of d.spots) marks.push({ id: t.s.id, what: "study", x: t.x, y: t.y, w: t.w, h: t.h }); return d.ships; };
 function water(x: number, y: number, w: number, h: number): string {   // short strokes, the same each time
@@ -20,7 +20,7 @@ function water(x: number, y: number, w: number, h: number): string {   // short 
 // ---------- your room ----------
 function card(s: State, x: Study, bx: number, by: number, w: number, h: number, q: string[], short: boolean, marks: Mark[]): string {
   marks.push({ id: x.id, what: "question", x: bx, y: by, w, h }); const t = short ? brief(waited(s, x)) : waited(s, x), one = q.length > 0 || h < 34, c = one ? bx + 13 : bx + w / 2 + 2, n = Math.min(4, Math.ceil(back(x) / 4)); let below = ""; for (let i = n; i > 0; i--) below += rect("sheet", bx + i * 1.3, by + i * 1.3, w, h);
-  return `<g data-for="${x.id}" class="need">${below}${rect("paper w i", bx, by, w, h)}${rect("flag", bx, by, 5, h)}${text(c, by + (one ? 20 : h < 40 ? 16 : 18), x.code, { size: 14, weight: 700, cls: "red", anchor: one ? "start" : "middle" })}${t ? text(one ? bx + w - 8 : c, by + (one ? 20 : h < 40 ? 31 : 34), t, { size: 12, weight: 600, cls: "red", anchor: one ? "end" : "middle" }) : ""}${q.map((l, i) => text(bx + 13, by + 38 + i * 16, l, { size: 13, weight: 600 })).join("")}</g>`;
+  return `<g data-for="${x.id}" class="need">${below}${rect("paper w i", bx, by, w, h)}${rect("flag", bx, by, 5, h)}${codeText(c, by + (one ? 20 : h < 40 ? 16 : 18), x, { size: 14, weight: 700, cls: "red", anchor: one ? "start" : "middle" })}${t ? text(one ? bx + w - 8 : c, by + (one ? 20 : h < 40 ? 31 : 34), t, { size: 12, weight: 600, cls: "red", anchor: one ? "end" : "middle" }) : ""}${q.map((l, i) => text(bx + 13, by + 38 + i * 16, l, { size: 13, weight: 600 })).join("")}</g>`;
 }
 function you(s: State, x: number, y: number, low = false): string {
   const c = s.waiting.length ? "asked" : ""; return `<g class="${c}">${text(x, y - (low ? 13 : 18), "You", { size: low ? 14 : 17, weight: 700, anchor: "middle", cls: "name" })}${rect("w i", x - 16, y + 7, 32, 11)}${rect("w i", x - 20, y - 6, 5, 20)}${rect("w i", x + 15, y - 6, 5, 20)}<ellipse class="you" cx="${x}" cy="${y + 1}" rx="15" ry="7.5"/>${circle("head", x, y, 6)}</g>`;
@@ -42,7 +42,7 @@ function title(s: State, w: number): { svg: string; w: number } {
   return { w: far ? a + b + 30 + wide(c, 14) : a + b + 16, svg: text(0, 18, h.waits, { size: 19, weight: 700 }) + text(a + 16, 18, h.runs, { size: 14, weight: 700, cls: !s.stopped && s.running.length ? "runs" : "" }) + (far ? text(a + b + 30, 18, c, { size: 14, cls: "soft" }) : "") };
 }
 function outside(ss: readonly Study[], x: number, y: number, min: number, h: number, marks: Mark[]): string {
-  let c = x; return ss.map((o) => { const w = tagW(o, min); marks.push({ id: o.id, what: "study", x: c, y, w, h }); const g = `<g data-for="${o.id}" class="${o.state}">${rect("tag", c, y, w, h)}${text(c + w / 2, y + h / 2 + 4.5, o.code, { size: 12.5, weight: 700, anchor: "middle", cls: "code" })}</g>`; c += w + 6; return g; }).join("");
+  let c = x; return ss.map((o) => { const w = tagW(o, min); marks.push({ id: o.id, what: "study", x: c, y, w, h }); const g = `<g data-for="${o.id}" class="${o.state}">${rect("tag", c, y, w, h)}${codeText(c + w / 2, y + h / 2 + 4.5, o, { size: 12.5, weight: 700, anchor: "middle", cls: "code" })}</g>`; c += w + 6; return g; }).join("");
 }
 
 // ---------- the width of the yards ----------

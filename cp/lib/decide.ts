@@ -4,6 +4,7 @@
 import { dollars, num, plural } from "./html.ts";
 import { sentBack } from "./brief.ts";
 import { stageWord, type Card, type Model, type Proj } from "./model.ts";
+import { checkSay } from "./mechanics.ts";
 import { broke } from "./broke.ts";
 import { taskWord } from "./now.ts";
 import * as I from "./interviews.ts";
@@ -112,8 +113,8 @@ export const PLAIN: Record<string, string> = { "carry it as a tag": "Go on, and 
 // ---------- the case ----------
 const STOPS = "Ends the project without a result. All records stay.";
 // what a closed gate still needs (gate_status in the factory's gates.py), in plain words; "" for what is not known here
-function lacks(s: string): string {
-  if (/^reviewer verdict ACCEPT/.test(s)) return "the approval of the AI reviewer"; if (/^a passing green_check/.test(s)) return "a check in which every key number matches";
+function lacks(s: string, numbers: boolean): string {
+  if (/^reviewer verdict ACCEPT/.test(s)) return "the approval of the AI reviewer"; const c = checkSay(s, numbers); if (c) return c.split(":")[0];
   if (/^the owner's answer .*mismatched primary number/.test(s)) return "your answer about a main number that did not match"; if (/^open blocking HIP record/.test(s)) return "your answer to another open question";
   return "";
 }
@@ -169,7 +170,7 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
     const go = opts.find((o) => o.startsWith("continue"));
     out.hint = go ? `The text can name more choices than the buttons. To pick one, write it in the note and press “${cap(go)}”.` : "";
   } else if (action.startsWith("idle:")) {   // lifecycle.py: the work of the stage is done, its gate is closed and nothing is queued
-    const parts = (text(b.happened) || q).match(/^The gate is closed \(([^]*)\) and no task is queued\./)?.[1].split("; ") || [], known = [...new Set(parts.map(lacks).filter(Boolean))], more = parts.some((x) => !lacks(x));
+    const parts = (text(b.happened) || q).match(/^The gate is closed \(([^]*)\) and no task is queued\./)?.[1].split("; ") || [], known = [...new Set(parts.map((x) => lacks(x, p?.belt !== "s")).filter(Boolean))], more = parts.some((x) => !lacks(x, true));
     out.title = `${code} has run out of work${at ? ` at ${at}` : ""}. Plan more, or stop it?`;
     out.lead.push(`${known.length ? `To pass this stage it still needs ${known.join(" and ")}${more ? ", and more that is listed below" : ""}.` : "It has not passed this stage yet."} No task is planned to get there.`);
     set(/^queue a lab head round/, `The lab head looks at what is still needed and plans the next tasks. ${NO_PRICE}`); set(/^queue the work of this stage/, `The agents do the work of this stage again. ${NO_PRICE}`); set(/^stop/, STOPS); whole();
