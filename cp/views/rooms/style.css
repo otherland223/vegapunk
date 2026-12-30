@@ -1,18 +1,18 @@
 /* the ground of a room carries a little of its lab. Signal only for what waits */
-.wall{fill:var(--paper);stroke:var(--ink);stroke-width:3}
+.wall{fill:var(--paper);stroke:var(--wall);stroke-width:var(--w3)}
 .wall.outside,.empty{stroke-width:1.5;stroke-dasharray:6 4}.empty{fill:none;stroke:var(--grey)}
 .need .wall{fill:var(--need-g)}
 .hall{fill:var(--hall)}
-.plate{fill:var(--t);stroke:var(--ink);stroke-width:3}.plate.out{fill:var(--soft);stroke-width:1.5}
+.plate{fill:var(--t);stroke:var(--wall);stroke-width:var(--w3)}.plate.out{fill:var(--soft);stroke-width:1.5}
 .name{fill:var(--lab-on)}
 .quiet{fill:var(--grey)}.over .topic,.over .code,.over .state{fill:var(--grey)}
 .need .code,.need .state{fill:var(--need)}.need .quiet,.need .topic{fill:var(--ink)}
 .ring{fill:none;stroke:var(--ring);stroke-width:1.1}.need .ring{stroke:var(--need)}.need .count{fill:var(--need)}
-.past{fill:var(--grey)}.here{fill:var(--ink)}.next{fill:none;stroke:var(--ring);stroke-width:1}
+.past{fill:var(--grey)}.here{fill:var(--mark)}.next{fill:none;stroke:var(--ring);stroke-width:1}
 .need .past,.need .here{fill:var(--need)}.need .next{stroke:var(--need)}
 .door{fill:var(--need)}
-.work{fill:none;stroke:var(--ink);stroke-width:4;stroke-dasharray:12 8}
+.work{fill:none;stroke:var(--mark);stroke-width:var(--w4);stroke-dasharray:12 8}
 .hatch{fill:none;stroke:var(--hatch);stroke-width:1.4}.clear{fill:var(--paper)}
-.key{fill:none;stroke:var(--ink);stroke-width:1.5}
+.key{fill:none;stroke:var(--wall);stroke-width:var(--w1)}
 .halt{fill:var(--ink)}
-.room.sel .wall{stroke-width:5}
+.room.sel .wall{stroke-width:var(--w5)}

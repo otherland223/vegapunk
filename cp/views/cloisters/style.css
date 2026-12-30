@@ -1,10 +1,10 @@
 /* lines */
 path, rect, circle, ellipse { fill: none; stroke-linejoin: round }
-.o { stroke: var(--ink); stroke-width: 1.5 }
-.i { stroke: var(--ink); stroke-width: 1 }
+.o { stroke: var(--wall); stroke-width: 1.5 }
+.i { stroke: var(--wall); stroke-width: 1 }
 .f { stroke: var(--grey); stroke-width: .75 }
 .h { stroke: var(--hair); stroke-width: .8 }
-.cut { stroke: var(--ink); stroke-width: 2.4 }
+.cut { stroke: var(--wall); stroke-width: 2.4 }
 /* faces */
 .w { fill: var(--s-t) }
 .g { fill: var(--s-r) }
@@ -14,8 +14,8 @@ path, rect, circle, ellipse { fill: none; stroke-linejoin: round }
 .light { fill: var(--paper) }
 .hatch { stroke: var(--paper); stroke-width: 1.4 }
 /* studies */
-.tag { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.2 }
-.sheet { fill: var(--s-t); stroke: var(--ink); stroke-width: .8 }
+.tag { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.2 }
+.sheet { fill: var(--s-t); stroke: var(--wall); stroke-width: .8 }
 .edge { stroke: var(--grey); stroke-width: .7 }
 .done .tag, .ended .tag { fill: var(--s-t) }
 .rest .tag { fill: color-mix(in srgb, var(--ink) 15%, var(--s-t)) }
@@ -27,18 +27,18 @@ path, rect, circle, ellipse { fill: none; stroke-linejoin: round }
 .back { stroke: var(--s-t); stroke-width: 5 }
 .wire { stroke: var(--c); stroke-width: 1.8 }
 .knob { fill: var(--c) }
-.hole { fill: var(--paper); stroke: var(--ink); stroke-width: .9 }
+.hole { fill: var(--paper); stroke: var(--wall); stroke-width: .9 }
 .flag { fill: var(--c) }
 .red { fill: var(--c) }
 .man { fill: var(--s-t); stroke: var(--c); stroke-width: 1.5 }
-.you { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.7 }
+.you { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.7 }
 .head { fill: var(--ink) }
 .asked .you { stroke: var(--need) }
 .asked .head, .asked .name { fill: var(--need) }
 .runs { fill: var(--run) }
 /* the chosen study */
 .sel .wire { stroke-width: 3.4 }
-.sel .tag, .sel .paper { stroke: var(--ink); stroke-width: 2.4 }
+.sel .tag, .sel .paper { stroke: var(--wall); stroke-width: 2.4 }
 .arm { stroke: var(--c); stroke-width: 1.5 }
 .strike { stroke: var(--hair); stroke-width: 1.4 }
 .h2 { stroke: var(--hatch); stroke-width: .8 }

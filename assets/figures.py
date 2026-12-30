@@ -9,19 +9,20 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 #          dark       light
 COLOUR = {"ground": ("#1d1f21", "#f2f2ef"), "surface": ("#2b2d30", "#ffffff"), "raised": ("#35383c", "#e8e8e4"),
-          "line": ("#43464a", "#cfd0cc"), "ink": ("#f4f4f2", "#1d1f21"), "quiet": ("#b4b6b8", "#565a5f"),
+          "line": ("#4a4d52", "#cfd0cc"), "ink": ("#dcdddb", "#1d1f21"), "quiet": ("#b0b3b5", "#565a5f"),
+          "edge": ("#7d8287", "#1d1f21"), "mark": ("#a9acaf", "#1d1f21"), "thick": ("2", "3"),
           "signal": ("#ff9c80", "#b43c20"), "onsignal": ("#1d1f21", "#ffffff"),
-          # on the core, which is made of ink
-          "onquiet": ("#565a5f", "#b4b6b8"), "coresignal": ("#b43c20", "#ff9c80")}
+          # the core: ink on a light page. On a dark page so large a white area would shine, so it is a lighter grey there
+          "core": ("#43474c", "#1d1f21"), "oncore": ("#dcdddb", "#f2f2ef"), "onquiet": ("#b0b3b5", "#b4b6b8"), "coresignal": ("#ff9c80", "#ff9c80")}
 TEAM = {"discovery": "#6547b1", "research": "#13706a", "software": "#2457b2", "experiments": "#8d5708"}
 RULES = """text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:%dpx;fill:{ink}}
 .x{font-size:%dpx}.h{font-size:%dpx}.s{font-size:%dpx}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
 .mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
-.q{fill:{quiet}}.r{fill:{signal}}.o{fill:{ground}}.oq{fill:{onquiet}}.w{fill:#fff}.y{fill:{onsignal}}
-.ground{fill:{ground}}.room{fill:{surface};stroke:{ink};stroke-width:3}.wall{fill:none;stroke:{ink};stroke-width:3}.dash{stroke-dasharray:7 5}
-.panel{fill:none;stroke:{quiet};stroke-width:1}.rule{stroke:{line};stroke-width:1}.orule{stroke:{onquiet};stroke-width:1}.core,.a{fill:{ink}}.you,.ar{fill:{signal}}
-.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:{ink};stroke-width:2}.lr{stroke:{signal}}.seg{stroke:{quiet};stroke-width:1.5}
-.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:{ground}}.iy{stroke:{onsignal}}.ir{stroke:{coresignal}}"""
+.q{fill:{quiet}}.r{fill:{signal}}.o{fill:{oncore}}.oq{fill:{onquiet}}.w{fill:#fff}.y{fill:{onsignal}}
+.ground{fill:{ground}}.room{fill:{surface};stroke:{edge};stroke-width:{thick}}.wall{fill:none;stroke:{edge};stroke-width:{thick}}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:{quiet};stroke-width:1}.rule{stroke:{line};stroke-width:1}.orule{stroke:{onquiet};stroke-width:1}.core{fill:{core}}.a{fill:{mark}}.you,.ar{fill:{signal}}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:{ink};stroke-width:2}.l{stroke:{mark}}.lr{stroke:{signal}}.seg{stroke:{quiet};stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:{oncore}}.iy{stroke:{onsignal}}.ir{stroke:{coresignal}}"""
 SIGN = {
     "discovery": '<circle cx="11" cy="11" r="8"/><path d="M21,21 L16.7,16.7"/>',
     "research": '<path d="M10,2 V9 L4,20 A1.5,1.5 0 0 0 5.300,22 H18.700 A1.5,1.5 0 0 0 20,20 L14,9 V2 M8,2 H16 M7,16 H17"/>',
@@ -124,12 +125,9 @@ class Fig:
                 rules = rules.replace("{" + k + "}", v[mode])
             return rules
         rules = RULES % self.size
-        dark = []      # only what differs from light
-        for a, b in zip(css(1, rules).replace("}", "}\n").splitlines(), css(0, rules).replace("}", "}\n").splitlines()):
-            if a.strip() and a != b:
-                pick, body = b[:-1].split("{")
-                old = a[:-1].split("{")[1].split(";")
-                dark.append(pick + "{" + ";".join(d for d in body.split(";") if d not in old) + "}")
+        # every rule with a colour, also one that is the same in light: else an earlier rule with a dark colour would win over it
+        dark = ["{".join((r[:-1].split("{")[0], ";".join(d for d in r[:-1].split("{")[1].split(";") if re.search("#|stroke-width", d)))) + "}"
+                for r in css(0, rules).replace("}", "}\n").splitlines() if "#" in r]
         return "\n".join([f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" role="img" aria-labelledby="title desc">',
                           "<!-- made by assets/figures.py -->", f'<title id="title">{self.title}</title>', f'<desc id="desc">{self.desc}</desc>', "<style>", css(1, rules),
                           "@media (prefers-color-scheme:dark){" + "".join(dark) + "}", "</style>",
@@ -813,11 +811,11 @@ def pattern_text():
 def mark(f, x, y, state, a=18):
     """The square of a state: filled with ink, half filled, quiet, or only a dashed edge. The form says it, not a colour."""
     if state == "Covered":
-        f.rect(x, y, a, a, "core")
+        f.rect(x, y, a, a, "a")
         return
     f.rect(x + .75, y + .75, a - 1.5, a - 1.5, {"Partly": "half", "Left out on purpose": "calm", "Missing": "gap"}[state])
     if state == "Partly":
-        f.rect(x, y + a / 2, a, a / 2, "core")
+        f.rect(x, y + a / 2, a, a / 2, "a")
 
 
 def marks(f):

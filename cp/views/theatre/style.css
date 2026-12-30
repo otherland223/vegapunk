@@ -1,12 +1,12 @@
 /* the forms of docs/IDENTITY.md, the same lines in every view (cp/views/forms.css). Signal only for what waits */
-.wall{stroke:var(--ink);stroke-width:3}.bare{stroke:none}.ground{fill:var(--paper)}.need .ground{fill:var(--need-g)}
+.wall{stroke:var(--wall);stroke-width:var(--w3)}.bare{stroke:none}.ground{fill:var(--paper)}.need .ground{fill:var(--need-g)}
 .outside,.empty{fill:none;stroke:var(--grey);stroke-width:1.5;stroke-dasharray:6 4}
-.plate{fill:var(--t);stroke:var(--ink);stroke-width:3}.plate.out{fill:var(--soft)}.plate.bare{stroke:none}.name{fill:var(--lab-on)}
+.plate{fill:var(--t);stroke:var(--wall);stroke-width:var(--w3)}.plate.out{fill:var(--soft)}.plate.bare{stroke:none}.name{fill:var(--lab-on)}
 .hall{fill:var(--hall)}.quiet{fill:var(--grey)}.over .topic,.over .code,.over .state{fill:var(--grey)}
 .need .code,.need .state{fill:var(--need)}.need .quiet,.need .topic{fill:var(--ink)}
-.past{fill:var(--grey)}.here{fill:var(--ink)}.next{fill:none;stroke:var(--ring);stroke-width:1}
+.past{fill:var(--grey)}.here{fill:var(--mark)}.next{fill:none;stroke:var(--ring);stroke-width:1}
 .need .past,.need .here,.door{fill:var(--need)}.need .next{stroke:var(--need)}
-.work{fill:none;stroke:var(--ink);stroke-width:4;stroke-dasharray:12 8}
+.work{fill:none;stroke:var(--mark);stroke-width:var(--w4);stroke-dasharray:12 8}
 .hatch{fill:none;stroke:var(--hatch);stroke-width:1.4}.clear{fill:var(--paper)}
-.key{fill:none;stroke:var(--ink);stroke-width:1.5}.key.ground{fill:var(--need-g)}.halt{fill:var(--ink)}
-.floor{fill:var(--hall)}.thin{stroke:var(--ink);stroke-width:1.5}.plate.thin{stroke-width:1.5}.room.sel .thin{stroke-width:4}
+.key{fill:none;stroke:var(--wall);stroke-width:var(--w1)}.key.ground{fill:var(--need-g)}.halt{fill:var(--ink)}
+.floor{fill:var(--hall)}.thin{stroke:var(--wall);stroke-width:var(--w1)}.plate.thin{stroke-width:1.5}.room.sel .thin{stroke-width:4}

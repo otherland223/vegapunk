@@ -1,7 +1,7 @@
 & { --desk: var(--edge); --lamp: var(--d-t); --soft: color-mix(in srgb, var(--ink) 55%, var(--s-t)) }
-.board { fill: var(--s-t); stroke: var(--ink); stroke-width: 1.8 }
+.board { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.8 }
 .back { fill: var(--shade) }
-.post { fill: none; stroke: var(--ink); stroke-width: 1.8 }
+.post { fill: none; stroke: var(--wall); stroke-width: 1.8 }
 .thin { fill: none; stroke: var(--soft); stroke-width: 1 }
 .row { fill: none; stroke: var(--hair); stroke-width: .8 }
 text.grey { fill: var(--grey) }
@@ -13,7 +13,7 @@ g { --k: var(--ink) }
 .way { fill: none; stroke: var(--k); stroke-width: 2 }
 .loop { fill: none; stroke: var(--k); stroke-width: 1.2 }
 .dot { fill: var(--k) }
-.node { fill: var(--k); stroke: var(--ink); stroke-width: 1.5 }
+.node { fill: var(--k); stroke: var(--wall); stroke-width: 1.5 }
 .rest .node { fill: color-mix(in srgb, var(--ink) 34%, var(--s-t)) }
 .done .node, .ended .node { fill: var(--s-t) }
 .ended .node { stroke: var(--soft) }
@@ -24,14 +24,14 @@ text.code { fill: var(--k) }
 .tile { fill: var(--s-t); stroke: var(--k); stroke-width: 1.2 }
 .ended .tile { stroke-dasharray: 3 2.5 }
 .cord { fill: none; stroke: var(--c); stroke-linecap: butt }
-.edge { fill: none; stroke: var(--ink) }
+.edge { fill: none; stroke: var(--wall) }
 .pulse { fill: none; stroke: var(--s-t); stroke-width: 1.6; stroke-dasharray: 5 15 }
 .sel .way { stroke-width: 4 }
 .sel .loop { stroke-width: 2 }
-.sel .tile { stroke: var(--ink); stroke-width: 2.6; stroke-dasharray: none }
+.sel .tile { stroke: var(--wall); stroke-width: 2.6; stroke-dasharray: none }
 .sel .edge { stroke-opacity: 1 }
 .sel .plug { stroke: var(--lamp); stroke-width: 3 }
-.desk { fill: var(--desk); stroke: var(--ink); stroke-width: 1.4 }
+.desk { fill: var(--desk); stroke: var(--wall); stroke-width: 1.4 }
 .rim { fill: none; stroke: color-mix(in srgb, var(--lamp) 38%, var(--desk)); stroke-width: 1 }
 .grip { fill: var(--lamp); stroke: var(--desk); stroke-width: 1 }
 .plug { fill: var(--c); stroke: var(--desk); stroke-width: 1 }

@@ -8,17 +8,17 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 .mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
 .q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
 .ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
-.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core,.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
-.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core{fill:#1d1f21}.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.l{stroke:#1d1f21}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
 .i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
-@media (prefers-color-scheme:dark){text{fill:#f4f4f2}.q{fill:#b4b6b8}.r{fill:#ff9c80}.o{fill:#1d1f21}.oq{fill:#565a5f}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#f4f4f2}.wall{stroke:#f4f4f2}.panel{stroke:#b4b6b8}.rule{stroke:#43464a}.orule{stroke:#565a5f}.core,.a{fill:#f4f4f2}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#f4f4f2}.lr{stroke:#ff9c80}.seg{stroke:#b4b6b8}.io{stroke:#1d1f21}.iy{stroke:#1d1f21}.ir{stroke:#b43c20}}
+@media (prefers-color-scheme:dark){text{fill:#dcdddb}.q{fill:#b0b3b5}.r{fill:#ff9c80}.o{fill:#dcdddb}.oq{fill:#b0b3b5}.w{fill:#fff}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#7d8287;stroke-width:2}.wall{stroke:#7d8287;stroke-width:2}.panel{stroke:#b0b3b5;stroke-width:1}.rule{stroke:#4a4d52;stroke-width:1}.orule{stroke:#b0b3b5;stroke-width:1}.core{fill:#43474c}.a{fill:#a9acaf}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#dcdddb;stroke-width:2}.l{stroke:#a9acaf}.lr{stroke:#ff9c80}.seg{stroke:#b0b3b5;stroke-width:1.5}.iw{stroke:#fff}.io{stroke:#dcdddb}.iy{stroke:#1d1f21}.ir{stroke:#ff9c80}}
 </style>
 <rect class="ground" width="360" height="866"/>
-<style>.half,.gap,.calm{fill:none;stroke-width:1.5}.gap{stroke-dasharray:3 2.500}.half{stroke:#1d1f21}.gap{stroke:#565a5f}.calm{fill:#cfd0cc;stroke:#565a5f}@media (prefers-color-scheme:dark){.half{stroke:#f4f4f2}.gap{stroke:#b4b6b8}.calm{fill:#43464a;stroke:#b4b6b8}}</style>
-<rect class="core" x="12" y="14" width="20" height="20"/>
+<style>.half,.gap,.calm{fill:none;stroke-width:1.5}.gap{stroke-dasharray:3 2.500}.half{stroke:#1d1f21}.gap{stroke:#565a5f}.calm{fill:#cfd0cc;stroke:#565a5f}@media (prefers-color-scheme:dark){.half{stroke:#dcdddb}.gap{stroke:#b0b3b5}.calm{fill:#4a4d52;stroke:#b0b3b5}}</style>
+<rect class="a" x="12" y="14" width="20" height="20"/>
 <text x="42" y="30"><tspan class="h">20</tspan> covered</text>
 <rect class="half" x="212.75" y="14.75" width="18.5" height="18.5"/>
-<rect class="core" x="212" y="24" width="20" height="10"/>
+<rect class="a" x="212" y="24" width="20" height="10"/>
 <text x="242" y="30"><tspan class="h">17</tspan> partly</text>
 <rect class="calm" x="12.75" y="46.75" width="18.5" height="18.5"/>
 <text x="42" y="62"><tspan class="h">2</tspan> left out on purpose</text>
@@ -27,117 +27,117 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="rule" d="M12,86 H348"/>
 <text x="12" y="108" class="b">Take in work</text>
 <text x="348" y="108" class="s q e">2 of 4 covered</text>
-<rect class="core" x="12" y="118" width="26" height="26"/>
+<rect class="a" x="12" y="118" width="26" height="26"/>
 <text x="25" y="159" class="s q m">1</text>
 <rect class="gap" x="46.75" y="118.75" width="24.5" height="24.5"/>
 <text x="59" y="159" class="s q m">2</text>
 <rect class="half" x="80.75" y="118.75" width="24.5" height="24.5"/>
-<rect class="core" x="80" y="131" width="26" height="13"/>
+<rect class="a" x="80" y="131" width="26" height="13"/>
 <text x="93" y="159" class="s q m">3</text>
-<rect class="core" x="114" y="118" width="26" height="26"/>
+<rect class="a" x="114" y="118" width="26" height="26"/>
 <text x="127" y="159" class="s q m">4</text>
 <path class="rule" d="M12,172 H348"/>
 <text x="12" y="194" class="b">Plan and split</text>
 <text x="348" y="194" class="s q e">2 of 3 covered</text>
-<rect class="core" x="12" y="204" width="26" height="26"/>
+<rect class="a" x="12" y="204" width="26" height="26"/>
 <text x="25" y="245" class="s q m">5</text>
-<rect class="core" x="46" y="204" width="26" height="26"/>
+<rect class="a" x="46" y="204" width="26" height="26"/>
 <text x="59" y="245" class="s q m">6</text>
 <rect class="gap" x="80.75" y="204.75" width="24.5" height="24.5"/>
 <text x="93" y="245" class="s q m">7</text>
 <path class="rule" d="M12,258 H348"/>
 <text x="12" y="280" class="b">Run agents</text>
 <text x="348" y="280" class="s q e">4 of 8 covered</text>
-<rect class="core" x="12" y="290" width="26" height="26"/>
+<rect class="a" x="12" y="290" width="26" height="26"/>
 <text x="25" y="331" class="s q m">8</text>
-<rect class="core" x="46" y="290" width="26" height="26"/>
+<rect class="a" x="46" y="290" width="26" height="26"/>
 <text x="59" y="331" class="s q m">9</text>
 <rect class="calm" x="80.75" y="290.75" width="24.5" height="24.5"/>
 <text x="93" y="331" class="s q m">10</text>
 <rect class="half" x="114.75" y="290.75" width="24.5" height="24.5"/>
-<rect class="core" x="114" y="303" width="26" height="13"/>
+<rect class="a" x="114" y="303" width="26" height="13"/>
 <text x="127" y="331" class="s q m">11</text>
-<rect class="core" x="148" y="290" width="26" height="26"/>
+<rect class="a" x="148" y="290" width="26" height="26"/>
 <text x="161" y="331" class="s q m">12</text>
 <rect class="gap" x="182.75" y="290.75" width="24.5" height="24.5"/>
 <text x="195" y="331" class="s q m">13</text>
-<rect class="core" x="216" y="290" width="26" height="26"/>
+<rect class="a" x="216" y="290" width="26" height="26"/>
 <text x="229" y="331" class="s q m">14</text>
 <rect class="half" x="250.75" y="290.75" width="24.5" height="24.5"/>
-<rect class="core" x="250" y="303" width="26" height="13"/>
+<rect class="a" x="250" y="303" width="26" height="13"/>
 <text x="263" y="331" class="s q m">15</text>
 <path class="rule" d="M12,344 H348"/>
 <text x="12" y="366" class="b">Isolate</text>
 <text x="348" y="366" class="s q e">2 of 6 covered</text>
-<rect class="core" x="12" y="376" width="26" height="26"/>
+<rect class="a" x="12" y="376" width="26" height="26"/>
 <text x="25" y="417" class="s q m">16</text>
 <rect class="half" x="46.75" y="376.75" width="24.5" height="24.5"/>
-<rect class="core" x="46" y="389" width="26" height="13"/>
+<rect class="a" x="46" y="389" width="26" height="13"/>
 <text x="59" y="417" class="s q m">17</text>
-<rect class="core" x="80" y="376" width="26" height="26"/>
+<rect class="a" x="80" y="376" width="26" height="26"/>
 <text x="93" y="417" class="s q m">18</text>
 <rect class="half" x="114.75" y="376.75" width="24.5" height="24.5"/>
-<rect class="core" x="114" y="389" width="26" height="13"/>
+<rect class="a" x="114" y="389" width="26" height="13"/>
 <text x="127" y="417" class="s q m">19</text>
 <rect class="half" x="148.75" y="376.75" width="24.5" height="24.5"/>
-<rect class="core" x="148" y="389" width="26" height="13"/>
+<rect class="a" x="148" y="389" width="26" height="13"/>
 <text x="161" y="417" class="s q m">20</text>
 <rect class="gap" x="182.75" y="376.75" width="24.5" height="24.5"/>
 <text x="195" y="417" class="s q m">21</text>
 <path class="rule" d="M12,430 H348"/>
 <text x="12" y="452" class="b">Check</text>
 <text x="348" y="452" class="s q e">6 of 10 covered</text>
-<rect class="core" x="12" y="462" width="26" height="26"/>
+<rect class="a" x="12" y="462" width="26" height="26"/>
 <text x="25" y="503" class="s q m">22</text>
-<rect class="core" x="46" y="462" width="26" height="26"/>
+<rect class="a" x="46" y="462" width="26" height="26"/>
 <text x="59" y="503" class="s q m">23</text>
 <rect class="half" x="80.75" y="462.75" width="24.5" height="24.5"/>
-<rect class="core" x="80" y="475" width="26" height="13"/>
+<rect class="a" x="80" y="475" width="26" height="13"/>
 <text x="93" y="503" class="s q m">24</text>
-<rect class="core" x="114" y="462" width="26" height="26"/>
+<rect class="a" x="114" y="462" width="26" height="26"/>
 <text x="127" y="503" class="s q m">25</text>
-<rect class="core" x="148" y="462" width="26" height="26"/>
+<rect class="a" x="148" y="462" width="26" height="26"/>
 <text x="161" y="503" class="s q m">26</text>
 <rect class="half" x="182.75" y="462.75" width="24.5" height="24.5"/>
-<rect class="core" x="182" y="475" width="26" height="13"/>
+<rect class="a" x="182" y="475" width="26" height="13"/>
 <text x="195" y="503" class="s q m">27</text>
-<rect class="core" x="216" y="462" width="26" height="26"/>
+<rect class="a" x="216" y="462" width="26" height="26"/>
 <text x="229" y="503" class="s q m">28</text>
 <rect class="half" x="250.75" y="462.75" width="24.5" height="24.5"/>
-<rect class="core" x="250" y="475" width="26" height="13"/>
+<rect class="a" x="250" y="475" width="26" height="13"/>
 <text x="263" y="503" class="s q m">29</text>
 <rect class="gap" x="284.75" y="462.75" width="24.5" height="24.5"/>
 <text x="297" y="503" class="s q m">30</text>
-<rect class="core" x="318" y="462" width="26" height="26"/>
+<rect class="a" x="318" y="462" width="26" height="26"/>
 <text x="331" y="503" class="s q m">31</text>
 <path class="rule" d="M12,516 H348"/>
 <text x="12" y="538" class="b">Ask a human</text>
 <text x="348" y="538" class="s q e">1 of 5 covered</text>
 <rect class="half" x="12.75" y="548.75" width="24.5" height="24.5"/>
-<rect class="core" x="12" y="561" width="26" height="13"/>
+<rect class="a" x="12" y="561" width="26" height="13"/>
 <text x="25" y="589" class="s q m">32</text>
-<rect class="core" x="46" y="548" width="26" height="26"/>
+<rect class="a" x="46" y="548" width="26" height="26"/>
 <text x="59" y="589" class="s q m">33</text>
 <rect class="half" x="80.75" y="548.75" width="24.5" height="24.5"/>
-<rect class="core" x="80" y="561" width="26" height="13"/>
+<rect class="a" x="80" y="561" width="26" height="13"/>
 <text x="93" y="589" class="s q m">34</text>
 <rect class="gap" x="114.75" y="548.75" width="24.5" height="24.5"/>
 <text x="127" y="589" class="s q m">35</text>
 <rect class="half" x="148.75" y="548.75" width="24.5" height="24.5"/>
-<rect class="core" x="148" y="561" width="26" height="13"/>
+<rect class="a" x="148" y="561" width="26" height="13"/>
 <text x="161" y="589" class="s q m">36</text>
 <path class="rule" d="M12,602 H348"/>
 <text x="12" y="624" class="b">Merge and release</text>
 <text x="348" y="624" class="s q e">1 of 6 covered</text>
 <rect class="calm" x="12.75" y="634.75" width="24.5" height="24.5"/>
 <text x="25" y="675" class="s q m">37</text>
-<rect class="core" x="46" y="634" width="26" height="26"/>
+<rect class="a" x="46" y="634" width="26" height="26"/>
 <text x="59" y="675" class="s q m">38</text>
 <rect class="half" x="80.75" y="634.75" width="24.5" height="24.5"/>
-<rect class="core" x="80" y="647" width="26" height="13"/>
+<rect class="a" x="80" y="647" width="26" height="13"/>
 <text x="93" y="675" class="s q m">39</text>
 <rect class="half" x="114.75" y="634.75" width="24.5" height="24.5"/>
-<rect class="core" x="114" y="647" width="26" height="13"/>
+<rect class="a" x="114" y="647" width="26" height="13"/>
 <text x="127" y="675" class="s q m">40</text>
 <rect class="gap" x="148.75" y="634.75" width="24.5" height="24.5"/>
 <text x="161" y="675" class="s q m">41</text>
@@ -146,21 +146,21 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="rule" d="M12,688 H348"/>
 <text x="12" y="710" class="b">Watch and pay</text>
 <text x="348" y="710" class="s q e">2 of 3 covered</text>
-<rect class="core" x="12" y="720" width="26" height="26"/>
+<rect class="a" x="12" y="720" width="26" height="26"/>
 <text x="25" y="761" class="s q m">43</text>
-<rect class="core" x="46" y="720" width="26" height="26"/>
+<rect class="a" x="46" y="720" width="26" height="26"/>
 <text x="59" y="761" class="s q m">44</text>
 <rect class="half" x="80.75" y="720.75" width="24.5" height="24.5"/>
-<rect class="core" x="80" y="733" width="26" height="13"/>
+<rect class="a" x="80" y="733" width="26" height="13"/>
 <text x="93" y="761" class="s q m">45</text>
 <path class="rule" d="M12,774 H348"/>
 <text x="12" y="796" class="b">Learn and scale</text>
 <text x="348" y="796" class="s q e">0 of 6 covered</text>
 <rect class="half" x="12.75" y="806.75" width="24.5" height="24.5"/>
-<rect class="core" x="12" y="819" width="26" height="13"/>
+<rect class="a" x="12" y="819" width="26" height="13"/>
 <text x="25" y="847" class="s q m">46</text>
 <rect class="half" x="46.75" y="806.75" width="24.5" height="24.5"/>
-<rect class="core" x="46" y="819" width="26" height="13"/>
+<rect class="a" x="46" y="819" width="26" height="13"/>
 <text x="59" y="847" class="s q m">47</text>
 <rect class="gap" x="80.75" y="806.75" width="24.5" height="24.5"/>
 <text x="93" y="847" class="s q m">48</text>
