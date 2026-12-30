@@ -11,7 +11,7 @@ from pathlib import PurePath
 
 from ...core.db import seg_match
 from . import baseline, build, flow, pack, trace
-from .state import KINDS, STEPS, State, replay
+from .state import KINDS, STEPS, State, replay, rounds
 
 PLAN = "check plan"
 OFFERS = "docs/offers"
@@ -208,4 +208,4 @@ def as_json(s: State):
     """For the web page: every part with its state and what it depends on, the repairs, and the sentence."""
     return {"line": line(s), "step": STEPS[s.step],
             "parts": [{"id": p, "kind": s.project[p]["kind"], "state": s.parts[p], "depends": s.project[p]["depends"]} for p in s.order],
-            "repairs": [{"id": r["id"], "parts": r["parts"], "failed_rounds": len(r["rounds"]), "holder": holder(s, r)} for r in s.open_repairs()]}
+            "repairs": [{"id": r["id"], "parts": r["parts"], "failed_rounds": rounds(r), "holder": holder(s, r)} for r in s.open_repairs()]}

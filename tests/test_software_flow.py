@@ -30,6 +30,7 @@ RUNS = {
     "expert": ("expert", []),
     "late": ("late", []),
     "remove": ("remove", []),
+    "rules": ("rules", [["error in REQ-003", "no error"], ["whole or not", "whole numbers"]]),
     "money": ("money", [["money limit", "go on"]] * 3),
     "switch": ("old", []),
 }
@@ -90,7 +91,7 @@ class Flow(unittest.TestCase):
         """The contexts of the runs of this kind of task."""
         out = []
         for r in self.runs[name]["con"].execute("SELECT u.id, t.input FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND t.type=? ORDER BY t.id", (P, task)):
-            if json.loads(r["input"])["job"] >= since:
+            if json.loads(r["input"]).get("job", 0) >= since:
                 text = next((self.runs[name]["dir"] / "state" / "runs" / r["id"]).glob("prompt*")).read_text()
                 out.append(json.loads(text.rsplit("```json", 1)[1].split("```", 1)[0]))
         return out
@@ -148,6 +149,28 @@ class Flow(unittest.TestCase):
         asked, = [b for b in self.rows("late", "interaction_point") if b["action"] == "report"]   # the error itself was confirmed already
         self.assertEqual((asked["answer"], asked["answered_by"]), (flow.ALLOW, "judge:panel"))
         self.assertEqual([j["outcome"] for j in self.jobs("late", "whole")], ["failed", "passed"])
+
+    def test_judges_decide_about_requirements(self):
+        """Three reports of one run are one panel. Two are errors and become one repair, the third is a question to the owner, and the work goes on.
+
+        @relation(SF-LAB-012, scope=function)"""
+        asked = [b for b in self.rows("rules", "interaction_point") if b["action"] == "report"]
+        self.assertEqual([(b.get("answered_by"), b.get("owner_only", False)) for b in asked], [("judge:panel", False), (None, True)], [b["short"] for b in asked])
+        self.assertEqual(len(asked[0]["reports"]), 3)
+        self.assertEqual([(j["parts"], j["outcome"]) for kind in ("author", "review") for j in self.jobs("rules", kind)], [(["REQ-001", "REQ-002"], "passed")] * 2)
+        text = self.product("rules", "docs/sdoc/requirements.sdoc")
+        self.assertEqual(("MARKRULE" in text, "MARKSCOPE" in text), (True, False))
+        clash, = [b for b in self.rows("rules", "interaction_point") if b["action"] == "hip"]   # importance 3 and judge level 2: it is the owner's
+        self.assertEqual((clash.get("answered_by"), clash["answer"]), (None, "whole numbers"))
+        self.assertEqual(self.runs["rules"]["con"].execute("SELECT COUNT(*) FROM tasks WHERE type='hip_adjudicator'").fetchone()[0], 1)
+
+    def test_open_questions_and_findings_from_before_are_not_lost(self):
+        """@relation(SF-LAB-012, SF-REV-006, scope=function)"""
+        first, second = [b for b in self.rows("switch", "interaction_point") if b["action"] == "report"]
+        self.assertEqual((first["answer"], second["answered_by"]), ("settled: the judges decide this now", "judge:panel"))
+        self.assertIn("MARKOLD", self.product("switch", "docs/sdoc/requirements.sdoc"))
+        self.assertIn("OLDSMALL", json.dumps([c.get("carried_conditions") for c in self.prompts("switch", "requirements")]))
+        self.assertEqual(len([c for c in self.rows("switch", "carried") if "OLDSMALL" in json.dumps(c)]), 1)
 
     def test_a_removed_test_needs_a_review(self):
         """Its author removes the wrong test. The reviewer sees that less is verified, and it comes back corrected.

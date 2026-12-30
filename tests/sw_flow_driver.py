@@ -16,7 +16,7 @@ os.environ["FAKE_PARTS"] = MODE
 con = db.connect()
 if not con.execute("SELECT 1 FROM projects WHERE id=?", (P,)).fetchone():
     (TMP / "charter.md").write_text("# Lab P\nBuild a server that doubles numbers, in TypeScript.\n")
-    assert cli.main(["lab", "labP", "--title", "Lab P", "--charter-file", str(TMP / "charter.md"), "--judge-level", "4"]) in (0, None)
+    assert cli.main(["lab", "labP", "--title", "Lab P", "--charter-file", str(TMP / "charter.md"), "--judge-level", "2" if MODE == "rules" else "4"]) in (0, None)
 if MODE == "old":   # started before, then switched by the owner
     flow.NEW, said = False, lambda r: print(f"switch: {r['status']}: {r.get('why', '')}", file=sys.stderr)
     while (con.execute("SELECT stage FROM projects WHERE id=?", (P,)).fetchone() or [""])[0] != "1-design":
@@ -28,8 +28,15 @@ if MODE == "old":   # started before, then switched by the owner
     for action, option, more in (("trace_infra", "rerun the check", {}), ("incomplete_review", "run the review once more", {"reviewer": "review_primed", "round": 1}),
                                  ("round_limit", "allow two more rounds", {"planned_round": {"round": 9, "review": [{"issue": "REQ-001 must hold MARKONE"}]}})):
         pack.point(con, P, "0-requirements", None, {**ask, **more, "action": action, "short": action, "question": action, "options": [option, "stop the project"], "recommendation": option})
+    small = [{"id": "U-F1", "severity": "minor", "false_green": False, "where": "REQ-001", "issue": "OLDSMALL", "evidence": "line 1", "fix": "say it"}]   # confirmed by a factory that did not write it down
+    pack.rec(con, P, "verdict", "0-requirements", {"role": "adjudicator", "verdict": "ACCEPT", "upheld": small, "round": 1}, None)
     for who in ("claude", OWNER, OWNER):
         said(flow.switch(con, P, who))
+    wrong = {"error": "REQ-003 must hold MARKOLD", "evidence": [{"locator": "docs/sdoc/requirements.sdoc REQ-003", "note": "no MARKOLD"}]}   # as the first day of this way asked the owner
+    rid = pack.rec(con, P, "report", None, {"parts": ["REQ-003"], "evidence": wrong, "by": "req_author", "maker": None}, None)
+    flow.note(con, P, {"type": "report", "id": rid, "parts": ["REQ-003"], "how": "owner"})
+    pack.point(con, P, "0-requirements", None, {**ask, "action": "report", "short": "error in REQ-003?", "question": "Is it one?", "report": rid, "owner_only": True, "options": ["an error in REQ-003", "no error"],
+                                                "named": {"an error in REQ-003": ["REQ-003"]}, "recommendation": "an error in REQ-003"})
 todo, seen, idle = json.loads(os.environ.get("FLOW_OWNER", "[]")), [], 0
 for _ in range(int(os.environ.get("FLOW_LIMIT", "400"))):
     did = runner.work(con, pack, max_tasks=1)
@@ -38,7 +45,7 @@ for _ in range(int(os.environ.get("FLOW_LIMIT", "400"))):
     line = parts.line(flow.now(con, P)) if proj and flow.on(con, P) else ""
     if line and (not seen or seen[-1] != line):
         seen.append(line)
-    asked = [(r, b) for r, b in hips.open_points(con, P) if b.get("owner_only")] if proj else []
+    asked = [(r, b) for r, b in hips.open_points(con, P) if b.get("owner_only") or hips.importance(b) > hips.judge_level(con, P)] if proj else []
     if MODE == "money" and proj and not con.execute("SELECT 1 FROM records WHERE kind=?", (pack.MONEY_LIMIT_KIND,)).fetchone():
         pack.rec(con, P, pack.MONEY_LIMIT_KIND, None, {"usd": 0.15, "why": "test"}, None)
     if todo and line and (todo[0][0] in line or any(todo[0][0] in b["short"] for _, b in asked)):
@@ -51,7 +58,7 @@ for _ in range(int(os.environ.get("FLOW_LIMIT", "400"))):
         else:
             r, b = next(((r, b) for r, b in asked if when in b["short"]), asked[0])
             choice = next(o for o in b["options"] if o.startswith(what))
-            for other in b["options"]:   # nobody else answers what is the owner's
+            for other in b["options"] if b.get("owner_only") else []:   # nobody else answers what is the owner's
                 no = owner_actions.answer(con, pack, r["id"], other, "claude", "test")
                 assert no["status"] == "refused" and "only the owner" in no["why"], no
             print("owner:", b["short"], "->", owner_actions.answer(con, pack, r["id"], choice, OWNER, "test"), file=sys.stderr)

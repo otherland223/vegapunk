@@ -243,7 +243,7 @@ code = "take_hips"
 
 [[questions]]
 id = "report"
-when = "somebody reports an error in a finished part and no program can show it. What the product should do is for the owner alone"
+when = "somebody reports an error in a finished part and no program can show it. About a requirement the owner is asked only when their own words do not settle it"
 judges = true
 
 [[questions]]

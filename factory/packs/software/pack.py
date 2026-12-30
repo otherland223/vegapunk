@@ -772,7 +772,7 @@ def build_prompt(con, proj, task, inp):
     """@relation(SF-REV-001, SF-REV-004, scope=function)"""
     tt = task["type"]
     if tt in hips.TASK_TYPES:
-        return hips.build_prompt(con, proj, task, inp)
+        return hips.build_prompt(con, proj, task, inp, flow.panel_context(con, proj, inp))
     pid, stage = proj["id"], task["stage"]
     if TASK_TYPES[tt].get("runner_task"):
         return json.dumps(runner_context(con, proj, task, inp)), []
@@ -1700,7 +1700,7 @@ def check_output(con, proj, task, out, wt):
     """@relation(SF-REV-002, SF-REV-003, SF-HIP-001, scope=function)"""
     tt = task["type"]
     if tt in hips.TASK_TYPES:
-        return hips.check_output(con, proj, task, out, wt)
+        return hips.check_output(con, proj, task, out, wt) + flow.panel_problems(con, proj, task, out)
     if out is None or TASK_TYPES[tt].get("runner_task"):
         return []
     p = hip_problems(out.get("hips", [])) + expert.check(con, proj, task, out)
@@ -1829,6 +1829,7 @@ def ingest(con, proj, task, run_id, out):
     """@relation(SF-REV-003, SF-HIP-006, SF-LAB-005, scope=function)"""
     tt, pid, stage = task["type"], proj["id"], task["stage"]
     if tt in hips.TASK_TYPES:
+        flow.keep_answers(con, task, out)
         return hips.ingest(con, proj, task, run_id, out)
     inp = json.loads(task["input"] or "{}")
     if inp.get("job"):
@@ -2360,6 +2361,8 @@ def refuse_answer(con, rec_row, body, choice, note, writer):
         if hips.owner_only(body) or choice == flow.LABELS["stop"]:
             if why := owner_writer_refusal(writer) or ("" if is_owner(writer) else "only the owner answers this question"):
                 return why
+        if choice in (flow.OWNER, flow.EACH):
+            return "this choice is for the judges: take another one"
         return "this project takes a direction as a wish: factory-sw amend" if m else ""
     if why := baseline.refuse(con, proj, rec_row, body, choice, writer, bool(m)):
         return why

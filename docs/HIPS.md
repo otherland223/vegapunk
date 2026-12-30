@@ -42,7 +42,7 @@ When a team lacks knowledge, it invites an expert to [an interview](INTERVIEWS.m
   - a review that is incomplete again after one more try
   - a failed export of the requirements
   - a stage that stands still again after the same question
-  - a question on which the judges failed, or chose something that the program refused
+  - a question on which the judges failed, left it to you, or chose what the program refused
 
 **Who sets the line?** You, from 0 to 4, for a lab or for one project. The project's own line wins, the newest one counts, and each change is a decision in the ledger. The start setting is 0: you answer everything.
 
@@ -77,7 +77,7 @@ Both answers stay in the record. Your own answer cannot be overruled: give the p
 
 **What it does not do**
 
-- The agent also picks the class. A question in the wrong class gets the wrong lowest level, and no program notices.
+- The agent also picks the class. No program notices a wrong class.
 - No class forces level 4. Only the author gives it.
 - Only questions have a level. A change that raises no question is not rated. Checks, reviews and the guard hold it.
 - The four levels are words, not a calculated risk score.

@@ -423,7 +423,7 @@ PRIORITY: MUST
 KIND: FUNCTIONAL
 VERIFICATION: TEST
 ACCEPTANCE: >>>
-- The program decides what it can show itself, the judges decide the rest, and the owner decides what the product should do. The maker never decides about its own work.
+- The program decides what it can show itself, the judges decide the rest (SF-LAB-012 for requirements). The maker never decides about its own work.
 - All other papers and tests are locked for the author. A change outside of the named parts is a failed round, and one more part needs a decision.
 - After three failed rounds, and before the third repair of the same part, the owner chooses: again, set aside, design again, or stop.
 - A dead worker is a failed round. A restart loses nothing.
@@ -434,6 +434,26 @@ ACCEPTANCE: >>>
 - A wish of the owner and an answer that differs from the assumption become work of the same kind.
 <<<
 SOURCE: owner request 2026-12-30 (then in which stage are we?)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-012
+TITLE: Judges decide about errors in requirements, by the words of the owner
+STATEMENT: >>>
+An error that is reported in requirements only shall be decided by two judges and an adjudicator. The owner shall be asked only about what the owner's own words do not settle.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Reports that wait together are decided by one panel, each with its own answer, and what is an error becomes one repair.
+- The judges get the charter, its amendments and the answers of the owner. These win over every other text, and a program checks that a quote is in them.
+- The owner is asked when a repair would go against these words or change the scope, or when the judges differ and the adjudicator is not sure.
+- The owner gets each such report as its own question, with the reason and the quote. The work goes on.
+- This is a question of risk level 2. When the judge level is lower, the owner gets each report as its own question. No question passes the judge level.
+- Open questions about such reports from before this rule go to the judges by themselves, when the judge level allows it.
+<<<
+SOURCE: owner request 2026-12-30 (a team works by itself within the limits)
 STATUS: ACCEPTED
 
 [REQUIREMENT]

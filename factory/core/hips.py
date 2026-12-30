@@ -160,7 +160,7 @@ def sweep(con, pack):
                 continue
             level = judge_level(con, r["project"])
             imp = importance(b)
-            if imp > level and not b.get("judges"):   # `judges`: about an error in the work, never about what the owner wants
+            if imp > level:
                 continue
             p = con.execute("SELECT stage, status FROM projects WHERE id=?", (r["project"],)).fetchone()
             if not p or p["status"] in ("dropped", "stopped", "reported"):
@@ -255,13 +255,14 @@ def judgements(con, project, record):
     return [last[k] for k in sorted(last)]
 
 
-def build_prompt(con, proj, task, inp):
+def build_prompt(con, proj, task, inp, more=None):
+    """`more`: what a team adds to the context of its judges."""
     r, b = _point(con, inp)
     if not r:
         raise ValueError(f"HIP task {task['id']}: no interaction point {inp.get('record')}")
     tt = task["type"]
     common = (PROMPTS / "hip_common.md").read_text()
-    ctx = {"project": proj["id"], "point_record": r["id"] if r else None, "memo": memo(b), "importance_scale": IMPORTANCE}
+    ctx = {"project": proj["id"], "point_record": r["id"] if r else None, "memo": memo(b), "importance_scale": IMPORTANCE, **(more or {})}
     ids = [r["id"]] if r else []
     if tt == "hip_judge_primed":
         ch = con.execute("SELECT id, body FROM records WHERE project=? AND kind='charter' ORDER BY id DESC LIMIT 1", (proj["id"],)).fetchone()

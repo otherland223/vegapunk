@@ -59,7 +59,7 @@ Nothing is decided because time passed. An open question stays open. You set the
 | When | Stage | Level | Who may answer | Without an answer |
 |---|---|---|---|---|
 | An agent needs a decision that is not its own. | any stage | as the agent rates it | AI judges up to your line, you above it | Stands still or goes on, as the question says |
-| Somebody reports an error in a finished part and no program can show it. What the product should do is for the owner alone. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |
+| Somebody reports an error in a finished part and no program can show it. About a requirement the owner is asked only when their own words do not settle it. | any stage | 2 or 3 | AI judges up to your line, you above it | What it holds stands still |
 | Three rounds of one piece of work have failed, a part needs its third repair, or eight checks or the money limit are used up. | any stage | 3 | only you | What it holds stands still |
 | The program finds nothing to do and nobody was asked: its own error. | any stage | 3 | only you | What it holds stands still |
 | A step has used its rounds or its returns. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |

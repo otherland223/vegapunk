@@ -7,7 +7,7 @@ BASE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "factory
 BASE.mkdir(parents=True, exist_ok=True)
 os.environ["FACTORY_STATE"] = tempfile.mkdtemp(prefix="sw-state-unit-", dir=BASE)   # before the first factory import
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
-from factory.core import db  # noqa: E402
+from factory.core import db, hips  # noqa: E402
 from factory.packs.software import flow, pack, parts, state  # noqa: E402
 import state_player  # noqa: E402
 from test_software_units import repo  # noqa: E402
@@ -83,14 +83,6 @@ class ReviewedErrors(unittest.TestCase):
         s.built.add("WP-1")
         self.assertTrue(s.free("WP-2", {}))
 
-    def test_the_judges_do_not_decide_about_a_requirement(self):
-        """They find the error in one, or let a repair change one: the question goes to the owner."""
-        s = after(product(), {"type": "report", "id": 1, "parts": ["test:1"], "how": "judged"})
-        s.reports[1]["more"] = "REQ-1"
-        body = {"report": 1, "named": {"an error in REQ-1": ["REQ-1"]}, "answered_by": "judge:panel"}
-        for choice in ("an error in REQ-1", flow.ALLOW):
-            self.assertIn("REFUSED", flow.decide_report(None, {"id": "x"}, s, body, choice))
-
     def test_a_removed_part_waits_for_a_review(self):
         gone = product(**{"test:2": ""})
         s = after(product(), {"type": "report", "id": 1, "parts": ["test:2"], "how": "shown"}, {"type": "start", "task": "1/a", "kind": "author", "target": 1, "part": "test:2"},
@@ -110,6 +102,77 @@ class ReviewedErrors(unittest.TestCase):
             return after(product(), *facts).failed
         self.assertEqual(rounds("none"), {"part:WP-1": ["1/WP-1", "2/WP-1", "3/WP-1"]})
         self.assertEqual(rounds("error"), {"part:WP-1": []})
+
+
+class Judges(unittest.TestCase):
+    """@relation(SF-LAB-012, scope=class)"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.con = db.connect()
+        cls.con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, kind, created) VALUES('j','software','j','t','0-requirements','exploratory','/nowhere','project',1)")
+        cls.proj = cls.con.execute("SELECT * FROM projects WHERE id='j'").fetchone()
+        pack.rec(cls.con, "j", "charter", None, {"text": "# Tool\nA result that cannot be read is a **failed** run and counts as zero."}, None)
+        for text, writer in (("Exit code: ten", "owner, relayed by claude"), ("Port: any", "judge:panel")):
+            cls.con.execute("INSERT INTO decisions(project, verbatim, scope, writer, source, created) VALUES('j',?,'interaction point',?,'t',1)", (text, writer))
+
+    def ask(self, **body):
+        rid = pack.point(self.con, "j", "0-requirements", None, {"action": "report", "options": [flow.EACH, flow.ALL, flow.NO_ERROR], "owner_rule": True, **body})
+        return {"id": 0, "type": "hip_adjudicator", "project": "j", "stage": "0-requirements", "input": json.dumps({"record": rid})}
+
+    def answer(self, *answers, **more):
+        return {"choice": flow.EACH, "confidence": "high", "answers": [{"report": n, "answer": a, "owner_statement": q, "why": "w"} for n, a, q in answers], **more}
+
+    def test_a_quote_has_to_be_the_words_of_the_owner(self):
+        task = self.ask(reports=[1, 2])
+        problems = lambda *a, **k: flow.panel_problems(self.con, self.proj, task, self.answer(*a, **k))
+        self.assertEqual(problems((1, "error", "cannot be read is a failed run ... counts as zero"), (2, "owner", "exit code: TEN")), [])
+        self.assertIn("quote the exact words", problems((1, "error", "a result that cannot be read is invalid"), (2, "error", ""))[0])
+        self.assertTrue(problems((1, "error", "Port: any"), (2, "error", "")))   # an answer of the judges is not the owner's
+        self.assertTrue(problems((1, "error", "")))   # one report has no answer
+        self.assertTrue(problems((1, "error", ""), (2, "error", ""), choice=flow.ALL))
+
+    def test_judges_who_do_not_agree_ask_the_owner(self):
+        for sure, want in (("high", "error"), ("low", "owner")):
+            task = self.ask(reports=[1, 2])
+            rid = json.loads(task["input"])["record"]
+            for judge, a in (("hip_judge_primed", "error"), ("hip_judge_unprimed", "no error")):
+                pack.rec(self.con, "j", "hip_judgement", None, {"record": rid, "judge": judge, **self.answer((1, a, ""), (2, "error", ""))}, None)
+            flow.keep_answers(self.con, task, self.answer((1, "error", ""), (2, "error", ""), confidence=sure))
+            kept = json.loads(self.con.execute("SELECT body FROM records WHERE id=?", (rid,)).fetchone()[0])["answers"]
+            self.assertEqual([a["answer"] for a in kept], [want, "error"])
+
+    def test_the_line_of_the_owner_holds_for_reports(self):
+        """Below level 2 each report is a question to the owner. At 2 they are one question to the judges, also those that were asked before."""
+        db.event(self.con, "parts", "j")
+        flow.note(self.con, "j", {"type": "content", "parts": product()})
+        for level in (1, 2):
+            pack.rec(self.con, "j", "hip_policy", None, {"judge_level": level}, None)
+            before = {r["id"] for r, _ in hips.open_points(self.con, "j")}
+            for r in ("REQ-1", "REQ-2"):
+                rid = pack.rec(self.con, "j", "report", None, {"parts": [r], "evidence": {"error": "e", "evidence": []}, "by": "tests_author", "maker": None}, None)
+                flow.note(self.con, "j", {"type": "report", "id": rid, "parts": [r], "how": "judged"})
+            flow.ask_about_requirements(self.con, self.proj, flow.now(self.con, "j"))
+            new = [b for r, b in hips.open_points(self.con, "j") if r["id"] not in before]
+            self.assertEqual([(hips.owner_only(b), len(b.get("reports", []))) for b in new], [(True, 0)] * 2 if level == 1 else [(False, 2)])
+            self.assertTrue(all(hips.importance(b) <= 2 for b in new if not hips.owner_only(b)))
+
+    def test_the_judges_can_leave_it_to_the_owner(self):
+        body = {"action": "hip", "options": ["a", "b", flow.OWNER], "owner_rule": True}
+        db.event(self.con, "parts", "j")
+        self.assertIn("REFUSED", flow.apply_answer(self.con, self.proj, None, body, flow.OWNER))   # hips.ingest then opens it for him
+        self.assertEqual(body["options"], ["a", "b"])
+
+    def test_several_parts_of_one_job_are_one_failed_round(self):
+        s = after(product(), {"type": "report", "id": 1, "parts": ["REQ-1", "REQ-2"], "how": "shown"})
+        for job in range(1, 4):
+            self.assertEqual(s.reports[1]["status"], "decided")
+            for p in ("REQ-1", "REQ-2"):
+                s.add({"type": "start", "task": f"{job}/{p}", "kind": "author", "target": 1, "part": p})
+            self.assertEqual(flow.together(s, {"kind": "author", "target": 1, "part": "REQ-1"}), ["REQ-1", "REQ-2"])
+            for p in ("REQ-1", "REQ-2"):
+                s.add({"type": "result", "task": f"{job}/{p}", "outcome": "failed"})
+        self.assertEqual(s.reports[1]["status"], "asked")
 
 
 REQS = [{"id": f"REQ-00{n}", "title": f"r{n}", "statement": "s", "priority": "MUST", "kind": "functional", "acceptance": ["a"], "verification": "test", "source": "c"} for n in (1, 2)]

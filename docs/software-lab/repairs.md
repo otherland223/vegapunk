@@ -29,8 +29,10 @@ Requirements, Design, Tests, Build, Verify and Release. The next one begins when
 ## From an error to its repair
 
 1. **Report.** An agent or a check names the part and gives evidence. The project goes on.
-2. **Decision.** If a check shows where the error is, or an adjudicator confirmed it, the repair starts at once. Else the AI judges decide. If only requirements are named, or the judges find the error in one, you decide, because they say what you want. The author never decides.
-3. **Repair.** The author of this part repairs it. The files of all other papers and tests are locked. The program checks, then reviewers judge the difference. A requirement or an offer has two reviewers and an adjudicator.
+2. **Decision.** If a check shows where the error is, or an adjudicator confirmed it, the repair starts at once. Else the AI judges decide. This is a question of [risk level](../HIPS.md#risk-levels-who-may-decide-what) 2: with your line below 2, you decide. The author never decides.
+   - **Errors in requirements** that are reported together go to one panel. It gets your charter, your changes and your answers. Your words always win, the newest first, and a judge has to quote them. A program checks the quote.
+   - **You are asked** only when a repair would go against your words or change what you asked for, or when the judges cannot agree.
+3. **Repair.** The author of this part repairs it. The files of all other papers and tests are locked. The program checks, then reviewers judge the difference. A requirement or an offer has two reviewers and an adjudicator. Several requirements in one repair are written and reviewed together.
 4. **What depends on it** waits. Afterwards it is in doubt and proves itself again.
 
 If the author needs to change one more part, it asks, and the judges decide.
@@ -61,7 +63,7 @@ The first real review of a part covers all of it. A try that failed in the check
 factory-sw switch labT-s01 --writer owner:cli
 ```
 
-This works while the project is in Requirements and none of its tasks runs. A change that waits in the queue is kept. The existing requirements then get one full review.
+This works while the project is in Requirements and none of its tasks runs. A change that waits in the queue is kept, and so are the small findings of the last review. With your line at 2 or higher, open questions about errors in requirements go to the judges. This needs no command, also for a project that was switched before. The existing requirements then get one full review.
 
 ## Not there yet
 

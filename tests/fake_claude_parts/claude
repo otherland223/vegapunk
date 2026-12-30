@@ -10,6 +10,7 @@ changed offer leads to a changed test and then to changed code. FAKE_PARTS adds 
   form         the first document of the requirements has a wrong form                small   the reviewers find something small
   slow         the programmer needs a minute                                          expert  the requirements author asks for an interview
   remove       a second test of WP-02 is wrong, and the tests author removes it       move    a new design moves a file from WP-01 to WP-02
+  rules        the tests author reports three errors in requirements, one of them for the owner, and two statements contradict each other
   late         the review of the whole finds an error in WP-02, and its repair needs a change of the test too
 """
 import json, os, re, shlex, subprocess, sys, time
@@ -69,6 +70,9 @@ elif task == "requirements":
     if not was and mode & {"answer", "condition"}:
         so["hips"] = [{"class": "design", "importance": 2, "short": "port default", "question": "Which port has the server?", "evidence": [{"locator": "README.md", "note": "none is given"}],
                        "options": ["port 7690", "port 8080"], "do_nothing_option": "port 7690", "recommendation": "port 7690", "default": "port 7690", "blocking": False, "blocks": []}]
+    if not was and "rules" in mode:
+        so["hips"] = [{"class": "conflict", "importance": 3, "short": "whole or not", "question": "The charter and the card differ. Which numbers?", "evidence": [{"locator": "README.md", "note": "both"}],
+                       "options": ["whole numbers", "all numbers"], "do_nothing_option": "all numbers", "recommendation": "whole numbers", "default": "whole numbers", "blocking": False, "blocks": []}]
 elif task == "design":
     if works_on("check plan"):
         write("docs/design.md", "# Design\nThree packages: add, double, server.\n")
@@ -111,6 +115,8 @@ elif task == "tests":
         if works_on(f"test:{f}") or f == "tests/probe.mjs" and not Path(f).is_file():
             write(f, text)
     so.update(tests=[{"file": f, "reqs": [], "cases": 1} for f in files if f.endswith(".ts")], fixtures=[])
+    if "rules" in mode and "MARKRULE" not in json.dumps(ctx["requirements"]):
+        so["reports"] = [{"parts": [r], "error": f"{r} must say {w}", "evidence": [{"locator": f"docs/sdoc/requirements.sdoc {r}", "note": f"no {w}"}]} for r, w in (("REQ-001", "MARKRULE"), ("REQ-002", "MARKRULE"), ("REQ-003", "MARKSCOPE"))]
 elif task == "implement":
     if "slow" in mode:
         time.sleep(60)
@@ -165,9 +171,12 @@ elif task.startswith("hip_judge"):
     if m["short"] == "port default" and "answer" in mode:
         pick = "port 8080"
     pick = next((o for o in m["options"] if "three.test.ts" in o), pick)
-    so = {"handoff": "judged", "choice": pick, "reasons": ["fits"], "risks": [], "evidence_checked": [], "confidence": "high"}
+    if ctx.get("reports"):
+        pick, said = "each report has its own answer", "doubles numbers" if "doubles numbers" in json.dumps(ctx["owner_said"]) else ""
+        so["answers"] = [{"report": r["report"], "answer": "owner" if "MARKSCOPE" in r["error"] else "error", "owner_statement": said, "why": "it follows"} for r in ctx["reports"]]
+    so = {**{k: v for k, v in so.items() if k == "answers"}, **({"owner_statement": ""} if "owner_statement" in schema["properties"] else {}), "handoff": "judged", "choice": pick, "reasons": ["fits"], "risks": [], "evidence_checked": [], "confidence": "high"}
 elif task == "hip_adjudicator":
-    so = {"handoff": "decided", "choice": ctx["judgements"][0]["choice"], "rationale": "both agree", "dissent": "", "confidence": "high",
+    so = {**({"answers": ctx["judgements"][0]["answers"]} if ctx.get("reports") else {}), **({"owner_statement": ""} if "owner_statement" in schema["properties"] else {}), "handoff": "decided", "choice": ctx["judgements"][0]["choice"], "rationale": "both agree", "dissent": "", "confidence": "high",
           "conditions": ["REQ-003 must name the port (MARKPORT)"] if "condition" in mode and ctx["memo"]["short"] == "port default" else []}
 if task == "requirements" and "expert" in mode and "interviews" not in ctx and "expert_cards" not in ctx:
     so["interview_request"] = {"purpose": "decide", "field": "numbers", "why": "The server speaks numbers.", "cost_if_wrong": "Every client changes.", "hold_stage": "1-design", "sources": ["README.md"],

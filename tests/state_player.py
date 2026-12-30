@@ -110,7 +110,7 @@ class Books:
                 s.fails.pop(key,None)
                 if r['st']=='report':
                     if o=='error': s.decide(r)
-                    else: r['st']='over'
+                    elif o!='owner': r['st']='over'
                 elif r['st']=='open' and r['more']:
                     if o=='error' and r['more'] in s.pr and r['more'] not in s.aside: r['parts'].add(r['more']); s.defect[r['more'],s.ver.get(r['more'])]=s.n
                     else: r['fails']+=1
@@ -230,7 +230,8 @@ class Game:
             if p[0]=='K': o='failed' if bad or test else pick('passed','passed','failed')
             else: o=('failed' if bad else 'passed') if good else rnd.choice(('passed','passed','failed'))          # a wrong "still right" is possible
             return [dict(res,outcome=o)]
-        if k=='judge': return [dict(res,outcome=pick('error','none'))]
+        if k=='judge':
+            r=b.rep[t['target']]; return [dict(res,outcome=pick('error','none') if r['st']!='report' else pick('error','none','error','owner'))]
         ws=[q for q in live if b.wrong(q)]
         if ws: return [dict(res,outcome='failed'),s.report([ws[0]],'shown' if good else rnd.choice(('shown','judged')))]
         if good or rnd.random()<.6 or not live: return [dict(res,outcome='passed')]
@@ -260,6 +261,8 @@ class Game:
         if back and not b.run and rnd.random()<.5: p=rnd.choice(sorted(back)); s.add(s.content(p,b.new_version(p,'new',b.ver)))      # the owner changes what he had set aside
         elif b.run and x<.2: b.run[rnd.choice(list(b.run))]['dead']=True
         elif x<.27: s.add(dict(type='limit'))
+        elif x<.3 and [q for q in s.v['questions'] if q[:7]=='report:']:      # it waited for the owner, now the judges decide
+            r=b.rep[int(rnd.choice([q for q in s.v['questions'] if q[:7]=='report:'])[7:])]; s.add(dict(type='report',id=r['id'],parts=sorted(r['parts']),how='judged'))
         elif not live: return
         elif x<.35 and reqs: s.add(dict(type='assume',id=s.id(),part=rnd.choice(reqs)))
         elif x<.45 and reqs: s.add(s.report([rnd.choice(reqs)],'wish'))

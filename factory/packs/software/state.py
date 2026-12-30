@@ -10,11 +10,12 @@ answered. `state(project, record)` is a pure function of both: the same parts an
       {"type":"content","parts":{..},"made":[..]}         the parts as they are on main now, each with its "version". `made`: just written.
                                                           A requirement, offer or test that is no longer there is `gone` until a review agrees
       {"type":"report","id":n,"parts":[..],"how":"shown"|"judged"|"owner"|"wish"}    shown = a program shows it. "task": the round in which
-                                                          a maker found it. When the error is in another part, that round does not count
+                                                          a maker found it. When the error is in another part, that round does not count.
+                                                          The same id again: a report that waited for the owner goes to the judges
       {"type":"start","task":n,"kind":k,"target":t,"part":p}
       {"type":"result","task":n,"outcome":o,"version":v,"part":p}      outcome by kind:
           work, author: "written" + version, "failed", author only: "more" + part     check, review, whole, verify, release: "passed", "failed"
-          judge: "error", "none"
+          judge: "error", "none", "owner" = only the owner can decide it
       {"type":"lost","task":n}   {"type":"assume","id":n,"part":p}   {"type":"limit"}   {"type":"answer","question":q,"choice":c}   {"type":"release"}
       {"type":"reopen"}                                   work goes on after a release
       a judge or the owner may decide on other `parts` than the report names: the result or the answer then holds them
@@ -35,6 +36,11 @@ UNDECIDED = ("report", "owner")       # a report that a judge or the owner has n
 def task_key(kind, target):
     """Failed rounds are counted per part, per judged report, and for the check of the whole, Verify and the release."""
     return f"part:{target}" if kind in ("work", "check") else f"judge:{target}" if kind == "judge" else kind
+
+
+def rounds(repair):
+    """The failed rounds of a repair. A job for several of its parts ("7/REQ-001", "7/REQ-002") is one round."""
+    return len({str(t).split("/")[0] for t in repair["rounds"]})
 
 
 class State:
@@ -245,7 +251,7 @@ class State:
             if outcome == "error":
                 self.decide(r, fact.get("parts"))
             else:
-                r["status"] = "no error"
+                r["status"] = "owner" if outcome == "owner" else "no error"
         elif r["status"] == "more":
             r["status"] = "decided"
             if outcome == "error" and r["more"] in self.project and r["more"] not in self.aside:
@@ -318,7 +324,7 @@ class State:
         self.failed = {k: [t for t in ts if t != task or k in {f"part:{p}" for p in wrong}] for k, ts in self.failed.items()}
         for r in self.open_repairs():
             if task in r["rounds"] and not set(wrong) & set(r["parts"]):
-                if r["status"] == "asked" and len(r["rounds"]) == ROUNDS:
+                if r["status"] == "asked" and rounds(r) == ROUNDS:
                     r["status"] = "decided"
                 r["rounds"].remove(task)
 
@@ -329,7 +335,7 @@ class State:
         if self.blameless(task):
             return
         r["rounds"].append(task["id"])
-        if len(r["rounds"]) >= ROUNDS:
+        if rounds(r) >= ROUNDS:
             r["status"] = "asked"
 
     # ---- answers and questions
