@@ -289,6 +289,12 @@ CREATE TRIGGER IF NOT EXISTS data_access_no_delete BEFORE DELETE ON data_access
 DROP INDEX IF EXISTS one_verdict_per_run;
 CREATE UNIQUE INDEX IF NOT EXISTS one_runner_verdict_per_run ON records(run) WHERE kind='verdict' AND writer='runner';
 DROP TRIGGER IF EXISTS records_no_update;
+-- what the control page asks for each project: without these it reads every record again
+CREATE INDEX IF NOT EXISTS records_of ON records(project, kind);
+CREATE INDEX IF NOT EXISTS events_of ON events(project, kind);
+CREATE INDEX IF NOT EXISTS runs_of ON runs(task);
+CREATE INDEX IF NOT EXISTS tasks_of ON tasks(project, type);
+CREATE INDEX IF NOT EXISTS decisions_of ON decisions(project);
 CREATE TRIGGER IF NOT EXISTS records_body_only BEFORE UPDATE ON records
   WHEN OLD.kind != 'interaction_point' OR NEW.kind IS NOT OLD.kind OR NEW.writer IS NOT OLD.writer OR NEW.run IS NOT OLD.run
     OR NEW.stage IS NOT OLD.stage OR NEW.project IS NOT OLD.project OR NEW.created IS NOT OLD.created OR NEW.id IS NOT OLD.id
