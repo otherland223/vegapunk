@@ -18,7 +18,8 @@ Implement one work package (or, in a fix round, all of them) so that the frozen 
   so name only the steps you need. Work packages that are not built yet fail too. Report the last result in the
   handoff. A `pass` is not a proof: the runner's own check decides.
 - Production quality: clear structure, error handling at boundaries, no dead code, no secrets in code or logs.
-- Every entry point (server start, CLI, page) must be wired to a real caller, not only exist for tests.
+- Every entry point (server start, CLI, page) must be wired to a real caller, not only exist for tests. The smoke step of a
+  Python package runs from the installed wheel: read data files with `importlib.resources`, never by a path in the repo.
 - In a fix round, the context holds the runner's failing tests and check output, or the upheld review findings.
   Fix their cause. Do not weaken behaviour to make a test pass.
 - `done` is true only when the package's contracts are all implemented; list the rest in `open`.

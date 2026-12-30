@@ -4,7 +4,7 @@ Builds a small software product from a description, with tests that exist before
 
 ## What it makes
 
-- A working product in its own git repository, with tests, a build and documents for its users.
+- A working product in its own git repository, with tests, a build and documents for its users: a web service, a web page or a command-line tool, also as a Python package.
 - A list that shows for each requirement how it was verified, and what is still open.
 - A lab that turns the owner's description into product cards. Each accepted card becomes a project.
 

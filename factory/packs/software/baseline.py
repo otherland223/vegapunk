@@ -168,7 +168,10 @@ def unfit(con, proj, green, verdict):
 
 
 def start_command(proj, sha, archive, tag):
-    """One line that unpacks the archive, installs, builds and starts the service as the check did (the smoke step)."""
+    """One line that unpacks the archive, installs, builds and starts the product as the check did: the service, or the first
+    smoke command of a command-line product that must succeed.
+
+    @relation(SF-BLD-013, scope=function)"""
     m = json.loads(_git(proj, "show", f"{sha}:{build.MANIFEST}"))
     files = set(_git(proj, "ls-tree", "-r", "--name-only", sha).split("\n"))
 
@@ -182,7 +185,23 @@ def start_command(proj, sha, archive, tag):
         out.append(at(p, ["npm", "ci" if lock else "install", "--ignore-scripts"] if p["tool"] == "npm" else
                       ["uv", "sync", "--no-build", "--no-install-project", "--frozen"]))
     out += [at(s, s["run"], s.get("env")) for s in m.get("build", [])]
-    return " && ".join(out + [at(m["smoke"]["start"], m["smoke"]["start"]["run"], m["smoke"]["start"].get("env"))])
+    sm, pk = m["smoke"], build.packaged(m)
+    if "commands" not in sm:
+        return " && ".join(out + [at(sm["start"], sm["start"]["run"], sm["start"].get("env"))])
+    c = next(c for c in sm["commands"] if c.get("exit", 0) == 0)
+    run, home = c["run"], sm.get("dir", ".")
+    if pk:   # the same fresh environment as in the check, and a folder outside of the source
+        env, text = ".venv-installed", _git(proj, "show", f"{sha}:{os.path.normpath(pk.get('dir', '.') + '/pyproject.toml')}")
+        readme = build.table(build.tomllib.loads(text), "project").get("readme")
+        out += [at(pk, build.wheel_argv(".venv/bin/python", "wheel", readme)), at(pk, build.RUNTIME_SYNC, {"UV_PROJECT_ENVIRONMENT": env}),
+                f"uv pip install --no-deps --python {shlex.quote(os.path.normpath(f'{pk.get("dir", ".")}/{env}/bin/python'))} {shlex.quote(os.path.normpath(f'{pk.get("dir", ".")}/wheel'))}/*.whl"]
+        run, home = [os.path.normpath(f"../{pk.get('dir', '.')}/{env}/bin/{run[0]}"), *run[1:]], "run"
+    if home not in (".", ""):
+        out.append(f"mkdir -p {shlex.quote(home)}")
+    for f, text in sm.get("files", {}).items():
+        f = os.path.normpath(f"{home}/{f}")
+        out.append(f"mkdir -p {shlex.quote(os.path.dirname(f) or '.')} && printf %s {shlex.quote(text)} > {shlex.quote(f)}")
+    return " && ".join(out + [at({"dir": home}, run, c.get("env"))])
 
 
 def save(con, pid):

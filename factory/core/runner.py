@@ -579,9 +579,11 @@ def classify(proc_rc, out, stderr):
             return "infra", "usage limit or overload"
         return "infra", f"no JSON result (exit {proc_rc})"
     st = out.get("subtype")
-    if out.get("api_error_status") or any(m in str(out.get("result", "")).lower() for m in ("usage limit",)):
-        st_ = out.get("api_error_status")
-        return "infra", (f"usage limit or rate limit (api {st_})" if str(st_) in ("429", "529") else f"api error {st_}")
+    st_, failed = out.get("api_error_status"), st != "success" or bool(out.get("is_error"))
+    # the words of an agent count only when the program itself reports an error: a product may be about usage limits
+    said = failed and st != "error_check" and "usage limit" in str(out.get("result", "")).lower()
+    if st_ or said:
+        return "infra", (f"usage limit or rate limit (api {st_})" if said or str(st_) in ("429", "529") else f"api error {st_}")
     if st == "error_check":   # a runner task refused its input (licence, checksum, archive, script error): fixable, not infra
         msg = str(out.get("result", ""))
         return "check", (msg if len(msg) <= 2800 else msg[:400] + "\n[...]\n" + msg[-2400:])

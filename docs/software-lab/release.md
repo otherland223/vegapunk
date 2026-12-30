@@ -23,13 +23,14 @@ The **release author** ([prompt](../../factory/packs/software/prompts/release.md
 | `deploy/**`, where useful | release author | Service files, for example a systemd unit |
 | The record `release` ([example](example/records/release.json)) | release author | `files`, `install_steps`, `known_limits` |
 | Source archive with its SHA-256 | the program | `<project>-source.tar.gz`, without the machine survey |
+| The wheel of a Python package with its SHA-256 | the program | Beside the archive: the file that this check installed and ran |
 | The trace as web pages | the program | The StrictDoc export of all links |
 
 ## What the program checks
 
 [`release_check_task`](../../factory/packs/software/pack.py):
 
-- The full check of the build passes once more, with the smoke start.
+- The full check of the build passes once more, with the smoke step.
 - `README.md`, `docs/operations.md` and `CHANGELOG.md` exist.
 - Every MUST is `VERIFIED` in the verification trace ([example](example/tool-shelf/docs/sdoc/verification-trace.sdoc)). Here the program puts the test results and the verdicts of the verifier together ([`coverage`](../../factory/packs/software/trace.py)). The only exception is a requirement that the owner set aside when the project hung. The release must name it.
 

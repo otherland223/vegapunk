@@ -52,6 +52,30 @@ The **verification plan** says how each requirement will be proven:
 | `screenshot-judge`, `code-inspection` | inspection |
 | `owner-demonstration` | demonstration |
 
+### A command-line product
+
+The smoke step in the build manifest has two forms, and the design chooses one: `start` and `probe` for a service, as in the example, or `commands`. This is the whole manifest of a Python package with the command `mytool`:
+
+```json
+{
+  "version": 1,
+  "packages": [{"dir": ".", "tool": "uv", "package": true}],
+  "checks": [{"name": "types", "run": ["uv", "run", "mypy", "tests"]}],
+  "tests": [{"name": "suite", "run": ["uv", "run", "pytest", "--junitxml={report}", "tests"]}],
+  "smoke": {
+    "files": {"in/a.csv": "x,1\ny,2\n"},
+    "commands": [
+      {"run": ["mytool", "sum", "in/a.csv", "--out", "sum.txt"], "stdout": "2 rows", "file": {"path": "sum.txt", "text": "3"}},
+      {"run": ["mytool", "sum", "none.csv"], "exit": 2, "stderr": "no such file"}
+    ]
+  }
+}
+```
+
+Each command needs its exit code (0 when left out) and a text or a file that must come out. The program refuses a command that starts no file of the product, one that expects nothing or only a text from its own arguments, settings that would load something else, and a step in which no command does real work and ends with 0 ([`command_problems`](../../factory/packs/software/build.py)).
+
+With `"package": true` the program builds a wheel without network, from the files that git keeps, and installs it into a fresh environment. The wheel may hold only what a work package wrote. The commands run there, without the source tree. Its `pyproject.toml` may say `readme = "README.md"`: until the release writes that file, the build uses one line in its place. Without `package`, a command is `node <file>`, `python3 <file>` or `python3 -m <module>`. The file belongs to a work package, or `built` names it as the output of a build step. The build then runs once more without the code of the work packages, and a file that comes out the same is refused.
+
 ## What the program checks
 
 [`design_check_task`](../../factory/packs/software/pack.py):
@@ -59,8 +83,10 @@ The **verification plan** says how each requirement will be proven:
 - Every MUST has a design element and a work package. To defer one, the designer must raise a blocking question that names it.
 - No two work packages may write the same file, and none may write the tests, the documents or the manifests ([`overlaps`, `scope_problems`](../../factory/packs/software/pack.py)).
 - Every requirement has an entry in the verification plan, with an instrument that fits.
-- The manifest is valid, the dependencies install, and no npm package has a licence on the banned list ([`BANNED_LICENCES`](../../factory/packs/software/build.py)).
-- If the plan uses screenshots or a smoke start, the manifest declares them. Declare a smoke start in any case: the later checks fail without one.
+- The manifest is valid, the dependencies install, and no npm or Python package has a licence on the banned list ([`BANNED_LICENCES`](../../factory/packs/software/build.py)).
+- No code of the project runs during an install. The metadata of a Python project is plain text in `pyproject.toml`, npm gets only versions from the registry, and there is no `.npmrc` ([`python_problems`, `npm_problems`](../../factory/packs/software/build.py)). No test folder covers a file that an install reads.
+- The build backend of a Python package builds it with empty modules, without network.
+- If the plan uses screenshots or a smoke step, the manifest declares them. Declare a smoke step in any case: the later checks fail without one.
 
 The program then writes `design-trace.sdoc` ([example](example/tool-shelf/docs/sdoc/design-trace.sdoc)): each component and work package, linked to its requirements.
 

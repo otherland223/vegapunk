@@ -40,7 +40,7 @@ After the last work package, [`green_check_task`](../../factory/packs/software/p
 - Every step ends without an error, and every test step writes its own JUnit report.
 - All tests pass, none is skipped, and no fewer cases run than the frozen suite declares.
 - Every MUST that is verified by test has passing tests. Every work package has passing component tests.
-- The real service starts, and the smoke probe passes.
+- The real service starts, and the smoke probe passes. Or the commands of a [command-line product](design.md#a-command-line-product) give the declared result, for a Python package from the installed wheel ([`package`](../../factory/packs/software/build.py)).
 - For a product with a web page: every named screen is photographed. If the manifest names a `ready` element for a screen, that element must appear ([`screens`](../../factory/packs/software/build.py)).
 - The product code does not touch the test tools ([`tamper_scan`](../../factory/packs/software/build.py)).
 

@@ -232,6 +232,17 @@ open('/out/r.json', 'w').write(json.dumps(r))
         self.assertEqual(c.execute("SELECT status FROM projects WHERE id='t-ul'").fetchone()[0], "paused_limit")
         self.assertEqual(runner.classify(0, {"subtype": "error_max_turns"}, "")[0], "budget")
 
+    def test_words_about_a_usage_limit_are_no_usage_limit(self):
+        """A finished run whose answer speaks about usage limits was thrown away as an API error (2026-12-30)."""
+        about = "The tool pauses at a usage limit of the account."
+        self.assertEqual(runner.classify(0, {"subtype": "success", "is_error": False, "result": about}, ""), (None, None))
+        self.assertEqual(runner.classify(0, {"subtype": "error_check", "is_error": True, "result": about}, "")[0], "check")
+        for out in ({"subtype": "success", "is_error": True, "result": "You have hit your usage limit"},
+                    {"subtype": "success", "is_error": True, "api_error_status": 429, "result": ""}):
+            fc, why = runner.classify(1, out, "")
+            self.assertEqual(fc, "infra")
+            self.assertIn("usage limit", why)   # settle_failure pauses the project by this word
+
     def test_retry_classes(self):
         c = self.con
         cli.cmd_project(c, "t-rc", "rc", "t", "0-question", "exploratory", "charter")

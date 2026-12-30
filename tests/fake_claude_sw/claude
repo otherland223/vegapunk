@@ -15,6 +15,7 @@ TypeScript product: an adder library and an HTTP server with /health and /add. F
   ask_expert      the requirements author asks for an interview about TLS
   depart          the design departs from every card of an expert
   forget_card     the design leaves the cards out until the program sends it back
+  cli             the product is a Python package with a command (CLI below), not a service
 """
 import json, os, re, shlex, subprocess, sys
 from pathlib import Path
@@ -70,6 +71,33 @@ def self_run(calls):
     return out
 
 
+# the files of the product `adder` as a Python package with a command: what each role writes
+CLI = {
+    "design": {
+        "docs/design.md": "# Design\nadder.core.add(a, b) returns the sum. The command `adder A B` prints `sum: N`, or exits with 2.\n",
+        "pyproject.toml": '[project]\nname = "adder"\nversion = "0.1.0"\nrequires-python = ">=3.12"\nreadme = "README.md"\ndependencies = []\n\n[project.scripts]\n'
+                          'adder = "adder.cli:main"\n\n[build-system]\nrequires = ["uv_build"]\nbuild-backend = "uv_build"\n',
+        "factory-build.json": json.dumps({"version": 1, "packages": [{"dir": ".", "tool": "uv", "package": True}], "checks": [], "build": [],
+            "tests": [{"name": "unit", "run": ["uv", "run", "python", "tests/run.py", "{report}"]}],
+            "smoke": {"files": {"in/numbers.txt": "2 3\n"}, "commands": [
+                {"run": ["adder", "--file", "in/numbers.txt", "--out", "sum.txt"], "stdout": "sum: 5", "file": {"path": "sum.txt", "text": "5"}},
+                {"run": ["adder", "two", "3"], "exit": 2, "stderr": "not a number"}]}})},
+    "tests": {
+        "tests/run.py": "import importlib, pathlib, sys, traceback\nfrom xml.sax.saxutils import quoteattr as q\n"
+                        "sys.path[:0] = ['src', 'tests']\nrows, bad = [], 0\nfor f in sorted(pathlib.Path('tests').glob('test_*.py')):\n"
+                        "    try:\n        m = importlib.import_module(f.stem)\n        todo = [(k, v) for k, v in vars(m).items() if k.startswith('test_')]\n"
+                        "    except ImportError as e:\n        rows.append(f'<testcase name={q(f.stem)}><error message={q(str(e))}/></testcase>'); bad = 1\n        continue\n"
+                        "    for k, v in todo:\n        try:\n            v(); rows.append(f'<testcase name={q(k)}/>')\n"
+                        "        except Exception:\n            rows.append(f'<testcase name={q(k)}><failure message={q(traceback.format_exc())}/></testcase>'); bad = 1\n"
+                        "pathlib.Path(sys.argv[1]).write_text('<testsuite>' + ''.join(rows) + '</testsuite>')\nsys.exit(bad)\n",
+        "tests/test_core.py": "from adder.core import add\n\n\n# @test TST-0001 REQ-001 WP-01\ndef test_tst_0001_adds():\n    assert add(2, 3) == 5\n",
+        "tests/test_cli.py": "from adder.cli import main\n\n\n# @test TST-0002 REQ-002 WP-02\ndef test_tst_0002_refuses_a_word():\n    assert main(['two', '3']) == 2\n"},
+    "WP-01": {"src/adder/__init__.py": "", "src/adder/core.py": "def add(a: int, b: int) -> int:\n    return a + b\n"},
+    "WP-02": {"src/adder/cli.py": "import pathlib\nimport sys\n\nfrom adder.core import add\n\n\ndef main(argv: list[str] | None = None) -> int:\n"
+              "    args, out = list(sys.argv[1:] if argv is None else argv), None\n    if '--out' in args:\n        i = args.index('--out')\n        out = args[i + 1]\n        del args[i:i + 2]\n"
+              "    if args[:1] == ['--file']:\n        args = pathlib.Path(args[1]).read_text().split()\n"
+              "    try:\n        total = add(int(args[0]), int(args[1]))\n    except (ValueError, IndexError):\n        print('not a number', file=sys.stderr)\n        return 2\n"
+              "    print(f'sum: {total}')\n    if out:\n        pathlib.Path(out).write_text(str(total))\n    return 0\n"}}
 read("README.md")   # every run touches a tool, so the guard canary fires
 NONE = {"hips": [], "not_verified": []}
 rnd = (ctx.get("input") or {}).get("round", 1)
@@ -113,10 +141,21 @@ elif task == "design":
                             {"id": "WP-02", "title": "server", "scope": ["src/server.ts"], "reqs": ["REQ-002"], "depends": ["WP-01"], "contracts": ["http"]}],
           "test_globs": ["tests/**"], "verification_plan": [{"req": "REQ-001", "instrument": "unit-test", "level": "component", "how": "tests/add.test.ts"},
           {"req": "REQ-002", "instrument": "smoke", "level": "system", "how": "probe /add"}], "toolchain": {"frontend": "none", "backend": "node", "runtime": "node 26"}}
+    if "cli" in mode:
+        Path("package.json").unlink()
+        for f, text in CLI["design"].items():
+            write(f, text)
+        for w, scope in zip(so["work_packages"], (["src/adder/__init__.py", "src/adder/core.py"], ["src/adder/cli.py"])):
+            w["scope"] = scope
+        so["verification_plan"][1]["how"] = "the commands of the smoke step"
     for r in ctx["requirements"]["requirements"][2:]:
         so["trace"].append({"req": r["id"], "elements": ["C1"]})
         so["work_packages"][0]["reqs"].append(r["id"])
         so["verification_plan"].append({"req": r["id"], "instrument": "unit-test", "level": "system", "how": "tests/more.test.ts"})
+elif task == "tests" and "cli" in mode:
+    for f, text in CLI["tests"].items():
+        write(f, text)
+    so = {"handoff": "tests", **NONE, "tests": [{"file": "tests/test_core.py", "reqs": ["REQ-001"], "cases": 1}, {"file": "tests/test_cli.py", "reqs": ["REQ-002"], "cases": 1}], "fixtures": []}
 elif task == "tests":
     write("tests/round.txt", f"round {rnd} {(ctx.get('input') or {}).get('output_check_failed', '')[:40]}\n")
     write("tests/add.test.ts", 'import { test } from "node:test";\nimport assert from "node:assert";\nimport { add } from "../src/add.ts";\n'
@@ -140,6 +179,11 @@ elif task == "implement":
     files = []
     broken = "never" in mode or "break_impl" in mode and not ctx.get("last_check") and not (ctx.get("input") or {}).get("fix")
     for w in wps:
+        if "cli" in mode:
+            for f, text in CLI[w["id"]].items():
+                write(f, text)
+                files.append(f)
+            continue
         if w["id"] == "WP-01":
             write("src/add.ts", "export function add(a: number, b: number): number {\n  return a + b" + (" + 1" if broken else "") + ";\n}\n")
             files.append("src/add.ts")

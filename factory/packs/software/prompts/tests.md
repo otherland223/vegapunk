@@ -41,9 +41,13 @@ without changing it. Write only under `test_globs`.
   requirement cannot be verified in the sandbox at all, raise a verification HIP proposing demonstration.
 - Tests run with no network and no access to the real home folder. Build fixtures in the test folders (fake config
   folders, sample transcript lines in the shape the survey recorded, fake remote hosts behind interfaces).
-  Fixture folders must not be named `.claude`: use e.g. `fixtures/claude-home/` and let code take the path.
+  You cannot write a `.claude` folder or a `CLAUDE.md`, also not as a fixture: let the test make them at run time in a
+  temporary folder, or use e.g. `fixtures/claude-home/` and let code take the path.
 - Import the product code from the paths and module names the design gives. The tests will fail now: that is the
-  point. Make the failure come from missing behaviour, not from a broken harness.
+  point. Make the failure come from missing behaviour, not from a broken harness. A type checker may miss the modules of
+  the product now, but every other type error in a test file is a defect.
+- A smoke step with `commands` needs no probe from you. The tests of a Python package run on the source. Test a command
+  through its function or `python -m`, not by its installed name: only the smoke step has that.
 - Follow the design's `verification_plan`: write the tests it assigns to `unit-test`, `ui-test` and `smoke`.
 - Tests are deterministic: a fixed clock, fixed seeds, no wait on a guessed time, no order between tests, a margin in
   every timing limit. When the context has `unstable_tests`, each of them passed and failed on the same code. Find the

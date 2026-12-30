@@ -99,7 +99,9 @@ When an author has a question, it goes on with its own recommendation until the 
 [How it works](HOW-IT-WORKS.md#safeguards) lists those of every team. These also hold for software:
 
 - **Build commands cannot be weakened.** The build file has fixed fields without free shell commands, and is frozen with the design.
-- **The product must really start.** Build, verify and release each start the service and ask it something.
+- **The product must really start.** Build, verify and release each start the service and ask it something, or run the declared commands of a [command-line product](software-lab/design.md#a-command-line-product) and compare what comes out. A Python package runs from its installed wheel, without the source tree.
+- **No project code with network.** During an install npm scripts are off, and packages come only from an index. Refused are an `.npmrc`, workspaces, dependencies by git, path or web address (a wheel is allowed), and Python metadata that needs code of the project.
+- **Licences.** The licences of the installed npm and Python packages are compared with a list of banned ones.
 - **No way out through git.** Git on the work of an agent has its own sandbox, without network, home folder or global settings. A repository inside the repository and a link under `docs/` are refused.
 - **No way out through output folders.** Each part of the check gets a fresh output folder, and the runner's own files lie outside of it.
 - **Limits.** The size of the output is limited, and a check stops when less than 5 GB of disk are free.
@@ -109,3 +111,4 @@ When an author has a question, it goes on with its own recommendation until the 
 - A MUST that only you can demonstrate [has no clean way through yet](software-lab/verify.md#when-it-goes-back).
 - The implementer can read the tests, so they are frozen but not hidden.
 - No program follows the install steps of the release. That is left to the reviewers.
+- A Python package may only have wheels as dependencies, and one project builds at most one package. Its wheel is not signed or published.

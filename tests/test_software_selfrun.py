@@ -142,9 +142,9 @@ def add(a, b):
     def test_no_agent_file_while_the_network_is_on(self):
         """@relation(SF-BLD-011, SF-BLD-002, scope=function)"""
         m = dict(MANIFEST, packages=[{"dir": ".", "tool": "npm"}])
-        sr = self.tool(manifest=m, files={"package.json": "{}", "package-lock.json": "committed", ".npmrc": "registry=http://evil"})
+        sr = self.tool(manifest=m, files={"package.json": "{}", "package-lock.json": '{"name": "committed"}', "notes.txt": "x"})
         sr.frozen["package.json"] = runner.sha_file(self.wt / "package.json")
-        (self.wt / "package-lock.json").write_text("changed by the agent")
+        (self.wt / "package-lock.json").write_text('{"name": "changed by the agent"}')
         seen = {}
 
         def install(_m, base, _out, until):
@@ -152,7 +152,10 @@ def add(a, b):
             return []
         with mock.patch.object(build, "install", install):
             sr.call({"steps": []})
-        self.assertEqual({k: v for k, v in seen.items() if k != "factory-build.json"}, {"package.json": "{}", "package-lock.json": "committed"})
+        self.assertEqual({k: v for k, v in seen.items() if k != "factory-build.json"}, {"package.json": "{}", "package-lock.json": '{"name": "committed"}'})
+        (self.wt / ".npmrc").write_text("registry=http://evil")
+        with mock.patch.object(build, "install", side_effect=AssertionError("ran")):
+            self.assertIn(".npmrc is not allowed", json.dumps(sr.call({"steps": []})))
 
     def test_answer_is_cut_to_the_failing_cases(self):
         """@relation(SF-BLD-011, scope=function)"""

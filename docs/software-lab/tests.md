@@ -18,7 +18,7 @@ The **test author** ([prompt](../../factory/packs/software/prompts/tests.md)). I
 | File | Strict form |
 |---|---|
 | Test files in the test folders ([`shelf.test.ts`](example/tool-shelf/tests/shelf.test.ts), [`api.test.ts`](example/tool-shelf/tests/api.test.ts)) | Each test has a fixed id, and a comment line links it to what it proves: `REQ-002`, `WP-01` or both |
-| The smoke probe, where the manifest names one ([`probe.mjs`](example/tool-shelf/tests/probe.mjs)) | A small program that asks the running service and exits with 0 or an error |
+| The smoke probe of a service, where the manifest names one ([`probe.mjs`](example/tool-shelf/tests/probe.mjs)) | A small program that asks the running service and exits with 0 or an error |
 | The record `tests` ([example](example/records/tests.json)) | Each file with its requirements and its number of cases, plus `fixtures` |
 
 There are two levels, and the link shows which one it is:
@@ -46,7 +46,7 @@ The example was made before tests had fixed ids. It keeps the old form, with the
 - No MUST has only passing tests. A test that passes with no product tests nothing. (After a return from the build this rule is off, because the code exists.)
 - No test is skipped.
 - Every test has its own id, and no link stands in the name.
-- Static checks may fail because product code is missing, but not because of an error in a test file.
+- Static checks may fail because product code is missing, but not because of an error in a test file. The messages of TypeScript, mypy and pyright are known ([`suite_errors`](../../factory/packs/software/build.py)).
 
 For the example, the check gives this result (shortened):
 

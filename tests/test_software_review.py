@@ -313,8 +313,8 @@ class Limits(unittest.TestCase):
 
     def test_a_build_step_that_changes_a_frozen_test_in_the_copy(self):
         """@relation(SF-BLD-011, SF-BLD-004, scope=function)"""
-        m = dict(S.MANIFEST, build=[{"name": "b", "run": ["python3", "-c", "open('tests/run.py', 'w').write('')"]}])
-        res = S.SelfRuns().tool(manifest=m).call({"steps": ["tests: unit"]})
+        m = dict(S.MANIFEST, build=[{"name": "b", "run": ["python3", "make.py"]}])
+        res = S.SelfRuns().tool(manifest=m, files={"make.py": "open('tests/run.py', 'w').write('')"}).call({"steps": ["tests: unit"]})
         self.assertEqual(res["result"], "not run")
         self.assertIn("frozen files differ", res["why"])
 

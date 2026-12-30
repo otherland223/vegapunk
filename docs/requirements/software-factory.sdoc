@@ -719,13 +719,15 @@ STATUS: ACCEPTED
 UID: SF-BLD-002
 TITLE: Network only for installs
 STATEMENT: >>>
-Only dependency installs shall have the network, with no project code running (npm scripts off, uv without builds); other steps see the cache read-only and the worktree through a throw-away overlay.
+Only dependency installs shall have the network, with no project code running (npm scripts off, uv without builds, and a project refused before every install when its settings could start a program or name something else than packages of an index); other steps see the cache read-only and the worktree through a throw-away overlay.
 <<<
 PRIORITY: MUST
 KIND: QUALITY
 VERIFICATION: TEST
 ACCEPTANCE: >>>
 - A write by a sandboxed test step does not reach the worktree.
+- A build backend in the project that would open a connection during the install never runs, also when only uv can read the file that names it.
+- An .npmrc, a git dependency and a test folder over the files of an install are refused.
 <<<
 SOURCE: owner brief 2026-10-31
 STATUS: ACCEPTED
@@ -796,16 +798,69 @@ STATUS: ACCEPTED
 UID: SF-BLD-007
 TITLE: Activation
 STATEMENT: >>>
-The build, verify and release checks shall start the real service in the sandbox and run the probe against it.
+The build, verify and release checks shall start the real product in the sandbox: a service with a probe against it, or the declared commands of a command-line product with their exit code and an expected text or file. The design chooses exactly one form. A command that starts no file of a work package or of the declared build output, sets what is loaded, or expects nothing that could fail, is refused.
 <<<
 PRIORITY: MUST
 KIND: FUNCTIONAL
 VERIFICATION: TEST
 ACCEPTANCE: >>>
 - The verify check of a finished project shows a passing smoke step.
+- A wrong exit code, a missing text and a missing file each fail the step.
+- A manifest with both forms is refused.
+- An uncaught error on stderr fails the step.
+- A built file that comes out the same without the code of the product fails.
 <<<
 SOURCE: owner brief 2026-10-31
 STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-BLD-016
+TITLE: Python packages
+STATEMENT: >>>
+For a Python package the build, verify and release checks shall build the wheel without network, install it into a fresh environment with only its locked runtime dependencies, and run the smoke commands there, without the source tree. The release shall keep the wheel, with the README of the release, and its hash beside the source archive. The design check shall try the build backend.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A package whose command works only in the source tree fails.
+- A wheel with a file that a build step or the tests wrote fails.
+- A project with a package reaches the release with its wheel.
+- A build backend that is not installed fails the design check.
+<<<
+SOURCE: owner decision 2026-12-30 (command-line products)
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-BLD-017
+TITLE: Licences of dependencies
+STATEMENT: >>>
+The runner shall record the licences of the installed npm and Python packages and refuse those on the banned list. A Python project without a package, whose design was accepted before, is not judged again.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- An AGPL Python package is refused, and one without a licence field is recorded as unknown.
+<<<
+SOURCE: owner decision 2026-12-30 (command-line products)
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-BLD-018
+TITLE: Type errors before the code exists
+STATEMENT: >>>
+In the tests stage a static check may fail in a test file only because the product is not there yet: an unresolved module of the product and what follows from it, as TypeScript, mypy and pyright report it.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- An unresolved product module passes.
+- A wrong type, a missing library and a missing test helper in a test file fail.
+<<<
+SOURCE: owner decision 2026-12-30 (command-line products)
+STATUS: PROPOSED
 
 [REQUIREMENT]
 UID: SF-BLD-008

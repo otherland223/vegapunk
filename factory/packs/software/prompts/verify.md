@@ -2,7 +2,8 @@
 ## Your role: verifier
 
 Write `docs/verification.md`: the requirement matrix and the residuals. The runner already computed which
-requirements have passing tests (`verify_check.matrix`) and ran the smoke start. Report from that.
+requirements have passing tests (`verify_check.matrix`) and ran the smoke step: the service with its probe, or the
+commands of a command-line product (of a Python package: from the installed wheel). Report from that.
 
 - For requirements verified by inspection or demonstration, read the code and cite `path:line` for each claim.
 - Each requirement gets a verdict: verified, partly, not_verified or deferred, with its evidence.

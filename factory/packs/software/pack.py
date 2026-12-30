@@ -16,6 +16,7 @@ Doctrine (enforced where a check exists, see `docs/SOFTWARE.md`):
   re-derived from its own upheld findings.
 """
 import json
+import os
 import re
 import sys
 import time
@@ -73,7 +74,8 @@ INSTRUMENTS = {   # the catalog the lab chooses from (design_check_task enforces
     "unit-test": ("test", "tests in the frozen suite, run by the runner in the sandbox; JUnit decides"),
     "ui-test": ("test", "browser tests (playwright-core with the runner's headless browser) in the frozen suite: keyboard flows, "
                         "element presence, layout at a size, accessibility checks"),
-    "smoke": ("test", "the runner starts the real service in the sandbox and runs the manifest's probe"),
+    "smoke": ("test", "the runner starts the real product in the sandbox: a service and the manifest's probe, or the manifest's "
+                      "commands of a command-line product (of a Python package: from the installed wheel)"),
     "screenshot-judge": ("inspection", "the runner screenshots the running product (manifest screens); a UX model judge reviews "
                                        "them next to the other reviewers; the adjudicator decides"),
     "code-inspection": ("inspection", "reviewers and the verifier read the code and cite path:line"),
@@ -1117,7 +1119,7 @@ def scope_problems(g):
     p = []
     if g.startswith(("*", "?", "[", "/")) or ".." in g.split("/"):
         p.append(f"scope {g!r} must start with a literal folder")
-    if any(part in (".claude", ".git") for part in g.split("/")):
+    if any(part in (".claude", ".git", ".venv", "node_modules") for part in g.split("/")):
         p.append(f"scope {g!r} touches a protected folder")
     hit = [x for x in RESERVED if seg_match(x, g)]
     if hit:
@@ -1158,20 +1160,24 @@ def design_check_task(ctx, wt):
             for g in w["scope"]:
                 if overlaps(tg, g):
                     p.append(f"test glob {tg} overlaps {w['id']} scope {g}")
-    reserved = []
+    reserved, installs = [], [".npmrc", "npm-shrinkwrap.json", "uv.toml", ".python-version", "setup.py", "setup.cfg", "package.json", "package-lock.json", "pyproject.toml", "uv.lock"]
     try:
         for pk in build.load_manifest(wt).get("packages", []):
             dd = pk.get("dir", ".").strip("/")
             reserved += [f"{dd}/{f}".removeprefix("./") if dd not in ("", ".") else f for f in
                          ("package.json", "package-lock.json", "tsconfig.json", "pyproject.toml", "uv.lock", "pytest.ini",
                           "setup.cfg", "tox.ini", "conftest.py", ".npmrc")]
+            installs += [os.path.normpath(f"{dd}/{f}") for f in installs[:10]]
     except build.BuildError:
         pass
     for g in [g for w in wps for g in w["scope"]] + d.get("test_globs", []):
         p += scope_problems(g)
+    for g in d.get("test_globs", []):   # what an install reads belongs to the designer; the settings of a test runner may lie with the tests
+        if hit := sorted({x for x in installs if seg_match(x, g)}):
+            p.append(f"test glob {g!r} covers files that an install reads {hit[:3]}")
     for w in wps:
         for g in w["scope"]:
-            hit = [x for x in reserved if seg_match(x, g)]
+            hit = sorted({x for x in reserved + installs if seg_match(x, g)})
             if hit:
                 p.append(f"{w['id']} scope {g!r} covers package or test-runner files {hit[:3]}")
     reqs_all = (ctx.get("requirements") or {}).get("requirements", [])
@@ -1198,6 +1204,8 @@ def design_check_task(ctx, wt):
             p.append("the plan uses screenshot-judge but the build manifest declares no screens")
         if "smoke" in uses and not mf.get("smoke"):
             p.append("the plan uses smoke but the build manifest declares no smoke step")
+        if not build.manifest_problems(mf, wt):
+            p += build.smoke_scope_problems(mf, wt, [g for w in wps for g in w["scope"]])
     except build.BuildError:
         pass
     covered = {r for w in wps for r in w["reqs"]}
@@ -1206,7 +1214,7 @@ def design_check_task(ctx, wt):
             p.append(f"MUST {m} is in no work package")
     if not (Path(wt) / "docs/design.md").is_file():
         p.append("docs/design.md is missing")
-    steps, lic = [], {}
+    steps, lic, py = [], {}, {}
     try:
         m = build.load_manifest(wt)
         mp = build.manifest_problems(m, wt)
@@ -1214,21 +1222,27 @@ def design_check_task(ctx, wt):
         if not mp:
             out = Path(ctx["out"])
             steps = build.install(m, wt, out)
+            if build.packaged(m) and all(s["rc"] == 0 for s in steps):
+                steps += build.runtime_env(m, wt, out) + [build.probe_backend(m, wt, out)]
+                build.rm_tree(out / "installed")
             for s in steps:
                 if s["rc"] != 0:
                     p.append(f"{s['name']} failed: {s['tail'][-600:]}")
             for pk in m.get("packages", []):
-                if pk["tool"] == "uv":
+                if pk["tool"] == "uv" and not pk.get("package"):
                     t = (Path(wt) / pk.get("dir", ".") / "pyproject.toml").read_text()
                     if not re.search(r"(?m)^\s*package\s*=\s*false", t) and "[build-system]" in t:
-                        p.append(f"{pk.get('dir', '.')}/pyproject.toml: a uv project here is not packaged ([tool.uv] package = false), so installs never build it")
+                        p.append(f"{pk.get('dir', '.')}/pyproject.toml: a uv project without \"package\": true in the manifest is not packaged ([tool.uv] package = false), so installs never build it")
             lic, banned = build.licences(wt, m)
-            p += [f"dependency licence not allowed: {x}" for x in banned]
+            for pk in m.get("packages", []):
+                if pk["tool"] == "uv":
+                    py.update(build.python_licences(Path(wt) / pk.get("dir", ".") / ".venv"))
+            p += [f"dependency licence not allowed: {x}" for x in dict.fromkeys(banned + build.banned_python(py))]
     except build.BuildError as e:
         p.append(str(e))
     vers = {} if ctx.get("test_ids") else None
     p += trace.compose(wt, ctx, vers=vers)   # requirements and design trace in StrictDoc; links checked by the export
-    return {"all_pass": not p, "problems": p, "steps": build.summary(steps), "licences": len(lic), **({"versions": vers} if vers else {})}
+    return {"all_pass": not p, "problems": p, "steps": build.summary(steps), "licences": len(lic), **({"python_licences": py} if py else {}), **({"versions": vers} if vers else {})}
 
 
 def red_check_task(ctx, wt):
@@ -1264,17 +1278,11 @@ def red_check_task(ctx, wt):
             chk = build.run_group(m, "checks", wt, out)   # static checks: errors located in test files are harness defects
             steps += chk
             tglobs = d.get("test_globs", [])
-            missing_code = re.compile(r"TS2307|TS2305|TS2614|TS2724|TS2339|Cannot find module|has no exported member|"
-                                      r"ModuleNotFoundError|No module named|ImportError|does not exist on type")
+            dirs = {f"checks: {c.get('name', i)}": c.get("dir", ".") for i, c in enumerate(m.get("checks", []))}
+            ours = build.product_modules(m, wt, [g for w in d.get("work_packages", []) for g in w["scope"]])
             for s_ in chk:
                 if s_["rc"] != 0:   # red tests may not find the product yet; any other error in a test file is a defect
-                    bad = []
-                    for line in s_["tail"].splitlines():
-                        if missing_code.search(line) or not re.search(r"\berror\b", line, re.I):
-                            continue
-                        for f in re.findall(r"[\w./-]+\.(?:tsx?|mts|py|mjs|js)", line):
-                            if any(seg_match(f, g) or seg_match(f, g.split("/", 1)[-1]) for g in tglobs):
-                                bad.append(line.strip()[:200])
+                    bad = build.suite_errors(s_.get("text") or s_["tail"], wt, dirs.get(s_["name"], "."), tglobs, ours)
                     if bad:
                         p.append(f"{s_['name']} fails in test files (a harness defect, not a red test): {bad[:6]}")
             steps += build.run_group(m, "tests", wt, out)
@@ -1314,7 +1322,7 @@ def _green(ctx, wt, smoke, build_too, verify=False, release=False, focus=None):
     steps, cases, m = [], [], None
     try:
         m, steps, cases = build.full_run(wt, Path(ctx["out"]), with_smoke=smoke, with_build=build_too, only_tests=focus,
-                                         stop_dead=focus is not None)
+                                         stop_dead=focus is not None, scopes=[g for w in (ctx.get("design") or {}).get("work_packages", []) for g in w["scope"]])
     except build.BuildError as e:
         p.append(str(e))
     mixed, again = [], []
@@ -1340,7 +1348,7 @@ def _green(ctx, wt, smoke, build_too, verify=False, release=False, focus=None):
         if s["rc"] != 0 and not s.get("excused") and not (s["group"] == "smoke" and s["rc"] is None):
             p.append(f"{s['name']} exit {s['rc']}: {s['tail'][-900:]}")
     if smoke and m is not None and not m.get("smoke"):
-        p.append("the manifest has no smoke step: the service is never started by a check")
+        p.append("the manifest has no smoke step: the product is never started by a check")
     named = [c for c in cases if build.REQ_RX.search(c["name"])]
     if marks is None and cases and len(named) < len(cases) * 0.8:
         p.append(f"only {len(named)} of {len(cases)} test cases cite a requirement id in their name")
@@ -1468,7 +1476,7 @@ def unstable_cases(ctx, wt, m, steps, cases):
 
 
 def green_check_task(ctx, wt):
-    return _green(ctx, wt, smoke=True, build_too=True)   # the service must start in build already, not first in verify
+    return _green(ctx, wt, smoke=True, build_too=True)   # the product must start in build already, not first in verify
 
 
 EVIDENCE = ".factory-evidence"   # untracked folder in an implement worktree: the last check's kept test-step files
@@ -1539,6 +1547,9 @@ def release_check_task(ctx, wt):
     except build.BuildError as e:
         res["problems"].append(str(e))
     res["artefact"] = {"path": str(tar), "sha256": hashlib.sha256(tar.read_bytes()).hexdigest() if tar.is_file() else None}
+    if w := build.wheel(out):   # beside the archive: the wheel that this check built, installed and ran
+        res["artefact"]["wheel"] = {"path": str(out / w.name), "sha256": hashlib.sha256(w.read_bytes()).hexdigest()}
+        (out / w.name).write_bytes(w.read_bytes())
     res["all_pass"] = not res["problems"]
     return res
 
