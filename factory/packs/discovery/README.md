@@ -19,7 +19,7 @@ It writes no software and runs no experiment.
 | 3 Brief | one agent | the brief |
 | 4 Review | two reviewers, then an adjudicator | accept, or back to the brief or to one of the searches |
 
-One lab holds one idea and makes one study. The charter is the idea in your words. Put your questions or starting points as a list under a heading such as `## Questions` or `## Starting points`. The program numbers them (P1, P2, ...), and every search and the brief must answer each number. Without such a heading, the idea as a whole is the one point. The code and the commands count from 0. The exact inputs, checks and limits are in [team.toml](team.toml).
+One lab holds one idea and makes one study. The charter is the idea in your words. Put your questions or starting points as a list under a heading such as `## Questions` or `## Starting points`. The program numbers them (P1, P2, ...), and every search and the brief must answer each number. Without such a heading, the idea as a whole is the one point. The code and the commands count from 0. Who may read, write and run what, the sandbox and the risk are in its [profile](../../../docs/teams/discovery.md), the exact inputs and checks in [team.toml](team.toml).
 
 ## What makes it special
 
@@ -33,6 +33,8 @@ What a program cannot check: whether a quote is really on the page, whether the 
 
 ## When it asks the owner
 
-- When two reviews have refused the brief: one more round, or stop.
-- When the author of the brief needs to know something that no search has answered: a talk with an expert. The brief goes on with a marked assumption, and its stage can wait for the talk. The author and two of the three who review get the confirmed cards.
+The [profile of this team](../../../docs/teams/discovery.md#people) lists every question with its level and who may answer it. What the choices mean:
+
+- **Two reviews have refused the brief:** one more round, or stop.
+- **A talk with an expert:** the brief goes on with a marked assumption, and its stage can wait for the talk. The author and two of the three who review get the confirmed cards.
 - It does not ask whether to build. The brief recommends, and you decide after you have read it.

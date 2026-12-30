@@ -19,7 +19,7 @@ Builds a small software product from a description, with tests that exist before
 | 5 Verify | verifier | the suite passes again and the product starts | how each requirement was verified |
 | 6 Release | release author | the suite passes, documents and archive exist | documents and the release archive |
 
-After the program check, two reviewers read the work: one knows the goal, one sees only the files. From Build on, a third one looks at screenshots. An adjudicator decides which findings stand. Follow the [stages with example files](../../../docs/software-lab/README.md) or read [the rules in detail](../../../docs/SOFTWARE.md). The exact inputs, checks, ways back and limits are in [team.toml](team.toml).
+After the program check, two reviewers read the work: one knows the goal, one sees only the files. From Build on, a third one looks at screenshots. An adjudicator decides which findings stand. Follow the [stages with example files](../../../docs/software-lab/README.md) or read [the rules in detail](../../../docs/SOFTWARE.md). Who may read, write and run what, the sandbox and the risk are in its [profile](../../../docs/teams/software.md), the exact inputs and checks in [team.toml](team.toml).
 
 ## What makes it special
 
@@ -31,13 +31,6 @@ After the program check, two reviewers read the work: one knows the goal, one se
 
 ## When it asks the owner
 
-The owner can let a panel of three AI judges answer questions up to a chosen importance (`--judge-level`). Without that setting every question goes to the owner. With it, the owner still gets:
+The [profile of this team](../../../docs/teams/software.md#people) lists every question with its level and who may answer it. You can let a panel of three AI judges answer up to a chosen level (`--judge-level`). Without that setting every question comes to you.
 
-- Important or risky decisions above that level.
-- A stage that has used its rounds and does not get better.
-- A project that hangs: eight checks without a new working version, or the money limit you set is reached. All its work stops until you answer.
-- A failure that stays after several repairs, when the panel may not decide it.
-- More than three design conflicts in one build.
-- A review that stays incomplete, or a tool failure no agent can repair.
-
-The owner can also give a direction at a question: from which stage the work goes on, and what must change.
+You can also give a direction at a question: from which stage the work goes on, and what must change. A project hangs after eight checks without a new working version, or when your money limit is reached. All its work stops until you answer.

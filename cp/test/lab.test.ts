@@ -117,3 +117,16 @@ test("released software is called released, with the tests of its last full chec
   const pg = new Pages([x.model([])]), t = text(pg.projectFragment("s1", "top")!); assert.match(t, /Released/); assert.match(t, /10 of 10 passed/); assert.ok(!/Evidence|Main number|Answer/.test(t));
   const r = text(pg.results("list")); assert.match(r, /Released/); assert.ok(!/Answered|Not graded/.test(r));
 });
+
+// ---------- the profile of a team ----------
+test("the rights of a team: a grid of stages, the exact words behind it, and nothing from the wire is taken as HTML", () => {
+  const say = { reads: "all files of the project", writes: EVIL, web: "searches and opens pages", runs: "nothing", time: "50 minutes", money: "8 USD" }, base = { kind: "agent", core: false, reviews: false, tools: ["Read", "WebSearch"], web: ["WebSearch"], reads: "project", writes: ["a.md"], writes_set_by_code: false, sandbox: "", agent_code: "", online: "", after_yes: "", outside: "", model: "opus", say };
+  const profile = { fresh: "Each task starts a new agent.", steps: [{ id: "0-draft", label: "Draft", modes: [], level: 4, back: [] }, { id: "1-review", label: "Review", modes: [], level: 1, back: [{ to: "0-draft", when: "the critic says REVISE", limit: "rounds" }] }], limits: { rounds: { meaning: "x", numbers: { value: 3 } } },
+    workers: [{ ...base, name: "scout", steps: ["0-draft"], level: 4, why: "It reads and searches.", held_by: "Only its instructions" }, { ...base, name: "critic", web: [], reads: "some", writes: [], reviews: true, steps: ["1-review"], level: 1, why: "", held_by: "" }, { ...base, name: "gpu", kind: "program", steps: [], level: 4, after_yes: "gpu_rent", outside: "by hand", why: "", held_by: "" }],
+    people: [{ id: "a", at: ["1-review"], when: EVIL, say: { level: "3", who: "only you", silent: "What it holds stands still" } }, { id: "b", at: [], when: "the disk is full", say: { level: "3", who: "only you", silent: "Other work goes on" } }], judges: false, boxes: [{ name: "x", used_by: ["gpu"], online_for: [], places: { "/usr": { how: ["read"], what: "programs" }, "/bin2": { how: ["read"], what: "programs" } } }],
+    in: { starts_with: ["charter"], packages: [] }, out: { files: ["a.md"], package: "" }, rules: [{ held: true, text: "No shell." }, { held: false, text: "Not in a sandbox." }], rule: { 4: "four" }, risk: { level: 4, workers: ["scout"], why: ["It reads and searches."], held_by: ["Only its instructions"], after_yes: [{ name: "gpu", level: 4, why: "" }] } };
+  const x = setup(); x.project("w1", "0-draft"); const h = new Pages([x.model(wire({ ...TEAM(), profile }))]).teams(), t = text(h);
+  assert.ok(!h.includes("<img")); for (const w of ["Each task starts a new agent.", "Highest risk level: cannot be undone", "By scout", "Only after your yes: gpu, level 4", "Web: yes", "Reads: in part", "To Draft: the critic says REVISE. Limit: rounds, 3", "Questions from any stage: 1", "What no program holds Not in a sandbox."]) assert.ok(t.includes(w), w);
+  assert.equal(h.split('class="pf-row"').length - 1, 3); assert.match(h, /<code>\/usr<\/code> <code>\/bin2<\/code>/);
+  for (const bad of [null, 3, {}, { steps: [], workers: 1 }]) assert.ok(!new Pages([setup().model(wire({ ...TEAM(), profile: bad }))]).teams().includes('id="rights"'), "an older factory sends no profile");
+});

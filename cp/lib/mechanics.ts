@@ -7,7 +7,7 @@ type Step = Work & { id: string; label: string; stage?: string; modes?: string[]
 type Way = { from: string[]; to?: string; by: string[]; when: string; work?: string[]; limit?: string; modes?: string[] };
 type Question = { id: string; when: string; from?: string[]; judges?: boolean; modes?: string[] };
 type Limit = { meaning: string; value?: number; exploratory?: number; confirmatory?: number };
-export type Form = { name: string; purpose?: string; problem?: string; modes?: string[]; limits?: Record<string, Limit>; roles?: Record<string, Role>; lab?: Work; steps?: Step[]; back?: Way[]; questions?: Question[]; startable?: boolean; core?: string[] };   // core: what the core asks for every team
+export type Form = { name: string; purpose?: string; problem?: string; modes?: string[]; limits?: Record<string, Limit>; roles?: Record<string, Role>; lab?: Work; steps?: Step[]; back?: Way[]; questions?: Question[]; startable?: boolean; profile?: unknown; core?: string[] };   // core: what the core asks for every team
 
 // What a check by a program looks at, in plain words. gates.py says of every check "(every key number matched)", which is true for research only.
 // The only place with these words: the page of a project and the text of a question both read them here.

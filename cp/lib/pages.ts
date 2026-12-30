@@ -33,6 +33,7 @@ import { questions } from "./questions.ts";
 import { HOW, KEY, SOURCE, size, twice, plan, planOf, ranked, sheets, stateWord, TEAM, teamName, type Plan } from "./lab.ts";
 import { levelOf, riskLine, sign, why } from "./risk.ts";
 import { DOCS, teamPage, type LabLink, type Plug } from "./teampage.ts";
+import { profileOf } from "./profile.ts";
 import { blocks, turns, type Lab } from "./belts.ts";
 import { asks, labTeams, newest, numbers, runs } from "./teams.ts";
 import { drawState, groupsOf, veil } from "./state.ts";
@@ -597,7 +598,7 @@ export class Pages {
     const KIND = { research: "r", experiment: "e", software: "s", discovery: "d" } as Record<string, Kind>, ORDER = ["discovery", "research", "software", "experiment"], names = [...new Set([...(forms.length ? forms.map((f) => f.name) : ORDER), ...vs.filter((v) => !S.isSeveral(v.m)).map((v) => String(v.m.views.overview?.pack || "")).filter(Boolean)])], at = (n: string) => (ORDER.indexOf(n) + 1 || 99);
     const plugs = names.sort((a, b) => at(a) - at(b) || (a < b ? -1 : 1)).map((name): Plug => { const f = forms.find((y) => y.name === name), k = Object.hasOwn(KIND, name) ? KIND[name] : null, run = this.models.find((m) => m.views.overview?.pack === name)?.views.overview?.stages, known = k && STAGES[k].map((s) => s.name), keys = Object.values(run || {})[0] as string[] | undefined;
       const steps = f?.steps?.filter((s) => !s.modes || !f.modes || s.modes.includes(f.modes[0])).map((s) => s.label);
-      return { name, purpose: f?.purpose || "", problem: f?.problem || "", inside: !!f?.steps && f.startable === false, labs: of(name), judged: f?.questions ? f.questions.filter((q) => q.judges === true).map((q) => String(q.when)) : null, own: (f?.questions || []).filter((q) => q.judges !== true).length, more: (f?.steps || []).filter((s) => s.modes && f!.modes && !s.modes.includes(f!.modes[0])).map((s) => s.label), twice: k === "e" && !!f?.steps && twice(f), stages: k && (k !== "e" || !f?.steps || twice(f)) ? known! : steps || known || (keys || []).map((s) => { const t = s.replace(/^\d+[-_ ]*/, "").replace(/[-_]/g, " "); return t[0]?.toUpperCase() + t.slice(1); }) }; });
+      return { name, profile: profileOf(f?.profile), purpose: f?.purpose || "", problem: f?.problem || "", inside: !!f?.steps && f.startable === false, labs: of(name), judged: f?.questions ? f.questions.filter((q) => q.judges === true).map((q) => String(q.when)) : null, own: (f?.questions || []).filter((q) => q.judges !== true).length, more: (f?.steps || []).filter((s) => s.modes && f!.modes && !s.modes.includes(f!.modes[0])).map((s) => s.label), twice: k === "e" && !!f?.steps && twice(f), stages: k && (k !== "e" || !f?.steps || twice(f)) ? known! : steps || known || (keys || []).map((s) => { const t = s.replace(/^\d+[-_ ]*/, "").replace(/[-_]/g, " "); return t[0]?.toUpperCase() + t.slice(1); }) }; });
     return this.page("Teams", teamPage(plugs, forms.length > 0), "/teams");
   }
 

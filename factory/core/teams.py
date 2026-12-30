@@ -7,6 +7,8 @@ tests/test_teams.py keeps each `team.toml` equal to the code.
 
     factory teams                      the teams with their steps (--json: everything, for another program)
     factory teams check [folder ...]   what is wrong with a team folder (default: all of them)
+    factory teams show <team> [--json] its profile: the way, the people, the rights, the sandbox and the risk (core/profile.py)
+    factory teams docs                 write the profiles as pages below docs/teams
 
 A team that works in a project with other teams says in the table `[package]` what it takes from the team before it and what it
 gives to the next one (core/package.py makes the package):
@@ -141,12 +143,13 @@ HOOKS = {
 # ---- the format: field -> (type, required) ------------------------------------------------------------------------------
 TEAM = {"name": (str, True), "purpose": (str, True), "modes": (list, True), "ends": (dict, False), "starts_with": (list, True),
         "shared_prompt": (str, False), "limits": (dict, False), "roles": (dict, True), "lab": (dict, False), "steps": (list, True),
-        "back": (list, False), "questions": (list, False), "package": (dict, False)}
+        "back": (list, False), "questions": (list, False), "package": (dict, False), "sandbox": (dict, False)}
 PACKAGE = {"takes": (list, False), "gives": (str, False), "record": (str, False), "files": (list, False)}
 LIMIT = {"meaning": (str, True), "value": (int, False), **{m: (int, False) for m in MODES}}
 ROLE = {"as": (str, True), "prompt": (str, False), "program": (str, False), "tools": (list, False), "writes": (list, False),
         "records": (list, True), "read_limited": (bool, False), "write_limited": (bool, False), "once_per": (str, False),
-        "outside": (str, False), "reviews": (bool, False), "expert": (str, False)}
+        "outside": (str, False), "reviews": (bool, False), "expert": (str, False),
+        "sandbox": (str, False), "agent_code": (str, False), "online": (str, False), "offline": (str, False), "after_yes": (str, False)}   # core/profile.py
 WORK = {"work": (list, False), "may_add": (list, False), "takes": (list, False), "makes": (list, False), "files": (list, False),
         "checks": (list, False), "carried_checks": (list, False), "judged": (list, False), "verdict": (str, False), "owner": (str, False),
         "hands_over": (list, False), "limits": (dict, False), "code": (list, False)}
@@ -294,6 +297,7 @@ def _shape(team):
         out += _fields("[lab]", team["lab"], WORK)
     if "package" in team:
         out += _fields("[package]", team["package"], PACKAGE)
+    out += [f"[sandbox]: '{k}' must be a text." for k, x in team.get("sandbox", {}).items() if not isinstance(x, str) or not x]
     for i, x in enumerate(team["steps"], 1):
         name = f"step '{x['id']}'" if isinstance(x, dict) and "id" in x else f"step number {i}"
         out += _fields(name, x, STEP)
@@ -359,6 +363,15 @@ def _roles(team, folder, names):
             out.append(f"Role '{n}' is a program, so it cannot have agent tools.")
         if "prompt" in r and (r.get("writes") or r.get("write_limited")) and not {"Write", "Edit"} & set(r.get("tools", [])):
             out.append(f"Role '{n}' has files to write but no tool to write them.")
+        if r.get("agent_code", "closed") not in ("closed", "online"):
+            out.append(f"Role '{n}': 'agent_code' is 'closed' (a sandbox without network) or 'online', not '{r['agent_code']}'.")
+        if r.get("agent_code") == "online" and "online" not in r:
+            out.append(f"Role '{n}' runs code of agents online, so it needs 'online': what for, and what holds it.")
+        if "online" in r and "offline" in r:
+            out.append(f"Role '{n}' has both 'online' and 'offline'.")
+        asks = [*CORE_QUESTIONS, *[q["id"] for q in team.get("questions", []) if isinstance(q, dict) and "id" in q]]
+        if "after_yes" in r and r["after_yes"] not in asks:
+            out.append(f"Role '{n}' waits for a yes to '{r['after_yes']}', but there is no such question.{_guess(r['after_yes'], asks)}")
         if n in used and "outside" in r:
             out.append(f"Role '{n}' works in a step, so 'outside' is wrong.")
         if n not in used and "outside" not in r:
@@ -571,7 +584,30 @@ def described():
     return {"teams": out, "core_questions": CORE_QUESTIONS}
 
 
+def find(name):
+    """The folder of a team by its name, or a path to a team folder."""
+    if f := folders().get(str(name)):
+        return f
+    if (Path(name) / "team.toml").is_file():
+        return Path(name)
+    raise SystemExit(f"there is no team '{name}'.{_guess(name, folders())}")
+
+
 def main(action="list", paths=(), as_json=False):
+    if action in ("show", "docs"):
+        from . import profile, profile_text
+        if action == "docs":
+            print("\n".join(profile_text.write()))
+            return 0
+        if len(paths) != 1:
+            raise SystemExit("factory teams show <team>")
+        try:
+            p = profile.profile(find(paths[0]))
+        except TeamError as e:
+            print(e)
+            return 1
+        print(json.dumps(p, indent=2) if as_json else profile_text.page(p))
+        return 0
     if as_json:
         print(json.dumps(described(), indent=2))
         return 0
@@ -579,6 +615,10 @@ def main(action="list", paths=(), as_json=False):
     for f in [Path(p) for p in paths] or folders().values():
         try:
             t = load(f)
+            if action == "check":
+                from . import profile
+                if bad := profile.lacks(f):
+                    raise TeamError(f, bad)
         except TeamError as e:
             print(e)
             rc = 1

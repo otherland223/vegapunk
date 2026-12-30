@@ -130,6 +130,7 @@ as = "runner"
 program = "list_sources_task"
 writes = ["sources.md"]
 records = ["source_list"]
+online = "to ask each address in the list of sources whether it still answers. The addresses come from the searchers. Addresses of this computer and of private networks are refused"
 
 [roles.brief]
 as = "brief_author"

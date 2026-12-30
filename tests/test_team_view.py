@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from factory.core import team_view, teams
+os.environ.setdefault("FACTORY_STATE", tempfile.mkdtemp(prefix="factory-team-view-"))   # the profiles import the code of the teams
+from factory.core import team_view, teams  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 

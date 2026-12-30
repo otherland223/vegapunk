@@ -201,11 +201,11 @@ class Contract(unittest.TestCase):
     def test_every_field_is_explained(self):
         page = (ROOT / "docs" / "TEAMS.md").read_text()
         for spec in (teams.TEAM, teams.STEP, teams.BACK, teams.ROLE, teams.QUESTION, teams.LIMIT, teams.PACKAGE):
-            for f in set(spec) - {"limits", "roles", "lab", "steps", "back", "questions", "package", "mode", *teams.MODES}:
+            for f in set(spec) - {"limits", "roles", "lab", "steps", "back", "questions", "package", "sandbox", "mode", *teams.MODES}:
                 self.assertIn(f"`{f}`", page)
         for f in teams.PACKAGE:
             self.assertRegex(teams.__doc__, rf"(?m)^    {f} = ")
-        for f in ("[[steps]]", "[lab]", "[[back]]", "[[questions]]", "[package]", "[roles.<name>]", "[limits.<name>]", "[steps.mode.<mode>]", *teams.CORE_QUESTIONS):
+        for f in ("[[steps]]", "[lab]", "[[back]]", "[[questions]]", "[package]", "[sandbox]", "[roles.<name>]", "[limits.<name>]", "[steps.mode.<mode>]", *teams.CORE_QUESTIONS):
             self.assertIn(f"`{f}`", page)
 
     def test_every_field_is_used_by_a_team(self):

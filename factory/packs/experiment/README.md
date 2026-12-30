@@ -15,7 +15,7 @@ Runs AI agents on the same tasks under different settings and turns the runs int
 | Trials | factory program, one agent under test for each trial | one graded record per trial |
 | Export | factory program | the dataset |
 
-The design comes from outside: a command writes it from the owner's file and makes the task set. A command also starts the trials and the export. In the ledger all three have one name, so no gate moves the project. The exact inputs, checks and limits are in [team.toml](team.toml).
+The design comes from outside: a command writes it from the owner's file and makes the task set. A command also starts the trials and the export. In the ledger all three have one name, so no gate moves the project. Who may read, write and run what, the sandbox and the risk are in its [profile](../../../docs/teams/experiment.md), the exact inputs and checks in [team.toml](team.toml).
 
 ### Run your first trials
 
@@ -58,7 +58,8 @@ With `--small`, `schedule` starts a reviewed pilot without your signature, if it
 
 ## When it asks the owner
 
-- To approve a design, after the critic accepted it. Only a small test run within fixed limits may start without this.
-- When the critic needs to know something about the design that no file answers: a talk with an expert. No new design starts before it is over, and then the critic reviews again.
-- When the spend limit is reached: set a new limit, or stop.
-- When too many trials fail for technical reasons: go on after the cause is fixed, or stop.
+The [profile of this team](../../../docs/teams/experiment.md#people) lists every question with its level and who may answer it. What the choices mean:
+
+- **The spend limit is reached:** set a new limit, or stop.
+- **Too many trials fail for technical reasons:** go on after the cause is fixed, or stop.
+- **A talk with an expert:** no new design starts before it is over, and then the critic reviews again.

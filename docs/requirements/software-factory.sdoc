@@ -205,6 +205,63 @@ STATUS: ACCEPTED
 [[/SECTION]]
 
 [[SECTION]]
+TITLE: Team profile
+
+[REQUIREMENT]
+UID: SF-TEAM-001
+TITLE: One profile for every team
+STATEMENT: >>>
+The core shall describe every team in one form (purpose, way, people, rights of each agent and program, sandbox, risk), made from the settings that the factory runs with, as text and as data.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The profile of each included team has the same sections, and its page in docs/teams is up to date.
+- The profile says that each task starts a new agent without memory.
+- Tools, files, time and money of a worker are those of its task type. The places in a sandbox are those of the command that starts it.
+- A statement that no program holds is marked as such.
+<<<
+SOURCE: owner, 2026-12-30 (one template for all teams: risk level, interaction points, who may do what, rights of the sandbox)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-TEAM-002
+TITLE: The check finds rights that nobody named
+STATEMENT: >>>
+The check of a team folder shall fail when the code of the team differs from its description in tools or files, or when a worker starts a sandbox or can reach the network and the description does not say so.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A tool in the code that the description lacks gives a sentence that names the worker.
+- A program that opens a connection without the field `online` gives a sentence with the way through the code.
+- A folder outside the factory is checked in the same way.
+<<<
+SOURCE: owner, 2026-12-30 (one template for all teams: risk level, interaction points, who may do what, rights of the sandbox)
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-TEAM-003
+TITLE: Risk from facts
+STATEMENT: >>>
+The core shall derive the risk level of each worker, from 1 to 4, from its rights by one rule, and shall give a team only the highest level that a worker reaches without the owner, with the name of that worker and the reason.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- An agent that reads the project and uses the web has level 4. With the web but without files it has level 3.
+- Code of agents has level 4 with a way to the network and level 2 without.
+- A worker that starts only after a yes of the owner is listed apart.
+<<<
+SOURCE: owner, 2026-12-30 (one template for all teams: risk level, interaction points, who may do what, rights of the sandbox)
+STATUS: ACCEPTED
+
+[[/SECTION]]
+
+[[SECTION]]
 TITLE: Lab workflow
 
 [REQUIREMENT]

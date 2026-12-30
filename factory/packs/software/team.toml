@@ -275,6 +275,16 @@ code = "ingest"
 id = "hang"
 when = "too many checks without a working version, or the money limit is reached: all work of the project has stopped"
 
+# ---- the places in the sandbox (core/profile.py asks for each one that the core does not know) ----
+
+[sandbox]
+"/work" = "the project. Checks, tests and the product get a layer whose changes vanish. Installs and builds write into the copy of this run"
+"/work/.git" = "the git folder"
+"/cache" = "packages that were downloaded before. Only an install can add to them"
+"/opt/browser" = "a browser for tests of web pages"
+"/opt/tools" = "the package tool uv"
+"<out>" = "for StrictDoc: a copy of the requirements and the pages it makes. It also sees its own program, and nothing else of this computer"
+
 # ---- who works: a prompt (an agent) or a program (a function in pack.py) ----
 
 [roles.verify]
@@ -320,6 +330,7 @@ as = "runner"
 program = "req_check_task"
 writes = ["docs/sdoc/requirements.sdoc"]
 records = ["req_check"]
+sandbox = "StrictDoc, which reads the requirements that an agent wrote"
 
 [roles.design]
 as = "designer"
@@ -334,6 +345,9 @@ as = "runner"
 program = "design_check_task"
 writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*"]
 records = ["design_check"]
+sandbox = "a trial of the build tool that the design names"
+agent_code = "closed"
+online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"
 
 [roles.tests]
 as = "test_author"
@@ -348,6 +362,9 @@ as = "runner"
 program = "red_check_task"
 writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*"]
 records = ["red_check"]
+sandbox = "the checks, the build, the tests and the product itself, each in a sandbox of its own"
+agent_code = "closed"
+online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"
 
 [roles.implement]
 as = "implementer"
@@ -357,24 +374,36 @@ records = ["implementation"]
 write_limited = true
 once_per = "work package"
 expert = "reads"
+sandbox = "its own files with the frozen checks, build and tests, through one tool that takes only the names of tests"
+agent_code = "closed"
+online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"
 
 [roles.focus_check]
 as = "runner"
 program = "focus_check_task"
 writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock"]
 records = ["focus_check"]
+sandbox = "the checks, the build, the tests and the product itself, each in a sandbox of its own"
+agent_code = "closed"
+online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"
 
 [roles.green_check]
 as = "runner"
 program = "green_check_task"
 writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*", "docs/screens/*"]
 records = ["green_check"]
+sandbox = "the checks, the build, the tests and the product itself, each in a sandbox of its own"
+agent_code = "closed"
+online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"
 
 [roles.verify_check]
 as = "runner"
 program = "verify_check_task"
 writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*", "docs/screens/*"]
 records = ["verify_check"]
+sandbox = "the checks, the build, the tests and the product itself, each in a sandbox of its own"
+agent_code = "closed"
+online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"
 
 [roles.release]
 as = "release_author"
@@ -389,6 +418,9 @@ as = "runner"
 program = "release_check_task"
 writes = ["package-lock.json", "*/package-lock.json", "*/*/package-lock.json", "uv.lock", "*/uv.lock", "*/*/uv.lock", "docs/sdoc/*", "docs/screens/*"]
 records = ["release_check"]
+sandbox = "the checks, the build, the tests and the product itself, each in a sandbox of its own"
+agent_code = "closed"
+online = "to install packages. The names of the packages go out. Install scripts are off, and no code of the project runs while the network is on"
 
 [roles.review_primed]
 as = "reviewer"

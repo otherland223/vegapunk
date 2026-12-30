@@ -16,7 +16,9 @@ An error that somebody finds gets a test before it is repaired, or a line in the
 
 `tests/test_teams.py` compares the `team.toml` of every [team](TEAMS.md) with its code: stages, order, gates, workers, tools, files, who gives a verdict, and which questions exist and who may answer them. For the three included teams it also compares the records of each worker and the numbers of the limits, and it runs the ways back, except the two in the software team that follow your answer to a project that hangs.
 
-Not compared, only checked for their form: the texts (`purpose`, `meaning`, `when`, `owner`, `once_per`, `outside`), the choice of `hands_over` and `files`, and the `from` and `modes` of a question. For `takes`, the test sees only that the team's code reads such a record.
+Not compared, only checked for their form: the texts (`purpose`, `meaning`, `when`, `owner`, `once_per`, `outside`, `sandbox`, `online`), the choice of `hands_over` and `files`, and the `from` and `modes` of a question. For `takes`, the test sees only that the team's code reads such a record.
+
+`tests/test_profile.py` keeps the [profiles](TEAMS.md#the-profile) true: the pages in `docs/teams` are up to date, and the places in each sandbox are those of the real command. After a change of rights, run `factory teams docs`.
 
 ## Versions
 

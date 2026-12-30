@@ -1,11 +1,11 @@
 """`factory view teams --json`: the teams for the web page.
 
 core/teams.py finds, reads and checks the team folders. This view adds one thing: `about`, the first sentences of an agent's
-prompt, so the page can say what a role is. It opens no ledger and writes nothing. A broken folder never hides the other teams.
+prompt, so the page can say what a role is, and the profile (core/profile.py): rights, people, sandbox and risk. It opens no ledger and writes nothing. A broken folder never hides the other teams.
 """
 import re
 
-from . import teams as T
+from . import profile, teams as T
 
 CONTRACT = 1
 SKIP = re.compile(r"^(You have no (write scope|tools)|Write scope)\b")   # what a role may touch stands in team.toml
@@ -36,4 +36,9 @@ def teams():
             if r.get("prompt"):   # the check has made sure that the file is there, inside the folder
                 r["about"] = about((folders[t["name"]] / r["prompt"]).read_text())
         out.append({**t["team"], "name": t["name"], "startable": t["startable"]})
+        if t["name"] in folders:
+            try:
+                out[-1]["profile"] = profile.profile(folders[t["name"]])
+            except T.TeamError as e:   # the team is shown without its rights, and the page says why
+                out[-1]["profile_problem"] = " ".join(e.problems)
     return {"contract": CONTRACT, "teams": out, "core_questions": [t for k, t in seen["core_questions"].items() if k != "gpu_rent"]}

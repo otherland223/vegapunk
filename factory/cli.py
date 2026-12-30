@@ -155,7 +155,7 @@ def _main(argv=None):
     sub.add_parser("keysetup")
     a = sub.add_parser("lift-hold", help="lift the confirmatory hold, owner's own shell only"); a.add_argument("--reason", required=True)
     a = sub.add_parser("selfcheck"); a.add_argument("--quick", action="store_true", help="skip the suite and the service lines")
-    a = sub.add_parser("teams", help="the teams in factory/packs with their steps. `check` says what is wrong with a team folder"); a.add_argument("action", nargs="?", default="list", choices=["list", "check"])
+    a = sub.add_parser("teams", help="the teams in factory/packs with their steps. `check` says what is wrong with a team folder, `show <team>` prints its profile, `docs` writes docs/teams"); a.add_argument("action", nargs="?", default="list", choices=["list", "check", "show", "docs"])
     a.add_argument("folder", nargs="*", help="only these team folders"); a.add_argument("--json", action="store_true", help="everything, for another program")
     a = sub.add_parser("gpu", help="one script on a rented GPU machine, after your approval (docs/RENTED-GPU.md)")
     a.add_argument("action", choices=["request", "status", "clean"]); a.add_argument("project", nargs="?"); a.add_argument("script", nargs="?", help="a committed file of the project repo")

@@ -27,7 +27,7 @@ A project has one of two modes. **Exploratory** looks for something interesting 
 | 11 Release | owner (confirmatory only) | the signed release |
 | 12 After | factory program (confirmatory only) | the release record and the date for checking the sources again |
 
-A lab head plans extra work in a stage when the critic is not satisfied. The code and the commands count from 0 (`0-question`). The exact inputs, checks, ways back and limits are in [team.toml](team.toml).
+A lab head plans extra work in a stage when the critic is not satisfied. The code and the commands count from 0 (`0-question`). Who may read, write and run what, the sandbox and the risk are in its [profile](../../../docs/teams/research.md), the exact inputs and checks in [team.toml](team.toml).
 
 ## What makes it special
 
@@ -38,12 +38,8 @@ A lab head plans extra work in a stage when the critic is not satisfied. The cod
 
 ## When it asks the owner
 
-- To pick a card for a confirmatory project.
-- To sign the question, the plan and the release of a confirmatory project.
-- When a stage has used its rounds: allow more, or stop. After the paper review of an exploratory project also: back to analysis.
-- When the author of an exploratory plan needs to know something that no file answers: a talk with an expert. The design stage waits for it. The advice shapes the plan and is never evidence.
-- When the lab head needs a decision. During an exploratory analysis the owner can then also send the project back to design.
-- When the main number differs between the two scripts, or the data cannot give it.
-- When the held-back data of a confirmatory project cannot be opened, or the second script does not give the same numbers on it.
-- When the audit of the factory's rules proposes to loosen a check.
-- When work is held or no work is planned. The core asks this for every team.
+The [profile of this team](../../../docs/teams/research.md#people) lists every question with its level and who may answer it. What the choices mean:
+
+- **A stage has used its rounds:** allow more, or stop. After the paper review of an exploratory project also: back to analysis.
+- **The lab head needs a decision:** during an exploratory analysis you can then also send the project back to design.
+- **A talk with an expert:** the design stage waits for it. The advice shapes the plan and is never evidence.

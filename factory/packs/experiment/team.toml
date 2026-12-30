@@ -72,6 +72,13 @@ from = ["trials"]
 when = "too many trials of one setting failed for technical reasons"
 code = "after_run"
 
+[sandbox]                        # the places that the core does not know
+"/work" = "the task, and what the agent under test writes. Each trial has its own"
+"/opt/claude" = "Claude Code, the version that the design names"
+"/opt/factory" = "the start program and the rules of the trial"
+"/run/factory" = "the one way out: a socket to the program that counts the use of the model"
+"/grade" = "the solution and the grading program. The expected answers stay outside"
+
 [roles.design_review]
 as = "critic"
 reviews = true
@@ -86,6 +93,9 @@ as = "runner"
 program = "trial_task"
 records = ["trial"]
 once_per = "planned trial"
+sandbox = "the agent under test with a shell of its own, and after it the hidden tests on its solution"
+agent_code = "online"
+online = "to the AI model only. A program checks address and model and stops at the money limit. Gap: it does not see whether a request asks for web tools that run at the model provider"
 
 [roles.export]
 as = "runner"

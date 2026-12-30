@@ -360,6 +360,8 @@ as = "runner"
 program = "fetch_docs_task"
 writes = ["data/docs/**", "data/catalogue/*"]
 records = ["dataset_docs", "dataset"]
+sandbox = "a reader of the factory, on the files that were downloaded"
+online = "to fetch the documents of a dataset, from a fixed list of archives and from addresses that you listed. The name of the dataset goes out"
 
 [roles.verify]
 as = "verifier"
@@ -409,6 +411,8 @@ as = "runner"
 program = "fetch_task"
 writes = ["data/docs/**", "data/catalogue/*"]
 records = ["dataset"]
+sandbox = "a reader of the factory, on the files that were downloaded"
+online = "to fetch the datasets of the plan, from a fixed list of archives. The name of the dataset goes out"
 
 [roles.data_units]
 as = "data_engineer"
@@ -422,6 +426,8 @@ as = "runner"
 program = "split_task"
 writes = ["data/docs/**", "data/catalogue/*"]
 records = ["split"]
+sandbox = "a reader of the factory, with the settings that an agent wrote"
+offline = "it only looks up the names of the archives in the code that also downloads"
 
 [roles.memorisation]
 as = "memorisation_checker"
@@ -449,6 +455,8 @@ read_limited = true
 as = "runner"
 program = "simulate_task"
 records = ["simulation"]
+sandbox = "the scripts of an agent, on invented data"
+agent_code = "closed"
 
 [roles.access]
 as = "runner"
@@ -467,12 +475,18 @@ records = ["explore_scan"]
 as = "runner"
 program = "run_script_task"
 records = ["result"]
+sandbox = "the script of an agent, on data that is there to be read only"
+agent_code = "closed"
 
 [roles.gpu_script]                      # never planned by a step: only the owner asks for it (docs/RENTED-GPU.md)
 as = "runner"
 program = "gpu_script_task"
 outside = "the owner asks for it with `factory gpu request`"
 records = ["gpu_result"]
+sandbox = "only in tests, where it stands in for the rented machine"
+agent_code = "online"
+online = "to send one script and its data to a rented machine and to fetch the results. The script has internet access there. You agree to machine, price, time and files first"
+after_yes = "gpu_rent"
 
 [roles.critic_rederive]
 as = "critic"
@@ -486,6 +500,8 @@ read_limited = true
 as = "runner"
 program = "run_rederive_task"
 records = ["rederivation"]
+sandbox = "the script of an agent, on data that is there to be read only"
+agent_code = "closed"
 
 [roles.interpret]
 as = "interpreter"

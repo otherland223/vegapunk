@@ -22,13 +22,19 @@ The files and commands call a stage a *step*, and the code counts from 0, so `0-
 </picture>
 </p>
 
-`factory teams check` reads these folders and names every problem in a sentence. With folder names it checks only those.
+**The factory runs from `pack.py`.** A change in `team.toml` alone changes nothing in the work. [A test compares the two](DEVELOPMENT.md#what-the-test-of-the-teams-compares), but not every field.
 
-**The factory runs from `pack.py`.** `team.toml` describes the same team. The core does not read the stages from `team.toml` yet, so a change there alone changes nothing in the work. [A test compares the two](DEVELOPMENT.md#what-the-test-of-the-teams-compares), but not every field.
+## The profile
+
+Every team has a profile of the same form: [discovery](teams/discovery.md), [research](teams/research.md), [software](teams/software.md), [experiment](teams/experiment.md). It holds the way, people, rights, sandbox and risk.
+
+`factory teams show <team>` makes it from the settings the factory runs with. `factory teams check` follows the code of each program. It fails when a program starts a sandbox or can reach the network and `team.toml` says nothing about it.
+
+**The risk level**, 1 to 4, follows from facts: who is on the web, runs code of agents, sends files out or spends money. Each profile states the rule. A team gets the highest level that one worker reaches without you, with its name. It says how bad it could be, not how likely.
 
 ## Make your own team
 
-This starts from the [example below](#example-a-translation-team). Tests follow these six points as they stand here, with a fake `claude`, and prove that no file of the core changes.
+This starts from the [example below](#example-a-translation-team). Tests follow these six points with a fake `claude`.
 
 1. Copy the example. The folder name is the team's name: small letters, digits and `_`.
 
@@ -76,7 +82,7 @@ What a new team does not get by itself:
 
 - **A service.** The systemd units are written for the research and software teams. Start `factory pilot` yourself, or copy a unit.
 - **AI judges for its questions.** Without the function `sweep` in `pack.py`, every question goes to the owner.
-- **A stop at a full disk.** While the disk is nearly full, the core holds the workers that `HEAVY_TASKS` in `pack.py` names. Without it, it holds only workers with the names of the research team's.
+- **A stop at a full disk.** While the disk is nearly full, the core holds the workers that `HEAVY_TASKS` in `pack.py` names.
 - **Its own look.** The web page was made for the included teams. It has not been tested with another one.
 
 ## The fields of team.toml
@@ -92,6 +98,7 @@ The file is [TOML](https://toml.io). `factory teams --json` gives all teams as J
 | `ends` | for each mode how a project ends: `reported` or `released` |
 | `starts_with` | records that are there before the first stage |
 | `shared_prompt` | a text every agent of the team gets first |
+| `[sandbox]` | for a team with its own sandbox: what each place inside is, for example `"/work" = "the project"` |
 
 **A stage** (`[[steps]]`, in order). `[lab]` has the same fields without `id`, `label`, `stage` and modes. It describes the lab that hands out the projects. A team whose stages have gates needs it, because a project starts from a card of a lab.
 
@@ -133,7 +140,7 @@ The file is [TOML](https://toml.io). `factory teams --json` gives all teams as J
 | `id` | the `action` of the question in the ledger, up to the colon. A question without an `action` has the name of its asker |
 | `when` | the reason, for people |
 | `from` | the stages it comes from, or `lab`. Without it: any stage |
-| `judges` | `true`: a panel of AI judges may answer, up to the importance the owner has set for the lab. In some cases, for example the second time, the code still asks the owner. Without the field: always the owner |
+| `judges` | `true`: a panel of AI judges may answer, up to the importance the owner has set for the lab. In some cases the code still asks the owner. Without the field: always the owner |
 | `modes`, `code` | only in these modes, and the function that asks |
 
 The core asks some questions for every team, so no `team.toml` lists them: a task that failed and is held (`task_hold`), a project with nothing to do and a closed gate (`idle`), a disk that is too full (`disk_floor`), a talk with a person who knows more about the subject (`interview`), work that departs from what that person said as a must (`card_departure`), and the rental of a GPU machine that you asked for (`gpu_rent`, research team only).
@@ -161,6 +168,11 @@ The core asks some questions for every team, so no `team.toml` lists them: a tas
 | `write_limited` | `write_scope` in `pack.py` sets its files for each run |
 | `once_per` | it runs once for each of these, for example each work package |
 | `outside` | it works in no stage. The text says who calls it |
+| `sandbox` | what it runs in a sandbox |
+| `agent_code` | agents wrote that code: `closed` runs without network, `online` has a way out |
+| `online` | it reaches the network: first what for, then what goes out and what holds it |
+| `offline` | why it never uses the way to the network that the check finds |
+| `after_yes` | the question you must answer before it starts |
 
 **A limit** (`[limits.<name>]`): `meaning`, and one `value` or a number for each mode.
 
@@ -182,8 +194,8 @@ The core then adds the rules for asking to the prompt, takes the request, and gi
 How to choose:
 
 - **Who asks:** the worker whose decision is costly to change later, in the stage where it decides. It should know by then what the files and the web do not say.
-- **Who reads:** everyone who builds on that decision or judges it. Leave out a reviewer who must stay blind, and a worker whose words leave the machine.
-- **Its result** must have room for a card. If your checks accept only known sources, let them accept the id of a card, such as `EC-01`.
+- **Who reads:** everyone who builds on that decision or judges it. Leave out a blind reviewer, and a worker whose words leave the machine.
+- **Its result** must have room for a card. Checks of sources must accept its id, such as `EC-01`.
 
 **Cards that come late.** If the stage that asked is still ahead, or its worker is still waiting to run, that worker gets the cards. Otherwise the project goes back to that stage for one more round, once for each talk. While a run works, a task is held or a question is open, the cards wait. When the project has ended, you get a note. A team that needs another way defines `cards_changed`. A team without gates must, and holds its work itself.
 
@@ -191,7 +203,7 @@ Only new projects ask. A project from before the declaration stays as it is.
 
 ## Example: a translation team
 
-Two stages, one program check, one reviewer, one way back, one small round and one question. The whole team is in [docs/examples/translation](examples/translation/README.md), with its [team.toml](examples/translation/team.toml) and [pack.py](examples/translation/pack.py). This part describes the second stage, the small round of the first one, and the way back:
+It is in [docs/examples/translation](examples/translation/README.md), with its [team.toml](examples/translation/team.toml) and [pack.py](examples/translation/pack.py). This part describes the second stage, a small round and the way back:
 
 ```toml
 [[steps]]
@@ -219,13 +231,10 @@ code = "again"
 
 ## What does not fit well
 
-- **Experiment** has no gates in the code. In the ledger its three stages have one name, so `stage` says that commands and named code move the work. The checker cannot prove their order.
-- **Experiment** starts with a design that a command writes, so no worker of the team makes it (`starts_with`).
+- **Experiment** has no gates in the code, so the checker cannot prove the order of its stages. A command writes its design (`starts_with`).
 - **Research** lets a lab head choose the next work. The file lists who may be added (`may_add`), not when.
-- **Research** leaves some misses as marks and goes on. Only `carried_checks` with a function in `pack.py` says this.
 - **Software** decides from a failed check which stage owns the defect. The ways back list the possible targets. The choice is code.
-- **Software** freezes accepted files, and opens them again on a return. The file names only the function. The judges that answer questions belong to the core, so they are no workers of the team.
-- **Parallel or repeated parts** (work packages, trials): `once_per` names the part. Queuing the parts is code.
+- **Software** freezes accepted files, and opens them again on a return. The file names only the function.
 - **A project that has ended** cannot be opened again: a way back starts in a stage, not in an end.
 - **Verdicts and ends** use the core's fixed words: `critic`, `adjudicator`, `reported`, `released`, and the two modes.
 - **Commands** such as `factory adopt` or `factory experiment` belong to one team and stand in `factory/cli.py`. A new command needs an edit there.
