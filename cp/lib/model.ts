@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { Config } from "./config.ts";
 import { DECIDES, ENDED, pointTask, Stats, triage, type Cost } from "./stats.ts";
 import type { Form } from "./mechanics.ts";
+import { remember } from "./remember.ts";
 import { loadWords, type CardWords, type ProjectWords, type Words } from "./words.ts";
 
 export type State = "you" | "run" | "pause" | "stop" | "done";
@@ -66,7 +67,7 @@ export class Model {
   lastRead = 0;
   partOf: (lab: string) => Part | null = () => null;   // set by the pages, which know the other ledgers
 
-  constructor(cfg: Config, db: DatabaseSync) { this.cfg = cfg; this.db = db; this.stats = new Stats(db); }
+  constructor(cfg: Config, db: DatabaseSync) { this.cfg = cfg; this.db = remember(db); this.stats = new Stats(this.db); }
   all(sql: string, ...p: any[]): any[] { return this.db.prepare(sql).all(...p) as any[]; }
   one(sql: string, ...p: any[]): any { return this.db.prepare(sql).get(...p) as any; }
 
