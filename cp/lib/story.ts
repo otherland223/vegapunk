@@ -125,7 +125,7 @@ export function visits(m: Model, p: Proj): Visit[] {
   const ask = new Map(recs.filter((r) => r.kind === "interaction_point").map((r) => [Number(r.body.decision) || -r.id, r])), ops = new Map<Visit, any[]>();
   for (const d of m.all("SELECT * FROM decisions WHERE project=? ORDER BY id", p.id)) {
     if (!isOwner(d.writer) || !d.created) continue;
-    const v = home("", d.created), q = (d.record && recs.find((r) => r.id === d.record)) || ask.get(d.id), said = str(d.verbatim), note = str(q?.body.note), ans = str(q?.body.answer) || said;
+    const v = home("", d.created), q = (d.record && recs.find((r) => r.id === d.record && r.kind !== "interview" && r.kind !== "expert_card")) || ask.get(d.id), said = str(d.verbatim), note = str(q?.body.note), ans = str(q?.body.answer) || said;
     if (!q && /^task \d+ \S+ -> /.test(said)) { ops.set(v, [...(ops.get(v) || []), d]); continue; }
     v.entries.push({ t: d.created, mark: "owner", head: q ? `You answered: ${short(ans, 120)}` : `You decided: ${short(said.replace(/^project \S+ /, ""), 160)}`,
       text: q ? `${(gist(note, 220) || gist(q.body.question, 220)).replace(/([^.?!…])$/, "$1.")}${d.created - q.created > 3600 ? ` It had waited ${dur(d.created - q.created)}.` : ""}` : "", full: q ? `Question\n${str(q.body.question)}\n\nAnswer\n${ans}${note ? `\n\nNote\n${note}` : ""}` : said, run: q?.run || "" });

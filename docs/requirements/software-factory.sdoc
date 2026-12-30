@@ -1424,3 +1424,261 @@ SOURCE: independent review of the self-run change
 STATUS: PROPOSED
 
 [[/SECTION]]
+
+[[SECTION]]
+TITLE: Interviews with experts
+
+[REQUIREMENT]
+UID: SF-INT-001
+TITLE: A team asks for a person who knows
+STATEMENT: >>>
+When a team lacks knowledge about its subject, it shall be able to ask for an interview. The request names the field, one to five questions, what each question decides, where the team has already looked, what it assumes until then, and what a wrong answer would cost.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A request without one of these parts is refused with the reasons.
+- A project has at most one open request.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-002
+TITLE: Only the owner invites
+STATEMENT: >>>
+Only the owner shall approve an interview: with an expert by a private link, by answering it alone, or by going on without. The link is stored only as a hash, ends after 14 days, and a new link ends the old one. No AI judge answers for the expert.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- An agent run cannot approve, make a link or close.
+- No line of the owner lets a judge answer the request.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-003
+TITLE: The interviewer reads only released files
+STATEMENT: >>>
+The interviewer shall read only the copies of the files that the owner released for this interview, and shall have no shell, no web and no way to write.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Keys, links and files outside the project are never released.
+- A run on other files is not started, and a run without the guard is not used.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-004
+TITLE: The work goes on, one stage waits
+STATEMENT: >>>
+While an interview is open, the team shall go on with its assumption, and the end of the named stage shall wait.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The stage ends only after the interview is confirmed or closed by the owner.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-005
+TITLE: A program checks each turn
+STATEMENT: >>>
+Before the person sees a turn of the interviewer, the program shall refuse it when it asks two questions, praises, ends the talk, or tells the assumption of the team before the person has given an own view.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A refused turn goes back to the agent once with the reasons and is never shown.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-006
+TITLE: A card rests on the words of the person
+STATEMENT: >>>
+Each card that the interviewer writes shall quote words that stand in a message of the person. The program compares them and keeps the whole sentence.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- An invented quote or number is refused.
+- A quote that leaves out a "never" is shown with it.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-007
+TITLE: Only confirmed cards leave the talk
+STATEMENT: >>>
+The person shall confirm, change or remove each card alone. Only the confirmed cards go to the team, exactly as they were shown.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A card that changed after it was shown cannot be confirmed.
+- A card that nobody confirmed does not reach the ledger.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-008
+TITLE: An answer can be corrected
+STATEMENT: >>>
+The person shall be able to correct an earlier answer. The old words then count no more, and the cards that rest on them are written anew.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The old answer stays visible and is marked.
+- Topics that lose a card are open again.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-009
+TITLE: No answer is lost
+STATEMENT: >>>
+An answer shall be saved before it is answered. After a crash or a pause the talk goes on where it stood, also on another device.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The same message sent twice counts once.
+- A process that is killed between saving and answering loses nothing.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-010
+TITLE: Secrets are stopped
+STATEMENT: >>>
+A message shall be searched for keys, tokens and passwords before it is saved or sent. The person removes them or says that it is none.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A private key in a message is neither stored nor sent.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-011
+TITLE: A link opens one interview
+STATEMENT: >>>
+A link shall open its own interview and nothing else of the factory. A page of another origin cannot act in it.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A replaced or old link ends the open page.
+- The link to look on cannot change anything.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-012
+TITLE: A talk has a price limit
+STATEMENT: >>>
+Each run of the interviewer shall have a limit, and no run starts when the talk, the lab or the day has used up its money.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The person then still can check the cards and finish.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-013
+TITLE: The team answers every card
+STATEMENT: >>>
+The software team shall say for each card what it did with it. Work that departs from a card that must be followed waits for the owner.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A result that leaves out a card is refused.
+- Only the owner accepts a departure.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-014
+TITLE: The person sees the use and can take back
+STATEMENT: >>>
+After the talk the same link shall show for each card what the team did with it, and let the person take the card back.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A person takes back only cards of the own interview.
+- The team hears of it and works on without the card.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-015
+TITLE: The talk stays private
+STATEMENT: >>>
+The whole talk shall stay in a private folder on the computer of the owner. No agent of a team reads it, and the owner can delete it.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The ledger holds a hash of the talk and the confirmed cards.
+- After deletion the cards stay and the talk is gone. A backup made before still holds it.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-016
+TITLE: Files stand beside the talk
+STATEMENT: >>>
+The page shall show a file that the interviewer refers to beside the talk, with the place marked. It shows only files that the owner released.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Texts, tables, changes to code, and images are shown. A script in a file never runs.
+- The person can open each released file and quote a line of it in an answer.
+- A quoted line of a file does not count as the words of the person.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[[/SECTION]]

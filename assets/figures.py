@@ -1,4 +1,5 @@
 """Draws the figures of the documentation: python3 assets/figures.py writes assets/*.svg, each also as NAME-phone.svg.
+The two about people come from figures_people.py.
 
 All colours, type sizes and forms stand here once. A room has an ink edge, a name plate has the colour of its team, a
 plug has one step, lines have right angles. The signal colour is only for the human. A dashed edge: planned or outside.
@@ -13,7 +14,8 @@ COLOUR = {"ground": ("#1d1f21", "#f2f2ef"), "surface": ("#2b2d30", "#ffffff"), "
           "edge": ("#7d8287", "#1d1f21"), "mark": ("#a9acaf", "#1d1f21"), "thick": ("2", "3"),
           "signal": ("#ff9c80", "#b43c20"), "onsignal": ("#1d1f21", "#ffffff"),
           # the core: ink on a light page. On a dark page so large a white area would shine, so it is a lighter grey there
-          "core": ("#43474c", "#1d1f21"), "oncore": ("#dcdddb", "#f2f2ef"), "onquiet": ("#b0b3b5", "#b4b6b8"), "coresignal": ("#ff9c80", "#ff9c80")}
+          "core": ("#43474c", "#1d1f21"), "oncore": ("#dcdddb", "#f2f2ef"), "onquiet": ("#b0b3b5", "#b4b6b8"), "coresignal": ("#ff9c80", "#ff9c80"),
+          "tint": ("#5a3026", "#fbe5de")}
 TEAM = {"discovery": "#6547b1", "research": "#13706a", "software": "#2457b2", "experiments": "#8d5708"}
 RULES = """text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:%dpx;fill:{ink}}
 .x{font-size:%dpx}.h{font-size:%dpx}.s{font-size:%dpx}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
@@ -37,6 +39,8 @@ MADE = {}
 
 
 class Fig:
+    more = ""   # the rules that only one kind of figure needs
+
     def __init__(self, name, w, h, title, desc, phone=False):
         self.name, self.w, self.h, self.title, self.desc, self.out, self.phone = name, w, h, title, desc, [], phone
         self.size = (15, 24, 17, 13) if phone else (16, 28, 18, 15)
@@ -124,7 +128,7 @@ class Fig:
             for k, v in COLOUR.items():
                 rules = rules.replace("{" + k + "}", v[mode])
             return rules
-        rules = RULES % self.size
+        rules = RULES % self.size + self.more
         # every rule with a colour, also one that is the same in light: else an earlier rule with a dark colour would win over it
         dark = ["{".join((r[:-1].split("{")[0], ";".join(d for d in r[:-1].split("{")[1].split(";") if re.search("#|stroke-width", d)))) + "}"
                 for r in css(0, rules).replace("}", "}\n").splitlines() if "#" in r]
@@ -867,3 +871,4 @@ both("pattern-coverage", "Which factory patterns Vegapunk covers", pattern_text(
 if __name__ == "__main__":
     for name, fig in MADE.items():
         (HERE / f"{name}.svg").write_text(fig.svg())
+    print("figures_people.py draws people.svg and interview.svg")

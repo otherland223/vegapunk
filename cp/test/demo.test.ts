@@ -27,7 +27,7 @@ after(async () => { child.kill(); if (child.exitCode === null) await new Promise
 test("the demo opens without a login on the default start page and tabs, with questions, runs and results", async () => {
   const { code, body } = await ask("/"); assert.equal(code, 200);
   for (const id of [START.first, ...START.tabs]) assert.ok(body.includes(`view=${id}`) || body.includes(`data-view="${id}"`), id);
-  assert.ok(body.includes("Demo, all invented") && body.includes("Six wait for you") && body.includes("Six run"));
+  assert.ok(body.includes("Demo, all invented") && body.includes("Seven wait for you") && body.includes("Six run"));
 });
 test("the demo runs on the Python it finds, for the invented data and for each page", () => {
   const calls = readFileSync(join(other, "calls"), "utf8"); assert.match(calls, /seed\.py create/); assert.match(calls, /-I -c .* view /);
@@ -40,7 +40,7 @@ test("every study, its report and every view of the demo open, are marked as a d
   const booking = (await ask("/project/web-02")).body; for (const w of ["Work packages", "Built, a test fails", "24 of 26", "reopen the tests stage", "Which stage owns them"]) assert.ok(booking.includes(w), w);
 });
 test("each lab says in its name and in one sentence what it does, and names are short enough for the drawings", async () => {
-  const { body } = await ask("/"); for (const w of ["Climate Lab", "Genomics Lab", "AI Agents Lab", "Web Apps Lab", "Developer Tools Lab", "Builds small web apps for research groups."]) assert.ok(body.includes(w), w);
+  const { body } = await ask("/"); for (const w of ["Climate Lab", "Genomics Lab", "AI Agents Lab", "Web Apps Lab", "Developer Tools Lab", "Security Lab", "Builds small web apps for research groups."]) assert.ok(body.includes(w), w);
   const text = readFileSync(join(import.meta.dirname, "..", "demo", "studies.py"), "utf8");
   for (const [, short] of text.matchAll(/ short="([^"]+)", (?:stage|ago)=/g)) assert.ok(short.length <= 20, `${short}: the drawings have room for 20 characters`);
 });
@@ -51,7 +51,7 @@ test("no lab of the demo has more open projects than its team allows, today or o
     // counted as in factory/core/lifecycle.py. The experiments are started by a command and have no limit of this kind
     const ps = db.prepare(`SELECT p.id, p.pack, p.lab, p.created, p.status IN ('dropped','stopped','reported') AS ended, MAX((SELECT COALESCE(MAX(u.ended), 0) FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=p.id), (SELECT COALESCE(MAX(created), 0) FROM events WHERE project=p.id)) AS last FROM projects p WHERE p.kind='project' OR p.kind IS NULL`).all() as any[]; db.close(); n += ps.length;
     for (const p of ps) { const open = ps.filter((q) => q.lab === p.lab && q.created <= p.created && (!q.ended || q.last > p.created)), now = ps.filter((q) => q.lab === p.lab && !q.ended); for (const xs of [open, now]) if (xs.length > (limits[p.pack] || 1)) found.push(`${xs.map((q) => q.id)} are open together, the limit is ${limits[p.pack]}`); } }
-  assert.equal(n, 21); assert.equal(limits.software, 1); assert.deepEqual(found, []);
+  assert.equal(n, 22); assert.equal(limits.software, 1); assert.deepEqual(found, []);
 });
 const plain = (h: string) => h.replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/g, " ").replace(/\s+/g, " ");
 test("the pages of the demo do not contradict each other: how long a project waits, how often it was sent back, how many tests it has", async () => {
@@ -85,4 +85,9 @@ test("a project without an answer has no strength of evidence on any page", asyn
 });
 test("nothing in the demo can be changed", async () => {
   for (const p of ["/api/action", "/login"]) for (const m of ["POST", "PUT", "DELETE"]) { const { code, body } = await ask(p, m); assert.equal(code, 403, `${m} ${p}`); assert.match(body, /this is a demo/); }
+});
+test("the crypto module shows a request that waits and the cards of a finished talk with their use, all of it invented and nothing to send", async () => {
+  const { code, body } = await ask("/project/sec-01"), text = plain(body); assert.equal(code, 200);
+  for (const w of ["Wants to talk to an expert: key storage in small devices", "Assumed until then", "Invite an expert", "Take it myself", "Go on without", "Finished", "TLS engineer", "EC-04", "Must be followed", "Followed in Design", "Not followed in Design", "Does not apply to Requirements", "Not used yet"]) assert.ok(text.includes(w), w);
+  assert.ok(!/\/i\/#|link_sha/.test(body)); assert.equal((await ask("/api/action", "POST")).code, 403);
 });

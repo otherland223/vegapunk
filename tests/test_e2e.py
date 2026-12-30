@@ -27,6 +27,15 @@ class E2E(unittest.TestCase):
     def setUpClass(cls):
         cls.con = db.connect()
 
+    def test_the_home_folder_is_outside(self):
+        """@relation(SF-CORE-004, scope=function)"""
+        wt = Path(tempfile.mkdtemp(dir=TMP))
+        for tool, inp in (("Read", {"file_path": "~/x"}), ("Glob", {"pattern": "*", "path": "~/x"}), ("Glob", {"pattern": "{~/x,notes}/*"}), ("Glob", {"pattern": "{notes,/etc}/*"}),
+                          ("Glob", {"pattern": "{../..,x}/*"}), ("Grep", {"pattern": "a", "glob": "{x,~/y}"}), ("Grep", {"pattern": "a", "path": "~"})):
+            self.assertEqual(guard(tool, inp, wt), 2, inp)
+        for tool, inp in (("Read", {"file_path": "a~b.md"}), ("Glob", {"pattern": "{docs,src}/**/*.{md,py}"}), ("Glob", {"pattern": "x..y/*"})):
+            self.assertEqual(guard(tool, inp, wt), 0, inp)
+
     def project(self, pid, stage="0-question", mode="exploratory"):
         cli.cmd_project(self.con, pid, pid, "t", stage, mode, "charter")
         return Path(self.con.execute("SELECT repo FROM projects WHERE id=?", (pid,)).fetchone()["repo"])

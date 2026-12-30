@@ -155,14 +155,14 @@ def main():
     if tool in ("Read", "Glob", "Grep"):
         raw = inp.get("file_path") or inp.get("path") or "."
         rel = rel_in(wt, raw)
-        if rel is None:
+        if rel is None or str(raw).startswith("~"):   # Claude Code may open ~ as the home folder
             block(f"read outside the worktree is not allowed: {raw}")
         f = wt / rel
         if f.is_file() and f.stat().st_nlink > 1:   # a hard link can reach the data store from inside the worktree
             block(f"read of a hard-linked file is not allowed: {raw}")
         for key in (("pattern",) if tool == "Glob" else ("glob",) if tool == "Grep" else ()):
             pat = str(inp.get(key) or "")
-            if pat.startswith("/") or pat.startswith("~") or ".." in pat.split("/"):
+            if any(x[:1] in ("/", "~") for x in re.split(r"[{,]", pat)) or ".." in re.split(r"[/{},]", pat):
                 block(f"{tool} {key} must stay inside the worktree: {pat}")
         rs = os.environ.get("FACTORY_READ_SCOPE")
         if rs:

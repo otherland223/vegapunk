@@ -21,7 +21,7 @@ A software factory here means a system in which AI agents do long work in fixed 
 </picture>
 </p>
 
-Of 51 patterns, Vegapunk covers **20**, covers **17** partly, leaves out **2** on purpose, and **12** are missing. A count is not a quality: it does not say how well a pattern works or whether you need it.
+Of 51 patterns, Vegapunk covers **20**, covers **17** partly, leaves out **2** on purpose, and **12** are missing. A count does not say how well a pattern works.
 
 The strongest group is Check, with 6 of 10 covered. The weakest are Learn and scale, with 0 of 6, and Merge and release, with 1 of 6.
 
@@ -31,7 +31,7 @@ The strongest group is Check, with 6 of 10 covered. The weakest are Learn and sc
 - **Missing:** not there, and we found no written reason.
 - **Stand-in only:** tested with a program that plays the agent, never with real work. This holds for the whole software team, so we mark what rests on it alone. The research team has done real studies.
 
-The last column names up to four systems that describe the pattern. A system that is not named may have it too. Cursor's product is now named Grok Build. What we read about Factory is mostly about its Missions, which Workstreams are replacing.
+The last column names up to four systems. Others may have the pattern too. What we read about Factory is mostly about Missions, which Workstreams replace. Cursor is now named Grok Build.
 
 ## Take in work
 
@@ -104,10 +104,12 @@ The last column names up to four systems that describe the pattern. A system tha
 | Pattern | Vegapunk | Described by |
 |---|---|---|
 | **32. Approval at set points.** A person approves the plan or the result. | **Partly.** You sign the plan of a [confirmatory study](CONFIRMATORY.md), whose question is fixed before the data is seen, and start experiments. Software asks only when a question is open | Warp, Cursor, Factory, Augment |
-| **33. Help when stuck.** Agents stop and ask instead of guessing on. | **Covered.** Used-up rounds, broken rules and conflicts become [questions with choices](HIPS.md#when-a-question-arises) | Factory, Gas Town, OpenAI |
+| **33. Help when stuck.** Agents stop and ask instead of guessing on. | **Covered.** Used-up rounds, broken rules and conflicts become [questions with choices](HIPS.md#when-a-question-arises). | Factory, Gas Town, OpenAI |
 | **34. Risk decides who looks.** Small matters pass, large ones reach a person. | **Partly.** Each question has a [risk level](HIPS.md#risk-levels-who-may-decide-what). You set up to which level AI judges answer. At the start it is 0, so all come to you. Software only. **Stand-in only** | Dash0, Cursor, OpenHands, Gas Town |
 | **35. Talk to a running agent.** You correct the course without starting again. | **Missing.** You can stop work or answer a question. A running agent hears nothing | Devin, Warp, Cursor, StrongDM |
 | **36. Reach you where you are.** News and questions come by chat, mail or phone. | **Partly.** Software calls a command that you choose ([`push`](../factory/core/supervisor.py)). You cannot answer there. **Stand-in only** | Warp, Mastra Factory, Cursor, Gas Town |
+
+**What Vegapunk adds: [interviews](INTERVIEWS.md).** We found no other factory that pauses a running project for a live interview with an expert and goes on only with the cards the expert confirmed (public sources, December 2026).
 
 [Sources for this group](COMPARISON-SOURCES.md#ask-a-human)
 

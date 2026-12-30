@@ -21,13 +21,14 @@ export type Config = {
   bind: string[];         // listen addresses; default loopback only. An address in a private network may be added
   langfuseProject: string;  // the id of the project in Langfuse and the web address of its server. Only with both does a page link there
   langfuseBase: string;
+  interviews: string;     // the address under which a person reaches the page of an interview (`factory interview serve`). It stands in the private links
   autostart: boolean;      // a watcher outside this repo starts queued research by itself; only changes what the page says
-  extra: { name: string; state: string; bin?: string; team?: string }[];   // more factories on the same page, each with its own ledger and CLI
+  extra: { name: string; state: string; bin?: string; team?: string; interviews?: string }[];   // more factories on the same page, each with its own ledger and CLI
 };
 
 // the same server settings with the ledger, the runs and the CLI of another factory
 export function other(cfg: Config, e: Config["extra"][number]): Config {
-  return { ...cfg, name: e.name, state: e.state, ledger: join(e.state, "ledger.sqlite"), runs: join(e.state, "runs"), control: join(e.state, "control"), factoryBin: e.bin || cfg.factoryBin, pack: e.team || "", autostart: false, extra: [] };
+  return { ...cfg, name: e.name, state: e.state, ledger: join(e.state, "ledger.sqlite"), runs: join(e.state, "runs"), control: join(e.state, "control"), factoryBin: e.bin || cfg.factoryBin, pack: e.team || "", interviews: webAddress(e.interviews) || cfg.interviews, autostart: false, extra: [] };
 }
 
 // an address for links: http or https, without a name or password in it
@@ -69,6 +70,7 @@ export function loadConfig(): Config {
     host: env.FACTORY_CP_HOST || file.host || "factory.localhost",
     noLoginFrom: (env.FACTORY_CP_NOLOGIN_FROM || file.noLoginFrom || "").split(",").map((x) => x.trim()).filter(Boolean),
     bind: (env.FACTORY_CP_BIND || file.bind || "127.0.0.1,::1").split(",").map((x) => x.trim()).filter(Boolean),
+    interviews: webAddress(env.FACTORY_CP_INTERVIEWS ?? file.interviews) || "http://127.0.0.1:7475",
     langfuseProject: [env.FACTORY_CP_LANGFUSE_PROJECT ?? file.langfuseProject].find((x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(x)) || "",
     langfuseBase: webAddress(env.FACTORY_CP_LANGFUSE_URL ?? file.langfuseBase),
   };

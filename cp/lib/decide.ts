@@ -6,6 +6,7 @@ import { sentBack } from "./brief.ts";
 import { stageWord, type Card, type Model, type Proj } from "./model.ts";
 import { broke } from "./broke.ts";
 import { taskWord } from "./now.ts";
+import * as I from "./interviews.ts";
 
 export type Kind = "fault" | "decision" | "signature";
 export type Fact1 = { k: string; v: string; s?: string };   // one number of a question: its name, its value, a small word after it
@@ -126,6 +127,7 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   const pt = c.point, b = pt.body || {}, action = String(b.action || ""), code = p?.code || c.project, q = String(pt.question || ""), opts: string[] = pt.options || [];
   const raw = String(pt.short || "").replace(String(p?.view?.title || "\u0000"), "").replace(/^[\s:]+/, "") || q, at = p ? stageWord(p.belt, p.at) : "";
   const out: Case = { title: raw, lead: [], full: false, effect: {}, hint: "", folds: [], best: opts.includes(b.recommendation) ? b.recommendation : "", reason: text(b.reason), nothing: text(b.if_nothing), price: "", facts: [] }, set = (re: RegExp, s: string) => { for (const o of opts) if (re.test(o)) out.effect[o] = s; };
+  const talk = I.talkOf(m, b); if (talk) return { ...out, title: I.title(talk), lead: I.lead(talk), effect: I.effects(talk), best: "", reason: "", nothing: talk.status === "requested" ? `${talk.hold_stage ? `The work goes on, but ${I.stageOf(m, talk.hold_stage)} cannot end.` : "The work goes on with what it assumes."} This question stays open.` : "" };
   const whole = () => { if (q) out.folds.push({ key: "q", title: "The question as the factory wrote it", text: q }); };
   if (action.startsWith("revise_limit:") && p) {
     const rs = rounds(m, p), last = rs[rs.length - 1], n = opts.map((o) => o.match(/^allow (\d+)/)?.[1]).find(Boolean), part = samePart(rs), said = clean(last?.finding?.issue), k = check(m, p.id);
@@ -206,6 +208,7 @@ export function explain(m: Model, p: Proj | undefined, c: Card): Case {
   for (const o of opts) if (out.effect[o].includes(NO_PRICE)) { out.price = NO_PRICE; out.effect[o] = out.effect[o].replace(NO_PRICE, "").trim(); }
   if (out.price && p) { const v = lastRound(m, p); if (v !== null) out.price = `The last round cost ${dollars(v)}. Nobody has estimated the next one.`; }
   out.lead = out.lead.filter(Boolean);
+  if (I.fromCard(b)) { const w = (s: string) => I.plainly(m, s); out.lead = out.lead.map(w); out.nothing = w(out.nothing); for (const o of opts) out.effect[o] = w(out.effect[o]); }
   return out;
 }
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

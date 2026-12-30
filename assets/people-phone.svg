@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">Teams, core and people</title>
+<desc id="desc">A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. The second is a room for an interview: an AI interviewer that knows the project talks with an expert, who comes by private link, or with the owner. Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:14px;fill:#1d1f21}
+.x{font-size:22px}.h{font-size:16px}.s{font-size:12px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core{fill:#1d1f21}.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.l{stroke:#1d1f21}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+.lo{fill:none;stroke:#babdbf;stroke-width:2}.ao{fill:#babdbf}.oq{fill:#babdbf}
+.tab{fill:#e8e8e4;stroke:#1d1f21;stroke-width:3}.card{fill:#ffffff;stroke:#565a5f;stroke-width:1.5}
+.t{font-size:11.2px;font-weight:650}
+.thin{fill:none;stroke:#565a5f;stroke-width:1.5}.bot{fill:#1d1f21}.face{fill:#ffffff}.gap{fill:#ffffff}
+@media (prefers-color-scheme:dark){text{fill:#dcdddb}.q{fill:#b0b3b5}.r{fill:#ff9c80}.o{fill:#dcdddb}.oq{fill:#b0b3b5}.w{fill:#fff}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#7d8287;stroke-width:2}.wall{stroke:#7d8287;stroke-width:2}.panel{stroke:#b0b3b5;stroke-width:1}.rule{stroke:#4a4d52;stroke-width:1}.orule{stroke:#b0b3b5;stroke-width:1}.core{fill:#43474c}.a{fill:#a9acaf}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#dcdddb;stroke-width:2}.l{stroke:#a9acaf}.lr{stroke:#ff9c80}.seg{stroke:#b0b3b5;stroke-width:1.5}.iw{stroke:#fff}.io{stroke:#dcdddb}.iy{stroke:#1d1f21}.ir{stroke:#ff9c80}.lo{stroke:#babdbf;stroke-width:2}.ao{fill:#babdbf}.oq{fill:#babdbf}.tab{fill:#35383c;stroke:#7d8287;stroke-width:2}.card{fill:#2b2d30;stroke:#b0b3b5;stroke-width:1.5}.thin{stroke:#b0b3b5;stroke-width:1.5}.bot{fill:#a9acaf}.face{fill:#2b2d30}.gap{fill:#2b2d30}}
+</style>
+<rect class="ground" width="390" height="844"/>
+<text x="12" y="32" class="x">Teams</text>
+<text x="90" y="32" class="q">work alone</text>
+<rect class="core" x="12" y="104" width="366" height="660"/>
+<rect class="ground" x="28.75" y="96" width="34" height="19"/>
+<path fill="#2457b2" d="M12.0,48 h67.5 v48 h-22.75 v14 h-22 v-14 h-22.75 Z"/>
+<path class="wall" d="M12.0,48 h67.5 v48 h-22.75 v14 h-22 v-14 h-22.75 Z"/>
+<g class="iw" transform="translate(36.75,54) scale(0.75)" style="stroke-width:2.67"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="45.75" y="88" class="t m w">Software</text>
+<rect class="ground" x="100.25" y="96" width="34" height="19"/>
+<path fill="#6547b1" d="M83.5,48 h67.5 v48 h-22.75 v14 h-22 v-14 h-22.75 Z"/>
+<path class="wall" d="M83.5,48 h67.5 v48 h-22.75 v14 h-22 v-14 h-22.75 Z"/>
+<g class="iw" transform="translate(108.25,54) scale(0.75)" style="stroke-width:2.67"><circle cx="11" cy="11" r="8"/><path d="M21,21 L16.7,16.7"/></g>
+<text x="117.25" y="88" class="t m w">Discovery</text>
+<rect class="ground" x="171.75" y="96" width="34" height="19"/>
+<path fill="#13706a" d="M155.0,48 h67.5 v48 h-22.75 v14 h-22 v-14 h-22.75 Z"/>
+<path class="wall" d="M155.0,48 h67.5 v48 h-22.75 v14 h-22 v-14 h-22.75 Z"/>
+<g class="iw" transform="translate(179.75,54) scale(0.75)" style="stroke-width:2.67"><path d="M10,2 V9 L4,20 A1.5,1.5 0 0 0 5.300,22 H18.700 A1.5,1.5 0 0 0 20,20 L14,9 V2 M8,2 H16 M7,16 H17"/></g>
+<text x="188.75" y="88" class="t m w">Research</text>
+<rect class="ground" x="249.5" y="96" width="34" height="19"/>
+<path fill="#8d5708" d="M226.5,48 h80 v48 h-29.0 v14 h-22 v-14 h-29.0 Z"/>
+<path class="wall" d="M226.5,48 h80 v48 h-29.0 v14 h-22 v-14 h-29.0 Z"/>
+<g class="iw" transform="translate(257.5,54) scale(0.75)" style="stroke-width:2.67"><path d="M2,3 H10 V21 H2 Z M14,3 H22 V21 H14 Z M4,12 L5.500,14 L8,10 M16.300,10.300 L19.700,13.700 M19.700,10.300 L16.300,13.700"/></g>
+<text x="266.5" y="88" class="t m w">Experiments</text>
+<rect class="ground" x="327.25" y="96" width="34" height="19"/>
+<path class="wall dash" d="M310.5,48 h67.5 v48 h-22.75 v14 h-22 v-14 h-22.75 Z"/>
+<text x="344.25" y="77" class="t m">Your own</text>
+<text x="72" y="146" class="x o">Core</text>
+<text x="130" y="146" class="s oq">stands between, for every team</text>
+<g class="io" transform="translate(72,162) scale(0.75)" style="stroke-width:2.67"><path d="M6,3 L20,12 L6,21 Z"/></g>
+<text x="97" y="176" class="s o">runs agents</text>
+<g class="io" transform="translate(214,162) scale(0.75)" style="stroke-width:2.67"><path d="M12,2 L20,5 V12 C20,17 16,20 12,22 C8,20 4,17 4,12 V5 Z"/></g>
+<text x="239" y="176" class="s o">guards tools and files</text>
+<g class="io" transform="translate(72,191) scale(0.75)" style="stroke-width:2.67"><path d="M3,3 H21 V21 H3 Z M7.500,12 L11,15.500 L17,8.500"/></g>
+<text x="97" y="205" class="s o">runs the checks</text>
+<g class="ir" transform="translate(214,191) scale(0.75)" style="stroke-width:2.67"><path d="M3,3 H21 V17 H9 L4,21.500 V17 H3 Z M8,10 H16"/></g>
+<text x="239" y="205" class="s o">asks people</text>
+<g class="io" transform="translate(72,220) scale(0.75)" style="stroke-width:2.67"><path d="M3,21 V15 M9,21 V7 M15,21 V11 M21,21 V3"/></g>
+<text x="97" y="234" class="s o">counts costs</text>
+<g class="io" transform="translate(214,220) scale(0.75)" style="stroke-width:2.67"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
+<text x="239" y="234" class="s o">records all in a ledger</text>
+<rect class="ground" x="284" y="262" width="96" height="503"/>
+<text x="72" y="265" class="s b o">asks for a decision</text>
+<rect class="room" x="72" y="276" width="212" height="154"/>
+<text x="86" y="304" class="x">Decision</text>
+<text x="86" y="323" class="s">a question with choices</text>
+<rect class="card" x="86" y="350" width="26" height="26"/>
+<text x="99" y="368" class="s b m">1</text>
+<rect class="card" x="116" y="350" width="26" height="26"/>
+<text x="129" y="368" class="s b m">2</text>
+<rect class="you" x="152" y="350" width="26" height="26"/>
+<text x="165" y="368" class="s b m y">3</text>
+<rect class="you" x="182" y="350" width="26" height="26"/>
+<text x="195" y="368" class="s b m y">4</text>
+<path class="lr" d="M147,332 V383"/>
+<text x="86" y="343" class="s q">risk</text>
+<text x="153" y="343" class="s r">your line</text>
+<text x="114" y="392" class="s m">AI</text>
+<text x="180" y="392" class="s m r">you</text>
+<text x="86" y="418" class="s q">AI judges: software team only</text>
+<rect class="tab" x="276" y="336" width="16" height="82"/>
+<text x="72" y="458" class="s b o">asks for an interview</text>
+<text x="72" y="475" class="s oq">topic, why, what it</text>
+<text x="72" y="491" class="s oq">knows, which expert</text>
+<rect class="room" x="72" y="502" width="212" height="236"/>
+<text x="86" y="530" class="x">Interview</text>
+<text x="86" y="549" class="s">talk in the browser</text>
+<path class="gap" d="M281,516 h6 v34 h-6 Z"/><path class="wall" d="M284,516 h-34"/><path class="thin" d="M250,516 A34,34 0 0 0 284,550"/>
+<g transform="translate(118,574) rotate(90)">
+<rect class="bot" x="-13" y="-26" width="26" height="52"/>
+<rect class="face" x="4" y="-19" width="4" height="38"/>
+</g>
+<text x="152" y="579" class="s q">AI interviewer</text>
+<rect class="tab" x="86" y="594" width="184" height="98"/>
+<rect class="card" x="94" y="602" width="168" height="25"/>
+<path class="i" d="M104,614.5 l4,4 l8,-9"/>
+<text x="124" y="619.5" class="s">decision, with reason</text>
+<rect class="card" x="94" y="630.5" width="168" height="25"/>
+<path class="i" d="M104,643 l4,4 l8,-9"/>
+<text x="124" y="648" class="s">warning</text>
+<rect class="card" x="94" y="659" width="168" height="25"/>
+<path class="i" d="M104,671.5 l4,4 l8,-9"/>
+<text x="124" y="676.5" class="s">open point</text>
+<g transform="translate(118,712) rotate(90)">
+<path class="i" d="M20,-18 V18"/><rect class="you" x="-7" y="-31" width="21" height="62" rx="9"/><circle class="face" cx="-1" cy="0" r="14.5"/><circle class="you" cx="-1" cy="0" r="11.5"/>
+</g>
+<text x="160" y="722" class="s r">expert</text>
+<text x="72" y="757" class="s b o">only confirmed cards go back</text>
+<path class="ao" d="M70,353 L59,347 L59,359 Z"/>
+<path class="lo" d="M46,118 L46,353 L62,353"/>
+<path class="ao" d="M46,114 l-6,11 h12 Z"/>
+<path class="ao" d="M70,640 L59,634 L59,646 Z"/>
+<path class="lo" d="M46,118 L46,640 L62,640"/>
+<path class="ao" d="M46,114 l-6,11 h12 Z"/>
+<rect class="room" x="318" y="298" width="60" height="144"/>
+<rect class="you" x="317" y="297" width="62" height="47"/>
+<g class="iy" transform="translate(339,304) scale(0.75)" style="stroke-width:2.67"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="348" y="338" class="s b m y">You</text>
+<path class="ar" d="M336,264 L342,275 L330,275 Z"/>
+<path class="lr" d="M336,296 L336,272"/>
+<path class="ar" d="M360,296 L354,285 L366,285 Z"/>
+<path class="lr" d="M360,262 L360,288"/>
+<text x="348" y="361" class="s m">charter,</text>
+<text x="348" y="376" class="s m">stop,</text>
+<text x="348" y="391" class="s m">result</text>
+<text x="348" y="415" class="s m">one</text>
+<text x="348" y="430" class="s m">click</text>
+<path class="ar" d="M294,406 L305,412 L305,400 Z"/>
+<path class="lr" d="M318,406 L302,406"/>
+<path class="ar" d="M348,498 L342,487 L354,487 Z"/>
+<path class="lr" d="M348,442 L348,490"/>
+<text x="340" y="463" class="s r e">private</text>
+<text x="340" y="479" class="s r e">link</text>
+<rect class="room" x="318" y="500" width="60" height="124"/>
+<rect class="you" x="317" y="499" width="62" height="47"/>
+<g class="iy" transform="translate(339,506) scale(0.75)" style="stroke-width:2.67"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="348" y="540" class="s b m y">Expert</text>
+<text x="348" y="562" class="s b m">or you</text>
+<text x="348" y="584" class="s m">confirms</text>
+<text x="348" y="599" class="s m">the</text>
+<text x="348" y="614" class="s m">cards</text>
+<path class="ar" d="M288,533 L299,539 L299,527 Z"/>
+<path class="lr" d="M318,533 L296,533"/>
+<text x="12" y="820" class="b">Outside</text>
+<rect class="wall dash" x="84" y="798" width="106" height="34"/>
+<text x="96" y="820" class="b s">AI model</text>
+<rect class="wall dash" x="202" y="798" width="176" height="34"/>
+<text x="214" y="820" class="b s">Web</text>
+<text x="366" y="820" class="s q e">for some teams</text>
+<path class="a" d="M137,796 L131,785 L143,785 Z"/>
+<path class="a" d="M137,766 L143,777 L131,777 Z"/>
+<path class="l" d="M137,774 L137,788"/>
+<path class="a" d="M260,796 L254,785 L266,785 Z"/>
+<path class="a" d="M260,766 L266,777 L254,777 Z"/>
+<path class="l" d="M260,774 L260,788"/>
+</svg>

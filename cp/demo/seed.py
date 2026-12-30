@@ -22,7 +22,7 @@ if not (STATE / "DEMO").is_file():
     raise SystemExit("seed.py works only on a demo state (no DEMO marker file in FACTORY_STATE)")
 
 from factory.core import db, hips  # noqa: E402
-from factory.core import missions, owner_actions, package  # noqa: E402
+from factory.core import interviews, missions, owner_actions, package, runner  # noqa: E402
 from factory.packs.discovery import pack as discovery  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
 from factory.packs.software import pack as software  # noqa: E402
@@ -334,6 +334,34 @@ def program(db_, s):
     return words
 
 
+def talks(d, pid):
+    """The interviews of a project, made with the functions of the factory. Only the clock is another one, and there is no git and no next round of work."""
+    con, git = d.c, mock.Mock(stdout="demo\n")
+
+    def at(hours, do):
+        with mock.patch.object(time, "time", return_value=NOW - hours * HOUR):
+            return do()
+    con.commit()
+    now = con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()[0]
+    with mock.patch.object(runner, "git", return_value=git), mock.patch.object(interviews, "released", return_value={}), mock.patch.object(interviews, "_told", return_value=""), \
+            mock.patch.object(interviews, "_owner", return_value=""):   # the owner here is invented, and this file writes only to a demo state
+        for t in S.TALKS:
+            con.execute("UPDATE projects SET stage=? WHERE id=?", (t["hold_stage"], pid))   # where it stood at that time
+            con.commit()
+            rid = at(t["hours"][0], lambda: interviews.request(con, con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone(), None, None, "requirements_author" if t["hold_stage"] == S._REQ else "designer", t))
+            if len(t["hours"]) > 1:
+                _, approved, begun, over = t["hours"]
+                assert at(approved, lambda: interviews.approve(con, rid, "expert", t["role"], t["minutes"], "en", [], "owner:web", "demo"))["status"] == "applied"
+                assert at(begun, lambda: interviews.begin(con, rid))
+                at(over + 0.1, lambda: interviews.book(con, rid, t["cost"], {"tokens_in": 90000, "tokens_out": 14000}))
+                ids = at(over, lambda: interviews.confirm(con, rid, [c for c, _ in t["cards"]], "demo", t["role"]))
+                for stage, hours in ((S._REQ, 16), (S._DES, 10)):
+                    items = [{"card": i, "status": u[1], "where": u[2], "why": u[3]} for i, (_, us) in zip(ids, t["cards"]) for u in us if u[0] == stage]
+                    at(hours, lambda: interviews.use(con, con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone(), stage, None, items))
+        con.execute("UPDATE projects SET stage=? WHERE id=?", (now, pid))
+        con.commit()
+
+
 def finish(d, labs, projects, cards=None):
     for pid, w in projects.items():   # the stamp of lib/model.ts: the words hold for this state of the study only
         p = d.c.execute("SELECT status, stage, (SELECT COALESCE(MAX(id), 0) FROM records WHERE project=p.id) FROM projects p WHERE id=?", (pid,)).fetchone()
@@ -351,7 +379,9 @@ def software_labs():
     d.project(job["lab"], job["lab"], first["title"], list(software.stages("exploratory"))[0], NOW - first["answer"][2] * HOUR, kind="lab", pack="software")
     d.record(job["lab"], "charter", None, {"text": first["goal"]}, NOW - first["answer"][2] * HOUR)
     d.record(job["lab"], "lab_limit", None, {"usd": round(first["limit"] - first["cost"], 2), "by": f"project {first['id']}"}, NOW - first["answer"][2] * HOUR)
-    finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, {s["id"]: program(d, s) for s in [*S.PROGRAMS, job]})
+    words = {s["id"]: program(d, s) for s in [*S.PROGRAMS, job]}
+    talks(d, next(s["id"] for s in S.PROGRAMS if s["act"] == "talk"))
+    finish(d, {lab: {"name": name, "sub": sub} for lab, name, sub in S.SOFT}, words)
 
 
 def sources_text(p):   # as list_sources of the discovery team writes it

@@ -41,6 +41,7 @@ export function newToken(cfg: Config): string {
   return t;
 }
 
+const TALK = new Set(["approve", "link", "look", "ask", "end", "withdraw"]);
 type Source = { m: Model; version: number; lastEvent: number; refreshing: boolean; dirty: boolean; lastRefresh: number; teamsAt: number };
 
 export function start(cfg: Config = loadConfig()) {
@@ -145,6 +146,12 @@ export function start(cfg: Config = loadConfig()) {
       try { factory.putOff(m.cfg, item, b.action === "later", request); } catch (e) { return refuse(400, "refused", (e as Error).message); }
       broadcast("ledger", { events: [], read: read() });
       return { code: 200, body: { status: "applied", code: 0, out: null, request } };
+    } else if (TALK.has(b.action)) {   // an interview or a card: of this ledger, and of the project that the page showed
+      if (m.viewError) return refuse(503, "refused", "read-only: " + m.viewError);
+      const r = m.one("SELECT project FROM records WHERE id=? AND kind=?", Number(b.args?.record) || 0, b.action === "withdraw" ? "expert_card" : "interview");
+      if (!r) return refuse(409, "conflict", b.action === "withdraw" ? "there is no such card" : "there is no such interview");
+      if (b.shown?.study !== r.project) return refuse(409, "conflict", "the page showed another project");
+      if (b.action === "withdraw" && !String(b.args?.reason || "").trim()) return refuse(400, "refused", "say why you withdraw it");
     } else if (b.action !== "stop" && m.viewError) {   // stop always works, also while the view is broken
       return refuse(503, "refused", "read-only: " + m.viewError);
     }

@@ -184,7 +184,8 @@ def queue_plan(con, pack, pid, stage, mode, created=None):
 def signature_asked(con, pid, gate):
     """The gate waits for the owner's signature and the page asks for it (dashboard.owner_points shows it while no other point is open)."""
     return any("owner verdict" in m for m in gate["missing"]) and not con.execute(
-        "SELECT 1 FROM records WHERE project=? AND kind='interaction_point' AND COALESCE(json_extract(body, '$.status'), '')!='applied'", (pid,)).fetchone()
+        "SELECT 1 FROM records WHERE project=? AND kind='interaction_point' AND COALESCE(json_extract(body, '$.status'), '')!='applied' "
+        "AND COALESCE(json_extract(body, '$.action'), '') NOT LIKE 'interview:%'", (pid,)).fetchone()   # an interview waits beside it
 
 
 def step(con, pack, pid):

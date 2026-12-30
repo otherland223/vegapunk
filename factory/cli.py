@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .core import db, gates, missions, runner, teams
+from .core import db, gates, interviews, missions, runner, teams
 from .packs.research import pack as research
 from .packs.software import pack as software
 
@@ -160,6 +160,20 @@ def _main(argv=None):
     a = sub.add_parser("gpu", help="one script on a rented GPU machine, after your approval (docs/RENTED-GPU.md)")
     a.add_argument("action", choices=["request", "status", "clean"]); a.add_argument("project", nargs="?"); a.add_argument("script", nargs="?", help="a committed file of the project repo")
     a.add_argument("--data", action="append", default=[], help="a data set the project has access to (its id)"); a.add_argument("--time-limit", type=int, default=60, help="minutes, from the start of the machine to its end"); a.add_argument("--reason", default="")
+    a = sub.add_parser("interview", help="a talk between a person who knows the subject and the AI interviewer; the confirmed cards go to the team")
+    a.add_argument("action", choices=["list", "show", "new", "approve", "link", "look", "ask", "close", "withdraw", "forget", "on", "serve"])
+    a.add_argument("target", nargs="?", help="a project (list, new, on), the record of an interview (show, approve, link, look, ask, close, and forget, which deletes the private talk and keeps the cards), or a card (withdraw)")
+    a.add_argument("--project", help="withdraw: the project of a card like EC-01")
+    a.add_argument("--field", default="", help="new: the knowledge that is needed, for example TLS"); a.add_argument("--topic", action="append", default=[], help="new: a question, one to five times")
+    a.add_argument("--why", default="", help="new: what the person should know about the reason"); a.add_argument("--purpose", default="decide", choices=["decide", "ideas"])
+    a.add_argument("--hold", help="new: the stage whose gate stays closed until the talk is over"); a.add_argument("--point", type=int, help="new: the open question it is about")
+    a.add_argument("--who", choices=["owner", "expert"]); a.add_argument("--role", default="", help="approve: how the person is called, for example \"TLS engineer\". No name is needed")
+    a.add_argument("--time", type=int, default=25, help="approve: minutes for the talk"); a.add_argument("--language", default="en")
+    a.add_argument("--file", action="append", help="approve: a file or folder of the project the person may see. Without it: the files the team named"); a.add_argument("--no-files", action="store_true", help="approve: the person sees no file")
+    a.add_argument("--base", default="http://127.0.0.1:7475", help="the address under which the person reaches the page"); a.add_argument("--reason", default="")
+    a.add_argument("--text", default="", help="ask: your question. The person sees it as a question from the owner")
+    a.add_argument("--host", default="127.0.0.1"); a.add_argument("--port", type=int, default=7475)
+    a.add_argument("--writer", default=""); a.add_argument("--source", default="factory interview"); a.add_argument("--request"); a.add_argument("--json", action="store_true")
     a = sub.add_parser("experiment", help="experiment pack (agent trials): init, template, design, schedule, export, status")
     a.add_argument("action", choices=["init", "template", "design", "schedule", "export", "status"])
     a.add_argument("project", nargs="?"); a.add_argument("arg", nargs="?", help="design id, or the spec file for design")
@@ -236,13 +250,13 @@ def _main(argv=None):
 
 # Actions counted in the digest with their channel: owner actions when the writer is an owner writer, operator
 # actions otherwise. `pilot` is counted in its branch, `decide` and `enqueue` are records, not actions.
-COUNTED = {"answer", "amend", "overrule", "sign", "budget", "resolve", "stop", "resume", "task", "project", "remark", "freeze", "spawn", "adopt", "start-design"}
+COUNTED = {"answer", "amend", "overrule", "sign", "budget", "resolve", "stop", "resume", "task", "project", "remark", "freeze", "spawn", "adopt", "start-design", "interview"}
 
 
 def count_owner_action(con, args):
     """One owner_action event after a command that applied. A failed count never fails the command."""
     from .core import owner_actions
-    if args.cmd not in COUNTED or (args.cmd == "remark" and args.action == "list"):
+    if args.cmd not in COUNTED or (args.cmd in ("remark", "interview") and args.action in ("list", "show", "serve")):
         return
     project, ref = getattr(args, "project", None), None
     if args.cmd == "answer":
@@ -262,6 +276,8 @@ def count_owner_action(con, args):
         project = getattr(args, "lab", None) or args.id
     elif args.cmd == "remark":
         ref = f"remark {args.action}"
+    elif args.cmd == "interview":
+        ref = f"interview {args.action} {args.target or ''}".strip()
     safe_count(con, args.cmd, action_writer(args), getattr(args, "minutes", None), project, ref)
 
 
@@ -284,8 +300,8 @@ def safe_count(con, action, writer, minutes=None, project=None, ref=None):
 
 # The only commands the control plane may run. Everything else is refused under FACTORY_CHANNEL=web.
 # start-design approves an exploratory main design. Every other signature stays terminal-only.
-WEB_ALLOWED = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "view", "start-design"}
-WEB_WRITES = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "start-design"}
+WEB_ALLOWED = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "view", "start-design", "interview"}
+WEB_WRITES = {"answer", "task", "project", "stop", "resume", "pilot", "remark", "start-design", "interview"}
 
 
 def web_refusal(args):
@@ -295,7 +311,9 @@ def web_refusal(args):
         return f"`factory task {args.action}` is a terminal-only action"
     if args.cmd == "remark" and args.action == "resolve":
         return "remarks are resolved from the terminal"
-    if args.cmd in WEB_WRITES and not (args.cmd == "remark" and args.action == "list") and not getattr(args, "request", None):
+    if args.cmd == "interview" and args.action in ("on", "serve", "forget"):
+        return f"`factory interview {args.action}` is a terminal-only action"
+    if args.cmd in WEB_WRITES and not (args.cmd in ("remark", "interview") and args.action in ("list", "show")) and not getattr(args, "request", None):
         return "a write from the control plane needs --request"
     return ""
 
@@ -363,6 +381,103 @@ def cmd_gpu(con, args):
         raise SystemExit(f"gpu refused: {e}")
 
 
+def cmd_interview(con, args):
+    """The owner's side of an interview (core/interviews.py). `serve` opens the page for the person."""
+    if gates.in_agent():
+        raise SystemExit("interview refused: not from an agent run")
+    x, writer = args.target or "", writer_of(args)
+    if args.action == "serve":
+        from .core import interview_web
+        return interview_web.main(args.host, args.port)
+    if args.action == "list":
+        rows = interviews.listed(con, x or None)
+        print(json.dumps([{k: v for k, v in r.items() if k != "link_sha"} for r in rows]) if args.json else
+              "\n".join(f"{r['record']}  {r['project']}  {r['status']}: {r['field']}" + (f" ({r['role']})" if r["role"] else "") + "".join(f"\n    {t['id']} {t['question']}" for t in r["topics"]) for r in rows) or "no interview")
+        return
+    if args.action == "show":
+        iv = interviews.get(con, int(x)) if x.isdigit() else None
+        if not iv:
+            out(args, {"status": "refused", "why": f"no interview {x}"})
+        print(json.dumps({**{k: v for k, v in iv.items() if k != "link_sha"}, "cards_with_use": [c for c in interviews.cards(con, iv["project"], all=True) if c["interview"] == iv["record"]]}, indent=None if args.json else 2))
+        return
+    if why := owner_refusal(writer, "only the owner does this (--writer)") or ("" if args.action in ("new", "on", "withdraw") or x.isdigit() else "name the record of the interview: `factory interview list`"):
+        out(args, {"status": "refused", "why": why})
+    if args.action in ("new", "on"):
+        proj = con.execute("SELECT * FROM projects WHERE id=?", (x,)).fetchone()
+        if not proj or (proj["kind"] or "project") != "project":
+            out(args, {"status": "refused", "why": f"no project {x}"})
+        reads = hasattr(runner.pack_for(proj, PACK), "cards_changed")
+        if args.action == "on":
+            out(args, interviews.switch_on(con, x, writer) if reads else {"status": "refused", "why": "the agents of this team cannot ask or read cards yet. `factory interview new` works for every team"})
+        out(args, new_interview(con, args, proj, reads, writer))
+    if args.action == "approve":
+        res = interviews.approve(con, int(x), args.who, args.role, args.time, args.language, [] if args.no_files else args.file, writer, args.source, args.request)
+        if res["status"] == "applied":
+            res.update(private_link(args, interviews.new_link(con, int(x), writer), interviews.LINK_S))
+        out(args, res)
+    if args.action == "link":
+        try:
+            out(args, {"status": "applied", **private_link(args, interviews.new_link(con, int(x), writer), interviews.LINK_S)})
+        except ValueError as e:
+            out(args, {"status": "refused", "why": str(e)})
+    if args.action in ("look", "ask"):
+        out(args, beside_the_talk(con, args, int(x)))
+    if args.action == "forget":
+        from .core import interviewer
+        out(args, interviewer.forget(con, int(x), writer, args.source, args.request))
+    if args.action == "close":
+        out(args, interviews.close(con, int(x), args.reason or interviews.GO_ON, writer, args.source, args.request))
+    out(args, interviews.withdraw(con, x, args.reason or "no reason given", writer, args.source, args.project, args.request))
+
+
+def private_link(args, token, seconds):
+    """A link and when it ends. The token stands here and nowhere else: the ledger keeps only its hash."""
+    return {"link": f"{args.base.rstrip('/')}/i/#{token}", "until": time.time() + seconds}
+
+
+def beside_the_talk(con, args, rid):
+    """The owner looks on (read only), or puts a question that the interviewer asks next (core/interviewer.py)."""
+    from .core import interviewer
+    iv = interviews.get(con, rid)
+    if not iv or iv["status"] not in ("approved", "running"):
+        return {"status": "refused", "why": f"the interview is {iv['status']}" if iv else f"no interview {rid}"}
+    if args.action == "look":
+        return {"status": "applied", **private_link(args, interviewer.look_link(rid), interviewer.LOOK_DAYS * 86400)}
+    try:
+        interviewer.owner_question(con, rid, args.text)
+    except interviewer.Refused as e:
+        return {"status": "refused", "why": {"empty": "the question is empty", "over": "the interview is over", "full": "the interview has no room for more"}.get(e.code, "the question is too long, at most 1000 characters")}
+    return {"status": "applied"}
+
+
+def new_interview(con, args, proj, reads, writer):
+    """The owner starts an interview himself, freely or about an open question."""
+    why = args.why
+    if args.point is not None:
+        r = con.execute("SELECT body FROM records WHERE id=? AND project=? AND kind='interaction_point'", (args.point, proj["id"])).fetchone()
+        if not r:
+            return {"status": "refused", "why": f"{proj['id']} has no question {args.point}"}
+        why = why or json.loads(r["body"])["question"][:interviews.TEXT["why"]]
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if args.request and (e := con.execute("SELECT body FROM events WHERE project=? AND kind='interview_new' AND json_extract(body,'$.request')=?", (proj["id"], args.request)).fetchone()):
+            con.execute("COMMIT")
+            return {"status": "already", "interview": json.loads(e["body"])["record"]}
+        rid = interviews.request(con, proj, None, None, "owner", {"field": args.field, "why": why, "purpose": args.purpose, "hold_stage": args.hold, "topics": [{"question": t} for t in args.topic],
+                                                                   "about_point": args.point})
+        if reads:
+            interviews.switch_on(con, proj["id"], writer)
+        db.event(con, "interview_new", proj["id"], record=rid, writer=writer, request=args.request)
+        con.execute("COMMIT")
+    except ValueError as e:
+        con.execute("ROLLBACK")
+        return {"status": "refused", "why": str(e)}
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    return {"status": "applied", "interview": rid, **({} if reads else {"note": "The agents of this team do not read cards yet: you get them, and you decide what follows."})}
+
+
 def project_cmd(con, args):
     """The commands of `factory-project` (core/missions.py). None: it is one of the shared ones."""
     if args.cmd == "new":
@@ -397,6 +512,8 @@ def project_cmd(con, args):
 def dispatch(con, args):
     if PACK is missions and args.cmd in ("new", "run", "status", "questions", "project", "budget"):
         return project_cmd(con, args)
+    if args.cmd == "interview":
+        return cmd_interview(con, args)
     if args.cmd in ("adopt", "env", "reproduce") and not hasattr(PACK, "ANALYSIS_LOCK"):
         raise SystemExit(f"`factory {args.cmd}` is a research-pack command (FACTORY_PACK={PACK.NAME})")
     if args.cmd == "amend":

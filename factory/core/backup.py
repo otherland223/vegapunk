@@ -1,5 +1,5 @@
 """State backup and restore: the ledger through SQLite's online backup, plus the run store, the project repos, the
-result store, the signature files, the packages between teams and the list of rented machines (it says which approvals are used). Worktrees, checkpoint, reproduce and temporary folders are not kept."""
+result store, the signature files, the packages between teams, the talks with experts and the list of rented machines (it says which approvals are used). Worktrees, checkpoint, reproduce and temporary folders are not kept."""
 import fnmatch
 import json
 import shutil
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import db
 
-KEEP = ("runs", "projects", "control", "data", "results", "signatures", "remote", "packages")
+KEEP = ("runs", "projects", "control", "data", "results", "signatures", "remote", "packages", "interviews")
 SKIP = {"results": ("ckpt", "repro", "tmp"), "remote": ("fake",)}   # sandbox state and scratch, never part of a result
 STORE = "data/store"   # the data store: the copy that a backup on a low disk leaves out
 PAGES = -1             # the whole ledger in one step: in WAL mode that holds a read snapshot only and blocks no writer,
