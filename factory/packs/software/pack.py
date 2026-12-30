@@ -225,7 +225,7 @@ for _t in ("survey", "req_check", "design_check", "red_check", "green_check", "f
                       # a full suite of real UI runs on a loaded machine adds up to about 2.5 h: the bound is per step (MAX_STEP_S)
                       "timeout_s": 3600 if _t in ("survey", "req_check", "design_check") else (9000 if _t == "focus_check" else 21600) + build.RERUN_S,
                       "schema": CHECK_OUT,
-                      "scope": {"survey": ["docs/context/*", trace.GRAMMAR], "design_check": LOCKS + trace.FILES, "red_check": LOCKS + trace.FILES,
+                      "scope": {"survey": ["docs/context/*", trace.GRAMMAR], "req_check": [trace.REQS], "design_check": LOCKS + trace.FILES, "red_check": LOCKS + trace.FILES,
                                 "green_check": LOCKS + trace.FILES + [f"{SCREENS}/*"], "focus_check": LOCKS, "verify_check": LOCKS + trace.FILES + [f"{SCREENS}/*"],
                                 "release_check": LOCKS + trace.FILES + [f"{SCREENS}/*"]}.get(_t, [])}
 TASK_TYPES.update(hips.TASK_TYPES)
@@ -1065,6 +1065,8 @@ def req_check_task(ctx, wt):
     if not text:
         p.append(f"{trace.REQS} is missing (the requirements are a StrictDoc document)")
     else:
+        if (fixed := trace.tidy(text, trace.DOC_UIDS[sdoc.name])) != text:
+            sdoc.write_text(fixed)
         probs, index = trace.export(wt, ctx["out"])
         p += probs
         if index is not None:

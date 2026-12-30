@@ -323,6 +323,41 @@ def export(wt, out_dir):
     return [], index
 
 
+def tidy(text, uid_):
+    """The form of a document that an agent wrote: its UID, and the fields of each element in the order of the grammar. StrictDoc refuses a file with another order, and the
+    content is the same, so no agent has to write it again. A field that the grammar does not know stays where it is wrong,
+    and StrictDoc reports it.
+
+    @relation(SF-TRC-001, scope=function)
+    """
+    text = re.sub(r"\A(\[DOCUMENT\]\nTITLE: .*\n)(?!UID:)", rf"\1UID: {uid_}\n", text)
+    known = {}
+    for part in re.split(r"^- TAG: ", GRAMMAR_SRC.read_text(), flags=re.M)[1:]:
+        known[part.split("\n", 1)[0].strip()] = re.findall(r"^  - TITLE: (\w+)", part, re.M)
+    out = []
+    for el in re.split(r"(?m)^(?=\[)", _shield(text)):
+        tag = re.match(r"\[\[?(\w+)\]\]?[ ]*\n", el)
+        order = known.get(tag[1]) if tag else None
+        body = el[tag.end():] if order else ""
+        parts = re.split(r"(?m)^(?=[A-Z_]+:)", body)
+        names = [x.split(":", 1)[0] for x in parts[1:]]
+        fields = {n: x for n, x in zip(names, parts[1:])}
+        if order and not parts[0].strip() and len(fields) == len(names) and set(names) - {"RELATIONS"} <= set(order):
+            tail = re.search(r"\n*\Z", el)[0]
+            new = [fields[n].rstrip("\n") for n in [*order, "RELATIONS"] if n in fields]
+            el = el[:tag.end()] + "\n".join(new) + tail
+        out.append(el)
+    return "".join(out).replace(SHIELD, "")
+
+
+SHIELD = "\x00"
+
+
+def _shield(text):
+    """Lines inside a >>> ... <<< block begin with a mark, so that no text of a requirement is taken for a field or an element."""
+    return re.sub(r">>>\n(.*?)^<<<", lambda m: ">>>\n" + re.sub(r"(?m)^(?=.)", SHIELD, m[1]) + "<<<", text, flags=re.S | re.M)
+
+
 def nodes(index, tag):
     out = []
 

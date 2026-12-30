@@ -1,5 +1,5 @@
 """Software pack: unit checks for the fixes of the first review (no claude, no network)."""
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 BASE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "factory-test-tmp"
@@ -7,7 +7,7 @@ BASE.mkdir(parents=True, exist_ok=True)
 os.environ["FACTORY_STATE"] = tempfile.mkdtemp(prefix="sw-unit-state-", dir=BASE)   # before the first factory import
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 from factory.core import hips  # noqa: E402
-from factory.packs.software import build, pack, survey  # noqa: E402
+from factory.packs.software import build, pack, survey, trace  # noqa: E402
 import needs  # noqa: E402
 
 NO_OVERLAY = needs.overlay()
@@ -553,6 +553,39 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(sorted(build.stray_changes(d, ["package-lock.json"])), ["a.txt", "c.txt"])
         self.assertEqual((d / "a.txt").read_text(), "a\n")
         self.assertFalse((d / "c.txt").exists())
+
+
+class RequirementsForm(unittest.TestCase):
+    """The first real product came back for two mistakes of form, 2.79 USD each round (2026-12-30)."""
+    BLOCK = "STATEMENT: >>>\nThe tool shall print this:\nSTATUS: done\n[REQUIREMENT]\n<<<\n"
+    HEAD = "[DOCUMENT]\nTITLE: T\n\n[GRAMMAR]\nIMPORT_FROM_FILE: grammar.sgra\n\n[[SECTION]]\nTITLE: Cases\n\n"
+    REST = "PRIORITY: MUST\nKIND: FUNCTIONAL\nVERIFICATION: TEST\nACCEPTANCE: >>>\n- A second call answers 409.\n<<<\nSOURCE: charter\n"
+    WRONG = HEAD + "[REQUIREMENT]\nUID: REQ-001\nTITLE: One\n" + BLOCK + REST + "STATUS: PROPOSED\nRATIONALE: >>>\nWhy.\n<<<\n\n[[/SECTION]]\n"
+
+    def test_the_program_repairs_the_form_and_no_word(self):
+        out = trace.tidy(self.WRONG, "DOC-REQ")
+        self.assertEqual(sorted(out.splitlines()), sorted([*self.WRONG.splitlines(), "UID: DOC-REQ"]))
+        self.assertIn(self.BLOCK, out)
+        self.assertLess(out.index("RATIONALE:"), out.index("STATUS: PROPOSED"))
+        self.assertEqual(trace.tidy(out, "DOC-REQ"), out)
+        for bad in (self.WRONG.replace("SOURCE:", "ORIGIN:"), self.WRONG.replace("SOURCE: charter", "SOURCE: charter\nSOURCE: two")):
+            self.assertIn("STATUS: PROPOSED\nRATIONALE:", trace.tidy(bad, "DOC-REQ"))   # not sure: StrictDoc says what is wrong
+
+    def test_the_check_of_the_requirements_passes_and_saves_the_repaired_file(self):
+        if not trace.strictdoc_exe():
+            self.skipTest("StrictDoc is not installed")
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        f = d / trace.REQS
+        f.parent.mkdir(parents=True)
+        f.write_text(self.WRONG)
+        req = {"id": "REQ-001", "title": "One", "statement": "The tool shall print this:\nSTATUS: done\n[REQUIREMENT]", "priority": "MUST", "kind": "functional",
+               "verification": "test", "acceptance": ["A second call answers 409."], "source": "charter"}
+        res = pack.req_check_task({"requirements": {"requirements": [req]}, "out": str(d / "out")}, d)
+        self.assertEqual([p for p in res["problems"] if "StrictDoc" in p], [])
+        self.assertEqual(f.read_text(), trace.tidy(self.WRONG, "DOC-REQ"))
+        self.assertTrue(res["all_pass"], res["problems"])
+        self.assertIn(trace.REQS, pack.TASK_TYPES["req_check"]["scope"])
 
 
 if __name__ == "__main__":
