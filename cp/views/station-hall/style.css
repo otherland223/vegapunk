@@ -1,0 +1,61 @@
+text.soft { fill: var(--grey) }
+text.red { fill: var(--need) }
+text.blue { fill: var(--act) }
+.run { --c: var(--act) }
+/* the roof */
+.iron { fill: none; stroke: var(--wall); stroke-width: 1.1 }
+.fine { fill: none; stroke: var(--g-r); stroke-width: .7 }
+.hang, .hook { fill: none; stroke: var(--wall); stroke-width: 1 }
+/* the board */
+.board { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.4 }
+.frame { fill: none; stroke: var(--g-r); stroke-width: .7 }
+.flap { fill: var(--s-t); stroke: var(--g-r); stroke-width: .9 }
+.need .flap, .run .flap { stroke: var(--c) }
+.need .lead, .run .lead { fill: var(--c) }
+text.on { fill: var(--on) }
+.hinge { fill: none; stroke: var(--g-r); stroke-width: .9 }
+.need .hinge, .run .hinge { stroke: var(--c) }
+.seg { fill: none; stroke: var(--g-r); stroke-width: .8 }
+.seg.full { fill: var(--mark); stroke: var(--mark) }
+.need .seg.now, .run .seg.now { fill: var(--c); stroke: var(--c) }
+.chip { fill: var(--s-t); stroke: var(--wall); stroke-width: .9 }
+.sel .flap, .sel .chip { stroke-width: 2 }
+/* the halls */
+.vault { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.4 }
+.inner { fill: none; stroke: var(--g-r); stroke-width: .7 }
+.rib { fill: none; stroke: var(--hair); stroke-width: .8 }
+.portal { fill: var(--ground); stroke: var(--wall); stroke-width: 1 }
+.wallfoot { fill: none; stroke: var(--wall); stroke-width: .9 }
+.rail { fill: none; stroke: var(--g-r); stroke-width: .8 }
+.step { fill: none; stroke: var(--hair); stroke-width: .8 }
+.tick { fill: none; stroke: var(--wall); stroke-width: 1 }
+.sign { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
+.edge { fill: none; stroke: var(--wall); stroke-width: 1.2 }
+.ghost { fill: none; stroke: var(--g-r); stroke-width: 1; stroke-dasharray: 5 4 }
+.barrier { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.2 }
+.stripe { fill: none; stroke: var(--wall); stroke-width: 1.6 }
+/* trains */
+.nose { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.2; stroke-linejoin: round }
+.coach { fill: var(--s-t); stroke: var(--wall); stroke-width: .8; stroke-linejoin: round }
+.glass { fill: var(--ground); stroke: var(--wall); stroke-width: .9; stroke-linejoin: round }
+.post { fill: none; stroke: var(--wall); stroke-width: .8 }
+.lamp { fill: var(--s-t); stroke: var(--wall); stroke-width: .8 }
+.buffer { fill: none; stroke: var(--wall); stroke-width: 1.4 }
+.ended .nose { stroke: var(--grey); stroke-dasharray: 3 2.2 }
+.ended .coach, .ended .glass, .ended .post, .ended .lamp { stroke: var(--grey); stroke-dasharray: 2 2 }
+.ended text { fill: var(--grey) }
+.need .nose, .run .nose { fill: var(--c); stroke: var(--c) }
+.need .coach, .run .coach, .need .buffer, .run .buffer { stroke: var(--c) }
+.need .glass, .run .glass, .need .lamp, .run .lamp { fill: var(--s-t); stroke: none }
+.need .post, .run .post { stroke: var(--c) }
+.need .buffer + text, .run .buffer + text { fill: var(--on) }
+.sel .nose { stroke: var(--act); stroke-width: 2.4 }
+.call { fill: none; stroke: var(--need); stroke-width: 1.5; stroke-linejoin: round }
+.sel .call { stroke-width: 3.4 }
+/* the floor with you */
+.clear { fill: var(--ground) }
+.man { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.2; stroke-linejoin: round }
+.hot .man { fill: var(--need); stroke: var(--need) }
+.bag { fill: none; stroke: var(--wall); stroke-width: .8 }
+.bag.go { fill: var(--wall) }
+.grip { fill: none; stroke: var(--wall); stroke-width: .8 }

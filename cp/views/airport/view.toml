@@ -1,0 +1,4 @@
+name = "Airport"
+what = "Every lab is a pier, every stage a gate, every study a plane: the ones that wait call you in the tower, and the finished ones take off with their answer."
+shows = "Lab, stage and state of each study, what waits and for how long, answers of finished studies, how often reviewers sent each open one back, at all stages together, the tasks that can start"
+lacks = "The stage at which a study was sent back, costs, which study took the place of an old one"

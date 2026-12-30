@@ -1,0 +1,4 @@
+name = "Running track"
+what = "A running track seen from above. Each lane is a lab and one lap is one project, from its question to its report. A runner that waits is joined to you in the middle of the field."
+shows = "Lab, stage and state of each study, what waits with its question and for how long, how often the work was sent back, finished studies with their answers before the finish line"
+lacks = "Costs, rounds of one stage, which study took the place of an old one"

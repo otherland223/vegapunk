@@ -1,0 +1,4 @@
+name = "City"
+what = "Every study is a tower that grows one storey for each stage, and every lab a block of the city. A finished tower has a crown and its answer above it."
+shows = "Lab, stage and state of each study, what waits and for how long, how far each one is from its end, answers of finished studies, how often reviewers sent each one back"
+lacks = "The stage at which a study was sent back, costs, which study took the place of an old one"

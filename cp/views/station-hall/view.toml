@@ -1,0 +1,4 @@
+name = "Station hall"
+what = "The big board says who waits for you and for how long. Below it every lab is a hall with tracks, every study a train: the nearer it is, the further it has come."
+shows = "Lab, stage and state of each study, the questions and for how long they wait, how far each open one is, answers of finished studies, how often reviewers sent each open one back, at all stages together, the tasks that can start"
+lacks = "The stage at which a study was sent back, returns of studies that rest, costs, which study took the place of an old one"

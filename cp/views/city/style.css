@@ -1,0 +1,49 @@
+text.soft { fill: var(--grey) }
+text.red { fill: var(--need) }
+text.blue { fill: var(--act) }
+.run { --c: var(--act) }
+/* the street */
+.ground { fill: none; stroke: var(--wall); stroke-width: 1.4 }
+.earth { fill: none; stroke: var(--g-r); stroke-width: .7 }
+.plan { fill: none; stroke: var(--g-r); stroke-width: .7; stroke-dasharray: 2 3 }
+.tree { fill: none; stroke: var(--g-r); stroke-width: .9; stroke-linecap: round }
+.sign { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
+.sign.out { stroke: var(--g-r) }
+.clear { fill: var(--ground) }
+/* towers */
+.hull { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.2; stroke-linejoin: round }
+.floor { fill: none; stroke: var(--wall); stroke-width: .6 }
+.win { fill: none; stroke: var(--g-r); stroke-width: .7 }
+.side { fill: none; stroke: var(--wall); stroke-width: .6 }
+.crown { fill: var(--s-t); stroke: var(--wall); stroke-width: 1; stroke-linejoin: round }
+.mast { fill: none; stroke: var(--wall); stroke-width: 1 }
+.beam { fill: none; stroke: var(--wall); stroke-width: 1.1 }
+.brace { fill: none; stroke: var(--wall); stroke-width: .6 }
+.steel { fill: none; stroke: var(--wall); stroke-width: 1; stroke-linejoin: round }
+.rope { fill: none; stroke: var(--wall); stroke-width: .9 }
+.weight, .load { fill: var(--s-t); stroke: var(--wall); stroke-width: .9 }
+.slab { fill: var(--s-t); stroke: var(--wall); stroke-width: .8 }
+.tag { fill: var(--s-t); stroke: var(--wall); stroke-width: 1 }
+.bolt { fill: none; stroke: var(--wall); stroke-width: 2 }
+.need .beam, .run .beam, .need .brace, .run .brace, .need .steel, .run .steel, .need .rope, .run .rope, .need .slab, .run .slab { stroke: var(--c) }
+.run .rope { stroke-dasharray: 3 2 }
+.need .weight, .run .weight, .need .load, .run .load, .need .tag, .run .tag { fill: var(--c); stroke: var(--c) }
+.need .tag + text, .run .tag + text { fill: var(--on) }
+.ended .hull { stroke: var(--grey); stroke-dasharray: 3 2.2 }
+.ended .floor, .ended .slab { stroke: var(--g-r) }
+.ended .tag { stroke: var(--grey); stroke-dasharray: 3 2.2 }
+.ended text { fill: var(--grey) }
+.sel .hull, .sel .tag { stroke: var(--act); stroke-width: 2.2 }
+/* your room under the street */
+.hold, .join { fill: none; stroke: var(--need); stroke-linejoin: round }
+.join { stroke-width: 1.2 }
+.sel .hold { stroke-width: 3.4 }
+.sheet { fill: var(--s-t); stroke: var(--need); stroke-width: 1 }
+.strip { fill: var(--need) }
+text.on { fill: var(--on) }
+.sel .sheet { stroke-width: 2.4 }
+.shell { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.4 }
+.pane { fill: none; stroke: var(--wall); stroke-width: .7 }
+.hot .shell, .hot .pane { stroke: var(--need) }
+.man { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.2; stroke-linejoin: round }
+.hot .man { fill: var(--need); stroke: var(--need) }

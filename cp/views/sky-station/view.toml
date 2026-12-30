@@ -1,0 +1,4 @@
+name = "Sky station"
+what = "The floor plan of a station over the clouds. Each wing is a lab and each room a stage. A line on the floor goes from each project that waits to your desk in the round middle."
+shows = "Lab, stage and state of each study, what waits with its question and for how long, how often the work was sent back, finished studies with their answers, the tasks of the runner"
+lacks = "Costs, rounds of one stage, which study took the place of an old one"

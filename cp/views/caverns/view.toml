@@ -1,0 +1,4 @@
+name = "Caverns"
+what = "A hill cut open. Each cavern is a lab, its steps are the stages up to the shaft, and the cases on them are projects. A signal line goes from each case that waits up the shaft to you in the winding house."
+shows = "Lab, stage and state of each study, what waits with its question and for how long, how often the work was sent back, finished studies with their answers on the top step"
+lacks = "Costs, rounds of one stage, which study took the place of an old one"

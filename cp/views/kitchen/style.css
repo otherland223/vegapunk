@@ -1,0 +1,52 @@
+text.soft { fill: var(--grey) }
+text.red { fill: var(--need) }
+text.blue { fill: var(--act) }
+text.on { fill: var(--on) }
+.run { --c: var(--act) }
+/* studies */
+.tag { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
+.ended .tag { stroke: var(--grey); stroke-dasharray: 3 2.4 }
+.ended text { fill: var(--grey) }
+.need .tag, .run .tag { fill: var(--c); stroke: var(--c) }
+.need .code, .run .code { fill: var(--on) }
+.sel .tag { stroke: var(--act); stroke-width: 2.2 }
+/* the owner and the cards with questions */
+.sheet { fill: var(--s-t); stroke: var(--need); stroke-width: 1 }
+.strip { fill: var(--need) }
+.sel .sheet { stroke-width: 2.4 }
+.limb { fill: none; stroke: var(--wall); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round }
+.hot .limb { stroke: var(--need) }
+.way { fill: none; stroke: var(--c); stroke-linejoin: round }
+.sel .way { stroke-width: 4 }
+/* the kitchen, seen from above */
+.tiles { fill: none; stroke: var(--hair); stroke-width: .8 }
+.stove { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.3 }
+.hob { fill: none; stroke: var(--g-r); stroke-width: .8 }
+.knob, .knob-line { fill: none; stroke: var(--wall); stroke-width: 1 }
+.run .knob { fill: var(--c); stroke: var(--c) }
+.grate { fill: none; stroke: var(--g-r); stroke-width: .9 }
+.burner { fill: none; stroke: var(--g-r); stroke-width: .9 }
+.plan { fill: none; stroke: var(--g-r); stroke-width: 1; stroke-dasharray: 5 4 }
+.counter { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.3 }
+.edge { fill: none; stroke: var(--g-r); stroke-width: .8 }
+.tray { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
+.thing { fill: var(--s-t); stroke: var(--wall); stroke-width: 1 }
+/* plates */
+.dish { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
+.under { fill: var(--s-t); stroke: var(--g-r); stroke-width: .9 }
+.slice { fill: none; stroke: var(--g-r); stroke-width: .8 }
+.full { fill: var(--g-r); stroke: none }
+.done .full { fill: var(--wall) }
+.need .full, .run .full { fill: var(--c) }
+.need .slice, .run .slice, .need .dish, .run .dish, .need .under, .run .under { stroke: var(--c) }
+.need .code-in, .run .code-in { fill: var(--c) }
+.ended .dish, .ended .slice { stroke: var(--grey); stroke-dasharray: 3 2.4 }
+.ended .full { fill: var(--hair) }
+.gone { fill: none; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 4 3 }
+.flame { fill: none; stroke: var(--c); stroke-width: 1.2; stroke-linejoin: round }
+.sel .dish { stroke: var(--act); stroke-width: 2.4 }
+.cook { fill: var(--s-t); stroke: var(--c); stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round }
+.boss { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round }
+.boss.hot { stroke: var(--need) }
+.off { fill: none; stroke: var(--wall); stroke-width: 2.4 }
+.patch { fill: var(--s-t); stroke: none }

@@ -1,0 +1,45 @@
+text.soft { fill: var(--grey) }
+text.red { fill: var(--need) }
+text.blue { fill: var(--act) }
+text.on { fill: var(--on) }
+.run { --c: var(--act) }
+/* studies */
+.tag { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.1 }
+.ended .tag { stroke: var(--grey); stroke-dasharray: 3 2.4 }
+.ended text { fill: var(--grey) }
+.need .tag, .run .tag { fill: var(--c); stroke: var(--c) }
+.need .code, .run .code { fill: var(--on) }
+.sel .tag { stroke: var(--act); stroke-width: 2.2 }
+/* the owner and the cards with questions */
+.sheet { fill: var(--s-t); stroke: var(--need); stroke-width: 1 }
+.strip { fill: var(--need) }
+.sel .sheet { stroke-width: 2.4 }
+.limb { fill: none; stroke: var(--wall); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round }
+.hot .limb { stroke: var(--need) }
+.way { fill: none; stroke: var(--c); stroke-linejoin: round }
+.sel .way { stroke-width: 4 }
+/* the track, seen from above */
+.rim { fill: none; stroke: var(--wall); stroke-width: 1.3 }
+.bed { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.3 }
+.apron { fill: none; stroke: var(--g-r); stroke-width: .7 }
+.lane { fill: none; stroke: var(--g-r); stroke-width: .8 }
+.cut { fill: none; stroke: var(--wall); stroke-width: 1 }
+.pitch { fill: none; stroke: var(--g-r); stroke-width: .8 }
+.field { fill: var(--ground); stroke: var(--wall); stroke-width: 1.3 }
+.check { fill: var(--wall); stroke: none }
+.frame { fill: none; stroke: var(--wall); stroke-width: .8 }
+.bar { fill: none; stroke: var(--wall); stroke-width: 3 }
+.plan { fill: none; stroke: var(--g-r); stroke-width: 1; stroke-dasharray: 5 4 }
+/* runners */
+.legs { fill: none; stroke: var(--wall); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round }
+.need .legs, .run .legs { stroke: var(--c); stroke-width: 1.5 }
+.pace { fill: none; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 6 4 }
+.label { fill: var(--s-t); stroke: var(--act); stroke-width: 1 }
+.spot { fill: var(--s-t); stroke: var(--wall); stroke-width: 1.2 }
+.spot.hot { stroke: var(--need) }
+.dot { fill: var(--c) }
+.patch { fill: var(--ground); stroke: none }
+/* the board: costs of seven days, today is empty */
+.board { fill: var(--s-t); stroke: var(--wall); stroke-width: 1 }
+.day { fill: var(--g-r); stroke: var(--g-r); stroke-width: .8 }
+.day.last { fill: none; stroke: var(--wall) }
