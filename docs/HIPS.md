@@ -6,6 +6,8 @@ When the agents cannot go on, or a decision is not theirs, the factory asks you.
 - **One answer.** A second one is refused.
 - **The program acts on it,** without an agent in between.
 
+When a team lacks knowledge, it asks for [an interview](INTERVIEWS.md).
+
 ## Risk levels: who may decide what
 
 <a id="importance"></a><a id="who-answers-the-judge-level"></a>
@@ -108,6 +110,7 @@ Both answers stay in the record. Your own answer cannot be overruled: give the p
 | | A review is incomplete twice | Run it again, or stop |
 | | The export of the requirements fails for a technical reason | Run the check again, or stop |
 | | Eight checks without a saved version, or your money limit is reached | Set requirements aside, go back, one more budget, or stop |
+| | It lacks knowledge about its subject | Invite an expert to [an interview](INTERVIEWS.md), answer it yourself, or go on without |
 | Experiments | The spending limit of a design is reached | A new limit, or stop |
 | | Trials fail for technical reasons | Go on, or stop |
 
@@ -115,7 +118,7 @@ Some records only inform you: their one choice is "noted".
 
 ## How you answer
 
-A question says what happened, the choices, what waits, and what happens if you do nothing. Research and core questions also say what each choice does. The recommendation may be empty: then the program has no basis for one. A software question may have a `default`, which the program never applies by itself.
+A question says what happened, the choices, what waits, and what happens if you do nothing. Research and core questions also say what each choice does. The recommendation may be empty. A software question may have a `default`, which the program never applies by itself.
 
 **On the web page.** Open the project marked "Needs you" and press a choice. You can add a note. In a software project you can also give a new direction in your own words, and choose the stage from which the work starts again.
 
@@ -184,4 +187,3 @@ The author gets a new round with your answer:
 ## Known gaps
 
 - **An answer can come too late.** In a software project some choices are checked only after your answer is written, for example when the project moved to another stage. The effect then begins with `REFUSED`, nothing changes, and the question is closed all the same. The web page says that the answer had no effect.
-- **Planned, not built:** the HIP interviewer ([requirements](requirements/hip-interviewer.sdoc)). It would let you discuss a question in the browser, and pass named questions to an expert.

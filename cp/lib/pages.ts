@@ -2,7 +2,7 @@
 // They read one or more factories (each a Model); an id tells which one, because project and run ids are unique.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brief, steps } from "./brief.ts";
 export { broke } from "./broke.ts";
@@ -37,10 +37,11 @@ import { blocks, turns, type Lab } from "./belts.ts";
 import { asks, labTeams, newest, numbers, runs } from "./teams.ts";
 import { drawState, groupsOf, veil } from "./state.ts";
 import * as S from "./several.ts";
+import * as I from "./interviews.ts";
 import { labPane, labRow, paneHead, WORK } from "./pane.ts";
 import { shortNames, tone, type State } from "../views/kit.ts";
 
-const RUN_ID = /^r[0-9]{14}-[0-9a-f]{6}$/;
+const RUN_ID = /^[ri][0-9]{14}-[0-9a-f]{6}$/;
 export const WEB_TASK = { requeue: ["failed", "quarantine"], cancel: ["queued", "ready", "hold"] };   // owner_actions.py task()
 // the stages of the software lab as the factory names them, in the order of STAGES.s
 const SOFT = ["0-requirements", "1-design", "2-tests", "3-build", "4-verify", "5-release"];
@@ -223,8 +224,8 @@ export class Pages {
   // The buttons are the choices of the ledger, all of them and nothing else. words.json may give one a plainer label; then the words of the factory stand under it.
   card(v: View, c: Card, after = "", page = false): string {
     const p = v.projects.find((x) => x.id === c.project), pt = c.point, w = c.words, d = c.design, f = this.fac(v.m), key = `card-${v.m.cfg.name}-${c.key}`, up = (o: string) => o[0].toUpperCase() + o.slice(1);
-    const risk = sign(levelOf(c)), reason = page && pt ? why(pt) : "", asWhy = reason ? `<details data-key="${esc(key)}-why"><summary>Why it comes to you</summary><p>${esc(reason)}</p></details>` : "";
-    const numbers = page ? `<dl class="nmb">${W.proof(v.m, p, c).map((x) => `<div><dt>${esc(x.k)}</dt><dd>${esc(x.v)}${x.s ? ` <small>${esc(x.s)}</small>` : ""}</dd></div>`).join("")}${risk ? `<div><dt>If you choose wrong</dt><dd>${risk}</dd></div>` : ""}</dl>` : "";
+    const asks = pt ? I.talkOf(v.m, pt.body) : null, risk = sign(levelOf(c)), reason = page && pt ? why(pt) : "", asWhy = reason ? `<details data-key="${esc(key)}-why"><summary>Why it comes to you</summary><p>${esc(reason)}</p></details>` : "";
+    const numbers = page ? `<dl class="nmb">${(asks ? I.facts(v.m, asks) : W.proof(v.m, p, c)).map((x) => `<div><dt>${esc(x.k)}</dt><dd>${esc(x.v)}${x.s ? ` <small>${esc(x.s)}</small>` : ""}</dd></div>`).join("")}${risk ? `<div><dt>If you choose wrong</dt><dd>${risk}</dd></div>` : ""}</dl>` : "";
     const wrap = (h: string, lead: string, choices: string, more = "", folds = "", seen = "") => page ? `<article class="point qc ${kindOf(c)}" data-key="${esc(key)}" data-of="${esc(c.project)}"><h2 class="ask" tabindex="-1">${esc(h)}</h2>${lead}${numbers}${seen}${choices ? this.mute(v.m, `<ul class="an">${choices}</ul>`) : ""}${this.mute(v.m, more)}${folds || asWhy ? `<div class="flds">${this.mute(v.m, folds)}${asWhy}</div>` : ""}${after}</article>` : `<article class="point ${kindOf(c)}" data-key="${esc(key)}" data-of="${esc(c.project)}"><h3 class="ask" tabindex="-1">${esc(h)}</h3>${riskLine(c)}${seen ? lead.replace(/^<p>/, '<p class="led">') : lead}${seen}${choices ? this.mute(v.m, `<ul class="an">${choices}</ul>`) : ""}${this.mute(v.m, more + folds)}${after}</article>`;
     // beside the picture the evidence comes first: only the recommended choice says at once why, all choices say what they do in one fold and to the pointer
     const others: string[] = [], brief = !page && !!pt?.options?.length && !!this.explained(v, p, c).best;
@@ -235,6 +236,7 @@ export class Pages {
         choice(`<button data-action="start" data-project="${esc(id)}" data-item="${esc(c.key)}" data-type="${esc(ask)}"${f}>${more ? "Run" : "Start"} ${plural(n, "run")}</button>`, esc(`${w?.start ? `${w.start} ` : "Nobody has estimated what this costs. "}Only this project runs, and it stops after ${n === 1 ? "it" : `these ${num(n)}`}. You type ${id} to confirm.`))
         + choice(`<button data-action="later" data-item="${esc(c.key)}"${f}>Not now</button>`, esc(w?.later || "Nothing runs and nothing waits for it. It moves to the list of waiting projects.")));
     }
+    if (asks) return this.talkCard(v, c, asks, key, page, (h, lead, choices, more, folds) => wrap(h, lead, choices, more, folds));
     const e = this.explained(v, p, c), opts: string[] = pt.options || [], t = pt.task, told = new Map((w?.buttons || []).map((b) => [b.choice, b]));
     const own = opts.map((o) => { const b = told.get(o), amount = b?.note?.trim().match(/^ceiling\s+(\d+(?:\.\d+)?)$/i)?.[1], cap = this.ceiling(v.m, pt, o, key, amount), preset = cap.attr && amount ? "" : b?.note, good = o === e.best, confirm = b?.confirm || (/^stop/i.test(o) ? `Answer “${o}”?` : "");
       return choice(`${cap.field}<button${good ? ' class="go"' : ""} data-action="answer"${cap.attr} data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${preset ? ` data-note="${esc(preset)}"` : ""}${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${f}>${esc(up(b?.label || PLAIN[o.toLowerCase()] || o))}</button>`,
@@ -250,10 +252,25 @@ export class Pages {
       c.repeats.length ? `<p class="mut">An answer also closes ${c.repeats.length === 1 ? "one older copy" : `${c.repeats.length} older copies`} of this question.</p>` : ""}${opts.length ? "" : note}`, `${opts.length ? note : ""}${this.direction(v.m, pt, key, w?.example)}${e.folds.map(fold).join("")}`, seen);
   }
 
+  // A team asks for a talk with an expert. To approve it is a command of its own, so two of the choices are no answers of the ledger. "Go on without" and the stop are
+  talkCard(v: View, c: Card, t: I.Talk, key: string, page: boolean, wrap: (h: string, lead: string, choices: string, more: string, folds: string) => string): string {
+    const pt = c.point, f = this.fac(v.m), asked = t.status === "requested", mine = t.who === "owner", data = `data-record="${t.record}"${I.about(t, this.serve(v.m))}${f}`, li = (b: string, help: string) => `<li>${b}${help ? `<p>${esc(help)}</p>` : ""}</li>`;
+    const answer = (o: string, label: string, more = "") => (pt.options || []).includes(o) ? `<button data-action="answer" data-record="${esc(pt.record)}" data-choice="${esc(o)}" data-sha="${esc(pt.body_sha || "")}"${more}${f}>${label}</button>` : "";
+    const without = answer(I.GO_ON, "Go on without", asked ? "" : ` data-confirm="Close the interview and go on without it?"`), stop = answer("stop the project", "Stop the project", ` data-confirm="Answer “stop the project”?"`);
+    const first = asked ? li(`<button class="go" data-action="approve" data-who="expert" ${data}>Invite an expert</button>`, "You get a private link to send. An AI asks the questions in the browser, in writing.") + li(`<button data-action="approve" data-who="owner" ${data}>Take it myself</button>`, "You answer the same questions. The cards will say that no expert was asked.")
+      : li(`<button class="go" data-action="link" ${data}>${mine ? "Open my interview" : "Make a new link"}</button>`, mine ? "It opens with a new link. An older one ends." : "The old one stays closed. The new one is valid for 14 days.");
+    const set = asked ? I.settings(t, key) : "", e = this.explained(v, undefined, c);
+    const lead = `${e.lead.map((x) => `<p>${esc(x)}</p>`).join("")}${asked ? `${page ? "" : `<p>What waits: ${esc(I.facts(v.m, t)[1].v.replace(/^./, (x) => x.toLowerCase()))}. ${esc(I.facts(v.m, t)[2].v)} goes on.</p>`}${I.topics(t, page)}` : ""}${page ? set : set ? `<details data-key="${esc(key)}-set"><summary>Who, how long, which language and files</summary>${set}</details>` : ""}`;
+    const note = `<details data-key="${esc(key)}-add"><summary>Add a note</summary><div class="opts"><input class="note" data-key="${esc(key)}-note" aria-label="Note for: ${esc(e.title)}" placeholder="Sent with “Go on without”"></div></details>`;
+    return wrap(e.title, lead, first + li(without, e.effect[I.GO_ON]), e.nothing ? `<p><b>If you do nothing:</b> ${esc(e.nothing)}</p>` : "", `${without ? note : ""}${asked ? (page ? I.rest(t, key).replace(/^<details[^>]*-known">.*?<\/details>/s, "") : I.rest(t, key)) : ""}${stop ? `<details data-key="${esc(key)}-stop"><summary>Stop the project instead</summary><p>The project ends here without a result. All records stay.</p><div class="opts">${stop}</div></details>` : ""}`);
+  }
+  serve(m: Model): string { return `${basename(m.cfg.factoryBin || "factory")} interview serve`; }   // the program behind the links
+  talks(v: View, id: string): string { return this.mute(v.m, I.section(v.m, id, !ENDED.includes(v.projects.find((p) => p.id === id)?.status || ""), this.fac(v.m), this.serve(v.m))); }
+
   // neither option fits: your own words, and the stage from which the work goes on with them (software lab)
   direction(m: Model, pt: any, key: string, example = ""): string {
     const p = m.ledgerProjects().find((x) => x.id === pt.project), at = p ? SOFT.indexOf(p.stage) : -1;
-    if (m.views.overview?.pack !== "software" || !pt.record || !pt.options?.length || p?.status !== "active" || at < 0) return "";
+    if (m.views.overview?.pack !== "software" || !pt.record || !pt.options?.length || p?.status !== "active" || at < 0 || I.isTalk(pt.body) || I.fromCard(pt.body)) return "";   // an interview and a card take only the choices of the ledger
     const from = SOFT.slice(0, Math.min(at, 3) + 1).map((s, i) => `<option value="${s}"${i === Math.min(at, 3) ? " selected" : ""}>${esc(STAGES.s[i].name)}</option>`).join("");
     return `<details class="dir" data-key="${esc(key)}-dir"><summary>Give another direction</summary><textarea class="note" data-key="${esc(key)}-text" maxlength="2000" rows="4" aria-label="Your direction" placeholder="${esc(example || "What should the lab do instead?")}"></textarea>
       <div class="opts"><label>Go on from <select data-key="${esc(key)}-from">${from}</select></label><button data-action="answer" data-direct data-record="${esc(pt.record)}" data-sha="${esc(pt.body_sha || "")}"${this.fac(m)}>Send direction</button></div>
@@ -340,7 +357,7 @@ export class Pages {
   }
 
   // ---------- older notes ----------
-  openNotes(): { m: Model; pt: any }[] { return this.models.flatMap((m) => m.points().filter((p) => !m.isCard(p)).map((pt) => ({ m, pt }))); }
+  openNotes(): { m: Model; pt: any }[] { return this.models.flatMap((m) => m.points().filter((p) => !m.isCard(p) && !I.isTalk(p.body)).map((pt) => ({ m, pt }))); }
   notesBody(project = ""): string {
     const all = this.openNotes().filter((x) => !project || x.pt.project === project), live = all.filter((x) => x.pt.live), gone = all.filter((x) => !x.pt.live);
     const one = ({ m, pt }: { m: Model; pt: any }) => this.plainPoint(m, pt, `<p class="lb"><a href="/project/${esc(pt.project)}">${esc(pt.title)}</a>${pt.created ? ` · ${longDay(pt.created)}` : ""}</p>`, `note-${m.cfg.name}-${pt.record ?? pt.id}`);
@@ -374,7 +391,7 @@ export class Pages {
     if (!m) return null;
     const vs = this.views(), v = vs.find((x) => x.m === m)!, big = this.severalPart(id, part, vs); if (big !== null) return this.mute(m, big);
     const p = v.projects.find((x) => x.id === id);
-    return part === "more" ? this.mute(m, this.projectMore(v, id)) : p ? (part === "top" ? this.projectTop(vs, v, p) : part === "foot" ? this.projectFoot(vs, v, p) : null) : part === "head" ? this.mute(m, this.projectHead(v, id)) : part === "needs" ? this.needs(v, id) : null;
+    return part === "more" ? this.mute(m, this.projectMore(v, id)) : p ? (part === "top" ? this.projectTop(vs, v, p) : part === "foot" ? this.projectFoot(vs, v, p) : part === "talks" ? this.projectTalks(v, p.id) : null) : part === "head" ? this.mute(m, this.projectHead(v, id)) : part === "needs" ? this.needs(v, id) : null;
   }
 
   // the question, small, and what the owner can do with the project
@@ -392,12 +409,12 @@ export class Pages {
   // where it stands, in one sentence below the title
   stand(v: View, p: Proj): string {
     const f = v.pace.get(p.id), fault = v.asks.find((g) => g.main.project === p.id)?.kind === "fault", run = v.m.running().some((r) => r.project === p.id), last = lastRuns(v.m, p.id, 1)[0], t = last?.ended || last?.started, ended = run ? "" : t ? ` The last run ended ${ago(t)} ago.` : " No run yet.", for_ = f?.since ? ` for ${ago(f.since)}` : "";
-    const told = p.fresh && p.words.state && !p.words.answer ? ` ${esc(p.words.state)}` : "";
-    if (p.state === "you") return `<b class="needs">${fault ? "Something failed and waits for you" : "Waits for you"}</b>${for_}.${ended}`;
-    if (p.state === "run") return `<b>Working</b>${for_}. Nothing waits for you.${told}`;
+    const told = p.fresh && p.words.state && !p.words.answer ? ` ${esc(p.words.state)}` : "", talk = I.under(v.m, p.id), beside = talk ? ` <a href="#interviews">${talk.status === "running" ? "An interview" : "An invitation to an interview"} about ${esc(talk.field)}</a> ${talk.status === "running" ? "is running" : "is out"}.` : "";
+    if (p.state === "you") return `<b class="needs">${fault ? "Something failed and waits for you" : "Waits for you"}</b>${for_}.${ended}${beside}`;
+    if (p.state === "run") return `<b>Working</b>${for_}. Nothing waits for you.${told}${beside}`;
     if (p.state === "done") return `<b>${p.belt === "s" ? "Released" : "Finished"}</b>${p.reported ? ` on ${longDay(p.reported)}` : ""}.`;
     if (p.state === "stop") { const e = v.m.one("SELECT created FROM events WHERE project=? AND kind IN ('project_stopped','project_paused') ORDER BY id DESC LIMIT 1", p.id)?.created || p.last; return `<b>${p.at === 0 && !p.runs ? "Never started" : "Ended early"}</b>${e ? ` on ${longDay(e)}` : ""}${p.at === 0 && !p.runs ? "" : `, at ${esc(stageWord(p.belt, p.at))}`}.`; }
-    return this.stateLine(v, p);
+    return this.stateLine(v, p) + beside;
   }
 
   answer(label: string, head: string, why: string, more: string, pic: string, fs: Fact[], plain = false, id = ' id="now"'): string {   // the one large sentence of the page, and beside it what it rests on
@@ -447,6 +464,7 @@ export class Pages {
     const title = g ? this.askOf(v, g.main) : "";
     return `<div class="projp ${g ? "waits1" : "calm1"}" data-at="${at}">${head}${line}<div class="askrow"><div class="askc" id="now">${g ? `<div class="qshort"><b>${esc(title)}</b><button class="go" type="button" data-open-ask>Open the question</button></div>${this.ask(v, g, true)}` : this.projectNow(v, p)}</div>${about(m, p, see)}</div>${sum}${stages}</div>`;
   }
+  projectTalks(v: View, id: string): string { const h = this.talks(v, id); return h && `<div class="projp">${h}</div>`; }
   projectFoot(vs: View[], v: View, p: Proj): string {
     const m = v.m, over = p.state === "done" || p.state === "stop", see = (x: string) => this.see(x, vs), src = over && existsSync(m.reportFile(p.id)) ? readFileSync(m.reportFile(p.id), "utf8") : "";
     return `<div class="projp">${over ? about(m, p, see, src, true) : ""}${context(m, p, vs, see, this.projectCosts(m, p), this.mute(m, this.projectMore(v, p.id)))}</div>`;
@@ -480,7 +498,7 @@ export class Pages {
     const big = this.severalPage(id); if (big) return big;
     const vs = this.views(), v = vs.find((x) => x.m === m)!, p = v.projects.find((x) => x.id === id), g = `/frag/project/${esc(id)}`, src = p && existsSync(m.reportFile(id)) ? readFileSync(m.reportFile(id), "utf8") : "";
     if (!p) return this.page(m.one("SELECT title FROM projects WHERE id=?", id).title, `<div data-frag="${g}/head">${this.mute(m, this.projectHead(v, id))}</div><div class="single" data-frag="${g}/needs">${this.needs(v, id)}</div><section class="rows"><h2>Runs, tasks and records</h2><div data-frag="${g}/more">${this.mute(m, this.projectMore(v, id))}</div></section>`);
-    return this.page(`${p.code} ${p.title}`, `<div data-frag="${g}/top">${this.projectTop(vs, v, p, stage)}</div>${src ? `<div class="projp">${report(m, id, src, p.words.report === m.reportSha(id) ? p.words : {})}</div>` : ""}<div data-frag="${g}/foot">${this.projectFoot(vs, v, p)}</div><script src="/static/way.js"></script>`);
+    return this.page(`${p.code} ${p.title}`, `<div data-frag="${g}/top">${this.projectTop(vs, v, p, stage)}</div><div data-frag="${g}/talks">${this.projectTalks(v, id)}</div>${src ? `<div class="projp">${report(m, id, src, p.words.report === m.reportSha(id) ? p.words : {})}</div>` : ""}<div data-frag="${g}/foot">${this.projectFoot(vs, v, p)}</div><script src="/static/way.js"></script>`);
   }
 
   // ---------- one lab ----------

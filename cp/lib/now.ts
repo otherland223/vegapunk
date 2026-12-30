@@ -11,7 +11,7 @@ const QUIET = LEASE + 60;   // longer than this without a sign of life is odd wh
 const TASK: Record<string, string> = { trial: "a test run", design_review: "a review of the test plan", meta_audit: "a self-check of the factory", critic: "a review", panel_primed: "a review", panel_unprimed: "a review", review_primed: "a review",
   review_unprimed: "a review", adjudicator: "the decision over the reviews", lab_head: "the next step of the lab head", critic_rederive: "a second calculation, being written", run_rederive: "a second calculation", analysis_script: "writing the analysis script",
   run_script: "the analysis script", analysis_plan: "the analysis plan", data_plan: "the data plan", fetch: "loading the data", fetch_docs: "loading documents", write_report: "writing the report", build_report: "building the report", novelty: "the novelty check",
-  interpret: "reading the results", converge: "weighing the claims", verify: "checking the claims", implement: "building the software" };
+  interpret: "reading the results", converge: "weighing the claims", verify: "checking the claims", implement: "building the software", interview: "an interview with an expert" };
 export const taskWord = (t: string) => !t ? "a task" : (/^hip_/.test(t) ? "a judgement on an open question" : TASK[t]) || `${String(t).replace(/_/g, " ")}`;
 export const roleWord = (r: unknown) => words(/^hip_/.test(String(r)) ? "judge" : String(r ?? ""));   // the same names as on the page of a lab
 const VERDICT: Record<string, string> = { ACCEPT: "accepted", REVISE: "asked for changes", REJECT: "rejected" };

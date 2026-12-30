@@ -8,7 +8,7 @@ import os
 import sys
 import time
 
-from . import db
+from . import db, interviews
 
 
 def in_agent():
@@ -104,6 +104,7 @@ def gate_status(con, pack, project_id):
                 missing.append(f"record '{need}' from a passed run")
     if hasattr(pack, "gate_checks"):
         missing += pack.gate_checks(con, project_id, st)
+    missing += interviews.gate_reasons(con, p, st)
     if gate.get("owner") and mode == "confirmatory":   # only a verified signed statement counts
         from . import owner
         ok, problems, info = owner.decision(con, pack, project_id, st, last_input_)

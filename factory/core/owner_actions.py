@@ -133,7 +133,7 @@ def answer(con, pack, record, choice, writer, source, note="", request=None, exp
                 why = "the ceiling must be an amount in USD above 0"
         if why:
             return {"status": REFUSED, "why": why}
-        why = points.refusal(con, b, choice) or (pack.refusal(con, r, b, choice) if hasattr(pack, "refusal") else "")
+        why = points.refusal(con, r, b, choice) or (pack.refusal(con, r, b, choice) if hasattr(pack, "refusal") else "")
         if why:
             return {"status": REFUSED, "why": why}
         if hasattr(pack, "refuse_answer") and (why := pack.refuse_answer(con, r, b, choice, note, writer)):

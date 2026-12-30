@@ -2,8 +2,9 @@
 
 What is new in each version, newest first. The numbers follow [Semantic Versioning](https://semver.org). Before 1.0.0 a change of the second number may break something.
 
-## 0.2.1, not released yet
+## 0.3.0, not released yet
 
+- **Interviews with experts.** When the software team lacks knowledge about its subject, it asks for a talk with a person who knows. You invite somebody with a private link. An AI interviewer asks in the browser, and only the cards that the person confirmed reach the team. No human expert has used it in a real project yet. [How it works](docs/INTERVIEWS.md).
 - **The demo tells of science.** Its invented labs study climate and genes, and build tools for research groups. Before, they counted trains and shopping lists.
 - **The discovery team wastes fewer tries.** A brief may name several sources for one requirement, and a new try hears every reason why the earlier ones were refused.
 - **The dark version is calmer.** Walls and lines no longer shine brighter than the text, on the pages, in the figures and on the website. A test holds this rule.

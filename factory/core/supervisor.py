@@ -13,7 +13,7 @@ import shlex
 import subprocess
 import time
 
-from . import db, hips, runner
+from . import db, hips, interviews, runner
 
 ALARMS_H = (0, 24, 72, 168)   # push a waiting point when first seen and again at these ages (hours)
 IDLE_PUSH_H = 24              # an active project with nothing to run: at most one push per this many hours
@@ -99,6 +99,8 @@ def idle_pushes(con, now, send=push):
             continue
         busy = {t["status"] for t in con.execute("SELECT DISTINCT status FROM tasks WHERE project=?", (p["id"],))}
         if "running" in busy or (busy & {"queued", "ready"} and not over):
+            continue
+        if interviews.waits(con, p["id"], p["stage"], now):   # it stands still for a person, and nothing is broken
             continue
         key = f"idle:{p['id']}"
         ok, retry_wait = _pushed(con, key, now)

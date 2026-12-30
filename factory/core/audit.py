@@ -44,6 +44,7 @@ def run(con):
         if stage and stage != p["stage"]:
             out.append(("stage", f"project {p['id']} is at {p['stage']} but its events say {stage}: stage changed by hand"))
         known = {r[0] for r in con.execute("SELECT u.commit_sha FROM runs u JOIN tasks t ON t.id=u.task WHERE t.project=? AND u.commit_sha IS NOT NULL", (p["id"],))}
+        known |= {json.loads(e[0]).get("commit") for e in con.execute("SELECT body FROM events WHERE project=? AND kind IN ('expert_cards_written','returned')", (p["id"],))}   # commits of the program itself
         commits = git(p["repo"], "rev-list", "--first-parent", "HEAD", check=False).stdout.split()
         for c in commits[:-1]:   # the last one is the project's init commit
             if c not in known:
@@ -54,7 +55,7 @@ def run(con):
                     out.append(("legacy-link", f"project {p['id']}: commit {c[:10]} belongs to merged run {rid}, which has no commit hash recorded"))
                 else:
                     out.append(("commit", f"project {p['id']}: commit {c[:10]} ({msg[:60]}) on main is explained by no merged run"))
-    for u in con.execute("SELECT id FROM runs WHERE ended IS NOT NULL AND result_sha IS NULL"):
+    for u in con.execute("SELECT id FROM runs WHERE ended IS NOT NULL AND result_sha IS NULL AND role!='interviewer'"):
         n["legacy runs without result hash"] = n.get("legacy runs without result hash", 0) + 1
     for w in ("operator:claude", "cli"):
         k = con.execute("SELECT COUNT(*) FROM records WHERE writer=?", (w,)).fetchone()[0]

@@ -44,14 +44,16 @@ export function viewJson(cfg: Config, args: string[]): Promise<any> {
   });
 }
 
+// A private link opens an interview, so it is written nowhere. It comes back from the command and goes to the browser. One that somebody pastes into a reason or a question is taken out
+const SECRET = /(\/i\/?#)[\w-]{16,}/g;
 function text(v: unknown, max = 2000): string {
-  const s = String(v ?? "").slice(0, max);
+  const s = String(v ?? "").replace(SECRET, "$1(private link)").slice(0, max);
   if (/[\u0000]/.test(s)) throw new Error("text with a null byte");
   return s;
 }
 
 // action -> argv. Values go in --opt=value form and positionals after "--", so text never becomes an option.
-export function argvFor(action: string, a: Record<string, unknown>, request: string): string[] {
+export function argvFor(action: string, a: Record<string, unknown>, request: string, base = "http://127.0.0.1:7475"): string[] {   // base: where a person reaches an interview
   if (!UUID.test(request)) throw new Error("request id must be a UUID");
   const tail = ["--writer=owner:web", "--source=control-plane", `--request=${request}`, "--json"];
   switch (action) {
@@ -84,15 +86,29 @@ export function argvFor(action: string, a: Record<string, unknown>, request: str
       if (!ID.test(String(a.project)) || !m) throw new Error("bad plan");
       return ["start-design", ...tail, "--limit=50", `--confirm=${text(a.typed, 80)}`, "--", String(a.project), m[1], m[2]];
     }
+    // the interviews with experts (core/interviews.py). approve, link and look answer with a private link
+    case "approve": case "link": case "look": case "ask": case "end": case "withdraw": {
+      if (!INT.test(String(a.record))) throw new Error("bad record id");
+      const own = action === "approve" ? approval(a) : action === "ask" ? [`--text=${text(a.text, 1000)}`] : action === "end" || action === "withdraw" ? [`--reason=${text(a.reason, 1000)}`] : [];
+      return ["interview", ...tail, ...own, ...(["approve", "link", "look"].includes(action) ? [`--base=${base}`] : []), "--", action === "end" ? "close" : action, String(a.record)];
+    }
     default:
       throw new Error(`action ${action} is not allowed from the web`);
   }
 }
 
+function approval(a: Record<string, unknown>): string[] {
+  const who = String(a.who), role = text(a.role, 200).trim();
+  if (who !== "owner" && who !== "expert") throw new Error("say who talks");
+  if (who === "expert" && !role) throw new Error("say who the expert is, for example TLS engineer");
+  if (!/^\d{1,3}$/.test(String(a.minutes)) || !/^[a-z]{2}$/.test(String(a.language)) || !["named", "none"].includes(String(a.files ?? "named"))) throw new Error("the minutes, the language or the files are not valid");
+  return [`--who=${who}`, `--role=${who === "expert" ? role : ""}`, `--time=${a.minutes}`, `--language=${a.language}`, ...(a.files === "none" ? ["--no-files"] : [])];
+}
+
 function journal(cfg: Config, entry: Record<string, unknown>) {
   mkdirSync(cfg.control, { recursive: true, mode: 0o700 });
   chmodSync(cfg.control, 0o700);
-  appendFileSync(join(cfg.control, "requests.jsonl"), JSON.stringify({ t: Date.now() / 1000, ...entry }) + "\n", { mode: 0o600 });
+  appendFileSync(join(cfg.control, "requests.jsonl"), JSON.stringify({ t: Date.now() / 1000, ...entry }).replace(SECRET, "$1(private link)") + "\n", { mode: 0o600 });
 }
 
 // "Not now" on a card that the factory itself never asked: only this page remembers it, the ledger does not change
@@ -113,7 +129,7 @@ export function journalRefusal(cfg: Config, body: any, status: string, why: stri
 }
 
 export function run(cfg: Config, action: string, args: Record<string, unknown>, request: string): Promise<Result> {
-  const argv = argvFor(action, args, request);
+  const argv = argvFor(action, args, request, cfg.interviews);
   if (action === "stop") return runNow(cfg, action, argv, request);   // stop never waits behind other writes
   const job = queue.then(() => runNow(cfg, action, argv, request));
   queue = job.catch(() => undefined);

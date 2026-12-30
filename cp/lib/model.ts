@@ -8,6 +8,7 @@ import type { Config } from "./config.ts";
 import { DECIDES, ENDED, pointTask, Stats, triage, type Cost } from "./stats.ts";
 import type { Form } from "./mechanics.ts";
 import { remember } from "./remember.ts";
+import { isTalk, talkOf, yours } from "./interviews.ts";
 import { loadWords, type CardWords, type ProjectWords, type Words } from "./words.ts";
 
 export type State = "you" | "run" | "pause" | "stop" | "done";
@@ -203,6 +204,7 @@ export class Model {
 
   isCard(p: any, now = Date.now() / 1000): boolean {
     if (!p.live || p.status === "paused") return false;
+    if (isTalk(p.body)) return yours(talkOf(this, p.body));   // from the invitation to the end of the talk it waits for the expert, not for the owner
     if (p.options?.length === 1 && p.options[0] === "noted") return false;
     if (p.kind === "checkpoint") return true;
     return p.decides || (p.body.blocking === true && p.options?.length > 0) || now - p.created < RECENT;

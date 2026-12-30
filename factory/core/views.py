@@ -9,8 +9,9 @@ the caller passes a read-only connection.
 """
 import hashlib
 import json
+import time
 
-from . import dashboard, db, gates, hips
+from . import dashboard, db, gates, hips, interviews
 from .points import FIELDS
 from .runner import spent_today
 
@@ -91,6 +92,17 @@ def _level(con, pack, project, body):
             "judge_level": hips.judge_level(con, project) if hasattr(pack, "sweep") else None}
 
 
+def _shown(iv):
+    """An interview for the page: everything but the hash of its link."""
+    return {**{k: v for k, v in iv.items() if k != "link_sha"}, "has_link": bool(iv["link_sha"] and iv["link_until"] > time.time())}   # `end_note` is for the owner, and this view is his
+
+
+def _talk(con, body):
+    b = json.loads(body) if body else {}
+    iv = interviews.get(con, b.get("interview")) if interviews.is_point(b) else None
+    return {"interview": _shown(iv)} if iv else {}
+
+
 def points(con, pack):
     out = []
     for x in dashboard.owner_points(con, pack):
@@ -103,7 +115,8 @@ def points(con, pack):
                     **_level(con, pack, x["project"], body),
                     **{k: x[k] for k in FIELDS if k in x},   # since 2026-12-28, missing on older points
                     "body_sha": hashlib.sha256(body.encode()).hexdigest() if body else None,
-                    "sign_command": x.get("command") if x["kind"] == "checkpoint" else None})
+                    "sign_command": x.get("command") if x["kind"] == "checkpoint" else None,
+                    **_talk(con, body)})   # since 2026-12-30, only on the question of an interview
     return {"contract": CONTRACT, "points": out}
 
 
@@ -119,7 +132,8 @@ def project(con, pack, pid):
             for r in con.execute("SELECT id, kind, stage, run, writer, created FROM records WHERE project=? ORDER BY id", (pid,))]
     mine = _projects_with_plans(con, pid)[0] if _several(pack) else _project(con, pack, p, tasks)
     return {"contract": CONTRACT, "project": mine, "gate": {"stage": p["stage"], **mine["gate"]} if _several(pack) else gates.gate_status(con, pack, pid),
-            "tasks": tasks, "runs": runs, "records": recs}
+            "tasks": tasks, "runs": runs, "records": recs,
+            "interviews": [_shown(iv) for iv in interviews.listed(con, pid)], "cards": interviews.cards(con, pid, all=True), "interviews_on": interviews.is_on(con, pid)}
 
 
 def build(con, pack, what, pid=None):

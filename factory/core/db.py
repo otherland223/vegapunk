@@ -295,10 +295,11 @@ CREATE INDEX IF NOT EXISTS events_of ON events(project, kind);
 CREATE INDEX IF NOT EXISTS runs_of ON runs(task);
 CREATE INDEX IF NOT EXISTS tasks_of ON tasks(project, type);
 CREATE INDEX IF NOT EXISTS decisions_of ON decisions(project);
-CREATE TRIGGER IF NOT EXISTS records_body_only BEFORE UPDATE ON records
-  WHEN OLD.kind != 'interaction_point' OR NEW.kind IS NOT OLD.kind OR NEW.writer IS NOT OLD.writer OR NEW.run IS NOT OLD.run
+DROP TRIGGER IF EXISTS records_body_only;
+CREATE TRIGGER IF NOT EXISTS records_state_only BEFORE UPDATE ON records
+  WHEN OLD.kind NOT IN ('interaction_point', 'interview') OR NEW.kind IS NOT OLD.kind OR NEW.writer IS NOT OLD.writer OR NEW.run IS NOT OLD.run
     OR NEW.stage IS NOT OLD.stage OR NEW.project IS NOT OLD.project OR NEW.created IS NOT OLD.created OR NEW.id IS NOT OLD.id
-  BEGIN SELECT RAISE(ABORT, 'records are append-only (an interaction point may change only its body)'); END;
+  BEGIN SELECT RAISE(ABORT, 'records are append-only (an interaction point and an interview may change only their body)'); END;
 CREATE TRIGGER IF NOT EXISTS records_no_delete BEFORE DELETE ON records
   BEGIN SELECT RAISE(ABORT, 'records are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS runs_finished_frozen BEFORE UPDATE ON runs WHEN OLD.ended IS NOT NULL

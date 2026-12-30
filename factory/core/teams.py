@@ -38,6 +38,8 @@ CORE_QUESTIONS = {   # asked by the core for every team, so no team.toml lists t
     "task_hold": "a task failed and is held: run it again, cancel it, or stop the project",
     "idle": "a project has nothing to do and its gate is closed",
     "disk_floor": "the disk is too full to start work",
+    "interview": "a team lacks knowledge and asks for a talk with a person: who talks, or go on with the assumption",
+    "card_departure": "the work departs from what an expert said as a must: accept that, or follow the card",
     "gpu_rent": "the owner asked for a job on a rented GPU machine: price, time and data need a yes (research team, off by default)",
 }
 TOOLS = ("Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch")
@@ -86,6 +88,8 @@ HOOKS = {
     "task_timeout": ("optional", "the time limit of one run in seconds"),
     "read_scope": ("read_limited", "the only files a worker with limited reading may open"),
     "write_scope": ("write_limited", "the files this run may write, when they are known only at run time"),
+    "result_schema": ("optional", "the result schema of this run, when one project is asked for more than another"),
+    "cards_changed": ("optional", "an expert's cards are new or withdrawn: give them to the workers and start the round they need (core/interviews.py)"),
     "BLOCKED_URLS": ("optional", "web addresses no agent of the team may open"),
     "DECIDES": ("optional", "the `action` of the team's own questions that hold a project until they are answered"),
     "RECORDS_STAY": ("optional", "true: after a way back the records of the earlier pass still count at the gate"),

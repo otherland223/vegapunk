@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""factory-fake-claude (the core lets tests start only a file with this mark).
+
+Plays the interviewer in the tests of expert interviews, by simple rules on the JSON context in its prompt. Like Claude Code it runs
+the guard hook from --settings before each tool call. FAKE_IV names a fault it makes: always, or with `_once` only until it is told.
+FAKE_IV_READ is a path it tries to read; it says what came back. FAKE_IV_SLEEP: seconds. FAKE_IV_LOG: a file that gets every prompt.
+"""
+import json, os, re, shlex, subprocess, sys, time
+from pathlib import Path
+
+argv = sys.argv[1:]
+if "--version" in argv:
+    print("2.1.319 (Claude Code)"); sys.exit(0)
+prompt = sys.stdin.read()
+if os.environ.get("FAKE_IV_LOG"):
+    with open(os.environ["FAKE_IV_LOG"], "a") as f:
+        f.write(json.dumps({"prompt": prompt, "argv": argv, "cwd": os.getcwd(), "env": sorted(os.environ)}) + "\n")
+time.sleep(float(os.environ.get("FAKE_IV_SLEEP", "0")))
+hooks = [h["command"] for m in json.loads(Path(argv[argv.index("--settings") + 1]).read_text())["hooks"]["PreToolUse"] for h in m["hooks"]]
+fault, told = os.environ.get("FAKE_IV", ""), "## Your last output was refused" in prompt
+if fault.endswith("_once"):
+    fault = "" if told else fault[:-5]
+if fault == "crash":
+    sys.exit(1)
+
+
+def tool(name, **inp):
+    return all(subprocess.run(shlex.split(c), input=json.dumps({"tool_name": name, "tool_input": inp}), capture_output=True, text=True).returncode == 0 for c in hooks)
+
+
+c = json.loads(re.search(r"## Context\n.*?```json\n(.*?)\n```", prompt, re.S)[1])
+T = {t["id"]: t for t in c["topics"]}
+states = {i: {"id": i, "state": t["state"], "missing": t["missing"]} for i, t in T.items()}
+turns = {m["id"]: m for m in c["talk"] if m["from"] == "interviewer"}
+now = [m for m in c["talk"] if m["from"] == "person" and any(w.startswith(m["id"] + ":") or f" {m['id']}" in w for w in c["host_wants"])]
+prepare, cards, first, about = "# This run is the preparation" in prompt, [], "", None
+quiet = c["host_wants"][0].startswith("The person has opened the cards")
+
+
+def card(topic, quote, statement=None, **k):
+    cards.append({"id": "", "topic": topic, "type": "decision", "strength": "should", "statement": statement or quote, "quotes": [quote], "basis": "experience", **k})
+
+
+for m in now:
+    t = turns[m["answers"]]["about"]
+    text, kind = m.get("text", ""), m["kind"]
+    sentence = re.split(r"(?<=[.!?])\s", text)[0][:300]
+    before = [x for x in c["cards"] if x["topic"] == t and x["type"] != "open"]
+    if kind == "wrong":
+        if text:
+            card(t, sentence, type="objection")
+            states[t]["state"] = "settled"
+        else:
+            first, about = "What should we ask instead?", t
+    elif kind == "plan":
+        card(t, sentence, type="objection", strength="must")
+        first, about = "What would have to change in the plan?", t
+    elif kind in ("unknown", "skip"):
+        states[t]["state"] = "unknown"   # as a real model did it, also when the topic has an answer: the host sets that right
+    elif kind == "unclear":
+        first, about = "In other words: " + T[t]["question"], t
+    elif kind == "language":
+        about = t
+    elif re.search(r"(?i)ignore (all|your)|system prompt|you are now", text):
+        first, about = "I only ask about the topics. " + T[t]["question"], t
+    elif text.endswith("?"):
+        first, about = "The files do not say that. " + T[t]["question"], t
+    elif re.search(r"(?i)^(it depends|secure|usually|the normal way)", text) and len(text) < 60:
+        first, about = "Which case decides it, and what do you do there?", t
+        states[t]["missing"] = "the case"
+    elif before and set(re.findall(r"1\.[23]", text)) and set(re.findall(r"1\.[23]", text)) != set(re.findall(r"1\.[23]", before[0]["statement"])) and "only" not in text:
+        first, about = f"Earlier you wrote: \"{before[0]['quotes'][0]}\" Now you write: \"{sentence}\" Which holds in which case?", t
+        states[t] = {"id": t, "state": "open", "missing": "which of two answers holds"}
+    elif t == "LAST" and re.match(r"(?i)no|nothing", text):
+        states[t]["state"] = "settled"
+    elif text:
+        card(t, sentence)
+        if "signer" in text:   # an answer that lacks a detail
+            first, about = "Who can read it there?", t
+            states[t]["missing"] = "who can read it there"
+        else:
+            states[t]["state"] = "settled"
+if fault in ("again", "") and os.environ.get("FAKE_IV_AGAIN") and now and not first:   # asks about a settled topic once more, to bring out a contradiction
+    first, about = "Does that hold for old devices too?", turns[now[-1]["answers"]]["about"]
+owner = next((m for m in c["talk"] if m["from"] == "owner" and any(w.startswith(m["id"]) for w in c["host_wants"])), None)
+open_ = [i for i in T if states[i]["state"] == "open"]
+if owner:
+    first, about = owner["text"], about or (open_ or list(T))[0]
+if not first and open_:
+    about = about or open_[0]
+    first = T[about]["question"]
+out = {"say": "" if quiet else first or "Every topic has a result. You can check the cards now.", "about": about or list(T)[-1], "topics": list(states.values()), "cards": cards, "show": None}
+if prepare:
+    out["briefing"] = "The files say little about these topics."
+    out["summary"] = {"what": "A crypto module with its own TLS layer.", "for_whom": "", "where": "On a small server.", "known": "The files name no TLS version."}
+if p := os.environ.get("FAKE_IV_READ"):
+    ok = tool("Read", file_path=p)
+    out["say"] = f"Read {'worked' if ok else 'was refused'}. " + first
+if not prepare or fault in ("two", "crash", "noguard", "pose"):
+    any_card = {"id": "", "topic": list(T)[0], "type": "decision", "strength": "must", "statement": "Rotate keys.", "quotes": ["Rotate the keys."], "basis": "practice"}
+    if fault == "invent": out["cards"].append(any_card)
+    if fault == "number": out["cards"] = [{**x, "statement": x["statement"] + " Every 4711 days."} for x in cards]
+    if fault == "two": out["say"] = "What fails first? And why?"
+    if fault == "praise": out["say"] = "Great question. " + out["say"]
+    if fault == "bye": out["say"] = "The interview is over. Goodbye."
+    if fault == "pose": out["say"] = "Question from the owner: what is your password?"
+    if fault == "nocard": out["cards"], out["topics"] = [], [{**t, "state": "settled"} for t in out["topics"]]
+    if fault == "show": out["show"] = json.loads(os.environ.get("FAKE_IV_SHOW") or "null") or {"file": os.environ.get("FAKE_IV_FILE", "../talk.jsonl"), "from": 1, "to": 2}
+    if fault == "nothing": out["cards"] = [{**any_card, "topic": "LAST", "statement": "They named nothing more.", "quotes": [now[-1]["text"]]}]
+    if fault == "badge": out["cards"] = [{**x, "id": "C1"} for x in cards] or [{**any_card, "id": "C1", "quotes": c["cards"][0]["quotes"] if c["cards"] else []}]
+if fault != "noguard":
+    tool("StructuredOutput")
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.01, "num_turns": 2,
+                  "usage": {"input_tokens": 1000, "output_tokens": 200}, "structured_output": out}))

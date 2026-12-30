@@ -69,7 +69,7 @@ A view is one drawing, a folder in `views/`.
 - It answers to one host name, takes changes only from its own pages, and runs no script from a report. Worker agents have no shell, and the guard
   refuses local addresses.
 - Every number comes from the records. An unknown cost says so.
-- The buttons of a question are its `options` in the ledger, all of them and nothing else. `STATE/control/words.json` can hold plainer words for a study or a choice, and the words of the factory then stand under the button.
+- The buttons of a question are its `options` in the ledger. [Interviews](../docs/OPERATIONS.md#interviews-with-experts) are the exception. `STATE/control/words.json` can hold plainer words for a study or a choice, and the words of the factory then stand under the button.
 - An answer carries the text of the question that the page showed. If it is not the one in the ledger any more, the answer is refused.
 - When the factory cannot be read, the page says so, shows the last known state with its time, and offers no answers. Only Stop works.
 
@@ -84,6 +84,7 @@ No dependencies and no build step: `server.ts` makes the pages, `lib/` holds the
 | The plan of a lab and the page Teams | `lib/mechanics.ts` reads the [`team.toml`](../docs/TEAMS.md) of each team, `lib/lab.ts` and `lib/teampage.ts` draw it |
 | The money | `lib/money.ts` gives each run its group and makes the sums, no other file does. `lib/moneypage.ts` draws them |
 | The level of a question | `lib/risk.ts` |
+| Interviews | `lib/interviews.ts` |
 | Colours, fonts and sizes | `static/tokens.css`, the only file that names them. `static/theme.js` follows the system |
 | The demo | `demo/studies.py` holds the labs and studies, `demo/plans.py` the projects with several teams |
 

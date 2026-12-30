@@ -25,10 +25,10 @@ Nothing else gets a colour. Done and working are shown by form and words, not by
 
 ## Type
 Bricolage Grotesque on the page and the site (own file, OFL). In SVG files a system sans of similar width.
-Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Weight 650 for headings and names, 400 for the rest. Numbers stand in columns with equal width. No capitals for whole words, no letterspacing.
+Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Weight 650 for headings and names, 400 for the rest: a sentence to read is never bold or large, also not a question. Numbers stand in columns with equal width. No capitals for whole words, no letterspacing.
 
 ## Forms
-- **The room** is the basic form: a rectangle with a wall edge, 3 px in the picture and 1 px in the page, and half of that in a dark picture, corners 4 px or none. One room, one piece of work.
+- **The room** is the basic form: a rectangle with a wall edge, 3 px in the picture and 1 px in the page, and half of that in a dark picture, corners 4 px or none. One room, one piece of work. Only what somebody says in an interview has round corners, 14 px: speech is no room.
 - **The name plate:** a full bar in the lab colour with sign and name. It says whose rooms these are. Projects of several teams have a neutral plate, because they belong to no lab.
 - **The ring:** a sign of two rings with a number: how often work was sent back. Pages, Tracks and Stage rooms use this sign. On the metro map one ring with a number stands at the station, and a room on the page of a project has one ring for each time.
 - **The track:** a solid line in the mark colour for the stages that are done, ending at the room of the stage where the project stands. Only the last piece before the room of a working project is dashed.

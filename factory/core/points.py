@@ -71,13 +71,14 @@ def deciding(con, pack, project):
     """The open questions that hold a project now, newest first, as (record id, body). The control plane shows each of them,
     however old it is (model.ts, isCard): a question of another stage, or one that a newer run has overtaken, is none."""
     mine = tuple(getattr(pack, "DECIDES", ()))   # the pack's own questions of this kind
+    from . import interviews
     stage, out = con.execute("SELECT stage FROM projects WHERE id=?", (project,)).fetchone()["stage"], []
     for r in con.execute("SELECT * FROM records WHERE project=? AND kind='interaction_point' ORDER BY id DESC", (project,)):
         b = json.loads(r["body"])
         action = str(b.get("action") or "")
         if b.get("status") == "applied" or (action.startswith(STAGE_BOUND) and r["stage"] != stage and b.get("reopen_from") != stage):
             continue
-        if not (action.startswith(DECIDES) or action in mine or (action in ("", "hip") and b.get("blocking") and (b.get("options") or b.get("default")))):
+        if not (action.startswith(DECIDES) or action in mine or interviews.deciding(con, b, stage) or (action in ("", "hip") and b.get("blocking") and (b.get("options") or b.get("default")))):
             continue   # a note, a pick for another project, or a held task, whose task says itself whether it still waits
         if hasattr(pack, "overtaken") and pack.overtaken(con, r, b):
             continue
@@ -214,9 +215,12 @@ def _held(con, body):
     return con.execute("SELECT * FROM tasks WHERE id=?", (int(m.group(1)),)).fetchone() if m else None
 
 
-def refusal(con, body, choice):
+def refusal(con, rec, body, choice):
     """Why this answer cannot be applied now, or "". Asked before anything is written."""
+    from . import interviews
     from .owner_actions import from_web
+    if why := interviews.refusal(con, rec, body, choice):
+        return why
     t = _held(con, body)
     if not t or t["status"] not in ("hold", "quarantine"):
         return ""
@@ -243,6 +247,9 @@ def apply(con, pack, rec, body, choice):
         n = con.execute("UPDATE tasks SET status='cancelled', note='cancelled by the owner: state disk low' WHERE id=? AND status IN ('queued','ready')",
                         (body.get("task"),)).rowcount
         return f"task {body.get('task')} cancelled" if n else f"task {body.get('task')} no longer waits: nothing changed"
+    from . import interviews
+    if (effect := interviews.answered(con, rec, body, choice)) is not None:
+        return effect
     t = _held(con, body)
     if t and choice == KEEP:
         return f"task {t['id']} stays on hold"

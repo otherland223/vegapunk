@@ -24,7 +24,7 @@ Every team of AI agents needs the same things: a queue, safe places to work, che
 </picture>
 </p>
 
-It runs on your own Linux machine. Today every agent is a run of [Claude Code](https://code.claude.com/docs/en/overview). That is not the aim: [other harnesses and models are planned](#roadmap).
+It runs on your own Linux machine. Every agent is a run of [Claude Code](https://code.claude.com/docs/en/overview). [Other harnesses and models are planned](#roadmap).
 
 You give a team a short text, the *charter*. A web page shows what waits for you and at which stage each project stands.
 
@@ -33,12 +33,12 @@ You give a team a short text, the *charter*. A web page shows what waits for you
 <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-overview-phone-dark.png">
 <source media="(max-width: 600px)" srcset="assets/page-overview-phone-light.png">
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-overview-dark.png">
-<img src="assets/page-overview-light.png" width="900" alt="The start page of the demo. On the left, six questions wait for the owner, sorted by risk level, and the first is open: two tests of a booking page still fail, with the choices below. On the right, five labs in five colours. Each project is a line that ends in the stage where it stands, with its state and its cost.">
+<img src="assets/page-overview-light.png" width="900" alt="The start page of the demo. On the left, seven questions wait for the owner, sorted by risk level. The first is open: a security lab wants to talk to an expert about key storage, and the owner can invite one, answer it alone or go on without. On the right, six labs in six colours. Each project is a line that ends in the stage where it stands, with its state and its cost.">
 </picture>
 </p>
 <p align="center"><sub>From the demo. All projects are invented.</sub></p>
 
-The counts, states and costs come from the database, not from an AI. Results and some questions are the words of the agents.
+Counts, states and costs come from the database. Results and some questions are the words of the agents.
 
 ## Try the demo
 
@@ -49,12 +49,12 @@ git clone https://github.com/otherland223/vegapunk.git && cd vegapunk
 node cp/demo/demo.ts        # then open http://demo.localhost:7499
 ```
 
-You see 24 invented projects. Two of them go through two teams. A *lab* is one team at work on one field or product. Answers are not saved. If the port is in use, add `--port=8000`.
+A *lab* is one team at work on one field or product. All projects are invented, and answers are not saved. If the port is in use, add `--port=8000`.
 
 ## Included teams
 
 - [**Research**](factory/packs/research/README.md): from a question to a checked report on open data.<br>
-  *State:* seven exploratory studies are published in [Emerald Works](https://github.com/otherland223/emerald-works). Six went through this team, one ran outside its stages. No study with a plan signed in advance is finished.
+  *State:* seven exploratory studies are published in [Emerald Works](https://github.com/otherland223/emerald-works), one of them ran outside its stages. No study with a plan signed in advance is finished.
 - [**Software**](factory/packs/software/README.md): from a product brief to a tested release.<br>
   *State:* runs from start to end in the tests, with a fake `claude`. No real product is released yet.
 - [**Discovery**](factory/packs/discovery/README.md): from an idea to a brief that says whether to build it.<br>
@@ -81,15 +81,15 @@ The page of a lab shows who does what, what is checked, and when you are asked:
 
 <p align="center">
 <picture>
-<source media="(max-width: 600px)" srcset="assets/architecture-phone.svg">
-<img src="assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter goes in through the terminal, and questions come to the web page and the terminal, where you can answer in both. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Discovery, research, software and experiment teams plug into the core from the left with the same connector, and a fifth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for discovery and research agents, and an optional trace export.">
+<source media="(max-width: 600px)" srcset="assets/people-phone.svg">
+<img src="assets/people.svg" width="900" alt="A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. The second is a room for an interview: an AI interviewer that knows the project talks with an expert, who comes by private link, or with the owner. Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.">
 </picture>
 </p>
 
 - **Runs agents.** Each task gets a new agent, a copy of the project and a list of files that it may write.
 - **Guards them.** Code that agents write runs in a sandbox. The agent itself has no shell, and a guard checks each of its tool calls.
-- **Requires checks.** In research, software and discovery a stage ends when its checks have passed. The program runs them, so an agent cannot just say that the tests pass. Some misses in research go on with a visible mark.
-- **Asks you.** When a decision is yours, you get a question with choices.
+- **Requires checks.** In research, software and discovery a stage ends when its checks have passed. The program runs them, so an agent cannot just say that the tests pass.
+- **Asks people.** You get a question with choices. When knowledge is missing, an expert gets [an interview](#when-a-team-needs-an-expert).
 - **Records everything** in one database, the *ledger*: tasks, runs, reviews, decisions and costs. After a crash the work goes on from there. If you use [Langfuse](https://langfuse.com), each run [can also go there](docs/OPERATIONS.md#what-leaves-the-machine), with its tokens and costs.
 
 It pushes and publishes nothing. But what its agents read goes to Anthropic, and research and discovery agents search the web.
@@ -105,7 +105,7 @@ A question to you is called a HIP (human interaction point). Each has a risk lev
 </picture>
 </p>
 
-The program raises a level that is too low for the kind of question, and never lowers one. With the line at 4, judges also answer what cannot be undone, except the questions that are always yours. **How often judges and owner agree is not measured, and no hit rate of the AI reviewers is published yet.** [The rules, the proof and the limits](docs/HIPS.md#risk-levels-who-may-decide-what).
+The program raises a level that is too low for the kind of question, and never lowers one. **How often judges and owner agree is not measured, and no hit rate of the AI reviewers is published yet.** [The rules, the proof and the limits](docs/HIPS.md#risk-levels-who-may-decide-what).
 
 <p align="center">
 <picture>
@@ -115,6 +115,22 @@ The program raises a level that is too low for the kind of question, and never l
 <img src="assets/page-question-light.png" width="760" alt="A question of the demo, about a booking page for a microscope. 63 of 65 tests pass. Two still fail: two researchers can book the same hour in the same second, and the second one is not told. The risk level is 3 of 4, costly to undo. One more round of repairs is recommended.">
 </picture>
 </p>
+
+## When a team needs an expert
+
+Some knowledge stands in no document. Then the software team asks for an **interview**. You send a private link to a person who knows the subject, or take it yourself. An AI interviewer that has read the project asks in the browser. The work that needs the answer waits, the rest goes on.
+
+<p align="center">
+<picture>
+<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-interview-phone-dark.png">
+<source media="(max-width: 600px)" srcset="assets/page-interview-phone-light.png">
+<source media="(prefers-color-scheme: dark)" srcset="assets/page-interview-dark.png">
+<img src="assets/page-interview-light.png" width="900" alt="The interview page with an invented talk about a crypto module. On the left the talk: the expert has answered two questions, and the open question asks what they would change in a table. On the right the design file of the team, with that table marked. Below the question is the field for the answer, with buttons such as I do not know and Wrong question.">
+</picture>
+</p>
+<p align="center"><sub>An invented talk about a crypto module.</sub></p>
+
+Only what the expert confirms reaches the team. We found [no other factory](docs/COMPARISON.md#ask-a-human) that does this. **No project has used it with a human expert yet.** [How interviews work](docs/INTERVIEWS.md).
 
 ## Your own team
 
@@ -146,7 +162,7 @@ None of the eight compared systems documents both a full research team and a ful
 ## Install
 
 > [!IMPORTANT]
-> This is an early version for one owner on one Linux machine. Commands and files will change. Real runs use your Claude account, and **there is no spending limit until you set one.**
+> This is an early version for one owner on one Linux machine. Commands and files will change. Runs use your Claude account, and **there is no spending limit until you set one.**
 
 - **What a run costs:** the reports of six published studies give 39 to 159 USD for each, at list price. No real software project has a known total.
 - **Set a limit first.** After `export FACTORY_DAILY_USD=20`, this terminal starts no new task once a day has cost 20 USD. [Limits for services, labs and projects](docs/COSTS.md#cost-limits).
@@ -157,16 +173,16 @@ It needs Linux with systemd, Python, Node, bubblewrap and Claude Code. [Install 
 
 Planned, without dates. None of it exists today.
 
-- **Any harness, any model.** Planned is a plug for harnesses: a role names its harness and its model. The core is to refuse a harness that cannot stop a tool call before it runs. OpenCode is the first candidate, for reviewers that only read, so author and reviewer can come from different makers.
-- **A first real project over two teams:** discovery, then software. Only tests have done it so far.
-- **Does it hold later?** A check some weeks after each release, because tests say little about daily use.
-- **Judges against the owner.** How often they agree, so that you can set the line by numbers.
-- **One well prepared agent on the same task,** to see whether a factory is worth its cost.
-- **Parallel teams and a way back between teams,** because today they only take turns.
+- **Any harness, any model.** Planned is a plug for harnesses: a role names its harness and its model. OpenCode is the first candidate, for reviewers that only read, so author and reviewer can come from different makers.
+- **A first real project over two teams:** discovery, then software.
+- **Does it hold later?** A check some weeks after each release.
+- **Judges against the owner.** How often do they agree?
+- **One well prepared agent on the same task,** to see if a factory pays off.
+- **Parallel teams and a way back between teams.**
 
 ## Docs
 
-[How it works](docs/HOW-IT-WORKS.md) · [The core](docs/CORE.md) · [Questions to you](docs/HIPS.md) · [Costs](docs/COSTS.md) · [Teams](docs/TEAMS.md) · [Install](docs/INSTALL.md) · **[All pages](docs/README.md)**
+[How it works](docs/HOW-IT-WORKS.md) · [The core](docs/CORE.md) · [Questions to you](docs/HIPS.md) · [Interviews](docs/INTERVIEWS.md) · [Costs](docs/COSTS.md) · [Teams](docs/TEAMS.md) · [Install](docs/INSTALL.md) · **[All pages](docs/README.md)**
 
 ## How it was made
 

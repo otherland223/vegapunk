@@ -7,7 +7,7 @@ import html
 import json
 import time
 
-from . import db, gates, points
+from . import db, gates, interviews, points
 
 E = html.escape
 
@@ -90,9 +90,10 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-
 
 
 def open_point(con, project):
-    """The newest interaction point of a project that is not yet answered, or None."""
+    """The newest interaction point of a project that is not yet answered, or None. An interview waits beside the work: it hides no checkpoint."""
     for r in con.execute("SELECT id, body FROM records WHERE project=? AND kind='interaction_point' ORDER BY id DESC", (project,)):
-        if json.loads(r["body"]).get("status") != "applied":
+        b = json.loads(r["body"])
+        if b.get("status") != "applied" and not interviews.is_point(b):
             return r
     return None
 
@@ -111,6 +112,8 @@ def project_state(con, pack, p, tasks):
         ip = open_point(con, p["id"])
         tail = " Your decision is open (see Needs you)." if ip else ""
         return "bad", f"{verdict.get("role", "reviewer").capitalize()} says REVISE: {n} major findings.{tail}", g, verdict
+    if talk := next((x for x in interviews.listed(con, p["id"]) if interviews.holds(x, p["stage"])), None):
+        return "wait", f"Waits for the interview about {talk['field']}: " + {"requested": "you decide who talks", "approved": f"{talk['role']} has not started yet", "running": f"{talk['role']} talks"}[talk["status"]], g, verdict
     over = pack.state_line(con, p, g, verdict) if hasattr(pack, "state_line") else None
     if over:
         return over[0], over[1], g, verdict

@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 760" width="980" height="760" role="img" aria-labelledby="title desc">
+<!-- made by assets/figures.py -->
+<title id="title">One project with an interview</title>
+<desc id="desc">A software project from left to right. You give a charter. In design the team lacks knowledge about a crypto module and asks for an interview. A TLS expert talks with an AI interviewer and confirms short cards. Only these go back. The crypto module waits, other work goes on. In build the team asks for a decision, which you answer with one click. AI judges answer questions up to your line. Six lines show what the core does all the time: it asks people, runs agents, guards tools and files, runs the checks, records everything and counts costs.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
+.x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
+.mono{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.q{fill:#565a5f}.r{fill:#b43c20}.o{fill:#f2f2ef}.oq{fill:#b4b6b8}.w{fill:#fff}.y{fill:#ffffff}
+.ground{fill:#f2f2ef}.room{fill:#ffffff;stroke:#1d1f21;stroke-width:3}.wall{fill:none;stroke:#1d1f21;stroke-width:3}.dash{stroke-dasharray:7 5}
+.panel{fill:none;stroke:#565a5f;stroke-width:1}.rule{stroke:#cfd0cc;stroke-width:1}.orule{stroke:#b4b6b8;stroke-width:1}.core{fill:#1d1f21}.a{fill:#1d1f21}.you,.ar{fill:#b43c20}
+.l,.lr,.i,.iw,.io,.iy,.ir,.seg{fill:none;stroke:#1d1f21;stroke-width:2}.l{stroke:#1d1f21}.lr{stroke:#b43c20}.seg{stroke:#565a5f;stroke-width:1.5}
+.i,.iw,.io,.iy,.ir{stroke-linecap:round;stroke-linejoin:round}.iw{stroke:#fff}.io{stroke:#f2f2ef}.iy{stroke:#ffffff}.ir{stroke:#ff9c80}
+.ask{fill:#ffffff;stroke:#b43c20;stroke-width:3}.tint{fill:#fbe5de}.pick{fill:none;stroke:#b43c20;stroke-width:1.5}
+.tr{fill:#f2f2ef}.trs{fill:#ff9c80}.hol{fill:none;stroke:#f2f2ef;stroke-width:2}.ln{fill:none;stroke:#f2f2ef;stroke-width:2}
+.lc{fill:none;stroke:#ff9c80;stroke-width:2}.ac,.rc{fill:#ff9c80}.trk{fill:none;stroke:#1d1f21;stroke-width:3}.idle{fill:#f2f2ef;stroke:#1d1f21;stroke-width:1.5}.card{fill:#ffffff;stroke:#1d1f21;stroke-width:1.5}
+.talk{fill:#e8e8e4}.ip{fill:none;stroke:#b43c20;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-color-scheme:dark){text{fill:#dcdddb}.q{fill:#b0b3b5}.r{fill:#ff9c80}.o{fill:#dcdddb}.oq{fill:#b0b3b5}.w{fill:#fff}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#7d8287;stroke-width:2}.wall{stroke:#7d8287;stroke-width:2}.panel{stroke:#b0b3b5;stroke-width:1}.rule{stroke:#4a4d52;stroke-width:1}.orule{stroke:#b0b3b5;stroke-width:1}.core{fill:#43474c}.a{fill:#a9acaf}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#dcdddb;stroke-width:2}.l{stroke:#a9acaf}.lr{stroke:#ff9c80}.seg{stroke:#b0b3b5;stroke-width:1.5}.iw{stroke:#fff}.io{stroke:#dcdddb}.iy{stroke:#1d1f21}.ir{stroke:#ff9c80}.ask{fill:#2b2d30;stroke:#ff9c80;stroke-width:2}.tint{fill:#5a3026}.pick{stroke:#ff9c80;stroke-width:1.5}.tr{fill:#dcdddb}.trs{fill:#ff9c80}.hol{stroke:#dcdddb;stroke-width:2}.ln{stroke:#dcdddb;stroke-width:2}.lc{stroke:#ff9c80;stroke-width:2}.ac,.rc{fill:#ff9c80}.trk{stroke:#a9acaf;stroke-width:3}.idle{fill:#1d1f21;stroke:#7d8287;stroke-width:1.5}.card{fill:#2b2d30;stroke:#7d8287;stroke-width:1.5}.talk{fill:#35383c}.ip{stroke:#ff9c80;stroke-width:2}}
+</style>
+<rect class="ground" width="980" height="760"/>
+<text x="24" y="46" class="x">The team works alone. It needs people for two reasons.</text>
+<text x="24" y="112" class="x">People</text>
+<text x="24" y="138" class="q">you, and the experts</text>
+<text x="24" y="158" class="q">you invite. You can</text>
+<text x="24" y="178" class="q">also stop the work.</text>
+<g class="ip" transform="translate(244,196)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="244" y="240" class="b">You give</text>
+<text x="244" y="260" class="b">the charter</text>
+<path class="ar" d="M256,290 L250,279 L262,279 Z"/>
+<path class="lr" d="M256,268 L256,282"/>
+<g class="ip" transform="translate(922,196)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="946" y="240" class="b e">You get</text>
+<text x="946" y="260" class="b e">the result</text>
+<path class="ar" d="M934,268 L940,279 L928,279 Z"/>
+<path class="lr" d="M934,290 L934,276"/>
+<rect class="core" x="24" y="292" width="932" height="292"/>
+<text x="40" y="326" class="x o">Core</text>
+<text x="40" y="350" class="oq">the same for every team</text>
+<g class="ir" transform="translate(40,371) scale(0.75)" style="stroke-width:2.67"><path d="M3,3 H21 V17 H9 L4,21.500 V17 H3 Z M8,10 H16"/></g>
+<text x="66" y="386" class="b rc">asks people</text>
+<g class="io" transform="translate(40,405) scale(0.75)" style="stroke-width:2.67"><path d="M6,3 L20,12 L6,21 Z"/></g>
+<text x="66" y="420" class="b o">runs agents</text>
+<g class="io" transform="translate(40,437) scale(0.75)" style="stroke-width:2.67"><path d="M12,2 L20,5 V12 C20,17 16,20 12,22 C8,20 4,17 4,12 V5 Z"/></g>
+<text x="66" y="452" class="b o">guards tools and files</text>
+<g class="io" transform="translate(40,469) scale(0.75)" style="stroke-width:2.67"><path d="M3,3 H21 V21 H3 Z M7.500,12 L11,15.500 L17,8.500"/></g>
+<text x="66" y="484" class="b o">runs the checks</text>
+<g class="io" transform="translate(40,501) scale(0.75)" style="stroke-width:2.67"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
+<text x="66" y="516" class="b o">records everything</text>
+<g class="io" transform="translate(40,533) scale(0.75)" style="stroke-width:2.67"><path d="M3,21 V15 M9,21 V7 M15,21 V11 M21,21 V3"/></g>
+<text x="66" y="548" class="b o">counts costs</text>
+<path class="orule" d="M256,380 H298 M314,380 H388 M624,380 H771 M781,380 H940"/>
+<rect class="trs" x="388" y="371" width="236" height="18"/>
+<rect class="trs" x="772" y="371" width="8" height="18"/>
+<rect class="hol" x="299" y="373" width="14" height="14"/>
+<rect class="tr" x="256" y="408" width="16" height="12"/>
+<rect class="tr" x="277" y="408" width="22" height="12"/>
+<rect class="tr" x="304" y="408" width="10" height="12"/>
+<rect class="tr" x="319" y="408" width="30" height="12"/>
+<rect class="tr" x="354" y="408" width="30" height="12"/>
+<rect class="tr" x="389" y="408" width="16" height="12"/>
+<rect class="tr" x="410" y="408" width="10" height="12"/>
+<rect class="tr" x="425" y="408" width="10" height="12"/>
+<rect class="tr" x="440" y="408" width="10" height="12"/>
+<rect class="tr" x="455" y="408" width="30" height="12"/>
+<rect class="tr" x="490" y="408" width="40" height="12"/>
+<rect class="tr" x="535" y="408" width="22" height="12"/>
+<rect class="tr" x="562" y="408" width="10" height="12"/>
+<rect class="tr" x="577" y="408" width="16" height="12"/>
+<rect class="tr" x="598" y="408" width="40" height="12"/>
+<rect class="tr" x="643" y="408" width="40" height="12"/>
+<rect class="tr" x="688" y="408" width="22" height="12"/>
+<rect class="tr" x="715" y="408" width="22" height="12"/>
+<rect class="tr" x="742" y="408" width="16" height="12"/>
+<rect class="tr" x="763" y="408" width="10" height="12"/>
+<rect class="tr" x="778" y="408" width="22" height="12"/>
+<rect class="tr" x="805" y="408" width="16" height="12"/>
+<rect class="tr" x="826" y="408" width="10" height="12"/>
+<rect class="tr" x="841" y="408" width="22" height="12"/>
+<rect class="tr" x="868" y="408" width="22" height="12"/>
+<rect class="tr" x="895" y="408" width="16" height="12"/>
+<rect class="tr" x="916" y="408" width="16" height="12"/>
+<path class="ln" d="M256,446 H940"/>
+<rect class="hol" x="292" y="471" width="14" height="14"/>
+<path class="ln" d="M295.5,478 l3,3 l5,-6"/>
+<rect class="hol" x="346" y="471" width="14" height="14"/>
+<path class="ln" d="M349.5,478 l3,3 l5,-6"/>
+<rect class="hol" x="396.7" y="471" width="14" height="14"/>
+<path class="ln" d="M400.2,478 l3,3 l5,-6"/>
+<rect class="hol" x="447.3" y="471" width="14" height="14"/>
+<path class="ln" d="M450.8,478 l3,3 l5,-6"/>
+<rect class="hol" x="498" y="471" width="14" height="14"/>
+<path class="ln" d="M501.5,478 l3,3 l5,-6"/>
+<rect class="hol" x="548.7" y="471" width="14" height="14"/>
+<path class="ln" d="M552.2,478 l3,3 l5,-6"/>
+<rect class="hol" x="599.3" y="471" width="14" height="14"/>
+<path class="ln" d="M602.8,478 l3,3 l5,-6"/>
+<rect class="hol" x="650" y="471" width="14" height="14"/>
+<path class="ln" d="M653.5,478 l3,3 l5,-6"/>
+<rect class="hol" x="714" y="471" width="14" height="14"/>
+<path class="ln" d="M717.5,478 l3,3 l5,-6"/>
+<rect class="hol" x="756" y="471" width="14" height="14"/>
+<path class="ln" d="M759.5,478 l3,3 l5,-6"/>
+<rect class="hol" x="798" y="471" width="14" height="14"/>
+<path class="ln" d="M801.5,478 l3,3 l5,-6"/>
+<rect class="hol" x="860" y="471" width="14" height="14"/>
+<path class="ln" d="M863.5,478 l3,3 l5,-6"/>
+<rect class="hol" x="927" y="471" width="14" height="14"/>
+<path class="ln" d="M930.5,478 l3,3 l5,-6"/>
+<path class="ln" d="M257.0,503 v14 M264.0,503 v14 M271.0,503 v14 M278.0,503 v14 M283.0,503 v14 M297.0,503 v14 M304.0,503 v14 M313.0,503 v14 M327.0,503 v14 M332.0,503 v14 M337.0,503 v14 M342.0,503 v14 M351.0,503 v14 M358.0,503 v14 M363.0,503 v14 M377.0,503 v14 M384.0,503 v14 M389.0,503 v14 M396.0,503 v14 M410.0,503 v14 M417.0,503 v14 M431.0,503 v14 M436.0,503 v14 M445.0,503 v14 M454.0,503 v14 M468.0,503 v14 M475.0,503 v14 M484.0,503 v14 M493.0,503 v14 M498.0,503 v14 M503.0,503 v14 M510.0,503 v14 M517.0,503 v14 M522.0,503 v14 M527.0,503 v14 M532.0,503 v14 M541.0,503 v14 M548.0,503 v14 M562.0,503 v14 M576.0,503 v14 M585.0,503 v14 M592.0,503 v14 M597.0,503 v14 M602.0,503 v14 M607.0,503 v14 M616.0,503 v14 M621.0,503 v14 M630.0,503 v14 M637.0,503 v14 M642.0,503 v14 M649.0,503 v14 M658.0,503 v14 M672.0,503 v14 M679.0,503 v14 M693.0,503 v14 M698.0,503 v14 M705.0,503 v14 M710.0,503 v14 M715.0,503 v14 M720.0,503 v14 M727.0,503 v14 M741.0,503 v14 M755.0,503 v14 M760.0,503 v14 M765.0,503 v14 M772.0,503 v14 M777.0,503 v14 M784.0,503 v14 M793.0,503 v14 M798.0,503 v14 M803.0,503 v14 M810.0,503 v14 M815.0,503 v14 M822.0,503 v14 M829.0,503 v14 M834.0,503 v14 M841.0,503 v14 M848.0,503 v14 M855.0,503 v14 M860.0,503 v14 M869.0,503 v14 M883.0,503 v14 M888.0,503 v14 M895.0,503 v14 M909.0,503 v14 M914.0,503 v14 M923.0,503 v14 M930.0,503 v14 M935.0,503 v14"/>
+<path class="ln" d="M256,553 H294.0 V551.7 H332.0 V550.4 H370.0 V549.1 H408.0 V547.8 H446.0 V546.5 H484.0 V545.2 H522.0 V543.9 H560.0 V542.6 H598.0 V541.4 H636.0 V540.1 H674.0 V538.8 H712.0 V537.5 H750.0 V536.2 H788.0 V534.9 H826.0 V533.6 H864.0 V532.3 H902.0 V531.0 H940.0"/>
+<text x="256" y="573" class="s oq">One bar is one run, one stroke is one entry in the ledger. An example, not to scale.</text>
+<path class="lr" d="M388,279 V292"/>
+<path class="lc" d="M388,292 V371"/>
+<path class="ar" d="M388,270 L382,281 H394 Z"/>
+<path class="lr" d="M624,268 V292"/>
+<path class="lc" d="M624,292 V362"/>
+<path class="ac" d="M624,371 L618,360 H630 Z"/>
+<text x="398" y="316" class="s o">topic, why,</text>
+<text x="398" y="335" class="s o">what it knows,</text>
+<text x="398" y="354" class="s o">which expert</text>
+<text x="614" y="316" class="s o e">only</text>
+<text x="614" y="335" class="s o e">confirmed</text>
+<text x="614" y="354" class="s o e">cards</text>
+<rect class="ask" x="372" y="64" width="288" height="204"/>
+<rect class="you" x="372" y="64" width="288" height="34"/>
+<text x="384" y="87" class="h y">Knowledge: an interview</text>
+<text x="384" y="120" class="s q">AI interviewer, knows the project</text>
+<path class="talk" d="M384,128 h180 v30 H393 l-9,7 Z"/>
+<text x="393" y="148" class="s">Which versions of TLS?</text>
+<text x="648" y="178" class="s q e">you, or an expert by private link</text>
+<path class="tint" d="M440,186 h208 v37 l-9,-7 H440 Z"/>
+<text x="449" y="206" class="s">Only 1.3. We run both ends.</text>
+<rect class="card" x="384" y="229" width="84" height="28"/>
+<path class="i" d="M389,243 l4,4 l7,-9"/>
+<text x="405" y="248" class="s">decision</text>
+<rect class="card" x="474" y="229" width="84" height="28"/>
+<path class="i" d="M479,243 l4,4 l7,-9"/>
+<text x="495" y="248" class="s">warning</text>
+<rect class="idle dash" x="564" y="229" width="84" height="28"/>
+<text x="573" y="248" class="s q">not yet</text>
+<rect class="ask" x="692" y="122" width="168" height="146"/>
+<rect class="you" x="692" y="122" width="168" height="34"/>
+<text x="704" y="145" class="h y">Decision: a click</text>
+<text x="704" y="178" class="s q">choose one answer</text>
+<rect class="pick" x="704" y="188" width="144" height="18"/>
+<rect class="you" x="704" y="212" width="144" height="18"/>
+<path class="iy" d="M771,222 l4,4 l7,-9"/>
+<rect class="pick" x="704" y="236" width="144" height="18"/>
+<path class="lr" d="M776,279 V292"/>
+<path class="lc" d="M776,292 V362"/>
+<path class="ar" d="M776,270 L770,281 H782 Z"/>
+<path class="ac" d="M776,371 L770,360 H782 Z"/>
+<text x="786" y="324" class="s o">risk above</text>
+<text x="786" y="344" class="s o">your line: you</text>
+<text x="272" y="324" class="s o">risk up to your</text>
+<text x="272" y="344" class="s o">line: AI judges</text>
+<path class="ground" d="M95,586 L95,571 L109,571 L109,559 L155,559 L155,571 L169,571 L169,586 Z"/>
+<path fill="#2457b2" d="M24,584 L100,584 L100,576 L114,576 L114,564 L150,564 L150,576 L164,576 L164,584 L240,584 L240,724 L24,724 Z"/>
+<path class="wall" d="M24,584 L100,584 L100,576 L114,576 L114,564 L150,564 L150,576 L164,576 L164,584 L240,584 L240,724 L24,724 Z"/>
+<g class="iw" transform="translate(40,604) scale(0.75)" style="stroke-width:2.67"><path d="M17,18 L23,12 L17,6 M7,6 L1,12 L7,18 M14,4 L10,20"/></g>
+<text x="68" y="620" class="h w">Software team</text>
+<text x="40" y="654" class="s w">brings its stages, roles,</text>
+<text x="40" y="674" class="s w">prompts, checks, limits</text>
+<text x="40" y="706" class="b w">talks only to the core</text>
+<rect class="room" x="240" y="628" width="124" height="96"/>
+<text x="248" y="652" class="b">Requirements</text>
+<rect class="room" x="364" y="628" width="304" height="96"/>
+<text x="372" y="652" class="b">Design</text>
+<rect class="room" x="668" y="628" width="64" height="96"/>
+<text x="676" y="652" class="b">Tests</text>
+<rect class="room" x="732" y="628" width="84" height="96"/>
+<text x="740" y="652" class="b">Build</text>
+<rect class="room" x="816" y="628" width="62" height="96"/>
+<text x="824" y="652" class="b">Verify</text>
+<rect class="room" x="878" y="628" width="78" height="96"/>
+<text x="886" y="652" class="b">Release</text>
+<path class="trk" d="M256,706 H940"/>
+<rect class="idle dash" x="388" y="660" width="236" height="23"/>
+<text x="506" y="676" class="s m">crypto module waits</text>
+<text x="506" y="700" class="s m">other work goes on</text>
+<path class="a" d="M388,587 L394,598 L382,598 Z"/>
+<path class="l" d="M388,626 L388,595"/>
+<text x="398" y="612" class="s">asks for an interview</text>
+<path class="a" d="M624,626 L618,615 L630,615 Z"/>
+<path class="l" d="M624,587 L624,618"/>
+<text x="614" y="612" class="s e">cards</text>
+<path class="a" d="M776,587 L782,598 L770,598 Z"/>
+<path class="a" d="M776,626 L770,615 L782,615 Z"/>
+<path class="l" d="M776,618 L776,595"/>
+<text x="766" y="612" class="s e">asks for a decision</text>
+<path class="a" d="M934,587 L940,598 L928,598 Z"/>
+<path class="l" d="M934,626 L934,595"/>
+<text x="924" y="612" class="s e">reports the result</text>
+<text x="24" y="749" class="s q">Discovery, Research, Experiments and your own team plug in the same way.</text>
+<text x="956" y="749" class="s q e">Outside: the AI model, the web for some teams</text>
+</svg>

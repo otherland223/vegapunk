@@ -68,6 +68,10 @@ A backup may run while tasks run. On a nearly full disk it leaves out the data s
 
 The digest counts your actions, and separately those of other writers. Add `--minutes <n>` to `answer`, `sign`, `budget` or `resolve` to record your time. The factory never guesses it from the clock. The web page has no field for it yet. Where an action came from is what the program was told, so this count is a record and no proof.
 
+## Interviews with experts
+
+The private link of an [interview](INTERVIEWS.md) works while `factory interview serve` runs. `"interviews"` in the `config.json` of the web page is the address where the expert reaches it, by default `http://127.0.0.1:7475`. If something else on this computer uses that port, choose another one in both places. `~/.config/factory/owner.json` can hold a `name` and a `contact`, which the expert sees before the start.
+
 ## Data settings
 
 - **Data hosts:** Dataverse, Zenodo, OpenNeuro, Figshare, OSF and Dryad. The runner checks licence, version and checksum.

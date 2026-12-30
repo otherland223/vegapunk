@@ -19,7 +19,7 @@ import re
 import sqlite3
 import time
 
-from . import db, hips, package, points, runner, teams
+from . import db, hips, interviews, package, points, runner, teams
 from .package import PackageError
 
 NAME = "mission"
@@ -572,6 +572,12 @@ def status(con, only=None):
             print(f"  {q['project']} waits for you: {q['short']}\n    {command(steps[-1]['team'])} {q['command']}")
 
 
+def how(con, r, b):
+    """The rest of the command that settles this question. An interview that nobody approved yet needs more than a choice."""
+    iv = interviews.get(con, b.get("interview")) if interviews.is_point(b) else None
+    return f'interview approve {iv["record"]} --who expert --role "..." --writer owner:cli' if iv and iv["status"] == "requested" else f"answer {r['id']} \"...\" --writer owner:cli"
+
+
 def rows_of(con, lab=None):
     """What waits for the owner in one ledger, or in one lab of it: open questions, and work that stands still until a command. Each has the rest of the command, after the name of the program."""
     from .supervisor import _pushed, needs_owner
@@ -580,7 +586,7 @@ def rows_of(con, lab=None):
         for r, b in hips.open_points(con, p["id"]) if p["status"] not in ENDED else ():
             held = points._held(con, b)
             if needs_owner(con, r, b) and not (held and held["status"] not in ("hold", "quarantine")) and not (str(b.get("action") or "").startswith(points.STAGE_BOUND) and r["stage"] != p["stage"]):
-                row(p, f"point:{r['id']}", r["created"], b.get("short") or b.get("question", ""), f"answer {r['id']} \"...\" --writer owner:cli", record=r["id"], options=b.get("options") or [], told=bool(_pushed(con, f"point:{r['id']}")))
+                row(p, f"point:{r['id']}", r["created"], b.get("short") or b.get("question", ""), how(con, r, b), record=r["id"], options=b.get("options") or [], told=bool(_pushed(con, f"point:{r['id']}")))
         if p["status"] == "paused_limit":
             e = con.execute("SELECT id, created FROM events WHERE project=? AND kind='paused_usage_limit' ORDER BY id DESC LIMIT 1", (p["id"],)).fetchone()
             row(p, f"paused:{p['id']}:{e and e['id']}", e["created"] if e else p["created"], "paused, the usage limit of the agents was reached. When it is over, let it go on", f'resume --reason "the usage limit is over"')

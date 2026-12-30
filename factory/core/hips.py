@@ -306,7 +306,7 @@ def _effect(con, pack, r, b, choice):
 def _panel_effect(con, pack, r, b, choice):
     """The panel restarts a held task once. If it holds again, or an open question stops the project, the owner decides."""
     from . import points
-    why, held = points.refusal(con, b, choice), points._held(con, b)
+    why, held = points.refusal(con, r, b, choice), points._held(con, b)
     again = held is not None and held["status"] in ("hold", "quarantine") and choice == points.RUN
     if not why and again:
         if hasattr(pack, "waiting") and pack.waiting(con, r["project"]):

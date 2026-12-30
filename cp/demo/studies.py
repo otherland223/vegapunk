@@ -120,7 +120,7 @@ UNKNOWN = {("genomics-01", 8), ("climate-01", 6), ("web-02", 4)}   # tries whose
 # tests None: the package is not built yet. pass None: it is built, but the check of all tests has not run yet.
 # A software lab works on one project at a time (MAX_ACTIVE_PER_LAB in factory/packs/software/pack.py). So each lab here has one open project, and the
 # others came before it, one after the other: `ago` leaves room for each. cp/test/demo.test.ts checks this.
-SOFT = [("web", "Web Apps Lab", "Builds small web apps for research groups."), ("dev", "Developer Tools Lab", "Builds small tools for programmers.")]
+SOFT = [("web", "Web Apps Lab", "Builds small web apps for research groups."), ("dev", "Developer Tools Lab", "Builds small tools for programmers."), ("sec", "Security Lab", "Builds small parts that keep data safe.")]
 PROGRAMS = [
     dict(id="web-01", lab="web", title="A sample tracker for a laboratory", short="Sample tracker", stage=6, act="", back={1: 1, 2: 1, 3: 3, 4: 1}, ago=13, cost=138,
          card=dict(summary="A laboratory enters each sample that arrives, and the app says where it is and what was done with it.", users="People who work in a laboratory.",
@@ -156,6 +156,29 @@ PROGRAMS = [
     dict(id="dev-04", lab="dev", title="A tool that writes release notes", short="Release notes tool", stage=3, act="run", back={1: 1}, ago=0, cost=44,
          card=dict(summary="With each new version somebody has to write down what changed. This tool makes a first draft from the history of the code.", users="Programmers who publish a new version.", done_when="Its draft names every change of five sample versions."),
          packs=[("Read the history of the code", 12, None), ("Sort the changes by kind", 15, None), ("Write the draft", None, None)]),
+    dict(id="sec-01", lab="sec", title="A crypto module for measuring devices", short="Crypto module", stage=1, act="talk", back={1: 1}, ago=0, cost=18,
+         card=dict(summary="Small devices in the field send their readings to a server. This module encrypts them on the way, so that nobody can read or change them.", users="Programmers of small measuring devices.", done_when="All 40 sample messages arrive unchanged, and each message that was changed on the way is refused.")),
+]
+# The talks of that project with an expert, both invented. The first is over and gave cards. The second is a request that waits for the owner.
+# hours: how long ago it was asked, approved, begun and confirmed. A use is: stage, status, where, why.
+_REQ, _DES = "0-requirements", "1-design"
+TALKS = [
+    dict(hours=(24, 23, 22.5, 21.8), role="TLS engineer", minutes=30, cost=1.9, sources=[], field="TLS",
+         why="The brief asks for a safe connection, but it does not say which versions and checks count as safe.", cost_if_wrong="The devices are in the field for ten years. A wrong choice means a visit to each of them.", hold_stage=_REQ,
+         topics=[dict(question="Which versions of TLS should the module offer?", decides="Which requirements the module has for its connection.", done_when="A lowest version is named, with a reason.", assumption="Version 1.2 and later.", options=["only 1.3", "1.2 and later"], looked=[dict(where="RFC 9325", found="It allows version 1.2 under conditions and prefers 1.3."), dict(where="The brief", found="It asks for a safe connection and names no version.")]),
+                 dict(question="May a device connect when it cannot check the certificate?", decides="What the module does with a wrong clock or an unknown sender.", done_when="It is clear what happens in both cases.", assumption="No connection without a full check.", options=[], looked=[dict(where="The brief", found="It does not mention certificates."), dict(where="Manual of the device", found="The clock can be wrong after a long time without power.")])],
+         cards=[(dict(topic="T1", type="decision", strength="must", statement="Offer TLS 1.3 only.", reason="Both ends are new, so nothing old has to be supported.", holds_for="Devices and servers that this project builds.", not_for="A server of another company.", otherwise_when="A customer has to keep an old server.", basis="experience", quotes=["You own both ends. Then there is no reason to carry 1.2 around."], referral=""),
+                 [(_REQ, "follows", "Requirement 3: version 1.3 only", ""), (_DES, "follows", "Design, part 2: the settings of the connection", "")]),
+                (dict(topic="T2", type="warning", strength="must", statement="Never switch the certificate check off, not even for a test build.", reason="Test settings end up in the product.", holds_for="All builds.", not_for="", otherwise_when="", basis="experience", quotes=["I have seen a test switch go out to customers twice."], referral=""),
+                 [(_REQ, "follows", "Requirement 5: no switch for the check", ""), (_DES, "follows", "Design, part 2: the check has no setting", "")]),
+                (dict(topic="T2", type="decision", strength="should", statement="Get the time from the server before the first check of a certificate.", reason="A new device often starts with a wrong clock.", holds_for="Devices without a battery for their clock.", not_for="", otherwise_when="", basis="practice", quotes=["Half of the odd failures are just a clock from 1970."], referral=""),
+                 [(_REQ, "not here", "", "The requirements do not say how a device gets its time."), (_DES, "departs", "", "The device in this project has a clock with its own battery. The design refuses the connection when the clock is clearly wrong.")]),
+                (dict(topic="T2", type="open", strength="note", statement="It is not clear how a device gets a new certificate after ten years.", reason="", holds_for="", not_for="", otherwise_when="", basis="", quotes=["I do not know. Ask somebody who runs devices in the field."], referral="Somebody who runs devices in the field"), [])]),
+    dict(hours=(3,), sources=["docs/requirements.sdoc", "docs/design.md"], field="key storage in small devices",
+         why="The design has to say where the secret key of a device lies. The team found two ways and cannot tell which one holds against a person who opens the device.", cost_if_wrong="Whoever reads one key can send false readings in the name of that device. The place of the key cannot be changed later.", hold_stage=_DES,
+         topics=[dict(question="Is the protected memory of the main chip enough for the key, or does the device need a chip of its own for it?", decides="The parts of the device and how the module reaches the key.", done_when="One way is named, and when the other one would be right.", assumption="The protected memory of the main chip is enough.", options=["memory of the main chip", "a chip for the key"],
+                      looked=[dict(where="Manual of the main chip", found="The memory can be locked, but the manual says nothing about a person who opens the chip."), dict(where="Two published attacks", found="Both need the device in hand and equipment of a laboratory.")]),
+                 dict(question="What should a device do when its key was read by somebody?", decides="If the server can lock out one device.", done_when="It is clear who does what.", assumption="The server keeps a list of devices that it refuses.", options=[], looked=[dict(where="The requirements", found="They ask for a way to replace a key and do not say how."), dict(where="The brief", found="It says nothing about a stolen device.")])]),
 ]
 SOFT_OBJECTIONS = {
     0: ["Two requirements say the opposite about an empty list."], 1: ["Two parts of the program both write the same list. One of them must own it.", "The design needs numbers that nobody has. It does not say who types them in."],

@@ -602,6 +602,8 @@ def run_task(con, pack, task):
     tt = pack.TASK_TYPES[task["type"]]
     if hasattr(pack, "write_scope"):   # a pack may narrow or set the scope per task (software pack: one work package)
         tt = dict(tt, scope=pack.write_scope(con, proj, task, tt))
+    if hasattr(pack, "result_schema"):   # a pack may ask one project for more than another (software pack: interviews and cards)
+        tt = dict(tt, schema=pack.result_schema(con, proj, task, tt))
     repo = Path(proj["repo"])
     run_id = f"r{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
     branch = f"run/{run_id}"
@@ -706,7 +708,7 @@ def run_task(con, pack, task):
     env.update(otel_env())
     env.update({"FACTORY_RUN_ID": run_id, "FACTORY_WORKTREE": str(wt), "FACTORY_CANARY": str(canary),
                 "FACTORY_STOP": str(STOP), "FACTORY_SCOPE": json.dumps(tt["scope"]), "FACTORY_TOOLS": json.dumps(tools),
-                "FACTORY_BLOCKED_URLS": json.dumps(getattr(pack, "BLOCKED_URLS", [])), "FACTORY_DENY_PATHS": json.dumps(deny_paths()), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
+                "FACTORY_BLOCKED_URLS": json.dumps(getattr(pack, "BLOCKED_URLS", [])), "FACTORY_DENY_PATHS": json.dumps([*deny_paths(), str((db.STATE / "interviews").resolve())]), "FACTORY_FROZEN": json.dumps(sorted(frozen)),
                 **({"FACTORY_READ_SCOPE": json.dumps(pack.read_scope(task, inp))} if tt.get("read_scoped") else {}),
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
                 "OTEL_RESOURCE_ATTRIBUTES": f"factory.run={run_id},factory.project={proj['id']},"

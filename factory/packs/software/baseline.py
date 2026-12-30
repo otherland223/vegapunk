@@ -20,8 +20,8 @@ import shlex
 import time
 from pathlib import Path
 
-from ...core import db, hips
-from . import build, pack
+from ...core import db, hips, interviews
+from . import build, expert, pack
 
 HANG_CHECKS = 8
 HANG = "hang"            # the action of the owner's question
@@ -478,6 +478,8 @@ def _return(con, proj, row, base_id):
         pack.queue(con, pid, "4-verify", pack.round_plan("4-verify"), {"round": pack.next_round(con, pid, "4-verify")})
     if new != head:   # last: until here a failure leaves the files as they were. The owner's answer is one transaction around it
         _git(proj, "merge", "--ff-only", "-q", new)
+    if interviews.is_on(con, pid):   # the cards are newer than the baseline: their file is written and locked again from the ledger
+        expert.write_file(con, proj)
     return f"back to {tag} as commit {new[:12]}"
 
 

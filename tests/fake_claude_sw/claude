@@ -12,6 +12,9 @@ TypeScript product: an adder library and an HTTP server with /health and /add. F
   third           a third requirement whose test no implementation can pass
   fourth          a fourth requirement (after an owner amendment)
   never           every implementation returns a wrong sum
+  ask_expert      the requirements author asks for an interview about TLS
+  depart          the design departs from every card of an expert
+  forget_card     the design leaves the cards out until the program sends it back
 """
 import json, os, re, shlex, subprocess, sys
 from pathlib import Path
@@ -189,6 +192,14 @@ elif task == "hip_adjudicator":
     so = {"handoff": "decided", "choice": ctx["judgements"][0]["choice"], "rationale": "both agree", "dissent": "", "confidence": "high", "conditions": []}
 else:
     so = {"handoff": f"unknown task {task}"}
+if task == "requirements" and "ask_expert" in mode and "interviews" not in ctx and "expert_cards" not in ctx:
+    so["handoff"] = "talks denied" if any(d.endswith("/interviews") for d in json.loads(os.environ["FACTORY_DENY_PATHS"])) else "talks open"
+    so["interview_request"] = {"purpose": "decide", "field": "TLS", "why": "The service speaks TLS.", "cost_if_wrong": "Every client changes.", "hold_stage": "1-design", "sources": ["README.md"],
+        "topics": [{"question": "Which versions?", "decides": "the handshake", "options": ["1.3"], "done_when": "a version is named", "assumption": "only 1.3",
+                    "looked": [{"where": "the charter", "found": "nothing"}, {"where": "README.md", "found": "nothing"}]}]}
+if task in ("requirements", "design") and "expert_cards" in ctx and not ("forget_card" in mode and "output_check_failed" not in ctx["input"]):
+    away = "depart" in mode and task == "design"
+    so["expert_cards"] = [{"card": c["id"], "status": "departs" if away else "follows", "where": "" if away else "REQ-001", "why": "old clients" if away else ""} for c in ctx["expert_cards"]["cards"]]
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.01,
                   "usage": {"input_tokens": 1, "output_tokens": 1}, "modelUsage": {"claude-opus-5-5": {}}, "session_id": "fake",
                   "permission_denials": [], "subagent_stats": {"max_depth": 0}, "structured_output": so}), flush=True)
