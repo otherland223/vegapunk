@@ -2,7 +2,7 @@
 
 What is new in each version, newest first. The numbers follow [Semantic Versioning](https://semver.org). Before 1.0.0 a change of the second number may break something.
 
-## 0.3.0, not released yet
+## 0.3.0, 2026-12-30
 
 - **A team can invite an expert by itself.** When it lacks knowledge, it invites a person from a list that you made once. An AI interviewer asks in the browser, and only the cards that the person confirmed reach the team. This is part of the core: a team needs two lines, and software and discovery use it. No invitation has gone to a real person yet, and no human expert has used it in a real project. [How it works](docs/INTERVIEWS.md).
 - **[What the core offers a team](docs/INTERFACE.md):** each part, who starts it and what a team writes for it.
