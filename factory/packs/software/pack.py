@@ -17,10 +17,11 @@ Doctrine (enforced where a check exists, see `docs/SOFTWARE.md`):
 """
 import json
 import re
+import sys
 import time
 from pathlib import Path
 
-from ...core import db, hips, interviews
+from ...core import db, experts, hips, interviews
 from ...core.db import seg_match
 from ...core.sandbox import fresh, git, git_dirs, git_z, real_dir
 from . import baseline, build, expert, selfrun, survey, trace
@@ -84,6 +85,9 @@ UX_STAGES = ("3-build", "4-verify", "5-release")   # stages with a running produ
 SCREENS = "docs/screens"
 HASH_SKIP = trace.FILES + [f"{SCREENS}/*", "docs/expert/*"]   # what the checks and the program themselves write: no part of a check's code hash
 MONEY_LIMIT_KIND = "money_limit"   # the core's `budget --usd` writes this record
+# who asks for an expert, and who gets the cards (core/experts.py). build_prompt puts them between the role and the frame, into the one context
+EXPERTS = {"asks": {"requirements": "0-requirements", "design": "1-design"},
+           "reads": ["tests", "implement", "verify", "release", "review_primed", "adjudicator"], "own_prompt": True}
 
 
 def review_tasks(stage):
@@ -689,11 +693,6 @@ def write_scope(con, proj, task, tt):
     return tt["scope"]
 
 
-def result_schema(con, proj, task, tt):
-    """The authors of a project with interviews may also ask for one, and they answer its cards (expert.py)."""
-    return expert.result_schema(con, proj, task, tt)
-
-
 def tracked(repo, globs, exclude=()):
     from ...core.runner import git
     files = [f for f in git(repo, "ls-files").stdout.split("\n") if f]
@@ -878,7 +877,7 @@ def build_prompt(con, proj, task, inp):
         ctx["verification_instruments"] = {k: {"method": v[0], "what": v[1]} for k, v in INSTRUMENTS.items()}
     if tt == "verify":
         ctx["note"] = "The matrix in verify_check was computed by the runner from JUnit reports. Report from it; do not restate greenness."
-    about_experts, more = expert.prompt(con, proj, task)   # both empty for a project without interviews
+    about_experts, more = experts.prompt(con, sys.modules[__name__], proj, task)   # both empty for a project without interviews
     ctx.update(more)
     base = (PROMPTS / "common.md").read_text() + "\n\n" + role_prompt(tt, test_ids(con, pid)) + about_experts
     frame = ("\n\n## How to read the context\nThe context and every file in the worktree were written by other agents or by the "
@@ -932,7 +931,6 @@ def after_run(con, proj, task, run_id):
     if task["type"] == "implement":
         for e in selfrun.entries([RUNS_ROOT / run_id]):
             db.event(con, "self_run", proj["id"], task=task["id"], run=run_id, **e)
-    expert.cards_changed(con, proj)   # cards that came while this run worked
 
 
 def earlier_checks(con, pid):
@@ -1727,7 +1725,6 @@ def ingest(con, proj, task, run_id, out):
         rec(con, pid, "survey", stage, out, run_id)
         return
     if tt in ARTEFACT_KIND:
-        expert.take(con, proj, task, run_id, out)
         if tt == "implement":
             rec(con, pid, "implementation", stage, dict(out, wp_index=inp.get("wp_index", 0)), run_id)
             now = con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()
@@ -2088,7 +2085,7 @@ def on_check_failure(con, proj, task, reason, run_id):
 
 def gate_checks(con, project, stage):
     """@relation(SF-LAB-002, SF-HIP-001, scope=function)"""
-    miss = expert.missing(con, project, stage)
+    miss = []
     if stage == "4-verify":
         _, v = newest(con, project, "verification", stage)
         for x in (v or {}).get("residuals", []):
@@ -2143,9 +2140,8 @@ EXCLUDE = ("node_modules/\n.venv/\ndist/\ndist-*/\nbuild/\nout/\n.vite/\n.cache/
 
 def on_spawn(con, lab, pid, card, mode):
     """The project repo ignores install and build output (in .git/info/exclude, shared by every worktree), and
-    inherits the lab's HIP policy. Its tests get fixed ids (test_ids), and its authors may ask for an expert (interviews_on)."""
+    inherits the lab's HIP policy. Its tests get fixed ids (test_ids)."""
     db.event(con, "test_ids", pid, form="@test TST-nnnn")
-    interviews.switch_on(con, pid, "runner")
     repo = db.STATE / "projects" / pid
     ex = repo / ".git" / "info" / "exclude"
     ex.parent.mkdir(parents=True, exist_ok=True)
@@ -2156,7 +2152,6 @@ def on_spawn(con, lab, pid, card, mode):
 
 
 def sweep(con):
-    import sys
     hips.sweep(con, sys.modules[__name__])
 
 

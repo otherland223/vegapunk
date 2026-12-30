@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 444" width="900" height="444" role="img" aria-labelledby="title desc">
 <!-- made by assets/figures.py -->
 <title id="title">One core, many teams</title>
-<desc id="desc">One solid core has five sockets. Four teams of the same shape are plugged in and included today: Discovery, from idea to brief in 4 stages. Research, from question to report in 12 stages. Software, from brief to release in 6 stages. Experiments, from design to data set in 3 stages. A fifth team, yours, stands before the open socket. It lists what you define: stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.</desc>
+<desc id="desc">One solid core has five sockets. Four teams of the same shape are plugged in and included today: Discovery, from idea to brief in 4 stages. Research, from question to report in 12 stages. Software, from brief to release in 6 stages. Experiments, from design to data set in 3 stages. A fifth team, yours, stands before the open socket. It lists what you define: stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks people, which means you and experts, records everything and counts costs, the same for every team.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
 .x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
@@ -109,8 +109,8 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="322" y="376" class="b o">requires checks</text>
 <text x="322" y="398" class="s oq">by programs</text>
 <g class="ir" transform="translate(459,326)"><path d="M3,3 H21 V17 H9 L4,21.500 V17 H3 Z M8,10 H16"/></g>
-<text x="459" y="376" class="b o">asks you</text>
-<text x="459" y="398" class="s oq">you decide</text>
+<text x="459" y="376" class="b o">asks people</text>
+<text x="459" y="398" class="s oq">you and experts</text>
 <g class="io" transform="translate(596,326)"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
 <text x="596" y="376" class="b o">records it all</text>
 <text x="596" y="398" class="s oq">in one ledger</text>

@@ -34,4 +34,5 @@ What a program cannot check: whether a quote is really on the page, whether the 
 ## When it asks the owner
 
 - When two reviews have refused the brief: one more round, or stop.
+- When the author of the brief needs to know something that no search has answered: a talk with an expert. The brief goes on with a marked assumption, and its stage can wait for the talk. The author and two of the three who review get the confirmed cards.
 - It does not ask whether to build. The brief recommends, and you decide after you have read it.

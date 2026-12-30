@@ -13,7 +13,7 @@ import shlex
 import subprocess
 import time
 
-from . import db, hips, interviews, runner
+from . import db, hips, interviews, invitations, runner
 
 ALARMS_H = (0, 24, 72, 168)   # push a waiting point when first seen and again at these ages (hours)
 IDLE_PUSH_H = 24              # an active project with nothing to run: at most one push per this many hours
@@ -83,7 +83,7 @@ def point_pushes(con, now, send=push, command="factory"):
     out = []
     for p in con.execute(f"SELECT id FROM projects WHERE status='active' AND {PROJECTS}"):
         for r, b in hips.open_points(con, p["id"]):
-            if not needs_owner(con, r, b):
+            if not needs_owner(con, r, b) or interviews.with_the_expert(con, b, now):
                 continue
             text = f"HIP {r['id']}: {(b.get('short') or b.get('question') or '')[:160]}. Answer: {command} answer {r['id']} \"<option>\""
             out += tell(con, now, p["id"], f"point:{r['id']}", r["created"], f"factory: {p['id']} waits for you", text, send, record=r["id"])
@@ -141,6 +141,12 @@ def supervise(con, pack, now=None, send=push, start=start_pilot):
             if not retry_wait and now - max([x.get("at", 0) for x in ok_] or [0]) > 86400:
                 pok, pwhy = send("factory: the pilot does not start", f"systemctl --user start {PILOT_UNIT}: {why}")
                 db.event(con, "owner_push", None, key=key, at=now, ok=pok, why=pwhy)
+    try:   # before the questions: an invited expert is none for the owner
+        res["invited"] = invitations.sweep(con, now, lambda *a: tell(con, now, *a, send))
+    except Exception as e:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        db.event(con, "supervise_error", None, step="invitations", error=f"{type(e).__name__}: {e}"[:300])
     res["pushed"] = point_pushes(con, now, send) + idle_pushes(con, now, send)
     db.event(con, "supervised", None, **res)
     return res

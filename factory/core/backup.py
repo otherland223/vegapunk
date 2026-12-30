@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import db
 
+ALSO = "experts.json"   # the list of the people whom a team may invite, written by hand
 KEEP = ("runs", "projects", "control", "data", "results", "signatures", "remote", "packages", "interviews")
 SKIP = {"results": ("ckpt", "repro", "tmp"), "remote": ("fake",)}   # sandbox state and scratch, never part of a result
 STORE = "data/store"   # the data store: the copy that a backup on a low disk leaves out
@@ -72,6 +73,8 @@ def backup(con, out, skip_store=False):
                 except shutil.Error as e:
                     if not _vanished_only(e):
                         raise   # a real copy error; a folder that vanished during the copy (a finished run) is not one
+        if (db.STATE / ALSO).exists():
+            shutil.copy2(db.STATE / ALSO, out / ALSO)   # keeps its rights: only the owner reads it
         (out / "backup.json").write_text(json.dumps({"skipped": [STORE] if skip_store else [], "created": time.time()}))
     except BaseException:
         shutil.rmtree(out, onexc=_writable_then_retry)   # a failed backup leaves no partial copy that looks like one
@@ -166,6 +169,8 @@ def restore(src, state=None, past_confirm_mount=False):
             led.execute(f"UPDATE tasks SET {', '.join(c + '=NULL' for c in cols)} WHERE status='running'")
     finally:
         led.close()
+    if (src / ALSO).exists() and not (state / ALSO).exists():   # a list that is there is newer: somebody may have been taken off it
+        shutil.copy2(src / ALSO, state / ALSO)
     for d in KEEP:
         if not (src / d).exists():
             continue   # not in the backup (an old one has no results or signatures): the live folder stays

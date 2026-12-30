@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 1216" width="390" height="1216" role="img" aria-labelledby="title desc">
 <!-- made by assets/figures.py -->
 <title id="title">One project with an interview</title>
-<desc id="desc">A software project from left to right. You give a charter. In design the team lacks knowledge about a crypto module and asks for an interview. A TLS expert talks with an AI interviewer and confirms short cards. Only these go back. The crypto module waits, other work goes on. In build the team asks for a decision, which you answer with one click. AI judges answer questions up to your line. Six lines show what the core does all the time: it asks people, runs agents, guards tools and files, runs the checks, records everything and counts costs.</desc>
+<desc id="desc">A software project from left to right. You give a charter. In design the team lacks knowledge about a crypto module and invites a TLS expert from your list. The expert talks with an AI interviewer and confirms short cards. Only these go back. The crypto module waits, other work goes on. In build the team asks for a decision, which you answer with one click. AI judges answer questions up to your line. Six lines show what the core does all the time: it asks people, runs agents, guards tools and files, runs the checks, records everything and counts costs.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;fill:#1d1f21}
 .x{font-size:24px}.h{font-size:17px}.s{font-size:13px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
@@ -40,7 +40,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="52" y="260" class="s q">AI interviewer, knows the project</text>
 <path class="talk" d="M52,268 h158 v28 H61 l-9,7 Z"/>
 <text x="61" y="286" class="s">Which versions of TLS?</text>
-<text x="252" y="318" class="s q e">you, or an expert by private link</text>
+<text x="252" y="318" class="s q e">the expert whom the team invited</text>
 <path class="tint" d="M64,326 h188 v35 l-9,-7 H64 Z"/>
 <text x="73" y="344" class="s">Only 1.3. We run both ends.</text>
 <rect class="card" x="52" y="370" width="97" height="28"/>

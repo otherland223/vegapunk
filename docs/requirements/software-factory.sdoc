@@ -1446,9 +1446,9 @@ STATUS: ACCEPTED
 
 [REQUIREMENT]
 UID: SF-INT-002
-TITLE: Only the owner invites
+TITLE: Only the owner permits an interview
 STATEMENT: >>>
-Only the owner shall approve an interview: with an expert by a private link, by answering it alone, or by going on without. The link is stored only as a hash, ends after 14 days, and a new link ends the old one. No AI judge answers for the expert.
+An interview shall need the permission of the owner: once in advance by the list of experts (SF-INT-017), or for one request, with an expert by a private link, by answering it alone, or by going on without. The link is stored only as a hash, ends after 14 days, and a new link ends the old one. No AI judge answers for the expert.
 <<<
 PRIORITY: MUST
 KIND: FUNCTIONAL
@@ -1677,6 +1677,61 @@ ACCEPTANCE: >>>
 - Texts, tables, changes to code, and images are shown. A script in a file never runs.
 - The person can open each released file and quote a line of it in an answer.
 - A quoted line of a file does not count as the words of the person.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-017
+TITLE: A team invites an expert by itself
+STATEMENT: >>>
+When a team asks for an interview, the program shall invite a person from the list of the owner, without another question to the owner. The list says who may be asked, about which fields, by which teams, how often, and which files they may see.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A team sees ids, roles and fields, never an address. No agent can read or change the list, and no word of an agent stands in the mail.
+- A list with a mistake, or one that others can read, invites nobody, and the owner is told.
+- Only files that the list allows for this person are released.
+- It works for every team while the interview page runs. Two passes at once send one mail.
+- A person taken off the list loses the link, unless the talk has begun.
+- A project that is paused or over invites nobody.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-018
+TITLE: Silence is no dead end
+STATEMENT: >>>
+When an invited person does not start, the program shall remind them once, then ask the next fitting person, and at last ask the owner.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A reminder brings a new link, and the old one ends.
+- A mail that surely was not sent is tried three times. One whose fate is not known is not sent again.
+- A talk that somebody began and left comes back to the owner when its link has ended.
+- Nobody is asked twice for one request, or more often in 30 days than the list says.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-INT-019
+TITLE: Every team can ask
+STATEMENT: >>>
+A team shall need only a declaration of who asks and who reads. The core adds the rules, the request, the cards, the checks and the gate.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A team without the declaration gets the same prompts, checks and gates as before.
+- The check of a team refuses a declaration with an unknown worker or stage.
+- Cards that come late start one more round in the stage that asked, or the owner is told.
 <<<
 SOURCE: owner request 2026-12-30
 STATUS: ACCEPTED

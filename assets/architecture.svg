@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 656" width="900" height="656" role="img" aria-labelledby="title desc">
 <!-- made by assets/figures.py -->
 <title id="title">The whole system</title>
-<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.</desc>
+<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. Experts whom a team invites give interviews on a web page. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
 .x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
@@ -25,6 +25,13 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="lr" d="M408,136 L408,88"/>
 <text x="308" y="102" class="s r e">charter, answers</text>
 <text x="420" y="102" class="s r">questions</text>
+<rect class="you" x="544" y="24" width="208" height="56"/>
+<g class="iy" transform="translate(560,40)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="594" y="59" class="h y">Experts</text>
+<text x="660" y="102" class="s r">interviews</text>
+<path class="ar" d="M466,166 L477,172 L477,160 Z"/>
+<path class="ar" d="M648,82 L654,93 L642,93 Z"/>
+<path class="lr" d="M648,90 L648,166 L474,166"/>
 <rect class="room" x="256" y="136" width="208" height="60"/>
 <text x="360" y="161" class="b m">Web page or terminal</text>
 <text x="360" y="182" class="s q m">charter: terminal only</text>

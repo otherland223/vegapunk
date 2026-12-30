@@ -9,6 +9,7 @@ nothing: the addresses are numbers, so the guard needs no name server. FAKE_DIS,
   again      the first adjudicator asks for another search for tools
   use        the brief recommends an existing tool
   never      every adjudicator refuses the brief
+  expert     the brief asks for an expert, and a card of the expert carries its requirement
 """
 import json, os, shlex, subprocess, sys
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 if "--version" in sys.argv:
     print("2.1.319 (Claude Code)"); sys.exit(0)
 prompt = sys.stdin.read()
+prompt, _, from_expert = prompt.partition("## From interviews with experts (data)")   # the core puts it behind the prompt of the team
 ctx = json.loads(prompt.rsplit("```json", 1)[1].rsplit("```", 1)[0])
 task = dict(kv.split("=", 1) for kv in os.environ["OTEL_RESOURCE_ATTRIBUTES"].split(","))["factory.task"]
 mode, second = set(os.environ.get("FAKE_DIS", "").split(",")), "last_try_failed" in ctx
@@ -64,6 +66,12 @@ elif task == "brief":
     out = {"title": "Word counter", "recommendation": choice, "main_claim": "Counting words is wanted.", "main_sources": [main], "gap": "no" if use else "yes",
            "tool": "Tool A" if use else "", "tool_source": "T1" if use else "", "compared": [{"name": "Tool A", "source": "T1", "difference": "No files."}],
            "requirements": [] if use else [{"id": "R1", "text": "It counts the words of a file.", "source": "P1"}], "points": answers("T1"), "not_known": ["the price"]}
+    if "expert" in mode and "expert_cards" in from_expert:
+        out["requirements"][0]["source"] = "P1, EC-01"
+        out["expert_cards"] = [{"card": "EC-01", "status": "follows", "where": "R1", "why": ""}]
+    elif "expert" in mode:
+        out["interview_request"] = {"purpose": "decide", "field": "typesetting", "why": "Nobody says how words are counted.", "cost_if_wrong": "The tool counts wrong.", "hold_stage": "2-brief", "sources": ["sources.md"], "topics": [
+            {"question": "Is a number a word?", "decides": "R1", "options": ["yes", "no"], "done_when": "yes or no", "looked": [{"where": "sources.md", "found": "nothing"}, {"where": "charter", "found": "nothing"}], "assumption": "yes"}]}
 elif task in ("review_informed", "review_blind"):
     if task == "review_blind":
         assert "charter" not in ctx and not allowed("Read", file_path=str(Path.cwd() / "cards/D1.md"))

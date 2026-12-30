@@ -6,7 +6,7 @@ When the agents cannot go on, or a decision is not theirs, the factory asks you.
 - **One answer.** A second one is refused.
 - **The program acts on it,** without an agent in between.
 
-When a team lacks knowledge, it asks for [an interview](INTERVIEWS.md).
+When a team lacks knowledge, it invites an expert to [an interview](INTERVIEWS.md).
 
 ## Risk levels: who may decide what
 
@@ -110,7 +110,7 @@ Both answers stay in the record. Your own answer cannot be overruled: give the p
 | | A review is incomplete twice | Run it again, or stop |
 | | The export of the requirements fails for a technical reason | Run the check again, or stop |
 | | Eight checks without a saved version, or your money limit is reached | Set requirements aside, go back, one more budget, or stop |
-| | It lacks knowledge about its subject | Invite an expert to [an interview](INTERVIEWS.md), answer it yourself, or go on without |
+| | It lacks knowledge about its subject | When nobody on [your list](INTERVIEWS.md#your-list-of-experts) fits: invite an expert, answer it yourself, or go on without |
 | Experiments | The spending limit of a design is reached | A new limit, or stop |
 | | Trials fail for technical reasons | Go on, or stop |
 

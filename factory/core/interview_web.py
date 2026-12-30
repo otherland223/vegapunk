@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import db, interviewer as iv, interviews
+from . import db, interviewer as iv, interviews, invitations
 
 PAGE = Path(__file__).resolve().parents[1] / "interview_page"
 LOOK = Path(__file__).resolve().parents[2] / "cp" / "static"    # colours, sizes and typeface have one source: the page of the owner
@@ -54,6 +54,9 @@ def key():
     if len(k) != 32:
         raise RuntimeError(f"{f} is not a key. Delete it, then every person opens the link again")
     return k
+
+
+INVITE_S = 60   # how often the page looks for requests that it may answer with an invitation
 
 
 class Server(ThreadingHTTPServer):
@@ -117,6 +120,26 @@ class Server(ThreadingHTTPServer):
 
     def start_worker(self):
         threading.Thread(target=self._work, daemon=True).start()
+
+    def start_inviting(self):
+        threading.Thread(target=self._invite, daemon=True).start()
+
+    def _invite(self):
+        """The page itself sends the invitations of its team, because nobody can be invited while it is off. So this works for every team, with or without a supervisor.
+        @relation(SF-INT-017, scope=function)"""
+        while not self.done:
+            try:
+                con = db.connect()
+                try:
+                    invitations.sweep(con, time.time())
+                finally:
+                    con.close()
+            except Exception as e:
+                self.log("invitations", e)
+            for _ in range(INVITE_S):
+                if self.done:
+                    return
+                time.sleep(1)
 
     def _work(self):
         idle, tried = {}, {}
@@ -469,6 +492,7 @@ def serve(host="127.0.0.1", port=7475, origin=None):
         signal.signal(signal.SIGTERM, end)
         signal.signal(signal.SIGINT, end)
     srv.start_worker()
+    srv.start_inviting()
     print(f"expert interviews on {srv.url}", flush=True)
     try:
         srv.serve_forever()

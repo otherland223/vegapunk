@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .core import db, gates, interviews, missions, runner, teams
+from .core import db, experts, gates, interviews, missions, runner, teams
 from .packs.research import pack as research
 from .packs.software import pack as software
 
@@ -161,7 +161,7 @@ def _main(argv=None):
     a.add_argument("action", choices=["request", "status", "clean"]); a.add_argument("project", nargs="?"); a.add_argument("script", nargs="?", help="a committed file of the project repo")
     a.add_argument("--data", action="append", default=[], help="a data set the project has access to (its id)"); a.add_argument("--time-limit", type=int, default=60, help="minutes, from the start of the machine to its end"); a.add_argument("--reason", default="")
     a = sub.add_parser("interview", help="a talk between a person who knows the subject and the AI interviewer; the confirmed cards go to the team")
-    a.add_argument("action", choices=["list", "show", "new", "approve", "link", "look", "ask", "close", "withdraw", "forget", "on", "serve"])
+    a.add_argument("action", choices=["list", "show", "new", "approve", "link", "look", "ask", "close", "withdraw", "forget", "on", "experts", "serve"])
     a.add_argument("target", nargs="?", help="a project (list, new, on), the record of an interview (show, approve, link, look, ask, close, and forget, which deletes the private talk and keeps the cards), or a card (withdraw)")
     a.add_argument("--project", help="withdraw: the project of a card like EC-01")
     a.add_argument("--field", default="", help="new: the knowledge that is needed, for example TLS"); a.add_argument("--topic", action="append", default=[], help="new: a question, one to five times")
@@ -256,7 +256,7 @@ COUNTED = {"answer", "amend", "overrule", "sign", "budget", "resolve", "stop", "
 def count_owner_action(con, args):
     """One owner_action event after a command that applied. A failed count never fails the command."""
     from .core import owner_actions
-    if args.cmd not in COUNTED or (args.cmd in ("remark", "interview") and args.action in ("list", "show", "serve")):
+    if args.cmd not in COUNTED or (args.cmd in ("remark", "interview") and args.action in ("list", "show", "serve", "experts")):
         return
     project, ref = getattr(args, "project", None), None
     if args.cmd == "answer":
@@ -311,7 +311,7 @@ def web_refusal(args):
         return f"`factory task {args.action}` is a terminal-only action"
     if args.cmd == "remark" and args.action == "resolve":
         return "remarks are resolved from the terminal"
-    if args.cmd == "interview" and args.action in ("on", "serve", "forget"):
+    if args.cmd == "interview" and args.action in ("on", "serve", "forget", "experts"):
         return f"`factory interview {args.action}` is a terminal-only action"
     if args.cmd in WEB_WRITES and not (args.cmd in ("remark", "interview") and args.action in ("list", "show")) and not getattr(args, "request", None):
         return "a write from the control plane needs --request"
@@ -389,6 +389,9 @@ def cmd_interview(con, args):
     if args.action == "serve":
         from .core import interview_web
         return interview_web.main(args.host, args.port)
+    if args.action == "experts":
+        from .core import invitations
+        raise SystemExit(invitations.show(con))
     if args.action == "list":
         rows = interviews.listed(con, x or None)
         print(json.dumps([{k: v for k, v in r.items() if k != "link_sha"} for r in rows]) if args.json else
@@ -406,7 +409,7 @@ def cmd_interview(con, args):
         proj = con.execute("SELECT * FROM projects WHERE id=?", (x,)).fetchone()
         if not proj or (proj["kind"] or "project") != "project":
             out(args, {"status": "refused", "why": f"no project {x}"})
-        reads = hasattr(runner.pack_for(proj, PACK), "cards_changed")
+        reads = bool(experts.of(runner.pack_for(proj, PACK)))
         if args.action == "on":
             out(args, interviews.switch_on(con, x, writer) if reads else {"status": "refused", "why": "the agents of this team cannot ask or read cards yet. `factory interview new` works for every team"})
         out(args, new_interview(con, args, proj, reads, writer))

@@ -115,6 +115,13 @@ test("the page reads the cards and their use as the core does", async () => {
   assert.deepEqual(said(srv.pages.main, "same-a").map(pick), core.map(pick)); assert.ok(!("link_sha" in talks(srv.pages.main, "same-a")[0]));
 });
 
+test("an invitation of the team itself is told as one, and a mail that is tried again is no question to the owner", async () => {
+  const { state, yours } = await import("../lib/interviews.ts"), at = Date.now() / 1000, talk = (invited: any, linked: boolean): any => ({ status: "approved", who: "expert", role: "TLS engineer", minutes: 25, language: "en", approved: at - 60, linked, link_until: at + 9e5, invited });
+  assert.match(state(talk({ ok: true, at, reminder: true }, true), true), /Invited by the team<.*They got a reminder\./); assert.equal(yours(talk({ ok: true, at, reminder: false }, true)), false);
+  assert.match(state(talk({ ok: false, at, reminder: false }, false), true), /Being invited:<.*tries again/); assert.equal(yours(talk({ ok: false, at, reminder: false }, false)), false);
+  assert.equal(yours(talk({ ok: false, at: at - 90000, reminder: false }, false)), true, "nobody tries any more"); assert.equal(yours(talk({ ok: true, at, reminder: true }, false)), true, "the link has ended"); assert.ok(!state(talk(undefined, true), true).includes("by the team"));
+});
+
 test("every text of a team or an expert stays text", { skip }, async () => {
   const rid = project("evil-a", "<b>TLS</b>", EVIL); await when(async () => (await web("/project/evil-a")).body.includes("Which version?"), "the request");
   await open("/project/evil-a"); assert.equal(await run(`return window.hit || document.querySelectorAll('img[src="x"], main b b').length`), 0);

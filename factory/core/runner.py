@@ -17,7 +17,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import db, points
+from . import db, experts, points
 from .sandbox import GIT_FLAGS, GitError, disarm, git as wt_git, git_text, rm_tree
 
 CORE = Path(__file__).resolve().parent
@@ -185,6 +185,7 @@ def deny_paths():
              db.STATE / "results" / "repro",  # reproduce folders with their own /out and /ckpt
              OWNER_KEY_DEFAULT, Path(str(OWNER_KEY_DEFAULT) + ".pub"), Path.home() / ".ssh", Path.home() / ".config" / "factory",
              Path("/etc/factory"),
+             db.STATE / "experts.json",   # the owner's list of people whom a team may invite
              db.STATE / "experiment",   # experiment pack store: task sets, hidden tests, trials, exports
              Path.home() / ".config" / "factory-experiment"]   # the metering proxy's owner config
     return [str(Path(x).resolve()) for x in paths]
@@ -602,8 +603,7 @@ def run_task(con, pack, task):
     tt = pack.TASK_TYPES[task["type"]]
     if hasattr(pack, "write_scope"):   # a pack may narrow or set the scope per task (software pack: one work package)
         tt = dict(tt, scope=pack.write_scope(con, proj, task, tt))
-    if hasattr(pack, "result_schema"):   # a pack may ask one project for more than another (software pack: interviews and cards)
-        tt = dict(tt, schema=pack.result_schema(con, proj, task, tt))
+    tt = dict(tt, schema=experts.result_schema(con, pack, proj, task, tt["schema"]))   # the same schema for a team or a project without expert interviews
     repo = Path(proj["repo"])
     run_id = f"r{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
     branch = f"run/{run_id}"
@@ -678,6 +678,7 @@ def run_task(con, pack, task):
     inp = json.loads(task["input"])
     built = pack.build_prompt(con, proj, task, inp)
     prompt, ctx_ids = built if isinstance(built, tuple) else (built, [])
+    prompt = experts.add_to_prompt(con, pack, proj, task, prompt)
     (run_dir / "prompt.md").write_text(prompt)   # for a runner task: its JSON context
     import hashlib
     input_sha = hashlib.sha256(json.dumps([task["type"], task["stage"], inp, ctx_ids, base], sort_keys=True).encode()).hexdigest()[:16]
@@ -949,6 +950,7 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
                 con.execute("UPDATE runs SET outcome='failed', failure_class='check', reason=? WHERE id=?", (reason, run_id))
             else:
                 con.execute("UPDATE runs SET merged=1, commit_sha=? WHERE id=?", (pending, run_id))
+                experts.take(con, pack, proj, task, run_id, structured)
                 pack.ingest(con, proj, task, run_id, structured)
                 con.execute("UPDATE tasks SET status='done', lease_pid=NULL, lease_pgid=NULL, child_pid=NULL, child_pgid=NULL, "
                             "lease_token=NULL, lease_deadline=NULL WHERE id=?", (task["id"],))
@@ -977,6 +979,8 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
             settle_failure(con, task, fclass, reason, run_id, pack)
         if hasattr(pack, "after_run"):   # experiment pack: spend stop and infra stop after every trial
             pack.after_run(con, proj, task, run_id)
+        if experts.of(pack):
+            experts.changed(con, pack, proj)   # cards that came while this run worked
         code_at_end(con, run_id)
         con.execute("UPDATE runs SET ended=? WHERE id=?", (time.time(), run_id))
         con.execute("COMMIT")
@@ -997,7 +1001,7 @@ def run_problems(con, pack, proj, task, out, repo, wt, base, tt, canary_ok, froz
     refused with its cost on record, it is not repeated as an infra failure."""
     problems = post_run_checks(repo, wt, base, tt, out, canary_ok, tools_used=bool(tt["tools"]), frozen=frozen)
     try:
-        return problems + pack.check_output(con, proj, task, out, wt)
+        return problems + pack.check_output(con, proj, task, out, wt) + experts.check(con, pack, proj, task, out)
     except GitError as e:
         return problems + [f"the worktree cannot be read: {e}"]
 

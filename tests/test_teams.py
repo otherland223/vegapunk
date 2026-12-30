@@ -442,6 +442,25 @@ class Mistakes(unittest.TestCase):
             self.wrong("[limits.rounds]", good.replace(old, new), says)
         self.wrong("[limits.rounds]", "[package]\n\n[limits.rounds]", "neither what the team takes nor what it gives")
 
+    def test_experts(self):
+        """EXPERTS in pack.py is read without running it."""
+        folder, line = example(), 'EXPERTS = {"asks": {"translate": "0-translate"}, "reads": ["review"]}'
+        toml, code = (folder / "team.toml").read_text().replace("[roles.translate]", '[roles.translate]\nexpert = "asks"').replace("[roles.review]", '[roles.review]\nexpert = "reads"'), (folder / "pack.py").read_text()
+
+        def says(line, toml=toml):
+            (folder / "team.toml").write_text(toml)
+            (folder / "pack.py").write_text(code + "\n" + line + "\n")
+            return " ".join(teams.problems(folder))
+        self.assertEqual(says(line), "")
+        for old, new, want in (("0-translate", "0-translat", "no such step with a gate in mode 'exploratory'. Did you mean '0-translate'?"), ("0-translate", "1-review", "does not work there"),
+                               ('"translate"', '"translator"', "no role with that name. Did you mean 'translate'?"), ('"review"', '"compare"', "which is a program"), ('"review"', '"reviews"', "Did you mean 'review'?"),
+                               ('"reads"', '"read"', "unknown key 'read'. Did you mean 'reads'?"), ('{"translate": "0-translate"}', "{}", "at least one worker that asks"), ('{"translate"', '{NAME', "must be written out"),
+                               ('["review"]', "[]", "Role 'review' has 'expert', but EXPERTS"), ('["review"]}', '["review"], "own_prompt": True}', "never calls experts.prompt")):
+            self.assertIn(old, line)
+            self.assertIn(want, says(line.replace(old, new)), new)
+        self.assertIn("Role 'review' must have expert = \"reads\"", says(line, toml.replace('expert = "reads"', 'expert = "asks"')))
+        self.assertIn("pack.py does not define EXPERTS", says(""))
+
     def test_chain(self):
         """@relation(SF-PRJ-001, scope=function)"""
         root = Path(tempfile.mkdtemp(dir=TMP))

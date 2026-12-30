@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 822" width="360" height="822" role="img" aria-labelledby="title desc">
 <!-- made by assets/figures.py -->
 <title id="title">The whole system</title>
-<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.</desc>
+<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. Experts whom a team invites give interviews on a web page. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;fill:#1d1f21}
 .x{font-size:24px}.h{font-size:17px}.s{font-size:13px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
@@ -14,18 +14,23 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 @media (prefers-color-scheme:dark){text{fill:#dcdddb}.q{fill:#b0b3b5}.r{fill:#ff9c80}.o{fill:#dcdddb}.oq{fill:#b0b3b5}.w{fill:#fff}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#7d8287;stroke-width:2}.wall{stroke:#7d8287;stroke-width:2}.panel{stroke:#b0b3b5;stroke-width:1}.rule{stroke:#4a4d52;stroke-width:1}.orule{stroke:#b0b3b5;stroke-width:1}.core{fill:#43474c}.a{fill:#a9acaf}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#dcdddb;stroke-width:2}.l{stroke:#a9acaf}.lr{stroke:#ff9c80}.seg{stroke:#b0b3b5;stroke-width:1.5}.iw{stroke:#fff}.io{stroke:#dcdddb}.iy{stroke:#1d1f21}.ir{stroke:#ff9c80}}
 </style>
 <rect class="ground" width="360" height="822"/>
-<rect class="you" x="136" y="12" width="192" height="54"/>
+<rect class="you" x="136" y="12" width="84" height="54"/>
 <g class="iy" transform="translate(152,28)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
 <text x="186" y="47" class="h y">You</text>
+<rect class="you" x="226" y="12" width="124" height="54"/>
+<g class="iy" transform="translate(242,28)"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>
+<text x="276" y="47" class="h y">Experts</text>
 <rect class="panel" x="12" y="104" width="338" height="610"/>
 <text x="22" y="126" class="s q">Your</text>
 <text x="22" y="143" class="s q">machine</text>
-<path class="ar" d="M188,120 L182,109 L194,109 Z"/>
-<path class="lr" d="M188,66 L188,112"/>
-<path class="ar" d="M280,66 L286,77 L274,77 Z"/>
-<path class="lr" d="M280,120 L280,74"/>
-<text x="178" y="90" class="s r e">charter, answers</text>
-<text x="270" y="90" class="s r e">questions</text>
+<path class="ar" d="M194,68 L200,79 L188,79 Z"/>
+<path class="ar" d="M194,118 L188,107 L200,107 Z"/>
+<path class="lr" d="M194,110 L194,76"/>
+<path class="ar" d="M300,68 L306,79 L294,79 Z"/>
+<path class="ar" d="M300,118 L294,107 L306,107 Z"/>
+<path class="lr" d="M300,110 L300,76"/>
+<text x="184" y="90" class="s r e">charter, questions</text>
+<text x="292" y="90" class="s r e">interviews</text>
 <rect class="room" x="136" y="120" width="192" height="54"/>
 <text x="232" y="143" class="b m">Web page or terminal</text>
 <text x="232" y="162" class="s q m">charter: terminal only</text>

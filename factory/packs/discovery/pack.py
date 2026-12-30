@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from ...core import db, points
+from ...core import db, interviews, points
 
 NAME = "discovery"
 PROMPTS = Path(__file__).resolve().parent / "prompts"
@@ -35,6 +35,9 @@ REVIEW_ROUNDS = 2        # reviews that may refuse the brief before the owner is
 KEY_SOURCES = 5          # sources of one search that may carry a conclusion: each costs a second look
 SEARCHES = 3             # different searches of one run
 DECIDES = ("review_rounds",)
+# The author of the brief asks: only then it is known what no search has answered, and the recommendation rests on it. The searchers get no
+# card, because their words go out to the web, and the blind reviewer stays blind.
+EXPERTS = {"asks": {"brief": "2-brief"}, "reads": ["review_informed", "adjudicator"]}
 MORE, STOP, AGAIN = "one more round", "stop the project", "queue the work of this stage again"   # AGAIN: the core's own words (lifecycle.step)
 CHOICES = ("build", "use an existing tool", "change direction", "not clear")
 HEADINGS = ["Recommendation", "The problem", "What exists", "The gap", "Smallest useful version", "What would prove it useful", "Risks and cost",
@@ -314,7 +317,7 @@ def check_output(con, proj, task, out, folder):
             f"source {c['id']} is {c['result']} without a quote" for c in out["checks"] if c["result"] != "not found" and not c["quote"].strip()]
     if tt == "brief":
         f = Path(folder) / "brief.md"
-        return brief_problems(out, f.read_text() if f.is_file() else "", sources(con, pid), card["points"])
+        return brief_problems(out, f.read_text() if f.is_file() else "", sources(con, pid), card["points"], [c["id"] for c in interviews.cards(con, pid)])
     if tt in REVIEWERS:
         bad = [f["id"] for f in out["findings"] if f["severity"] != "minor"]
         ids = [f["id"] for f in out["findings"]]
@@ -363,7 +366,7 @@ def search_problems(tt, out, before, starting, calls, again):
     return bad + point_problems(out["points"], starting, known)
 
 
-def brief_problems(out, text, known, starting):
+def brief_problems(out, text, known, starting, cards=()):
     """@relation(SF-DIS-002, SF-DIS-004, SF-DIS-005, scope=function)"""
     parts = re.split(r"^## (.+?)\s*$", text, flags=re.M)
     have, body = parts[1::2], dict(zip(parts[1::2], parts[2::2]))
@@ -376,7 +379,7 @@ def brief_problems(out, text, known, starting):
         bad.append(f"brief.md does not say '{choice}' under Recommendation")
     named = set(re.findall(r"\b[TLU][1-9]\d{0,2}\b", " ".join(re.findall(r"\[([^\]]*)\]", text)))) | {i for p in out["points"] for i in p["sources"]}
     given = lambda items: {i.strip() for x in items for i in x["source"].split(",")}   # one field may name several: "L9, T1"
-    named |= given(out["compared"]) | given(out["requirements"]) - {p["id"] for p in starting}
+    named |= given(out["compared"]) | (given(out["requirements"]) - {p["id"] for p in starting} - set(cards))   # a card of an expert may carry a requirement, never the main claim
     bad += [f"the source {i or '(empty)'} is not known" for i in sorted(named) if i not in known]
     bad += [f"source {i} was checked again and is {known[i]['check']}: it cannot be named in the brief" for i in sorted(named & set(known)) if known[i]["check"] in ("wrong", "not found")]
     bad += [f"the main claim rests on {i}, which no second agent has confirmed (opened: {known.get(i, {}).get('opened', 'not known')}, check: "

@@ -1,10 +1,10 @@
 # What the core does
 
-The core is the program in [`factory/core/`](../factory/core). It starts AI agents, limits what they can touch, checks what they return, and records it. It does not know what a study or a program is: a [**team**](TEAMS.md) tells it which tasks exist and what counts as good.
+The core is the program in [`factory/core/`](../factory/core). It starts AI agents, limits what they can touch, checks what they return, and records it. A [**team**](TEAMS.md) tells it which tasks exist and what counts as good.
 
-See also [the whole system in one picture](HOW-IT-WORKS.md) and [Questions to you (HIPs)](HIPS.md).
+See also [the whole system in one picture](HOW-IT-WORKS.md) and [what the core offers a team](INTERFACE.md).
 
-The output on this page is from real runs with a stand-in for Claude Code, [`tests/fake_claude`](../tests/fake_claude/claude), so the prices are not real ones. Long values are cut with `...`.
+The output on this page is from real runs with a stand-in for Claude Code, [`tests/fake_claude`](../tests/fake_claude/claude), so the prices are not real. `...` marks a cut.
 
 ## Words
 
@@ -29,7 +29,7 @@ The example is a `synthesize` task of the research team: write a card with an id
 
 ### 1. A worker takes the task
 
-`lease_next` in [`runner.py`](../factory/core/runner.py) takes the oldest waiting task of an active project. In one project only one task runs at a time. Different projects run side by side.
+`lease_next` in [`runner.py`](../factory/core/runner.py) takes the oldest waiting task of an active project. One task of a project runs at a time, projects run side by side.
 
 This is a **lease**: the row gets a random token and an end time 300 seconds away, which the worker renews every 60 seconds. Without the token, a worker cannot change the task.
 
@@ -48,9 +48,9 @@ A task does not start when:
 
 The agent is one `claude -p` process. The team sets everything that it gets: a prompt with the records it needs (`build_prompt`), and in `TASK_TYPES` its tools, the files it may write (here `cards/*.md`), the form of its answer, a number of turns (here 30) and a time limit (3,000 seconds unless the team sets another).
 
-It has no shell and no memory of earlier runs. Only a short list of environment variables reaches it, so other passwords and keys do not.
+It has no shell and no memory of earlier runs. Only a few environment variables reach it, so passwords and keys do not.
 
-A **runner task**, such as a download or a test run, is code of the team. It goes through the same steps without a model.
+A **runner task**, such as a download, is code of the team. It takes the same steps without a model.
 
 ### 4. The guard looks at every tool call
 
@@ -63,7 +63,7 @@ The [guard](../factory/core/hooks/guard.py) allows or blocks each tool call befo
 {"tool": "Write", "target": "cards/T01.md", "decision": "allow", "why": ""}
 ```
 
-A blocked call does not end the run: the agent reads the reason and can go on.
+A blocked call does not end the run: the agent reads the reason.
 
 ### 5. The program checks the result
 
@@ -73,7 +73,7 @@ A blocked call does not end the run: the agent reads the reason and can go on.
 - Is the answer there, with all required fields?
 - Are all changed files in the allowed list, with no frozen file, instruction file or link?
 
-Then the team's `check_output` runs. Any problem fails the run.
+Then the team's `check_output` runs. A problem fails the run.
 
 ### 6. The change goes in
 
@@ -110,14 +110,14 @@ On hold and in quarantine, you get a question. A team may instead send the error
 
 | Event | What the core does |
 |---|---|
-| **Timeout** | It asks the process to stop, then ends it by force with all its children. Class `budget`. |
+| **Timeout** | It stops the process, then ends it by force with all its children. Class `budget`. |
 | **Crash of the worker** | The next `reap` finds a dead process or an ended lease. It closes the run and puts the task back in the queue. |
 | **Crash after the change went in** | The task goes on hold, because the project has a change that the ledger does not explain. Only you decide. |
 | **Usage limit of your Claude account** | The project gets the status `paused_limit` until you run `factory resume`. This never puts a task on hold. |
 | **`factory stop`** | It writes a file named `STOP`. No new task starts, the guard blocks every tool call, and nothing is merged. |
 | **The factory's own code changed** | The worker puts the task back and ends. A new worker starts with the new code. |
 
-Long analysis scripts can go on where they stopped ([checkpoints](HARDENING.md#checkpoints)). An agent run starts again from the beginning.
+Long analysis scripts can go on [where they stopped](HARDENING.md#checkpoints). An agent run starts again.
 
 ## The parts
 
@@ -130,6 +130,7 @@ Long analysis scripts can go on where they stopped ([checkpoints](HARDENING.md#c
 | **Gates** | Decide whether a project may leave its stage: a record, a passed check, a reviewer's verdict or your signature. Only records that the runner wrote count | Read a file in which an agent says that it is finished | [`gates.py`](../factory/core/gates.py), the lists in the team's `pack.py` |
 | <a id="reviews"></a>**Reviews** | Treat a review as a task with another role, a new agent and no right to write files. A verdict counts only if it is newer than the work, comes from the role `critic` or `adjudicator`, and is the same in output, run row and record | Say who reviews what and how often: that is the team's. Show that a review is right: these are AI reviews | `verdict_ok` in [`gates.py`](../factory/core/gates.py) |
 | **Questions to you** | Keep questions as records, accept one answer for each and carry it out | Answer for you when time passes | [`points.py`](../factory/core/points.py), [`owner_actions.py`](../factory/core/owner_actions.py) |
+| **Interviews** | Invite an expert, lead the talk, give the confirmed cards back | Decide who is on the list | [`experts.py`](../factory/core/experts.py), [`invitations.py`](../factory/core/invitations.py), [`interviews.py`](../factory/core/interviews.py), [`interviewer.py`](../factory/core/interviewer.py) |
 | **Risk levels** | Give each question a level from 1 to 4 and decide by your line who answers | Rate changes that raise no question | [`hips.py`](../factory/core/hips.py) |
 | **Digest and supervisor** | `factory digest` reports what waits, all states, costs, and a random sample of decisions that others made. `factory supervise` cleans up after dead workers, starts the pilot and sends you messages about open questions | Answer or close a question. The timer for the supervisor comes with the software factory only. The research factory has a [daily timer](OPERATIONS.md#daily-oversight) for backup, audit and digest | [`digest.py`](../factory/core/digest.py), [`supervisor.py`](../factory/core/supervisor.py), [`oversight.py`](../factory/core/oversight.py) |
 | **Costs and limits** | Store the cost that Claude Code reports, at list price. With `FACTORY_DAILY_USD`, workers start no new task after that sum. A run with unknown cost counts with its budget or estimate | Limit anything until you [set it](COSTS.md#cost-limits). Stop a run that has started: the sum can go over the limit | `spent_today` in [`runner.py`](../factory/core/runner.py) |
@@ -171,6 +172,7 @@ A team is a Python module, `factory/packs/<name>/pack.py`, which the core calls 
 | Before and after a run | `prepare_worktree`, `agent_mcp`, `on_check_failure`, `after_run` |
 | Gates and stages | `gate_checks`, `carried_missing`, `stage_plan_for`, `stage_input`, `on_spawn`, `on_reported` |
 | Questions | `apply_answer`, `refusal`, `refuse_answer`, `can_ask_lab_head`, `ask_lab_head`, `overtaken`, `waiting`, `DECIDES` |
+| Interviews | `EXPERTS`, `cards_changed` |
 | Every tick | `sweep`. The software team starts the judge panel here |
 | Pages and digest | `STAGE_LABELS`, `state_line`, `detail_sections`, `owner_items` |
 

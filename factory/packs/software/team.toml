@@ -283,6 +283,7 @@ prompt = "prompts/verify.md"
 tools = ["Read", "Write", "Glob", "Grep"]
 writes = ["docs/verification.md"]
 records = ["verification"]
+expert = "reads"
 
 [roles.adjudicator]
 as = "adjudicator"
@@ -291,6 +292,7 @@ prompt = "prompts/adjudicator.md"
 tools = ["Read"]
 records = ["verdict"]
 read_limited = true
+expert = "reads"
 
 [roles.intake]
 as = "lab_head"
@@ -311,6 +313,7 @@ prompt = "prompts/requirements.md"
 tools = ["Read", "Write", "Edit", "Glob", "Grep"]
 writes = ["docs/sdoc/requirements.sdoc"]
 records = ["requirements"]
+expert = "asks"
 
 [roles.req_check]
 as = "runner"
@@ -323,6 +326,7 @@ prompt = "prompts/design.md"
 tools = ["Read", "Write", "Edit", "Glob", "Grep"]
 writes = ["docs/design.md", "factory-build.json", "package.json", "*/package.json", "*/*/package.json", "tsconfig*.json", "*/tsconfig*.json", "*/*/tsconfig*.json", "pyproject.toml", "*/pyproject.toml", ".gitignore", "*/.gitignore"]
 records = ["design"]
+expert = "asks"
 
 [roles.design_check]
 as = "runner"
@@ -336,6 +340,7 @@ prompt = "prompts/tests.md"
 tools = ["Read", "Write", "Edit", "Glob", "Grep"]
 records = ["test_suite"]
 write_limited = true
+expert = "reads"
 
 [roles.red_check]
 as = "runner"
@@ -350,6 +355,7 @@ tools = ["Read", "Write", "Edit", "Glob", "Grep"]
 records = ["implementation"]
 write_limited = true
 once_per = "work package"
+expert = "reads"
 
 [roles.focus_check]
 as = "runner"
@@ -375,6 +381,7 @@ prompt = "prompts/release.md"
 tools = ["Read", "Write", "Edit", "Glob", "Grep"]
 writes = ["README.md", "CHANGELOG.md", "docs/operations.md", "deploy/**"]
 records = ["release"]
+expert = "reads"
 
 [roles.release_check]
 as = "runner"
@@ -388,6 +395,7 @@ reviews = true
 prompt = "prompts/review_primed.md"
 tools = ["Read", "Glob", "Grep"]
 records = ["review"]
+expert = "reads"
 
 [roles.review_unprimed]
 as = "reviewer"

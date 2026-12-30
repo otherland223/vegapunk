@@ -88,8 +88,8 @@ HOOKS = {
     "task_timeout": ("optional", "the time limit of one run in seconds"),
     "read_scope": ("read_limited", "the only files a worker with limited reading may open"),
     "write_scope": ("write_limited", "the files this run may write, when they are known only at run time"),
-    "result_schema": ("optional", "the result schema of this run, when one project is asked for more than another"),
-    "cards_changed": ("optional", "an expert's cards are new or withdrawn: give them to the workers and start the round they need (core/interviews.py)"),
+    "EXPERTS": ("optional", "who may ask for an interview with an expert, and who reads the cards. The core does the rest (core/experts.py)"),
+    "cards_changed": ("optional", "with EXPERTS: an expert's cards are new or withdrawn, and the team itself starts the round they need. Default: the step that asked works once more"),
     "BLOCKED_URLS": ("optional", "web addresses no agent of the team may open"),
     "DECIDES": ("optional", "the `action` of the team's own questions that hold a project until they are answered"),
     "RECORDS_STAY": ("optional", "true: after a way back the records of the earlier pass still count at the gate"),
@@ -146,7 +146,7 @@ PACKAGE = {"takes": (list, False), "gives": (str, False), "record": (str, False)
 LIMIT = {"meaning": (str, True), "value": (int, False), **{m: (int, False) for m in MODES}}
 ROLE = {"as": (str, True), "prompt": (str, False), "program": (str, False), "tools": (list, False), "writes": (list, False),
         "records": (list, True), "read_limited": (bool, False), "write_limited": (bool, False), "once_per": (str, False),
-        "outside": (str, False), "reviews": (bool, False)}
+        "outside": (str, False), "reviews": (bool, False), "expert": (str, False)}
 WORK = {"work": (list, False), "may_add": (list, False), "takes": (list, False), "makes": (list, False), "files": (list, False),
         "checks": (list, False), "carried_checks": (list, False), "judged": (list, False), "verdict": (str, False), "owner": (str, False),
         "hands_over": (list, False), "limits": (dict, False), "code": (list, False)}
@@ -271,7 +271,7 @@ def problems(folder):
     bad = _shape(team)   # the later checks may rely on the types
     if bad:
         return bad
-    return _readme(folder) + _team(team, folder) + _roles(team, folder, names) + _steps(team, names) + _back(team, names) + _questions(team, names) + _package(team) + _hooks(team, names)
+    return _readme(folder) + _team(team, folder) + _roles(team, folder, names) + _steps(team, names) + _back(team, names) + _questions(team, names) + _package(team) + _experts(team, folder) + _hooks(team, names)
 
 
 def load(folder):
@@ -456,6 +456,41 @@ def _questions(team, names):
     if any(q.get("judges") for q in team.get("questions", [])) and "sweep" not in names:
         out.append("A question goes to the AI judges, but pack.py does not define sweep, which starts them (hips.sweep).")
     return out
+
+
+def _experts(team, folder):
+    """EXPERTS in pack.py, read without running it: known workers and steps, and the same as `expert` of the roles."""
+    text = (folder / "pack.py").read_text()
+    node = next((n.value for n in ast.parse(text).body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "EXPERTS" for t in n.targets)), None)
+    said = {n: r["expert"] for n, r in team["roles"].items() if "expert" in r}
+    if node is None:
+        return [f"Role '{n}' has 'expert', but pack.py does not define EXPERTS." for n in said]
+    try:
+        x = ast.literal_eval(node)
+        asks, reads = x["asks"], x.get("reads", [])
+        if not asks or not all(isinstance(v, str) for v in [*asks, *asks.values(), *reads]) or isinstance(reads, str):
+            raise ValueError
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return ['EXPERTS in pack.py must be written out, in the form {"asks": {"<worker>": "<step>"}, "reads": ["<worker>"]}, with at least one worker that asks.']
+    out, roles = [f"EXPERTS has the unknown key '{k}'.{_guess(k, ('asks', 'reads', 'own_prompt'))}" for k in x if k not in ("asks", "reads", "own_prompt")], team["roles"]
+    for w in [*asks, *reads]:
+        if w not in roles:
+            out.append(f"EXPERTS names the worker '{w}', but there is no role with that name.{_guess(w, roles)}")
+        elif "program" in roles[w]:
+            out.append(f"EXPERTS names '{w}', which is a program. Only an agent asks an expert or reads the cards.")
+    for w, step in asks.items():
+        for mode in team["modes"]:
+            table = {s["id"]: s for s in steps_in(team, mode) if "stage" not in s}
+            if step not in table:
+                out.append(f"EXPERTS: '{w}' asks in '{step}', but there is no such step with a gate in mode '{mode}'.{_guess(step, table)}")
+            elif w in roles and w not in table[step].get("work", []):
+                out.append(f"EXPERTS: '{w}' asks in '{step}', but does not work there.{_guess(w, table[step].get('work', []))}")
+    want = {**{w: "reads" for w in reads}, **{w: "asks" for w in asks}}
+    out += [f"Role '{w}' must have expert = \"{want[w]}\", because EXPERTS in pack.py says so." if w in want else f"Role '{w}' has 'expert', but EXPERTS in pack.py does not name it."
+            for w in roles if said.get(w) != want.get(w)]
+    if x.get("own_prompt") and "experts.prompt(" not in text:
+        out.append("EXPERTS says own_prompt, but build_prompt never calls experts.prompt, so nobody would see the cards.")
+    return list(dict.fromkeys(out))
 
 
 def _package(team):

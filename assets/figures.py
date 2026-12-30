@@ -157,7 +157,7 @@ TEAMS = [("discovery", "Discovery", "idea", "brief", 4), ("research", "Research"
          ("software", "Software", "brief", "release", 6), ("experiments", "Experiments", "design", "data set", 3)]
 YOURS = ["stages", "roles", "prompts", "checks", "limits"]
 CORE = [("run", "runs agents", "one run per task"), ("guard", "guards them", "tools and files"), ("check", "requires checks", "by programs"),
-        ("ask", "asks you", "you decide"), ("record", "records it all", "in one ledger"), ("cost", "counts costs", "of every run")]
+        ("ask", "asks people", "you and experts"), ("record", "records it all", "in one ledger"), ("cost", "counts costs", "of every run")]
 
 
 def core_wide(f):
@@ -212,7 +212,7 @@ def core_phone(f):
 both("core-and-teams", "One core, many teams",
      "One solid core has five sockets. Four teams of the same shape are plugged in and included today: Discovery, from idea to brief in 4 stages. Research, from question to report in 12 stages. "
      "Software, from brief to release in 6 stages. Experiments, from design to data set in 3 stages. A fifth team, yours, stands before the open socket. It lists what you define: stages, roles, prompts, checks and limits. "
-     "The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.", 444, 712, core_wide, core_phone)
+     "The core runs agents, guards them, requires checks, asks people, which means you and experts, records everything and counts costs, the same for every team.", 444, 712, core_wide, core_phone)
 
 
 # ---------------------------------------------------------------- the whole system
@@ -224,6 +224,9 @@ def arch_wide(f):
     f.go([(408, 136), (408, 80)], "lr")
     f.text(308, 102, "charter, answers", "s r e")
     f.text(420, 102, "questions", "s r")
+    human(f, 544, 24, 208, 56, "Experts")
+    f.text(660, 102, "interviews", "s r")
+    f.go([(648, 82), (648, 166), (466, 166)], "lr", both=True)
     f.rect(256, 136, 208, 60, "room")
     f.text(360, 161, "Web page or terminal", "b m")
     f.text(360, 182, "charter: terminal only", "s q m")
@@ -271,13 +274,14 @@ def arch_wide(f):
 
 
 def arch_phone(f):
-    human(f, 136, 12, 192, 54, "You")
+    human(f, 136, 12, 84, 54, "You")
+    human(f, 226, 12, 124, 54, "Experts")
     f.rect(12, 104, 338, 610, "panel")
     f.lines(22, 126, 17, ["Your", "machine"], "s q")
-    f.go([(188, 66), (188, 120)], "lr")
-    f.go([(280, 120), (280, 66)], "lr")
-    f.text(178, 90, "charter, answers", "s r e")
-    f.text(270, 90, "questions", "s r e")
+    f.go([(194, 118), (194, 68)], "lr", both=True)
+    f.go([(300, 118), (300, 68)], "lr", both=True)
+    f.text(184, 90, "charter, questions", "s r e")
+    f.text(292, 90, "interviews", "s r e")
     f.rect(136, 120, 192, 54, "room")
     f.text(232, 143, "Web page or terminal", "b m")
     f.text(232, 162, "charter: terminal only", "s q m")
@@ -320,7 +324,7 @@ def arch_phone(f):
 
 SIGN["merge"] = '<circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><circle cx="19" cy="14" r="3"/><path d="M6,8 V16 M6,8 C6,12 10,14 16,14"/>'
 both("architecture", "The whole system",
-     "You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. "
+     "You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. Experts whom a team invites give interviews on a web page. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. "
      "The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. "
      "Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.", 656, 822, arch_wide, arch_phone)
 
