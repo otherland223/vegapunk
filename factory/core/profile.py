@@ -27,6 +27,40 @@ WEB, FILES = ("WebSearch", "WebFetch"), ("Read", "Glob", "Grep")
 TIME_S, MODEL = 3000, "opus"   # what runner.py takes when a task type names none (tests/test_profile.py compares)
 JUDGES = "a panel of AI judges"
 
+TREES = {}   # the files of the core are read for each team, and each function of theirs is followed for many workers
+
+
+def parsed(path):
+    """The syntax tree of a file, kept until the file changes. Nobody changes a tree."""
+    key, stat = str(path), path.stat()
+    if TREES.get(key, ("",))[0] != (stat.st_mtime_ns, stat.st_size):
+        TREES[key] = (stat.st_mtime_ns, stat.st_size), ast.parse(path.read_text())
+    return TREES[key][1]
+
+
+def walk(node):
+    """ast.walk, with the list kept at the node."""
+    if not hasattr(node, "all_below"):
+        node.all_below = list(ast.walk(node))
+    return node.all_below
+
+
+def telling(node):
+    """What Trace.reach looks at in a function, each name and each `a.b` once, kept at the node."""
+    if not hasattr(node, "telling"):
+        seen = {}
+        for x in walk(node):
+            if isinstance(x, ast.Name):
+                seen.setdefault(x.id, x)
+            elif isinstance(x, ast.Attribute):
+                if isinstance(x.value, ast.Name):
+                    seen.setdefault((x.value.id, x.attr), x)
+            elif isinstance(x, (ast.List, ast.Call)) or isinstance(x, ast.Constant) and isinstance(x.value, str) and "from factory" in x.value:
+                seen[id(x)] = x
+        node.telling = list(seen.values())
+    return node.telling
+
+
 # What is true for every team. held: a program holds it. Otherwise it is only an instruction or the word of an author
 FRESH = "Each task starts a new agent. It remembers nothing of the tasks before it and knows only the text of its task and the files it may read. No agent goes through all stages."
 RULES = [
@@ -71,14 +105,14 @@ class Trace:
 
     def _file(self, path):
         if path not in self.files:
-            tree, here = ast.parse(path.read_text()), self.home if path.is_relative_to(self.folder) else path.parent.relative_to(ROOT.parent).parts
+            tree, here = parsed(path), self.home if path.is_relative_to(self.folder) else path.parent.relative_to(ROOT.parent).parts
             names, imports = {}, {}
             for n in tree.body:
                 if isinstance(n, (ast.FunctionDef, ast.ClassDef)):
                     names[n.name] = n
                 elif isinstance(n, (ast.Assign, ast.AnnAssign)):
                     names.update({t.id: n for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)})
-            for n in ast.walk(tree):
+            for n in walk(tree):
                 if isinstance(n, ast.ImportFrom):
                     base = tuple(here[:len(here) - n.level + 1] if n.level else ()) + tuple((n.module or "").split(".") if n.module else ())
                     for a in n.names if base[:1] == ("factory",) else ():
@@ -106,7 +140,7 @@ class Trace:
             if (f.stem, name) == ("sandbox", "git"):   # git on a copy of the project, no code of an agent
                 continue
             out["env"] |= (f.stem, name) == ("analysis", "ensure_env")
-            for x in ast.walk(node):
+            for x in telling(node):
                 if isinstance(x, ast.List) and len(x.elts) > 3 and getattr(x.elts[0], "value", None) == "bwrap":
                     out["boxes"][(f, name)] = way
                 elif isinstance(x, ast.Call) and any(k.arg == "network" and getattr(k.value, "value", None) is True for k in x.keywords):
@@ -129,12 +163,12 @@ class Trace:
     def named(self, func, among):
         """Which of these texts stand in a function of pack.py."""
         node = self._file(self.folder / "pack.py")[0].get(func)
-        return {x.value for x in ast.walk(node) if isinstance(x, ast.Constant) and x.value in among} if node else set()
+        return {x.value for x in walk(node) if isinstance(x, ast.Constant) and x.value in among} if node else set()
 
     def mounts(self, f, name):
         """The places inside one sandbox: {place: set of "read", "write", "layer", "empty"}, from the command in the source."""
         node, out = self._file(f)[0][name], {}
-        loops = {n.target.id: [e.value for e in n.iter.elts] for n in ast.walk(node)
+        loops = {n.target.id: [e.value for e in n.iter.elts] for n in walk(node)
                  if isinstance(n, ast.For) and isinstance(n.target, ast.Name) and isinstance(n.iter, ast.Tuple) and all(isinstance(e, ast.Constant) for e in n.iter.elts)}
         how = {"--ro-bind": ("read", 2), "--ro-bind-try": ("read", 2), "--bind": ("write", 2), "--tmpfs": ("empty", 1), "--overlay": ("layer", 3)}
 
@@ -147,7 +181,7 @@ class Trace:
             if isinstance(x, ast.JoinedStr):
                 return ["".join(v.value if isinstance(v, ast.Constant) else f"<{bare(v.value)}>" for v in x.values)]
             return loops.get(getattr(x, "id", None)) or [f"<{bare(x)}>"]
-        for row in [n.elts for n in ast.walk(node) if isinstance(n, ast.List)]:
+        for row in [n.elts for n in walk(node) if isinstance(n, ast.List)]:
             for i, x in enumerate(row):
                 for flag in ([x.body, x.orelse] if isinstance(x, ast.IfExp) else [x]):
                     kind, step = how.get(getattr(flag, "value", None), (None, 0))
@@ -170,18 +204,18 @@ def questions(files):
             return [x.values[0].value]
         if isinstance(x, ast.Call) and isinstance(x.func, ast.Name):
             return [t for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == x.func.id
-                    for r in ast.walk(f) if isinstance(r, ast.Return) for t in text(r.value, tree, f)]
+                    for r in walk(f) if isinstance(r, ast.Return) for t in text(r.value, tree, f)]
         if isinstance(x, ast.Name):
             consts = [n.value for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == x.id for t in n.targets)]
             args = [a.arg for a in func.args.args] if func else []
             if x.id in args:
-                consts = [c.args[args.index(x.id)] for c in ast.walk(tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == func.name]
+                consts = [c.args[args.index(x.id)] for c in walk(tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == func.name]
             return [t for c in consts for t in text(c, tree, None)]
         return []
     for f in files:
-        tree = ast.parse(Path(f).read_text())
+        tree = parsed(Path(f))
         for func in [n for n in tree.body if isinstance(n, ast.FunctionDef)]:
-            for x in ast.walk(func):
+            for x in walk(func):
                 if isinstance(x, ast.Dict):
                     b, more = {k.value: v for k, v in zip(x.keys, x.values) if isinstance(k, ast.Constant)}, False
                 elif isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == "dict":
@@ -241,7 +275,7 @@ class Slot(dict):
 def read_files(pack, trace, name):
     """What `read_scope` allows this worker, or None when it depends on more than the task."""
     node = trace._file(trace.folder / "pack.py")[0].get("read_scope")
-    if node is None or any(isinstance(x, ast.Name) and x.id in ("db", "con") for x in ast.walk(node)):
+    if node is None or any(isinstance(x, ast.Name) and x.id in ("db", "con") for x in walk(node)):
         return None   # it reads the ledger
     try:
         return ["the text under review" if str(x) == "<artifact>" else str(x) for x in pack.read_scope(Slot(type=name), Slot())]
@@ -310,7 +344,7 @@ def boxes(team, trace):
                 p: {"how": sorted(k), "what": place(p, team.get("sandbox", {}))} for p, k in trace.mounts(f, name).items()}})
             b["used_by"].append(n)
             b["installs"] |= got["env"] and (f.stem, name) == ("analysis", "run")
-            if "--share-net" in {getattr(x, "value", None) for x in ast.walk(trace._file(f)[0][name])} and got["box_online"]:
+            if "--share-net" in {getattr(x, "value", None) for x in walk(trace._file(f)[0][name])} and got["box_online"]:
                 b["online_for"].append(n)
     return [out[k] for k in sorted(out, key=lambda k: (str(k[0]), k[1]))]
 

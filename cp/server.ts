@@ -56,10 +56,11 @@ export function start(cfg: Config = loadConfig()) {
   const clients = new Set<ServerResponse>();
 
   // The team folders change seldom: read at the start and then every ten minutes. A factory that does not know this view is no error, the pages then name the stages alone.
+  const asked = new Map<string, ReturnType<typeof factory.viewJson>>();   // factories with the same program have the same teams: one question at a time for all of them
   async function readTeams(s: Source) {
     if (s.teamsAt && Date.now() - s.teamsAt < 600_000) return;
     s.teamsAt = Date.now();
-    try { const v = await factory.viewJson(s.m.cfg, ["teams"]); if (v.contract === 1) s.m.forms = forms(v); } catch { /* it keeps what it knew */ }
+    try { const bin = s.m.cfg.factoryBin, v = await (asked.get(bin) || asked.set(bin, factory.viewJson(s.m.cfg, ["teams"]).finally(() => asked.delete(bin))).get(bin)!); if (v.contract === 1) s.m.forms = forms(v); } catch { /* it keeps what it knew */ }
   }
   async function refresh(s: Source) {
     // a change that arrives during a refresh or inside the one-second throttle is never lost: it marks the cache dirty
