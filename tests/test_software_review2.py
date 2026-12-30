@@ -62,7 +62,8 @@ class GitBox(unittest.TestCase):
 
     def test_the_owners_global_filters_do_not_apply(self):
         """git-lfs is in many global configs: it would run on the host, on files the product wrote, also at the merge and at the
-        next checkout. @relation(SF-SAF-003, scope=function)"""
+        next checkout.
+        @relation(SF-SAF-003, scope=function)"""
         main, wt = linked({"a.txt": "a\n"})
         out, home = tmp("mark"), tmp("home")
         (home / ".gitconfig").write_text("[filter \"lfs\"]\n\tclean = touch %s/clean; cat\n\tsmudge = touch %s/smudge; cat\n\trequired = true\n" % (out, out))
@@ -114,7 +115,8 @@ class GitBox(unittest.TestCase):
         self.assertTrue(any("git" in x for x in got), got)
 
     def test_only_true_objects_reach_the_repo(self):
-        """What the box wrote is checked by name before the repo takes it. @relation(SF-SAF-003, scope=function)"""
+        """What the box wrote is checked by name before the repo takes it.
+        @relation(SF-SAF-003, scope=function)"""
         import hashlib, zlib
         good = b"blob 3\0abc"
         name = hashlib.sha1(good).hexdigest()
@@ -163,7 +165,8 @@ class Walks(unittest.TestCase):
         self.assertEqual([x for x in (wt / "docs").iterdir() if x.is_symlink()], [])
 
     def test_the_trace_never_follows_a_link(self):
-        """The writer itself refuses, whatever happened before. @relation(SF-SAF-003, SF-TRC-002, scope=function)"""
+        """The writer itself refuses, whatever happened before.
+        @relation(SF-SAF-003, SF-TRC-002, scope=function)"""
         for link in ("docs", trace.TRACE_DIR):
             out, d = tmp("target"), repo({"a": "a"})
             (d / link).parent.mkdir(parents=True, exist_ok=True)
@@ -200,7 +203,8 @@ class OutFolders(unittest.TestCase):
                      "s.py": "import os, socket, time\n" + plant + "\ns = socket.create_server(('127.0.0.1', int(os.environ.get('P', '4173'))))\ntime.sleep(5)\n"})
 
     def test_a_link_for_a_later_step(self):
-        """The service plants a link where the rerun will empty a folder and mount it. @relation(SF-SAF-003, SF-BLD-007, scope=function)"""
+        """The service plants a link where the rerun will empty a folder and mount it.
+        @relation(SF-SAF-003, SF-BLD-007, scope=function)"""
         victim, out = tmp("victim"), tmp("o")
         (victim / "keep.txt").write_text("the owner's")
         plant = ("for p in ('rerun', 'strictdoc-config', 'sdoc-src', 'screens', 'kept'):\n    os.makedirs('/out/' + p, exist_ok=True)\n"

@@ -57,7 +57,8 @@ class TwoTeams(unittest.TestCase):
         self.assertIn("finished, 2.00 of 80 USD spent", h.run("status").stdout)
 
     def test_the_web_page_reads_the_plan(self):
-        """`view` shows the turns, the costs and the questions, also when one team ledger cannot be read. @relation(SF-PRJ-006, SF-PRJ-009, scope=function)"""
+        """`view` shows the turns, the costs and the questions, also when one team ledger cannot be read.
+        @relation(SF-PRJ-006, SF-PRJ-009, scope=function)"""
         h = home()
         view = lambda *a: json.loads(h.run("view", *a, "--json").stdout)
         p, = view("overview")["projects"]

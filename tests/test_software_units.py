@@ -152,7 +152,8 @@ class Trace(unittest.TestCase):
 
 
 class TestIds(unittest.TestCase):
-    """Fixed test ids. @relation(SF-TRC-005, scope=class)"""
+    """Fixed test ids.
+    @relation(SF-TRC-005, scope=class)"""
 
     def repo(self, **files):
         d = Path(tempfile.mkdtemp(prefix="sw-ids-", dir=BASE))
@@ -220,7 +221,8 @@ class TestIds(unittest.TestCase):
         self.assertEqual(re_.call_args[0][2], "2-tests")
 
     def test_a_missing_release_document_goes_to_its_author(self):
-        """Not to the owner as a StrictDoc failure. @relation(SF-LAB-004, scope=function)"""
+        """Not to the owner as a StrictDoc failure.
+        @relation(SF-LAB-004, scope=function)"""
         from unittest import mock
         for out, asked, again in (({"missing_docs": ["CHANGELOG.md"], "problems": ["CHANGELOG.md is missing"]}, 0, 1),
                                   ({"missing_docs": [], "problems": ["the export broke"]}, 1, 0)):
@@ -465,7 +467,8 @@ class Ux(unittest.TestCase):
 
     def test_screens_wait_for_the_named_screen(self):
         """A shot waits for its ready selector (late render), fails when the screen never shows, and two byte-identical
-        shots under different names fail. @relation(SF-BLD-008, scope=function)"""
+        shots under different names fail.
+        @relation(SF-BLD-008, scope=function)"""
         if not build.browser():
             self.skipTest("no headless browser")
         page = ("<body style=margin:0><script>const s=new URLSearchParams(location.search).get('s');"
