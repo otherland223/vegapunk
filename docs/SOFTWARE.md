@@ -32,9 +32,9 @@ The stages count from 1 to 6 here and on the web page, and from 0 to 5 in the co
 
 Each also needs an ACCEPT of the adjudicator. The linked pages list every check.
 
-### Steps and repairs
+### Stages, gates and repairs
 
-A project that started after 30 December 2026 never goes back to an earlier stage. An error in a finished part gets a **repair** beside the work: a report, a decision, a new version and a review of the difference. Only what depends on this part waits. After three failed tries you decide. [Steps and repairs](software-lab/repairs.md) has the rules, and the command that switches an older project. The next section, contradictions and hangs below are for older projects.
+A project that started after 30 December 2026 never goes back to an earlier stage. An error in a finished part gets a **repair** beside the work: a report, a decision, a new version and a review of the difference. Only what depends on this part waits. After three failed tries you decide. [Stages, gates and repairs](software-lab/repairs.md) has the rules, and the command that switches an older project. The next section, contradictions and hangs below are for older projects.
 
 ### Rounds
 

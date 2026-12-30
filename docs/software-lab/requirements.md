@@ -64,9 +64,15 @@ RELATIONS:
 - No statement contains "fast", "user-friendly", "etc", "and so on" or "as appropriate".
 - There is at least one MUST.
 
+## When they are too large
+
+The check also counts requirements, criteria, words and references ([`size.py`](../../factory/packs/software/size.py)). Above 1.5 words for each word of the charter, and above 600 words, the author gets a **cutting round** before the review. It merges requirements and moves what is design into notes for the designer. The check then wants to know for each point of the charter which requirement covers it, and for each requirement that is gone where it went. There is one such round for each version of the charter.
+
+The program checks that these answers exist. Whether they are true, the reviewers judge.
+
 ## Who reviews
 
-The primed and the unprimed reviewer, then the adjudicator. The unprimed reviewer opens only the requirements document.
+The primed and the unprimed reviewer, then the adjudicator. The unprimed reviewer opens only the requirements document. Both are asked whether the requirements are too many or too detailed. That is a blocking finding.
 
 ## What is handed over
 

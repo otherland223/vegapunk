@@ -28,9 +28,16 @@ def way(p):
     joined = {}
     for k, frm in back:
         joined.setdefault(k, []).append(frm)
-    return [*table(["Stage", "Agents", "Programs", "Reviewers", "Can be added", "Highest level"], rows), *(["Work can go back:", ""] if joined else []),
+    return [*table(["Stage", "Agents", "Programs", "Reviewers", "Can be added", "Highest level"], rows), *gates(p), *(["Work can go back:", ""] if joined else []),
             *[f"- From {', '.join(frm)} to {to}: {when}." + (f" Limit: {plain(lim)}." if lim else "") for (to, when, lim), frm in joined.items()], *([""] if joined else []),
             *(["Limits:", "", *[f"- **{plain(n).capitalize()}:** {', '.join(str(v) if k == 'value' else f'{v} {k}' for k, v in x['numbers'].items())}. {dot(x['meaning'])}" for n, x in p["limits"].items()], ""] if p["limits"] else [])]
+
+
+def gates(p):
+    """@relation(SF-LAB-015, scope=function)"""
+    who = lambda g: names([g["run"]] if "run" in g else g["agents"] if "agents" in g else [g["who"]]) + (f", {plain(g['decides'])} decides" if "decides" in g else "")
+    rows = [[s["label"], f"{g['kind']}: {who(g)}", ", ".join(g.get("of", [])) or "the work of the stage", dot(g["passes"]) + (f" Only {g['mode']}." if "mode" in g else ""), dot(g.get("fails") or "a new round, or a question")] for s in p["steps"] for g in s["gate"]]
+    return ["A stage is done when its gate is passed. All conditions must pass:", "", *table(["Stage", "Condition", "About each", "Passes when", "If not"], rows)] if rows else ["No stage has a gate: a command moves the work.", ""]
 
 
 def page(p):

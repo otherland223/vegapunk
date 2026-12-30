@@ -12,6 +12,7 @@ BASE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "factory
 BASE.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("FACTORY_STATE", tempfile.mkdtemp(prefix="flow-state-"))   # before the first factory import
 sys.path[:0] = [str(HERE.parent), str(HERE)]
+from factory.core import teams  # noqa: E402
 from factory.packs.software import flow, pack  # noqa: E402
 import needs  # noqa: E402
 
@@ -31,6 +32,9 @@ RUNS = {
     "late": ("late", []),
     "remove": ("remove", []),
     "rules": ("rules", [["error in REQ-003", "no error"], ["whole or not", "whole numbers"]]),
+    "chatty": ("chatty", []),
+    "picky": ("picky", []),
+    "large": ("large", []),
     "money": ("money", [["money limit", "go on"]] * 3),
     "switch": ("old", []),
 }
@@ -138,7 +142,10 @@ class Flow(unittest.TestCase):
         looked = next(j for j in self.jobs("offer", "check") if j["group"] == "test" and j["id"] > self.jobs("offer", "author")[0]["id"])
         seen = self.prompts("offer", "review_primed", since=looked["job"])[0]["changed_since_the_last_review"]["parts"]
         self.assertEqual({p["part"] for p in seen}, set(looked["parts"]))   # the tests themselves are as before: the reviewer sees what changed below them
-        self.assertTrue(all(p["difference"] == "" and "+The result is never below 0." in p["difference_of_what_it_depends_on"] for p in seen), seen)
+        self.assertEqual({p["difference"] for p in seen}, {""})
+        below = [p["difference_of_what_it_depends_on"] for p in seen]
+        self.assertIn("+The result is never below 0.", below[0])
+        self.assertEqual(set(below[1:]), {f"the same text as at {seen[0]['part']}"})   # each text stands in the prompt once
         self.assertIn("Math.max(0", self.product("offer", "src/lib/add.ts"))
         self.assertIn("add(-3, 1), 0", self.product("offer", "tests/add.test.ts"))
 
@@ -171,6 +178,57 @@ class Flow(unittest.TestCase):
         self.assertIn("MARKOLD", self.product("switch", "docs/sdoc/requirements.sdoc"))
         self.assertIn("OLDSMALL", json.dumps([c.get("carried_conditions") for c in self.prompts("switch", "requirements")]))
         self.assertEqual(len([c for c in self.rows("switch", "carried") if "OLDSMALL" in json.dumps(c)]), 1)
+
+    def advanced(self, name):
+        """When each stage was entered."""
+        return {json.loads(e["body"])["to"]: e["created"] for e in self.runs[name]["con"].execute("SELECT body, created FROM events WHERE project=? AND kind='advanced'", (P,))}
+
+    def test_something_small_never_fails_a_gate(self):
+        """Every review finds something small in its own part and in another one: no repair, no judge, and the project is released.
+
+        @relation(SF-LAB-013, scope=function)"""
+        self.assertIn("reported", self.advanced("chatty"))
+        self.assertEqual((self.rows("chatty", "report"), self.jobs("chatty", "author"), self.jobs("chatty", "review"), self.rows("chatty", "interaction_point")), ([], [], [], []))
+        notes = json.dumps(self.prompts("chatty", "design")[0]["carried_conditions"])
+        self.assertIn("CHATTER", notes)
+        self.assertIn("CHATREPORT", notes)
+
+    def test_repairs_that_judges_cause_have_a_limit_in_each_stage(self):
+        """Reviewers who always find one more error, and judges who always agree: after three repairs the next report waits, and is not lost.
+
+        @relation(SF-LAB-013, scope=function)"""
+        at, con = self.advanced("picky"), self.runs["picky"]["con"]
+        when = {r["id"]: r["created"] for r in con.execute("SELECT id, created FROM records WHERE project=?", (P,))}
+        repairs = [when[j["id"]] for j in self.jobs("picky", "review")]
+        self.assertEqual([t < at["2-tests"] for t in repairs], [True, True, True, False])   # the first report came with the review that opened Design
+        self.assertIn("MARKP4", self.product("picky", "docs/sdoc/requirements.sdoc"))
+        self.assertIn("reported", at)
+
+    def test_too_large_requirements_are_cut_before_their_review(self):
+        """@relation(SF-LAB-014, scope=function)"""
+        first, second = self.rows("large", "req_check")
+        self.assertEqual((first["size"]["too_large"], second["size"]["too_large"], second["all_pass"]), (True, False, True))
+        self.assertEqual([(j["kind"], j["outcome"], "cut" in j) for j in self.rows("large", "job_end") if j["group"] == "requirement"], [("work", "passed", False), ("work", "passed", True), ("check", "passed", False)])
+        review = self.prompts("large", "review_unprimed")[0]
+        self.assertEqual((review["the_cut"]["removed"], len(review["the_cut"]["before"])), (["REQ-004"], 4))
+        self.assertIn("MARKTABLE", json.dumps(self.prompts("large", "design")[0]["carried_conditions"]))
+        self.assertNotIn("REQ-004", self.product("large", "docs/sdoc/requirements.sdoc"))
+        self.assertEqual([r for r in self.rows("wrong_test", "fact") if r["type"] == "cut"], [])   # a small set is not cut
+        self.assertIn("reported", self.advanced("large"))
+
+    def test_the_gates_that_ran_are_the_gates_of_the_definition(self):
+        """In a whole project every condition named in team.toml was met before the next stage was entered, by the workers it names.
+
+        @relation(SF-LAB-015, scope=function)"""
+        team = teams.load(Path(pack.__file__).parent)
+        at, con = self.advanced("large"), self.runs["large"]["con"]
+        ends = [*[s["id"] for s in team["steps"][1:]], "reported"]
+        for s, after in zip(team["steps"], ends):
+            ran = {r[0] for r in con.execute("SELECT type FROM tasks WHERE project=? AND stage=? AND status='done' AND created<=?", (P, s["id"], at[after]))}
+            for g in s["gate"]:
+                want = {g["run"]} if g["kind"] == "program" else {*g["agents"], *([g["decides"]] if "decides" in g else [])}
+                if want != {"too_large"} and not g["passes"].startswith("only for the repair"):
+                    self.assertLessEqual(want, ran, (s["id"], g))
 
     def test_a_removed_test_needs_a_review(self):
         """Its author removes the wrong test. The reviewer sees that less is verified, and it comes back corrected.
@@ -212,14 +270,14 @@ class Flow(unittest.TestCase):
         """The answer equals the assumption, and its condition names REQ-003.
 
         @relation(SF-HIP-011, scope=function)"""
-        self.assertEqual([j["parts"] for j in self.jobs("condition", "author")], [["REQ-003"]])
-        self.assertIn("MARKPORT", self.product("condition", "docs/sdoc/requirements.sdoc"))
+        self.assertEqual(self.jobs("condition", "author"), [])
+        self.assertIn("MARKPORT", json.dumps(self.prompts("condition", "design")[-1]["carried_conditions"] if self.prompts("condition", "design") else ""))
 
     def test_an_author_returns_only_what_it_changed(self):
         """@relation(SF-TRC-006, scope=function)"""
-        drafts = [json.loads(r[0]) for r in self.runs["condition"]["con"].execute("SELECT body FROM records WHERE project=? AND kind='requirements' ORDER BY id", (P,))]
+        drafts = [json.loads(r[0]) for r in self.runs["answer"]["con"].execute("SELECT body FROM records WHERE project=? AND kind='requirements' ORDER BY id", (P,))]
         self.assertEqual([r["id"] for r in drafts[-1]["requirements"]], ["REQ-001", "REQ-002", "REQ-003"])
-        self.assertIn("MARKPORT", drafts[-1]["requirements"][2]["statement"])
+        self.assertIn("port 8080", drafts[-1]["requirements"][2]["statement"])
 
     def test_small_findings_reach_the_next_author(self):
         """@relation(SF-REV-006, scope=function)"""

@@ -19,6 +19,8 @@ Run AI agents on the same tasks under different settings, grade them by program,
 | Trials | none | trial | none | none | 4 |
 | Export | none | export | none | none | 1 |
 
+No stage has a gate: a command moves the work.
+
 Work can go back:
 
 - From Trials to the same stage: the spend limit is reached or too many trials fail for technical reasons: the trials stop until the owner says resume.

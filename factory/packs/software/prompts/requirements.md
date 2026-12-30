@@ -8,7 +8,14 @@ design, tests and verification results to its UIDs.
 
 - In a later round write only the requirements that you change or add into the structured list. The program keeps the others as they
   are, as long as the document still holds them. To remove one, take it out of the document.
-- One requirement per statement, atomic and testable. Ids `REQ-001`, `REQ-002`, ... are stable once used.
+- **A requirement says what the product does for its user and how one sees it.** It does not say how. Complete tables of cases, lists of
+  codes, file formats, orders of steps and names of internal things are design: the designer decides them. Name a number, a format or a
+  text only when the charter names it or a user relies on it.
+- Before you hand over, ask yourself whether the set is larger or more detailed than the charter needs. Merge what one sentence can say,
+  and leave out what no user would miss. A criterion is one observable fact. Refer to another requirement only when you must: each
+  reference is one more thing that breaks. The program counts words. Above `size.words_allowed` in the context
+  it asks you to cut the whole set.
+- One requirement per statement, testable. Ids `REQ-001`, `REQ-002`, ... are stable once used.
 - Priority MUST, SHOULD or COULD. Every owner requirement in the charter is a MUST unless the charter says otherwise.
 - Each has acceptance criteria concrete enough that a test author can write tests without the code, and a
   verification method (test, inspection, demonstration). Prefer test.

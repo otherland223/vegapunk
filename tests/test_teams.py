@@ -28,7 +28,7 @@ from factory.core import db, hips, runner, teams  # noqa: E402
 from factory.packs.discovery import pack as discovery  # noqa: E402
 from factory.packs.experiment import pack as experiment  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
-from factory.packs.software import baseline, pack as software  # noqa: E402
+from factory.packs.software import baseline, flow, pack as software, size, state  # noqa: E402
 
 INCLUDED = {"discovery": discovery, "research": research, "software": software, "experiment": experiment}
 PACKS = {n: importlib.import_module(f"factory.packs.{n}.pack") for n in teams.folders()}   # your own team too, when there is one
@@ -107,7 +107,8 @@ class SameAsCode(unittest.TestCase):
         t, p = self.team["software"], software
         self.assertEqual({n: x["value"] for n, x in t["limits"].items() if n != "author_retries"}, {
             "review_rounds": p.REVIEW_ROUNDS, "fix_rounds": p.DEFAULT_FIX_ROUNDS, "fix_rounds_in_all": p.PROJECT_FIX_CAP, "reopens": p.MAX_REOPENS, "stuck_after": p.STUCK_ROUNDS,
-            "failed_checks_of_one_test": p.RETURN_CHECKS, "checks_without_a_version": baseline.HANG_CHECKS, "conflict_questions": p.MAX_CONFLICTS, "projects_at_once": p.MAX_ACTIVE_PER_LAB})
+            "failed_checks_of_one_test": p.RETURN_CHECKS, "checks_without_a_version": baseline.HANG_CHECKS, "conflict_questions": p.MAX_CONFLICTS, "projects_at_once": p.MAX_ACTIVE_PER_LAB,
+            "repairs_from_reports": state.REPAIRS, "cutting_rounds": 1, "words_of_requirements": size.PERCENT})
         self.assertEqual({s["id"]: s["limits"]["fix_rounds"] for s in t["steps"] if "limits" in s}, p.FIX_ROUNDS)
         self.assertEqual({n: x["value"] for n, x in self.team["discovery"]["limits"].items()},
                          {"review_rounds": discovery.REVIEW_ROUNDS, "key_sources": discovery.KEY_SOURCES, "searches": discovery.SEARCHES})
@@ -116,6 +117,31 @@ class SameAsCode(unittest.TestCase):
             n += 1
             self.assertLess(n, 20, r)
         self.assertEqual(n, t["limits"]["author_retries"]["value"])
+
+    def test_the_gates_are_those_of_the_code(self):
+        """What team.toml says about the gates of the software team, against the tasks that the code starts for each kind of part.
+
+        @relation(SF-LAB-015, scope=function)"""
+        said, real = {}, {}
+        for s in self.team["software"]["steps"]:
+            for g in s["gate"]:
+                for of in g["of"]:
+                    x = said.setdefault((s["id"], of), {"program": [], "review": []})
+                    x[g["kind"]] += [g["run"]] if g["kind"] == "program" else [*g["agents"], *([g["decides"]] if "decides" in g else [])]
+        program = lambda ts: [t for t in ts if software.TASK_TYPES[t].get("runner_task") and t != "survey"]
+        agents = lambda ts: [t for t in ts if t.startswith("review_") or t == "adjudicator"]
+        with mock.patch.object(flow, "proved_once", return_value=False):
+            for of in flow.AUTHORS:
+                made, seen = flow.plan_of(self.con, {"id": "x"}, "work", of, ["p"]), flow.plan_of(self.con, {"id": "x"}, "check", of, ["p"])
+                again = flow.plan_of(self.con, {"id": "x"}, "review", of, ["p"])
+                real[flow.STAGE_OF[of], of] = {"program": program(made) + (["too_large"] if of == "requirement" else []), "review": agents(seen if of != "package" else again)}
+        for of in flow.BIG:
+            plan = flow.plan_of(self.con, {"id": "x"}, of, of, [])
+            real[flow.STAGE_OF[of], "product"] = {"program": program(plan), "review": agents(plan)}
+        self.assertEqual(said, real)
+        with mock.patch.object(flow, "proved_once", return_value=True):   # the one exception, and team.toml says it in `passes`
+            self.assertEqual(flow.plan_of(self.con, {"id": "x"}, "check", "test", ["p"]), ["review_primed"])
+            self.assertEqual(flow.plan_of(self.con, {"id": "x"}, "check", "requirement", ["p"]), flow.REVIEWERS)
 
     def test_the_lab_head_may_plan_the_labs_work(self):
         self.assertLessEqual(set(self.team["research"]["lab"]["may_add"]), set(research.LAB_HEAD_TASKS))
@@ -156,6 +182,8 @@ class SameAsCode(unittest.TestCase):
             for at in b["from"]:
                 pid, step = f"sw-back-{i}-{at}", next((s for s in t["steps"] if s["id"] == b.get("to", at)), t["lab"])
                 p = self.project(pid, software.LAB_STAGE if at == "lab" else at)
+                if b["code"] == "too_large":   # a duty of flow.py: tests/test_software_flow.py
+                    continue
                 if b["code"] == "reopen":
                     self.assertEqual(software.reopen(self.con, p, b["to"], None, {}), "reopened")
                     self.assertEqual(self.con.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()[0], b["to"])
@@ -202,7 +230,7 @@ class Contract(unittest.TestCase):
 
     def test_every_field_is_explained(self):
         page = (ROOT / "docs" / "TEAMS.md").read_text()
-        for spec in (teams.TEAM, teams.STEP, teams.BACK, teams.ROLE, teams.QUESTION, teams.LIMIT, teams.PACKAGE):
+        for spec in (teams.TEAM, teams.STEP, teams.BACK, teams.ROLE, teams.QUESTION, teams.LIMIT, teams.PACKAGE, teams.GATE):
             for f in set(spec) - {"limits", "roles", "lab", "steps", "back", "questions", "package", "sandbox", "mode", *teams.MODES}:
                 self.assertIn(f"`{f}`", page)
         for f in teams.PACKAGE:
@@ -393,6 +421,24 @@ class Mistakes(unittest.TestCase):
         self.wrong('work = ["review"]', 'work = "review"', "'work' must be a list of texts")
         self.wrong("value = 3", 'value = "3"', "'value' must be a whole number")
         self.wrong('modes = ["exploratory"]', "modes = []", "'modes' is empty")
+
+    def test_gates(self):
+        """@relation(SF-LAB-015, scope=function)"""
+        whole = '[[steps]]\nid = "1-review"'
+        text = (example() / "team.toml").read_text()
+        self.assertIn(whole, text)
+        gate = lambda *lines: "".join("\n[[steps.gate]]\npasses = \"yes\"\n" + x + "\n" for x in lines) + "\n" + whole   # at the end of the first step
+        for lines, says in ((['kind = "vote"'], "A gate knows program, review, person."), (['kind = "program"'], "a condition of kind program without 'run'"),
+                            (['kind = "program"\nrun = "nobody"'], "its gate runs 'nobody'"), (['kind = "review"\nagents = ["translate"]'], "does not review"),
+                            (['kind = "person"\nwho = "judge"'], "It can be owner or expert"), (['kind = "person"\nwho = "owner"\nrun = "translate"'], "has no 'run'"),
+                            (['kind = "person"\nwho = "owner"'], "do not say the same about a condition of kind person")):
+            self.wrong(whole, gate(*lines), says)
+
+    def test_gates_that_follow_from_the_other_fields(self):
+        t = teams.load(teams.PACKS / "research")
+        for s in teams.steps_in(t, "confirmatory"):
+            kinds = [g["kind"] for g in teams.conditions(t, s)]
+            self.assertEqual((kinds.count("program"), "review" in kinds, "person" in kinds), (len(s.get("checks", [])) + len(s.get("carried_checks", [])), bool(s.get("verdict")), bool(s.get("owner"))), s["id"])
 
     def test_name_modes_ends(self):
         self.wrong('name = "translation"', 'name = "texts"', "They must be the same")

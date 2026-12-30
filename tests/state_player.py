@@ -3,7 +3,8 @@
 It keeps its own books (class Books) of what really happened, never looks into the program that it tests, and checks after every event:
 1 finished only with a valid proof, and nothing below it is in repair or set aside. 2 never a standstill. 3 release only of what the last
 check of the whole and Verify saw. 4 everything ends, and limits lead to a question. 5 the same record gives the same state. 6 the step goes
-back only by the owner. 7 one part, one file, one task. 8 nothing starts too early.
+back only by the owner. 7 one part, one file, one task. 8 nothing starts too early. 9 at most three repairs in one of
+the first three steps because judges agreed.
 `play(state, seed)` returns (what is broken or None, the record). `state(project, record)` is the function under test."""
 import copy, json, random
 from collections import Counter
@@ -32,7 +33,7 @@ class Books:
     """What really happened, written down without the implementation. `wrong`: the content does not fit what it depends on."""
     def __init__(s,pr):
         s.n=0; s.ver={p:None for p in pr}; s.top=Counter(); s.att={}; s.proof={}; s.defect={}; s.rep={}; s.run={}; s.req=set(); s.aside=set(); s.fails=Counter(); s.made=set(); s.kfail=set()
-        s.count=Counter(); s.whole=set(); s.verified=set(); s.halt=False; s.bad8=0; s.asm={}; s.id=0; s.step=0; s.wish=set(); s.stopped=False; s.released=False
+        s.count=Counter(); s.whole=set(); s.verified=set(); s.halt=False; s.bad8=0; s.asm={}; s.id=0; s.step=0; s.wish=set(); s.stopped=False; s.released=False; s.agreed=Counter()
         s.shape(pr)
     def shape(s,pr):
         s.pr=pr; s.below={}
@@ -78,11 +79,16 @@ class Books:
     def note(s,e):
         s.n+=1; k=e['type']
         if k=='report':
-            r=s.rep[e['id']]=dict(id=e['id'],parts=set(e['parts']),st='report',new=set(),fails=0,ask=False,more=None)
+            r=s.rep[e['id']]=dict(id=e['id'],parts=set(e['parts']),st='report',new=set(),fails=0,ask=False,more=None,own=e['how']=='owner')
             if e['how'] in('shown','wish'): s.decide(r)
             if e['how']=='wish': s.wish|=r['parts']
         elif k=='start': s.run[e['task']]=dict(e,ver=dict(s.ver),now=s.now(),n=s.n,dead=False)
         elif k=='content': s.content(e['parts'])
+        elif k=='cut':
+            for r in s.rep.values():
+                if r['st'] in('open','report') and not r['own'] and all(p[0]=='R' for p in r['parts']): r['st']='over'; s.run={i:t for i,t in s.run.items() if not(t['kind']=='judge' and t['target']==r['id'])}
+            for p in s.pr:
+                if p[0]=='R' and p not in s.aside and s.ver[p]!='gone': s.defect[p,s.ver[p]]=s.n; s.count[p]=0; s.fails.pop('part:'+p,None)
         elif k=='limit': s.halt=True
         elif k=='assume': s.asm[e['id']]=e['part']
         elif k=='release': s.released=True
@@ -109,8 +115,9 @@ class Books:
             if kd=='judge' and o!='lost':
                 s.fails.pop(key,None)
                 if r['st']=='report':
-                    if o=='error': s.decide(r)
-                    elif o!='owner': r['st']='over'
+                    if o=='error': s.agreed[s.step]+=1; s.decide(r)
+                    elif o=='owner': r['own']=True
+                    else: r['st']='over'
                 elif r['st']=='open' and r['more']:
                     if o=='error' and r['more'] in s.pr and r['more'] not in s.aside: r['parts'].add(r['more']); s.defect[r['more'],s.ver.get(r['more'])]=s.n
                     else: r['fails']+=1
@@ -127,7 +134,7 @@ class Books:
         if c=='stop': s.stopped=True
         elif a=='assumption': s.asm.pop(int(b))
         elif a=='limit': s.halt=False; s.bad8=0
-        elif a=='report': s.decide(r) if c=='error' else r.update(st='over')
+        elif a=='report': r.update(own=False); s.decide(r) if c=='error' else r.update(st='over')
         elif c=='again':
             if r: r['fails']=0; r['ask']=False
             else: s.fails.pop(a+(':'+b if b else ''),None)
@@ -141,7 +148,7 @@ class Books:
             redo={p for p in s.pr if p[0]=='P'}
             for x in s.opened(): redo|=x['parts']; x['st']='over'
             for p in redo: s.defect[p,s.ver.get(p)]=s.n
-            s.step=1; s.whole=set(); s.verified=set(); s.fails=Counter()
+            s.step=1; s.agreed.clear(); s.whole=set(); s.verified=set(); s.fails=Counter()
 def random_old(b,p): return 1+(b.n*7)%(b.top[p]-1) if b.top[p]>1 else 1
 
 def check(b,v,e):
@@ -171,6 +178,7 @@ def check(b,v,e):
         if halted: return f'4: {name} may start although a limit is reached'
         if any(x['kind']==k and x['target']==g or p and x['part']==p for x in b.run.values()): return f'7: {name} may start although a task for it runs'
         if k in('work','author') and b.pr[p]['file'] in writing: return f"7: {name} may start, a running task writes the same file"
+        if k=='judge' and b.rep[g]['st']=='report' and b.step<3 and b.agreed[b.step]>=3: return f'9: {name}: a fourth repair in one step, only because the judges agree'
         if p and any(s[q] not in DONE for q in b.pr[p]['depends']): return f'8: {name} may start before what it depends on is finished'
         if p and p[0]=='K' and not b.ver['CP']: return f'8: {name} may start without a check plan'
         if k=='work' and s[p]!='needs work' or k=='check' and s[p]!='in doubt': return f'8: {name} may start, but the state is {s[p]}'
@@ -260,6 +268,7 @@ class Game:
         back=[p for p in b.aside if p[0]=='R' and b.ver[p]]
         if back and not b.run and rnd.random()<.5: p=rnd.choice(sorted(back)); s.add(s.content(p,b.new_version(p,'new',b.ver)))      # the owner changes what he had set aside
         elif b.run and x<.2: b.run[rnd.choice(list(b.run))]['dead']=True
+        elif x<.32 and b.step==0 and not b.wish and not[t for t in b.run.values() if t['kind']!='judge'] and all(b.ver[p] for p in b.pr if p[0]=='R'): s.add(dict(type='cut'))
         elif x<.27: s.add(dict(type='limit'))
         elif x<.3 and [q for q in s.v['questions'] if q[:7]=='report:']:      # it waited for the owner, now the judges decide
             r=b.rep[int(rnd.choice([q for q in s.v['questions'] if q[:7]=='report:'])[7:])]; s.add(dict(type='report',id=r['id'],parts=sorted(r['parts']),how='judged'))

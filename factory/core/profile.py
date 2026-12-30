@@ -471,6 +471,15 @@ FACTS = {"web": lambda w: bool(w["web"]), "files_and_web": lambda w: bool(w["web
          "agent_code_online": lambda w: w["agent_code"] == "online", "online": lambda w: bool(w["online"]), "pays": lambda w: w["pays"]}
 
 
+def gates_of(team, step):
+    """The conditions of the gate, each once. One that holds in one mode only says so."""
+    if step["id"] == "lab" or len(team["modes"]) < 2:
+        return teams.conditions(team, step)
+    mine = [m for m in team["modes"] if m in step.get("modes", team["modes"])]
+    by = {m: teams.conditions(team, next(s for s in teams.steps_in(team, m) if s["id"] == step["id"])) for m in mine}
+    return [{**g, **({"mode": m} if len(mine) > 1 and any(g not in by[x] for x in mine) else {})} for i, m in enumerate(mine) for g in by[m] if all(g not in by[x] for x in mine[:i])]
+
+
 def profile(folder):
     """The whole profile as data. TeamError when the folder has a problem.
     @relation(SF-TEAM-001, scope=function)"""
@@ -483,7 +492,7 @@ def profile(folder):
     last = list(dict.fromkeys(f for e in ends if e for f in e[-1]))   # what the last stage with files makes, in each mode
     steps = [{"id": s["id"], "label": s.get("label", "The lab"), "modes": s.get("modes", []) if len(team["modes"]) > 1 else [], "command": "stage" in s,
               **{k: s.get(k, []) for k in ("work", "may_add", "takes", "makes", "files", "checks", "carried_checks", "verdict", "owner")},
-              "other": {m: x for m, x in s.get("mode", {}).items()},
+              "other": {m: x for m, x in s.get("mode", {}).items()}, "gate": [g for g in gates_of(team, s)],
               "back": [{"to": b.get("to", ""), "by": b["by"], "when": b["when"], "limit": b.get("limit", ""), "modes": b.get("modes", [])} for b in team.get("back", []) if s["id"] in b["from"]],
               "level": max((w["level"] for w in ws if s["id"] in w["steps"] and not w["after_yes"]), default=1)}
              for s in ([{"id": "lab", **team["lab"]}] if "lab" in team else []) + team["steps"]]

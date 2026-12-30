@@ -11,6 +11,9 @@ changed offer leads to a changed test and then to changed code. FAKE_PARTS adds 
   slow         the programmer needs a minute                                          expert  the requirements author asks for an interview
   remove       a second test of WP-02 is wrong, and the tests author removes it       move    a new design moves a file from WP-01 to WP-02
   rules        the tests author reports three errors in requirements, one of them for the owner, and two statements contradict each other
+  chatty       every review finds something small, in its own part and in another one
+  picky        every review of requirements finds an error in one more of them, and the judges always agree
+  large        the requirements are far too long, and the author cuts them when it is asked
   late         the review of the whole finds an error in WP-02, and its repair needs a change of the test too
 """
 import json, os, re, shlex, subprocess, sys, time
@@ -54,9 +57,13 @@ if task == "intake":
 elif task == "requirements":
     was = {r["id"]: r for r in (ctx.get("requirements") or {}).get("requirements", [])}
     texts = {"REQ-001": "The library adds two numbers.", "REQ-002": "The library doubles a number.", "REQ-003": "The server answers GET /double?x= with the double.",
-             **({"REQ-004": "One and one is three."} if "stuck" in mode else {})}
-    reqs = {i: was.get(i) or {"id": i, "title": f"rule {i[-1]}", "statement": t, "priority": "MUST", "kind": "functional", "acceptance": [f"the check of {i} holds"], "verification": "test", "source": "charter"} for i, t in texts.items()}
+             **({"REQ-004": "One and one is three."} if "stuck" in mode else {}), **({"REQ-004": "The library adds two numbers of any size."} if "large" in mode and (not was or "REQ-004" in was) and "the_cut" not in ctx else {})}
+    reqs = {i: was.get(i) or {"id": i, "title": f"rule {i[-1]}", "statement": t, "priority": "MUST", "kind": "functional", "acceptance": [f"the check of {i} holds" + " in each case of the table" * (40 * ("large" in mode))], "verification": "test", "source": "charter"} for i, t in texts.items()}
     changed = [i for i in reqs if i not in was]
+    if "the_cut" in ctx:
+        reqs, changed = {i: dict(r, acceptance=[f"the check of {i} holds"]) for i, r in reqs.items()}, list(reqs)
+        so.update(covers=[{"point": p, "requirements": ["REQ-002"], "why_none": ""} for p in ctx["the_cut"]["charter_points"]], gone=[{"requirement": "REQ-004", "into": ["REQ-001"], "why": "one thing"}],
+                  for_design=[{"requirement": "REQ-001", "text": "MARKTABLE: the table of all cases"}])
     for i in reqs:
         if i in was and (i in asked or i == "REQ-003" and "was answered: port" in asked):
             reqs[i] = dict(was[i], statement=texts[i] + " " + " ".join(re.findall(r"\b(?:port \d+|MARK\w+)", asked)))
@@ -157,6 +164,12 @@ elif task.startswith("review_"):
         found = [{"id": "F1", "severity": "major", "false_green": False, "part": "test:tests/add.test.ts", "where": "tests/add.test.ts", "issue": "the limit at 0 is not tested", "evidence": "docs/offers/WP-01.md:3", "fix": "test it"}]
     elif "small" in mode and "REQ-001" in mine and task == "review_primed":
         found = [{"id": "F9", "severity": "minor", "false_green": False, "part": "REQ-001", "where": "docs/sdoc/requirements.sdoc", "issue": "SMALLWORD is missing", "evidence": "line 1", "fix": "add it"}]
+    if "chatty" in mode and task == "review_primed" and job:
+        found = [{"id": "F7", "severity": "minor", "false_green": False, "part": mine[0] if isinstance(mine, list) else "REQ-001", "where": "README.md", "issue": "CHATTER", "evidence": "line 1", "fix": "say it nicer"}]
+        so["reports"] = [{"parts": ["REQ-002" if "REQ-002" not in mine else "REQ-003"], "severity": "minor", "error": "CHATREPORT", "evidence": [{"locator": "docs/sdoc/requirements.sdoc", "note": "a wording"}]}]
+    if "picky" in mode and task == "review_primed" and "REQ-00" in json.dumps(mine):
+        n = max([int(x) for x in re.findall(r"MARKP(\d)", read("docs/sdoc/requirements.sdoc"))] or [0]) + 1
+        so["reports"] = [{"parts": [f"REQ-00{(n - 1) % 3 + 1}"], "error": f"REQ-00{(n - 1) % 3 + 1} must say MARKP{n}", "evidence": [{"locator": "docs/sdoc/requirements.sdoc", "note": "missing"}]}] * (n < 5)
     if "removed" in ctx and "double(3)" in ctx["changed_since_the_last_review"]["parts"][0]["difference"]:
         found = [{"id": "F6", "severity": "major", "false_green": False, "part": ctx["removed"]["parts"][0], "where": "tests/more.test.ts", "issue": "double(3) is not verified any more", "evidence": "the difference", "fix": "correct the test"}]
     if "late" in mode and mine == "the whole product" and "// clear" not in read("src/two/double.ts"):
@@ -184,6 +197,8 @@ if task == "requirements" and "expert" in mode and "interviews" not in ctx and "
                     "looked": [{"where": "the charter", "found": "nothing"}, {"where": "README.md", "found": "nothing"}]}]}
 if task in ("requirements", "design") and "expert_cards" in ctx:
     so["expert_cards"] = [{"card": c["id"], "status": "follows", "where": "REQ-001", "why": ""} for c in ctx["expert_cards"]["cards"]]
+for r in so.get("reports", []):
+    r.setdefault("severity", "major")
 unknown = set(so) - set(schema["properties"])
 assert not unknown, f"{task} returns {unknown}, which its form does not have"
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.01, "usage": {"input_tokens": 1, "output_tokens": 1},

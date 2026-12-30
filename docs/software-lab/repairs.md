@@ -1,6 +1,6 @@
 [Overview](README.md) · [Rules in detail](../SOFTWARE.md)
 
-# Steps and repairs
+# Stages, gates and repairs
 
 **The question of this page: a programmer finds an error in the design. In which stage is the project then?**
 
@@ -18,17 +18,26 @@ A project has five kinds of parts. Each is a file or a piece of one, and depends
 | Test | one test file, for one package or for whole requirements | its requirements and offers |
 | Package | the code in its folders | its offer, its tests and the offers that it uses |
 
-A part is **finished** when a check or a review has proved exactly this version, together with the versions of all it depends on. When something below it changes, it is **in doubt**: its tests run again, or a reviewer looks again and gets the difference of what it depends on. Only when that fails, somebody works on it. The reviewer decides first and not the author, because the author would judge its own work, and the reviewer has to agree in any case.
+The proof of a part names its version and the versions of all it depends on. When something below it changes, it is **in doubt**: its tests run again, or a reviewer looks again and gets the difference of what it depends on. Only when that fails, somebody works on it. The reviewer decides first and not the author, because the author would judge its own work, and the reviewer has to agree in any case.
 
 A requirement, an offer or a test that its author **removes** counts until a review agrees. The reviewer gets the difference and says whether less is verified or required than before.
 
-## Steps
+## Stages and gates
 
-Requirements, Design, Tests, Build, Verify and Release. The next one begins when all parts of the present one are finished. A step never goes back. The one exception is your choice "design again as a whole".
+Requirements, Design, Tests, Build, Verify and Release. A stage is done when its **gate** is passed. A gate is a list of conditions, and all must pass: a program says yes, or a review accepts. The [profile](../teams/software.md#the-way) lists them for each stage. No gate of this team waits for a person.
+
+- **A part is finished** when the conditions that concern it passed for exactly this version.
+- **The gate is passed** when all parts of its stage are finished. Build, Verify and Release also check the product as a whole.
+- **A repair** sends one part through its conditions again. All others stay finished.
+- **A small finding never fails a review.** It is a note that goes on.
+
+A stage that is done never opens again. The one exception is your choice "design again as a whole".
 
 ## From an error to its repair
 
-1. **Report.** An agent or a check names the part and gives evidence. The project goes on.
+1. **Report.** An agent or a check names the part, gives evidence and says how heavy the error is. The project goes on.
+   - **Blocking:** the product would be wrong, or the next stage could not build or test it. Only this can become a repair.
+   - **Small:** all else. It becomes a note to later authors and reviewers. So a review that accepts ends the work on its parts.
 2. **Decision.** If a check shows where the error is, or an adjudicator confirmed it, the repair starts at once. Else the AI judges decide. This is a question of [risk level](../HIPS.md#risk-levels-who-may-decide-what) 2: with your line below 2, you decide. The author never decides.
    - **Errors in requirements** that are reported together go to one panel. It gets your charter, your changes and your answers. Your words always win, the newest first, and a judge has to quote them. A program checks the quote.
    - **You are asked** only when a repair would go against your words or change what you asked for, or when the judges cannot agree.
@@ -37,7 +46,7 @@ Requirements, Design, Tests, Build, Verify and Release. The next one begins when
 
 If the author needs to change one more part, it asks, and the judges decide.
 
-An answer that differs from what the work assumed becomes a repair or new work in the same way. So does a condition of the judges that names a part, and a change that you want (`factory-sw amend`). A change that names `REQ-012` is a repair of that requirement.
+An answer that differs from what the work assumed becomes a repair or new work in the same way. A condition of the judges is a note. A change that you want is a repair too (`factory-sw amend`). A change that names `REQ-012` is a repair of that requirement.
 
 ## Limits
 
@@ -46,6 +55,7 @@ An answer that differs from what the work assumed becomes a repair or new work i
 | A try fails, or its worker dies | The next try starts from the work of the last one, with the reasons. What fails in the check of the program never reaches the main branch. Requirements, offers and tests reach it after that check and before their review, and nothing is built on them before the review has passed |
 | A programmer fails because of an error in a test or an offer, and reports it | When the error is confirmed, this try does not count |
 | Three tries fail, or a part needs its third repair | You choose: three more tries, set its requirements aside, design again as a whole, or stop. All else goes on |
+| Judges have agreed to three repairs in one of the first three stages | Later reports wait until the next stage begins, and hold nothing |
 | Eight checks of the whole product fail one after the other, or the money limit is reached | Everything stops, and you choose: go on or stop |
 | Nothing can start and nobody was asked | The program reports its own error |
 

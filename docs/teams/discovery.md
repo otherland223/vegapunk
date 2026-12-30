@@ -22,6 +22,12 @@ Find out whether an idea should be built at all, and write it down as a product 
 | Brief | brief | none | none | none | 1 |
 | Review | none | none | review informed, review blind, adjudicator | none | 1 |
 
+A stage is done when its gate is passed. All conditions must pass:
+
+| Stage | Condition | About each | Passes when | If not |
+|---|---|---|---|---|
+| Review | review: review informed, review blind, adjudicator decides | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+
 Work can go back:
 
 - From Review to Brief: the adjudicator says REVISE and the sources are enough to repair it, or the owner allows one more round. Limit: review rounds.

@@ -8,7 +8,7 @@ BASE.mkdir(parents=True, exist_ok=True)
 os.environ["FACTORY_STATE"] = tempfile.mkdtemp(prefix="sw-state-unit-", dir=BASE)   # before the first factory import
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 from factory.core import db, hips  # noqa: E402
-from factory.packs.software import flow, pack, parts, state  # noqa: E402
+from factory.packs.software import flow, pack, parts, size, state  # noqa: E402
 import state_player  # noqa: E402
 from test_software_units import repo  # noqa: E402
 
@@ -102,6 +102,43 @@ class ReviewedErrors(unittest.TestCase):
             return after(product(), *facts).failed
         self.assertEqual(rounds("none"), {"part:WP-1": ["1/WP-1", "2/WP-1", "3/WP-1"]})
         self.assertEqual(rounds("error"), {"part:WP-1": []})
+
+
+class Weight(unittest.TestCase):
+    """@relation(SF-LAB-013, SF-LAB-014, scope=class)"""
+
+    def test_a_fourth_report_waits_for_the_next_stage(self):
+        s = state.State({k: v for k, v in product().items() if v["kind"] == "requirement"})   # not reviewed yet, so still in Requirements
+        for n in range(1, 5):
+            s.add({"type": "report", "id": n, "parts": ["REQ-1" if n % 2 else "REQ-2"], "how": "judged"})
+            if n < 4:
+                s.add({"type": "start", "task": f"judge/{n}", "kind": "judge", "target": n, "part": None})
+                s.add({"type": "result", "task": f"judge/{n}", "outcome": "error"})
+        self.assertTrue(s.held(s.reports[4]))
+        self.assertNotIn({"kind": "judge", "target": 4, "part": None}, s.ready())
+        s.step = 1
+        self.assertFalse(s.held(s.reports[4]))
+
+    def test_a_cut_ends_what_was_reported_and_all_requirements_need_work(self):
+        s = after(product(), {"type": "report", "id": 1, "parts": ["REQ-1"], "how": "shown"}, {"type": "report", "id": 2, "parts": ["REQ-2"], "how": "judged"}, {"type": "report", "id": 3, "parts": ["REQ-2"], "how": "owner"},
+                  {"type": "start", "task": "judge/2", "kind": "judge", "target": 2, "part": None}, {"type": "cut"})
+        self.assertEqual([s.reports[n]["status"] for n in (1, 2, 3)], ["replaced", "replaced", "owner"])
+        self.assertEqual((s.parts["REQ-1"], s.parts["REQ-2"], s.running), ("needs work", "needs work", {}))
+
+    def test_the_size_and_what_a_cut_has_to_answer(self):
+        charter = "# Tool\n\n## Wants\n1. It adds\n   two numbers.\n2. It is quick.\n- Python only.\n\nMore text.\n"
+        self.assertEqual(size.points(charter), {"C1": "It adds two numbers.", "C2": "It is quick.", "C3": "Python only."})
+        self.assertEqual(size.points("# T\n\nOne wish."), {"C1": "One wish."})
+        req = lambda i, n: {"id": f"REQ-00{i}", "statement": "word " * n, "acceptance": ["see REQ-001"]}
+        before, now = [req(1, 400), req(2, 300)], [req(1, 90)]
+        self.assertEqual({k: size.of(before, charter)[k] for k in ("words", "words_allowed", "references", "too_large")}, {"words": 704, "words_allowed": 600, "references": 1, "too_large": True})
+        good = {"covers": [{"point": p, "requirements": ["REQ-001"] if p != "C3" else [], "why_none": "" if p != "C3" else "a limit for the designer"} for p in ("C1", "C2", "C3")],
+                "gone": [{"requirement": "REQ-002", "into": ["REQ-001"], "why": ""}], "for_design": []}
+        self.assertEqual(size.problems(before, now, good, charter), [])
+        for change, says in (({"covers": good["covers"][1:]}, "point C1"), ({"covers": [dict(good["covers"][0], requirements=["REQ-009"]), *good["covers"][1:]]}, "REQ-009"), ({"gone": []}, "REQ-002 is gone"),
+                             ({"gone": [{"requirement": "REQ-002", "into": ["REQ-002"], "why": ""}]}, "REQ-002 is gone")):
+            self.assertIn(says, " ".join(size.problems(before, now, {**good, **change}, charter)))
+        self.assertIn("have to get smaller", size.problems(now, now, {**good, "gone": []}, charter)[0])
 
 
 class Judges(unittest.TestCase):

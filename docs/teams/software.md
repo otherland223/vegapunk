@@ -24,17 +24,39 @@ Build a small software product from a description, with tests that exist before 
 | Verify | verify | verify check | review primed, review unprimed, review ux, adjudicator | none | 3 |
 | Release | release | release check | review primed, review unprimed, review ux, adjudicator | none | 3 |
 
+A stage is done when its gate is passed. All conditions must pass:
+
+| Stage | Condition | About each | Passes when | If not |
+|---|---|---|---|---|
+| The lab | review: review primed, review unprimed, adjudicator decides | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| Requirements | program: req check | requirement | The document can be read and says the same as the record. | Its author gets the reasons and works again. This is a failed round. |
+| Requirements | program: too large | requirement | The requirements have at most 150 words for each 100 words of the charter, or were cut once since the charter changed. | Their author has the duty cut: say less, merge, move design out. This is no failed round. |
+| Requirements | review: review primed, review unprimed, adjudicator decides | requirement | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Its author gets the reasons and works again. This is a failed round. |
+| Design | program: design check | offer, plan | Each requirement has a package, no package needs itself and no two write one file. | Its author gets the reasons and works again. This is a failed round. |
+| Design | review: review primed, review unprimed, adjudicator decides | offer, plan | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Its author gets the reasons and works again. This is a failed round. |
+| Tests | program: red check | test | Each test fails for the right reason before the code exists. | Its author gets the reasons and works again. This is a failed round. |
+| Tests | review: review primed, review unprimed, adjudicator decides | test | No blocking finding is confirmed. After its first review, a changed test has review_primed alone. | Its author gets the reasons and works again. This is a failed round. |
+| Build | program: package check | package | The tests of the package and of the finished packages that use it pass. | Its author gets the reasons and works again. This is a failed round. |
+| Build | review: review primed | package | Only for the repair of a package: no blocking finding. | Its author gets the reasons and works again. This is a failed round. |
+| Build | program: green check | product | No report or repair is open, and the whole product builds, starts and passes all tests. | The error becomes a report about the part where it is. |
+| Build | review: review primed, review unprimed, review ux, adjudicator decides | product | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Each confirmed error becomes a repair of its part. |
+| Verify | program: verify check | product | Each requirement is proved on the saved version. | The error becomes a report about the part where it is. |
+| Verify | review: review primed, review unprimed, review ux, adjudicator decides | product | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Each confirmed error becomes a repair of its part. |
+| Release | program: release check | product | The state is the saved and verified one, no report, repair or question is open, and the papers of the release are right. | Its author gets the reasons, or the error becomes a report about a part. |
+| Release | review: review primed, review unprimed, review ux, adjudicator decides | product | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Each confirmed error becomes a repair of its part. |
+
 Work can go back:
 
 - From The lab, Design, Tests, Build, Verify, Release to the same stage: the adjudicator says REVISE and this step can repair it: the whole step again. Limit: review rounds.
 - From Requirements to the same stage: the adjudicator says REVISE. Limit: review rounds.
 - From Requirements to the same stage: the program check of the requirements fails. Limit: fix rounds.
+- From Requirements to the same stage: the requirements are larger than the charter needs: their author cuts them before the review. Limit: cutting rounds.
 - From Design, Tests, Verify, Release to the same stage: the program check fails and this step owns the defect. Limit: fix rounds.
-- From Design, Tests, Build, Verify, Release to Requirements: a requirement is wrong, or the owner changes the task. Limit: reopens.
-- From Tests, Build, Verify, Release to Design: the design is wrong or does not cover a requirement. Limit: reopens.
+- From Design, Tests, Build, Verify, Release to Requirements: only in projects from before 31 December 2026, newer ones repair the part: a requirement is wrong, or the owner changes the task. Limit: reopens.
+- From Tests, Build, Verify, Release to Design: only in projects from before 31 December 2026, newer ones repair the part: the design is wrong or does not cover a requirement. Limit: reopens.
 - From Build to the same stage: a build check fails: only the implementer works and only the failed tests run, then the full suite. Limit: fix rounds.
-- From Build, Verify, Release to Tests: a test is wrong, missing, skipped or gives two results on the same code. Limit: reopens.
-- From Verify, Release to Build: the product has a defect. Limit: reopens.
+- From Build, Verify, Release to Tests: only in projects from before 31 December 2026, newer ones repair the part: a test is wrong, missing, skipped or gives two results on the same code. Limit: reopens.
+- From Verify, Release to Build: only in projects from before 31 December 2026, newer ones repair the part: the product has a defect. Limit: reopens.
 - From Verify, Release to Build: the project hangs and the owner sets the failing requirements aside: the full check and the reviews run again.
 - From Verify to the same stage: the project hangs and the owner goes back to the last working version.
 - From Release to Verify: the project hangs and the owner goes back to the last working version.
@@ -50,6 +72,9 @@ Limits:
 - **Checks without a version:** 8. Checks of the product, from the build on, without a new working version. Then all work stops and the owner is asked.
 - **Author retries:** 3. New attempts of one author in one step when its result breaks the form. Then the task is held.
 - **Conflict questions:** 3. Design conflicts in one build that the judges may answer. Later ones go to the owner.
+- **Repairs from reports:** 3. Repairs in one of the first three steps that start because the judges agreed with a report. Later reports wait for the next step.
+- **Cutting rounds:** 1. Rounds in which the author cuts requirements that are too large, for each version of the charter.
+- **Words of requirements:** 150. Words of all requirements for each 100 words of the charter. Above it they are cut before their review.
 - **Projects at once:** 1. Open projects of one lab.
 
 ## People

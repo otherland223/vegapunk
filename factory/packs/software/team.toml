@@ -47,6 +47,18 @@ value = 3
 meaning = "design conflicts in one build that the judges may answer. Later ones go to the owner"
 value = 3
 
+[limits.repairs_from_reports]
+meaning = "repairs in one of the first three steps that start because the judges agreed with a report. Later reports wait for the next step"
+value = 3
+
+[limits.cutting_rounds]
+meaning = "rounds in which the author cuts requirements that are too large, for each version of the charter"
+value = 1
+
+[limits.words_of_requirements]
+meaning = "words of all requirements for each 100 words of the charter. Above it they are cut before their review"
+value = 150
+
 [limits.projects_at_once]
 meaning = "open projects of one lab"
 value = 1
@@ -78,6 +90,28 @@ verdict = "ACCEPT"
 hands_over = ["requirements"]
 code = ["gate_checks"]
 
+[[steps.gate]]
+kind = "program"
+run = "req_check"
+of = ["requirement"]
+passes = "the document can be read and says the same as the record"
+fails = "its author gets the reasons and works again. This is a failed round"
+
+[[steps.gate]]
+kind = "program"
+run = "too_large"
+of = ["requirement"]
+passes = "the requirements have at most 150 words for each 100 words of the charter, or were cut once since the charter changed"
+fails = "their author has the duty cut: say less, merge, move design out. This is no failed round"
+
+[[steps.gate]]
+kind = "review"
+agents = ["review_primed", "review_unprimed"]
+decides = "adjudicator"
+of = ["requirement"]
+passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
+fails = "its author gets the reasons and works again. This is a failed round"
+
 [[steps]]
 id = "1-design"
 label = "Design"
@@ -91,6 +125,21 @@ verdict = "ACCEPT"
 hands_over = ["design"]
 code = ["gate_checks", "on_accept"]                     # on_accept freezes the build files
 
+[[steps.gate]]
+kind = "program"
+run = "design_check"
+of = ["offer", "plan"]
+passes = "each requirement has a package, no package needs itself and no two write one file"
+fails = "its author gets the reasons and works again. This is a failed round"
+
+[[steps.gate]]
+kind = "review"
+agents = ["review_primed", "review_unprimed"]
+decides = "adjudicator"
+of = ["offer", "plan"]
+passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
+fails = "its author gets the reasons and works again. This is a failed round"
+
 [[steps]]
 id = "2-tests"
 label = "Tests"
@@ -102,6 +151,21 @@ judged = ["test_suite", "red_check"]
 verdict = "ACCEPT"
 hands_over = ["test_suite", "red_check"]
 code = ["gate_checks", "on_accept"]                     # on_accept freezes the tests
+
+[[steps.gate]]
+kind = "program"
+run = "red_check"
+of = ["test"]
+passes = "each test fails for the right reason before the code exists"
+fails = "its author gets the reasons and works again. This is a failed round"
+
+[[steps.gate]]
+kind = "review"
+agents = ["review_primed", "review_unprimed"]
+decides = "adjudicator"
+of = ["test"]
+passes = "no blocking finding is confirmed. After its first review, a changed test has review_primed alone"
+fails = "its author gets the reasons and works again. This is a failed round"
 
 [[steps]]
 id = "3-build"
@@ -118,6 +182,35 @@ hands_over = ["implementation"]
 limits = { fix_rounds = 6 }
 code = ["gate_checks", "stage_plan_for", "advance_build", "raise_conflicts"]   # the next work package, or the check
 
+[[steps.gate]]
+kind = "program"
+run = "package_check"
+of = ["package"]
+passes = "the tests of the package and of the finished packages that use it pass"
+fails = "its author gets the reasons and works again. This is a failed round"
+
+[[steps.gate]]
+kind = "review"
+agents = ["review_primed"]
+of = ["package"]
+passes = "only for the repair of a package: no blocking finding"
+fails = "its author gets the reasons and works again. This is a failed round"
+
+[[steps.gate]]
+kind = "program"
+run = "green_check"
+of = ["product"]
+passes = "no report or repair is open, and the whole product builds, starts and passes all tests"
+fails = "the error becomes a report about the part where it is"
+
+[[steps.gate]]
+kind = "review"
+agents = ["review_primed", "review_unprimed", "review_ux"]
+decides = "adjudicator"
+of = ["product"]
+passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
+fails = "each confirmed error becomes a repair of its part"
+
 [[steps]]
 id = "4-verify"
 label = "Verify"
@@ -131,6 +224,21 @@ verdict = "ACCEPT"
 hands_over = ["verification", "verify_check"]
 code = ["gate_checks"]
 
+[[steps.gate]]
+kind = "program"
+run = "verify_check"
+of = ["product"]
+passes = "each requirement is proved on the saved version"
+fails = "the error becomes a report about the part where it is"
+
+[[steps.gate]]
+kind = "review"
+agents = ["review_primed", "review_unprimed", "review_ux"]
+decides = "adjudicator"
+of = ["product"]
+passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
+fails = "each confirmed error becomes a repair of its part"
+
 [[steps]]
 id = "5-release"
 label = "Release"
@@ -143,6 +251,21 @@ judged = ["release", "release_check"]
 verdict = "ACCEPT"
 hands_over = ["release"]
 code = ["gate_checks"]
+
+[[steps.gate]]
+kind = "program"
+run = "release_check"
+of = ["product"]
+passes = "the state is the saved and verified one, no report, repair or question is open, and the papers of the release are right"
+fails = "its author gets the reasons, or the error becomes a report about a part"
+
+[[steps.gate]]
+kind = "review"
+agents = ["review_primed", "review_unprimed", "review_ux"]
+decides = "adjudicator"
+of = ["product"]
+passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
+fails = "each confirmed error becomes a repair of its part"
 
 # ---- ways back: `to` is an earlier step. Without `to` it is a small round in the same step ----
 
@@ -170,6 +293,14 @@ limit = "fix_rounds"
 code = "new_round"
 
 [[back]]
+from = ["0-requirements"]
+by = ["req_check"]
+when = "the requirements are larger than the charter needs: their author cuts them before the review"
+work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+limit = "cutting_rounds"
+code = "too_large"
+
+[[back]]
 from = ["1-design", "2-tests", "4-verify", "5-release"]
 by = ["design_check", "red_check", "verify_check", "release_check"]
 when = "the program check fails and this step owns the defect"
@@ -188,7 +319,7 @@ code = "new_round"
 from = ["1-design", "2-tests", "3-build", "4-verify", "5-release"]
 to = "0-requirements"
 by = ["adjudicator", "implement", "owner"]
-when = "a requirement is wrong, or the owner changes the task"
+when = "only in projects from before 31 December 2026, newer ones repair the part: a requirement is wrong, or the owner changes the task"
 work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
 limit = "reopens"
 code = "reopen"
@@ -197,7 +328,7 @@ code = "reopen"
 from = ["2-tests", "3-build", "4-verify", "5-release"]
 to = "1-design"
 by = ["adjudicator", "implement", "red_check", "green_check", "focus_check", "verify_check", "release_check", "owner"]
-when = "the design is wrong or does not cover a requirement"
+when = "only in projects from before 31 December 2026, newer ones repair the part: the design is wrong or does not cover a requirement"
 limit = "reopens"
 code = "reopen"
 
@@ -205,7 +336,7 @@ code = "reopen"
 from = ["3-build", "4-verify", "5-release"]
 to = "2-tests"
 by = ["adjudicator", "implement", "green_check", "focus_check", "verify_check", "release_check", "owner"]
-when = "a test is wrong, missing, skipped or gives two results on the same code"
+when = "only in projects from before 31 December 2026, newer ones repair the part: a test is wrong, missing, skipped or gives two results on the same code"
 limit = "reopens"
 code = "reopen"
 
@@ -213,7 +344,7 @@ code = "reopen"
 from = ["4-verify", "5-release"]
 to = "3-build"
 by = ["adjudicator", "verify", "verify_check", "release_check", "owner"]
-when = "the product has a defect"
+when = "only in projects from before 31 December 2026, newer ones repair the part: the product has a defect"
 limit = "reopens"
 code = "reopen"
 

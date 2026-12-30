@@ -80,14 +80,14 @@ This starts from the [example below](#example-a-translation-team). Tests follow 
 
 What a new team does not get by itself:
 
-- **A service.** The systemd units are written for the research and software teams. Start `factory pilot` yourself, or copy a unit.
+- **A service.** Start `factory pilot` yourself, or copy a systemd unit of the research or software team.
 - **AI judges for its questions.** Without the function `sweep` in `pack.py`, every question goes to the owner.
-- **A stop at a full disk.** While the disk is nearly full, the core holds the workers that `HEAVY_TASKS` in `pack.py` names.
-- **Its own look.** The web page was made for the included teams. It has not been tested with another one.
+- **A stop at a full disk.** The core then holds only the workers in `HEAVY_TASKS` of `pack.py`.
+- **Its own look.** The web page was tested only with the included teams.
 
 ## The fields of team.toml
 
-The file is [TOML](https://toml.io). `factory teams --json` gives all teams as JSON: each `team.toml` as it stands, the gates that follow from it, and its problems.
+The file is [TOML](https://toml.io). `factory teams --json` gives all teams as JSON: each `team.toml`, its gates and its problems.
 
 **Team**
 
@@ -117,8 +117,10 @@ The file is [TOML](https://toml.io). `factory teams --json` gives all teams as J
 | `hands_over` | records later stages may take |
 | `limits` | this stage's own number for a limit |
 | `code` | functions in `pack.py` with special rules for this stage |
-| `modes` | only in these modes |
-| `[steps.mode.<mode>]` | fields that are different in one mode |
+| `modes`, `[steps.mode.<mode>]` | only in these, and what differs |
+| `[[steps.gate]]` | the conditions of the `gate`. Without it they follow from the fields above |
+
+**A condition of a gate:** `kind` with `run` (a program), `agents` and `decides` (a review), or `who` (a person). `of`: its parts. `passes`, `fails`: when, and what then.
 | `stage` | only for a team without gates: the one name under which the ledger keeps all of them. Then commands and the named code move the work, and the team works inside the factory of another team |
 
 **A way back** (`[[back]]`)
@@ -231,9 +233,9 @@ code = "again"
 
 ## What does not fit well
 
-- **Experiment** has no gates in the code, so the checker cannot prove the order of its stages. A command writes its design (`starts_with`).
+- **Experiment** has no gates in the code, so the checker cannot prove the order of its stages. 
 - **Research** lets a lab head choose the next work. The file lists who may be added (`may_add`), not when.
-- **Software** decides from a failed check which stage owns the defect. The ways back list the possible targets. The choice is code.
+- **Software** decides from a failed check which stage owns the defect. The choice is code.
 - **Software** freezes accepted files, and opens them again on a return. The file names only the function.
 - **A project that has ended** cannot be opened again: a way back starts in a stage, not in an end.
 - **Verdicts and ends** use the core's fixed words: `critic`, `adjudicator`, `reported`, `released`, and the two modes.

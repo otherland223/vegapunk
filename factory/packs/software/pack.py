@@ -25,7 +25,7 @@ from pathlib import Path
 from ...core import db, experts, hips, interviews
 from ...core.db import seg_match
 from ...core.sandbox import fresh, git, git_dirs, git_z, real_dir
-from . import baseline, build, expert, flow, parts, selfrun, survey, trace
+from . import baseline, build, expert, flow, parts, selfrun, size, survey, trace
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 NAME = "software"
@@ -1065,6 +1065,22 @@ def survey_task(ctx, wt):
     return {"problems": [], **survey.main(ctx, wt)}
 
 
+def charter_text(con, pid):
+    return (newest(con, pid, "charter")[1] or {}).get("text", "")
+
+
+def size_now(con, pid):
+    return size.of((newest(con, pid, "requirements")[1] or {}).get("requirements", []), charter_text(con, pid))
+
+
+def too_large(con, pid):
+    """A condition of the gate of Requirements: it fails when they are too large for the charter, once for each version of the charter.
+
+    @relation(SF-LAB-014, scope=function)"""
+    cut = max([r["id"] for r in records(con, pid, "fact") if json.loads(r["body"])["type"] == "cut"], default=0)
+    return size_now(con, pid)["too_large"] and cut < (newest(con, pid, "charter")[0] or 1)
+
+
 def req_check_task(ctx, wt):
     """@relation(SF-TRC-001, SF-TRC-003, scope=function)"""
     p = []
@@ -1096,7 +1112,9 @@ def req_check_task(ctx, wt):
         p.append(f"{trace.REQS} names ids that are not in the structured list: {stray[:10]}")
     if not any(r["priority"] == "MUST" for r in reqs):
         p.append("no MUST requirement")
-    return {"all_pass": not p, "problems": p, "count": len(reqs), "must": sum(r["priority"] == "MUST" for r in reqs)}
+    if "before_the_cut" in ctx:
+        p += size.problems(ctx["before_the_cut"], reqs, ctx["requirements"], ctx["charter"])
+    return {"all_pass": not p, "problems": p, **({"size": size.of(reqs, ctx["charter"])} if "charter" in ctx else {}), "count": len(reqs), "must": sum(r["priority"] == "MUST" for r in reqs)}
 
 
 RESERVED = [trace.REQS, trace.GRAMMAR, "docs/sdoc/design-trace.sdoc", "docs/sdoc/test-trace.sdoc", "docs/sdoc/verification-trace.sdoc",

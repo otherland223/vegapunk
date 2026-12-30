@@ -18,6 +18,7 @@ answered. `state(project, record)` is a pure function of both: the same parts an
           judge: "error", "none", "owner" = only the owner can decide it
       {"type":"lost","task":n}   {"type":"assume","id":n,"part":p}   {"type":"limit"}   {"type":"answer","question":q,"choice":c}   {"type":"release"}
       {"type":"reopen"}                                   work goes on after a release
+      {"type":"cut"}                                      the requirements are too large: all of them need work again, and what was reported about them ends
       a judge or the owner may decide on other `parts` than the report names: the result or the answer then holds them
 
 `work` and `check` are the tasks of a part outside a repair, `author` and `review` those inside one.
@@ -28,6 +29,7 @@ STEPS = ["Requirements", "Design", "Tests", "Build", "Verify", "Release"]
 DONE = ("finished", "set aside")
 GONE = "gone"      # the version of a part that its author removed and nobody has reviewed yet
 ROUNDS = 3         # failed rounds, then the owner is asked. The third repair of one part asks him too
+REPAIRS = 3        # repairs in one of the steps before Build that judges agreed to. Later reports wait for the next step
 CHECKS = 8         # failed checks of the whole or of Verify in a row, then everything stops
 OPEN = ("decided", "asked", "more")   # a repair. `asked`: the owner decides, `more`: its author wants to change one more part
 UNDECIDED = ("report", "owner")       # a report that a judge or the owner has not decided yet
@@ -52,6 +54,7 @@ class State:
         self.made, self.running, self.reports = set(), {}, {}
         self.built = set()                               # the parts that have passed once
         self.dropped, self.aside = set(), set()          # requirements the owner set aside, and all parts only they need
+        self.agreed = {}                                 # step -> repairs that started because the judges agreed
         self.failed, self.repaired = {}, {}              # the tasks of failed rounds outside repairs, repairs of each part
         self.passed, self.verified, self.bad_checks = set(), set(), 0
         self.halted, self.ended, self.step, self.assumed = False, False, 0, {}
@@ -147,6 +150,24 @@ class State:
         self.dropped -= {p for p in self.dropped if p in new and new[p].get("version") != before.get(p)}   # its text changed: it counts again
         self.set_parts({**new, **gone})
         self.made |= set(fact.get("made", []))
+
+    def on_cut(self, fact):
+        """@relation(SF-LAB-014, scope=function)"""
+        ours = [p for p in self.order if self.project[p]["kind"] == "requirement" and self.version[p] != GONE and p not in self.aside]
+        for r in self.reports.values():
+            if r["status"] in OPEN + ("report",) and all(self.project[p]["kind"] == "requirement" for p in r["parts"] if p in self.project):
+                r["status"] = "replaced"
+                self.running = {i: t for i, t in self.running.items() if (t["kind"], t["target"]) != ("judge", r["id"])}
+        for p in ours:
+            self.void(p)
+            self.failed.pop(f"part:{p}", None)
+            self.repaired.pop(p, None)
+
+    def held(self, r):
+        """A report that waits for the next step, because the judges have agreed to enough repairs in this one.
+
+        @relation(SF-LAB-013, scope=function)"""
+        return r["status"] == "report" and self.step < STEPS.index("Build") and self.agreed.get(self.step, 0) >= REPAIRS
 
     def forget_gone(self):
         """A review has agreed that a part is gone, or nobody needs it."""
@@ -249,6 +270,7 @@ class State:
         self.count(task, good=True)
         if r["status"] == "report":
             if outcome == "error":
+                self.agreed[self.step] = self.agreed.get(self.step, 0) + 1
                 self.decide(r, fact.get("parts"))
             else:
                 r["status"] = "owner" if outcome == "owner" else "no error"
@@ -381,7 +403,7 @@ class State:
             r["status"] = "replaced"
         for p in again:   # also what is set aside: it can come back
             self.void(p)
-        self.step, self.passed, self.verified, self.failed = 1, set(), set(), {}
+        self.step, self.passed, self.verified, self.failed, self.agreed = 1, set(), set(), {}, {}
 
     def stopped(self):
         return self.halted or self.bad_checks >= CHECKS
@@ -438,7 +460,7 @@ class State:
             if p not in busy and self.parts[p] == "needs work" and self.project[p]["file"] not in writing:
                 may("work", p, p)
         for r in self.reports.values():
-            if r["status"] in ("report", "more"):
+            if r["status"] in ("report", "more") and not self.held(r):
                 may("judge", r["id"])
             if r["status"] == "decided":
                 p = self.next_part(r)

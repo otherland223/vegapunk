@@ -159,7 +159,9 @@ ROLE = {"as": (str, True), "prompt": (str, False), "program": (str, False), "too
 WORK = {"work": (list, False), "may_add": (list, False), "takes": (list, False), "makes": (list, False), "files": (list, False),
         "checks": (list, False), "carried_checks": (list, False), "judged": (list, False), "verdict": (str, False), "owner": (str, False),
         "hands_over": (list, False), "limits": (dict, False), "code": (list, False)}
-STEP = {"id": (str, True), "label": (str, True), "stage": (str, False), "modes": (list, False), "mode": (dict, False), **WORK}
+GATE = {"kind": (str, True), "of": (list, False), "run": (str, False), "agents": (list, False), "decides": (str, False), "who": (str, False), "passes": (str, True), "fails": (str, False)}
+GATE_KINDS = {"program": "run", "review": "agents", "person": "who"}   # and the field that each needs
+STEP = {"id": (str, True), "label": (str, True), "stage": (str, False), "modes": (list, False), "mode": (dict, False), "gate": (list, False), **WORK}
 BACK = {"from": (list, True), "to": (str, False), "by": (list, True), "when": (str, True), "work": (list, False), "limit": (str, False),
         "modes": (list, False), "code": (str, False)}
 QUESTION = {"id": (str, True), "when": (str, True), "from": (list, False), "judges": (bool, False), "modes": (list, False), "code": (str, False)}
@@ -190,7 +192,7 @@ def _fields(where, table, spec):
             continue
         v = table[k]
         ok = isinstance(v, kind) and not (kind is int and isinstance(v, bool))
-        if ok and kind is list and k not in ("steps", "back", "questions"):
+        if ok and kind is list and k not in ("steps", "back", "questions", "gate"):
             ok = all(isinstance(x, str) for x in v)
         if not ok:
             out.append(f"{where}: '{k}' must be {WORDS[kind]}.")
@@ -254,6 +256,20 @@ def gate_table(team, mode):
     return out
 
 
+def conditions(team, step):
+    """The gate of a step as conditions of kind program, review or person: those it names, else those that follow from its other fields.
+
+    @relation(SF-LAB-015, scope=function)"""
+    if "gate" in step or "stage" in step:
+        return step.get("gate", [])
+    judges = [w for w in step.get("work", []) if team["roles"][w].get("reviews") or team["roles"][w]["as"] in JUDGES]
+    last = [w for w in judges if team["roles"][w]["as"] in JUDGES][-1:]
+    return [*[{"kind": "program", "run": k, "passes": "it says yes"} for k in step.get("checks", [])],
+            *[{"kind": "program", "run": k, "passes": "it has run. A miss goes on with a mark"} for k in step.get("carried_checks", [])],
+            *([{"kind": "review", "agents": [w for w in judges if w not in last] or last, **({"decides": last[0]} if last and judges != last else {}), "passes": f"the verdict is {step['verdict']}"}] if step.get("verdict") else []),
+            *([{"kind": "person", "who": "owner", "passes": step["owner"]}] if step.get("owner") else [])]
+
+
 def limit(team, name, mode, step=None):
     """The number of a limit in one mode, with a step's own number first."""
     x = team["limits"][name]
@@ -309,6 +325,8 @@ def _shape(team):
         out += _fields(name, x, STEP)
         for m, y in (x.get("mode") or {}).items() if isinstance(x, dict) and isinstance(x.get("mode"), dict) else ():
             out += _fields(f"{name} in mode '{m}'", y, WORK)
+        for g in x.get("gate") or [] if isinstance(x, dict) and isinstance(x.get("gate"), list) else ():
+            out += _fields(f"the gate of {name}", g, GATE)
     for i, x in enumerate(team.get("back", []), 1):
         out += _fields(f"way back number {i}", x, BACK)
     for i, x in enumerate(team.get("questions", []), 1):
@@ -425,8 +443,29 @@ def _steps(team, names):
             out += [f"{at} sets the limit '{k}', which is not under [limits].{_guess(k, team.get('limits', {}))}" for k in s.get("limits", {}) if k not in team.get("limits", {})]
             out += [f"{at} sets the limit '{k}' to something that is not a whole number." for k, v in s.get("limits", {}).items() if type(v) is not int]
             out += [f"{at} names the code '{f}', but pack.py has no such function.{_guess(f, names)}" for f in s.get("code", []) if not names.get(f)]
+            for g in s.get("gate", []):
+                out += _condition(at, g, crew, made, roles, names)
+            if "gate" in s:
+                kinds = [g["kind"] for g in s["gate"]]
+                out += [f"{at} needs the check '{k}', but its gate has no such condition." for k in s.get("checks", []) if k not in [g.get("run") for g in s["gate"]]]
+                out += [f"{at}: its gate and the field '{field}' do not say the same about a condition of kind {kind}." for field, kind in (("verdict", "review"), ("owner", "person")) if bool(s.get(field)) != (kind in kinds)]
             here |= set(s.get("hands_over", []))
     return list(dict.fromkeys(out))   # a step that is the same in both modes says it once
+
+
+def _condition(at, g, crew, made, roles, names):
+    """@relation(SF-LAB-015, scope=function)"""
+    need = GATE_KINDS.get(g["kind"])
+    if not need:
+        return [f"{at} has a condition of kind '{g['kind']}'. A gate knows {', '.join(GATE_KINDS)}."]
+    if need not in g:
+        return [f"{at} has a condition of kind {g['kind']} without '{need}'."]
+    out = [f"{at}: a condition of kind {g['kind']} has no '{f}'." for f in ("run", "agents", "decides", "who") if f in g and f != need and (f, g["kind"]) != ("decides", "review")]
+    if g["kind"] == "program" and g["run"] not in made | set(crew) and not names.get(g["run"]):
+        out.append(f"{at}: its gate runs '{g['run']}', but that is no worker of this step and no function in pack.py.{_guess(g['run'], made | set(names))}")
+    out += [f"{at}: its gate names the reviewer '{w}', who does not work in this step or does not review.{_guess(w, crew)}" for w in [*g.get("agents", []), *([g["decides"]] if "decides" in g else [])]
+            if w not in crew or not (roles[w].get("reviews") or roles[w]["as"] in JUDGES)]
+    return out + ([f"{at}: a condition waits for '{g['who']}'. It can be owner or expert."] if g.get("who", "owner") not in ("owner", "expert") else [])
 
 
 def _back(team, names):

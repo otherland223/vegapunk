@@ -457,6 +457,61 @@ SOURCE: owner request 2026-12-30 (a team works by itself within the limits)
 STATUS: ACCEPTED
 
 [REQUIREMENT]
+UID: SF-LAB-013
+TITLE: Something small never holds a gate
+STATEMENT: >>>
+Only a blocking error shall become a repair. An accepted review shall end the work on its parts, and the number of repairs that agents cause in one stage shall have a limit.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Who reports an error gives its weight. A small one goes on as a condition, without judges and without a repair. The judges can also call a reported error small.
+- A condition of the judges is a note for later work and no repair.
+- A project in which every review finds something small passes every gate without one repair.
+- In each of Requirements, Design and Tests at most three repairs start because judges agreed with a report. Later reports are decided when the next stage is entered.
+<<<
+SOURCE: owner request 2026-12-30, after a first project spent 33 USD in its first stage
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-014
+TITLE: Requirements that are too large are cut before their review
+STATEMENT: >>>
+The program shall measure the requirements against the charter. When they are too large, their author shall cut them once before the review, and nothing shall get lost.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The check names the number of requirements, criteria, words and references, and the words of the charter.
+- Above 1.5 words for each word of the charter, and above 600 words, the author gets one cutting round for each version of the charter.
+- The check refuses a cut that leaves a point of the charter without a requirement or a reason, that drops a requirement without saying where it went, or that is not smaller.
+- What the author moves out reaches the designer as a condition.
+- Open reports and repairs of requirements end in the cutting round, and the author gets their evidence.
+- The author and both reviewers are asked whether the requirements are too many or too detailed. This is a blocking finding.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
+UID: SF-LAB-015
+TITLE: The gates in the definition are the gates of the code
+STATEMENT: >>>
+Each stage of the software team shall be done when its gate is passed, and the definition of the team shall name every condition of the gate.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- `team.toml` names for each stage the conditions of its gate, each of kind program, review or person, and the profile shows them.
+- A test compares them with the tasks that the code starts for each kind of part, and another one with the tasks that ran in a whole project.
+- The checker of the core refuses a condition that names a worker or a function that is not there, and a gate that says something else than the other fields of its stage.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
 UID: SF-LAB-005
 TITLE: Defects go to the owning stage
 STATEMENT: >>>
@@ -747,18 +802,17 @@ STATUS: PROPOSED
 
 [REQUIREMENT]
 UID: SF-HIP-011
-TITLE: Conditions of an answer are work
+TITLE: Conditions of an answer reach the later work
 STATEMENT: >>>
-When the judges agree with the assumption but name parts in their conditions, these parts shall need work again.
+When the judges agree with the assumption and add conditions, these shall go on as notes to the later authors and reviewers.
 <<<
 PRIORITY: MUST
 KIND: FUNCTIONAL
 VERIFICATION: TEST
 ACCEPTANCE: >>>
-- A condition that names a requirement starts its repair.
-- A condition that names no part goes on to the later authors.
+- A condition that names a requirement starts no repair (SF-LAB-013), and the next authors get it.
 <<<
-SOURCE: learning 29 of the first real project, 2026-12-30
+SOURCE: learning 29 of the first real project, 2026-12-30, changed the same day: small things never hold a stage
 STATUS: ACCEPTED
 
 [[/SECTION]]

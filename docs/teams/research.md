@@ -30,6 +30,26 @@ Answer one question with open data and write a report in which every number and 
 | Release (only confirmatory) | none | none | none | none | 1 |
 | After (only confirmatory) | none | after | none | none | 1 |
 
+A stage is done when its gate is passed. All conditions must pass:
+
+| Stage | Condition | About each | Passes when | If not |
+|---|---|---|---|---|
+| The lab | person: owner | the work of the stage | Picks the cards for confirmatory projects. The lab head approves the exploratory ones. | A new round, or a question. |
+| Question | review: critic | the work of the stage | The verdict is ACCEPT. Only exploratory. | A new round, or a question. |
+| Question | person: owner | the work of the stage | Signs the question. Only confirmatory. | A new round, or a question. |
+| Novelty | review: critic | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| Data | review: critic | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| Design | review: critic | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| Design | program: simulation | the work of the stage | It says yes. Only confirmatory. | A new round, or a question. |
+| Design | person: owner | the work of the stage | Signs the plan, the scripts and the held-back data, before any result exists. Only confirmatory. | A new round, or a question. |
+| Analysis | program: rederivation | the work of the stage | It has run. A miss goes on with a mark. Only exploratory. | A new round, or a question. |
+| Analysis | review: critic rederive, critic decides | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| Analysis | program: rederivation | the work of the stage | It says yes. Only confirmatory. | A new round, or a question. |
+| Claims | review: critic | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| Verify | review: critic | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| Review | review: panel primed, panel unprimed, adjudicator decides | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| Release | person: owner | the work of the stage | Signs the release. | A new round, or a question. |
+
 Work can go back:
 
 - From The lab, Question, Novelty, Data, Design, Access, Analysis, Claims, Verify, Write, Review to the same stage: the lab head wants more work, from the list of this step. Limit: lab head rounds.

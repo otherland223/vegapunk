@@ -18,7 +18,7 @@ import time
 
 from ...core import db, hips, interviews, points
 from ...core.db import seg_match
-from . import baseline, build, pack, parts, trace
+from . import baseline, build, pack, parts, size, trace
 from .state import GONE, KINDS, ROUNDS, replay, rounds, task_key
 
 NEW = True                      # projects start this way. The tests of the way before set it to False
@@ -35,9 +35,11 @@ EFFECTS = {"again": "The same work goes on, with the reasons why it failed.", "a
 LIMIT = {"again": "go on", "stop": "stop the project"}
 NO_ERROR, ALLOW, REFUSE = "no error", "yes, this part may change too", "no, the round has failed"
 REPORT_LEVEL = 2   # risk level of the decision about a report: a repair can be undone. What the owner asked for is 3 and always the owner's
+SMALL = "a small error: a note for later work"
 EACH, ALL, OWNER = "each report has its own answer", "an error in each of them", "only the owner can decide this"
 RULE = ("This is about requirements. They say what the owner wants, and `owner_said` holds the owner's own words, the oldest first. They always win over an answer of a judge, of an agent and over a requirement, "
-        "and the newest of them counts. It is an error when a requirement does not say what the owner said, contradicts another one, or cannot be built or tested as it stands. "
+        "and the newest of them counts. It is an error when a requirement does not say what the owner said, or when the product would be wrong or could not be built or tested as it stands. "
+        "It is `small` when it is true but the next author can decide it: a wording, a missing or old reference, a rare case. A small one is a note and no repair. More detail is no better: requirements say what the user gets, not how. "
         "The owner decides only when the repair would go against these words, would add or remove something that the owner asked for, or when the words leave open what is wanted and the difference matters to the owner. "
         "A detail that the owner did not speak about and that can be changed later is no question for the owner. In `owner_statement` quote the words you rely on exactly, or leave it empty when the owner said nothing about it.")
 
@@ -194,9 +196,14 @@ def step(con, proj):
         s = now(con, pid)
     keep_findings(con, pid)
     s = old_questions(con, proj, s)
+    s = cut(con, proj, s)
     enter(con, proj, s)
     ask(con, proj, s)
     s = ask_about_requirements(con, proj, s)
+    for r in bodies(con, pid, "report"):   # those that waited for this stage
+        if not r.get("joins") and undecided(s, r["id"]) and not only_requirements(s, r["parts"]):
+            ask_about(con, proj, s, r["id"], [p for p in r["parts"] if p in s.project], r["evidence"], r["by"], None, False)
+            s = now(con, pid)
     if any(not str(t).startswith("judge/") for t in s.running):
         return True
     job = choose(con, proj, s)
@@ -208,6 +215,53 @@ def step(con, proj):
             f"All of project {pid}.", {"look again": "The state is worked out once more.", LABELS["stop"]: EFFECTS["stop"]}, "look again",
             "The cause has to be found in the records.", "The project stands still."), {"action": "silent", "importance": 3, "blocking": True, "short": f"{proj['title'][:50]}: the program does not know how to go on", "owner_only": True})
     return True
+
+
+def undecided(s, rid):
+    """Nobody has been asked about this report yet, and it does not wait for the next stage."""
+    r = s.reports[rid]
+    return r["status"] == "report" and f"judge/{rid}" not in s.running and not s.held(r)
+
+
+def cut(con, proj, s):
+    """The gate of Requirements has a condition on their size (pack.too_large). When it fails, their author has the duty to cut them: all
+    of them need work, and what was reported about them ends in this round.
+
+    @relation(SF-LAB-014, scope=function)"""
+    pid = proj["id"]
+    reqs = [p for p in s.order if s.project[p]["kind"] == "requirement" and p not in s.aside]
+    if s.step or s.ended or s.stopped() or not reqs or not all(s.version[p] for p in reqs) or not pack.too_large(con, pid) or \
+            con.execute("SELECT 1 FROM tasks WHERE project=? AND status='running'", (pid,)).fetchone():
+        return s
+    ours = [r for r in bodies(con, pid, "report") if not r.get("joins") and s.reports[r["id"]]["status"] in ("report", "decided", "asked", "more") and only_requirements(s, r["parts"])]
+    if any(r["by"] == "owner" for r in ours):   # first what the owner wants
+        return s
+    for n in sorted({int(str(t).split("/")[0]) for t in s.running if not str(t).startswith("judge/")}):   # a repair that has not begun
+        if con.execute("SELECT 1 FROM tasks WHERE project=? AND created_by=? AND status NOT IN ('queued','ready')", (pid, f"job {n}")).fetchone():
+            return s
+        end(con, proj, dict(next(j for j in bodies(con, pid, "job") if j["id"] == n), project=pid), "lost", "the requirements are cut first")
+    ids = {r["id"] for r in ours}
+    for r, b in list(hips.open_points(con, pid)):
+        if b.get("action") == "report" and not b.get("because") and ids & {b.get("report"), *b.get("reports", [])}:
+            settle(con, r["id"], b, "settled: the requirements are cut, and their author gets this error")
+            con.execute("UPDATE tasks SET status='cancelled', note='its question is settled' WHERE created_by=? AND status IN ('queued','ready','hold','quarantine')", (f"hip:{r['id']}",))
+    for r, b in list(hips.open_points(con, pid)):   # a held judge of such a question is cancelled too
+        held = re.fullmatch(r"task_hold:(\d+)", b.get("action") or "")
+        if held and con.execute("SELECT 1 FROM tasks WHERE id=? AND status='cancelled'", (int(held[1]),)).fetchone():
+            settle(con, r["id"], b, "settled: the task is not needed any more")
+    note(con, pid, {"type": "cut", "reports": sorted(ids)})
+    db.event(con, "requirements_cut", pid, size=pack.size_now(con, pid), reports=sorted(ids))
+    return now(con, pid)
+
+
+def last_cut(con, pid):
+    """The newest cut: {"id", "reports", "done": the number of the job that made it, or None}."""
+    c = next((f for f in reversed(bodies(con, pid, "fact")) if f["type"] == "cut"), None)
+    return c and {**c, "done": next((j["job"] for j in bodies(con, pid, "job_end") if j.get("cut") == c["id"] and j["outcome"] == "passed"), None)}
+
+
+def before_cut(con, pid, c):
+    return [json.loads(r["body"]) for r in pack.records(con, pid, "requirements") if r["id"] < c["id"]][-1]["requirements"]
 
 
 def enter(con, proj, s):
@@ -234,7 +288,7 @@ def choose(con, proj, s):
             return {"kind": t["kind"], "group": kind_of(t), "names": together(s, t), "report": t["target"]}
     # its maker reported an error: first the decision. A paper does not wait for the owner: when he answers, that is a repair
     waiting = {p for r in bodies(con, proj["id"], "report") if r.get("maker") for p in r["maker"]
-               if s.reports[r["id"]]["status"] == "report" or s.reports[r["id"]]["status"] == "owner" and s.project.get(p, {}).get("kind") == "package"}
+               if s.reports[r["id"]]["status"] == "report" and not s.held(s.reports[r["id"]]) or s.reports[r["id"]]["status"] == "owner" and s.project.get(p, {}).get("kind") == "package"}
     first_plan = [p for p in s.plans if s.version[p] is None and any(s.parts[q] not in ("finished", "set aside") for q in s.order if s.project[q]["kind"] == "requirement")]
     for group in (("requirement",), ("offer", "plan"), ("test",), ("package",)):
         for kind in ("work", "check"):
@@ -286,7 +340,8 @@ def start(con, proj, s, kind, group, names, report=None):
     head = git(proj, "rev-parse", "HEAD").stdout.strip()
     earlier = [j for j in bodies(con, pid, "job_end") if j["kind"] == kind and (j["parts"], j["report"]) == (names, report)]
     tries = len(earlier) + 1
-    job = {"kind": kind, "group": group, "parts": names, "report": report, "try": tries, "start": head}
+    c = last_cut(con, pid) if (kind, group) == ("work", "requirement") else None
+    job = {"kind": kind, "group": group, "parts": names, "report": report, "try": tries, "start": head, **({"cut": c["id"]} if c and not c["done"] else {})}
     job["id"] = pack.rec(con, pid, "job", stage, job, None)
     base = head
     if kind in ("work", "author", "release") and earlier and earlier[-1]["outcome"] != "passed":   # the next try goes on from the last one
@@ -373,7 +428,7 @@ def schema(s, job, tt, old):
     ids = {"type": "string", "enum": sorted(s.project)}
     evidence = pack.HIP["properties"]["evidence"]
     props["reports"] = {"type": "array", "items": {"type": "object", "additionalProperties": False, "properties": {
-        "parts": {"type": "array", "items": ids, "minItems": 1}, "error": pack.S, "evidence": dict(evidence, minItems=1)}, "required": ["parts", "error", "evidence"]}}
+        "parts": {"type": "array", "items": ids, "minItems": 1}, "severity": pack.FINDING["properties"]["severity"], "error": pack.S, "evidence": dict(evidence, minItems=1)}, "required": ["parts", "severity", "error", "evidence"]}}
     if "hips" in props:
         props["hips"]["items"]["properties"]["parts"] = {"type": "array", "items": ids}
     if tt == "implement":
@@ -381,6 +436,9 @@ def schema(s, job, tt, old):
         new["required"] = [x for x in new["required"] if x != "design_conflicts"]
     if job["kind"] == "author":
         props["more"] = {"type": "object", "additionalProperties": False, "properties": {"part": ids, "why": pack.S}, "required": ["part", "why"]}
+    if job.get("cut") and tt == "requirements":
+        props.update(size.FORM)
+        new["required"] = new["required"] + sorted(size.FORM)
     own = {"type": "string", "enum": sorted(s.project) + ([ITSELF] if job["kind"] in ("verify", "release") else [])}
     for lst in ("findings", "upheld", "residuals"):
         if lst in props:
@@ -419,6 +477,17 @@ def what_to_review(con, proj, s, job, judged):
     Tries that failed in the check of the program had no review.
 
     @relation(SF-REV-007, scope=function)"""
+    pid, shown = proj["id"], {}
+    c = last_cut(con, pid) if job["group"] == "requirement" else None
+    if c and c["done"] and not any(j["reviewed"] and j["job"] > c["done"] for j in judged):   # everything may have moved: no difference of one part tells it
+        there = [p for p in job["parts"] if s.version.get(p) not in (None, GONE)]
+        return {"first_review": {"parts": there, "rule": "Review these in full."}, "the_cut": {"before": before_cut(con, pid, c), "removed": [p for p in job["parts"] if p not in there],
+                "rule": "The author has cut the requirements, because they were too large. Compare with `before`. Is something gone that the owner asked for, and nobody named it for the designer? That is a major finding. "
+                        "A detail that is design, or two requirements that became one, is no loss. Are they still too detailed? That is one major finding too."}}
+
+    def once(text, p):   # several requirements share one file: its difference stands there once
+        first = shown.setdefault(text, p) if text else p
+        return text if first == p else f"the same text as at {first}"
     changed, full, gone = [], [], [p for p in job["parts"] if s.version.get(p) == GONE]
     for p in [p for p in job["parts"] if p in s.project]:
         last = [j for j in judged if p in j["parts"] and (p not in gone or j["outcome"] == "passed")][-1:]
@@ -426,7 +495,7 @@ def what_to_review(con, proj, s, job, judged):
         own = since and difference(proj, s, since, ref(job), [p])
         below = since and difference(proj, s, since, ref(job), s.project[p]["depends"])
         if own or below:
-            changed.append({"part": p, "found_then": last[0].get("upheld") or [] if last else [], "difference": own, "difference_of_what_it_depends_on": below})
+            changed.append({"part": p, "found_then": last[0].get("upheld") or [] if last else [], "difference": once(own, p), "difference_of_what_it_depends_on": once(below, p)})
         else:   # never reviewed, or what changed is in no file, like the entry of a work package
             full.append(p)
     return {**({"changed_since_the_last_review": {"parts": changed, "rule": "Judge the differences and what follows from them, also for a part that has not changed itself: does it still fit what it "
@@ -454,8 +523,15 @@ def context(con, proj, task, ctx):
         asked = [w["evidence"] for w in bodies(con, pid, "wish") if f"wish {w['id']}" in job["parts"]]
         if job["report"]:
             asked += [r["evidence"] for r in bodies(con, pid, "report") if job["report"] in (r["id"], r.get("joins"))]
+        if job.get("cut"):
+            c = last_cut(con, pid)
+            asked += [r["evidence"] for r in bodies(con, pid, "report") if {r["id"], r.get("joins")} & set(c["reports"])]
+            charter = pack.charter_text(con, pid)
+            ctx["the_cut"] = {"rule": size.RULE, "size": pack.size_now(con, pid), "charter_points": size.points(charter)}
         if asked:
             ctx["what_to_repair"] = asked
+        if tt == "requirements":
+            ctx["size"] = pack.size_now(con, pid)
         if tt == "implement" and (last := [c for c in bodies(con, pid, "package_check") if job["parts"][0] in c["packages"]]) and not last[-1]["all_pass"]:
             ctx["last_check"] = last[-1]
         if tt == "implement":
@@ -474,6 +550,10 @@ def runner_context(con, proj, task, ctx):
     s = now(con, pid)
     ctx["requirements"], ctx["design"] = draft(con, job, "requirements"), draft(con, job, "design") or {}
     reqs = (ctx["requirements"] or {}).get("requirements", [])
+    if task["type"] == "req_check":
+        ctx["charter"] = pack.charter_text(con, pid)
+        if job.get("cut"):
+            ctx["before_the_cut"] = before_cut(con, pid, last_cut(con, pid))
     ctx["must_all"] = [r["id"] for r in reqs if r["priority"] == "MUST"]
     ctx["must"] = [r for r in ctx["must_all"] if r not in ctx["deferred_ok"] and next(x for x in reqs if x["id"] == r)["verification"] == "test"]
     if task["type"] == "red_check":
@@ -508,6 +588,9 @@ def ingest(con, proj, task, run_id, out):
         con.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(dict(body, parts=named, kind=job["group"])), rid))
         note(con, pid, {"type": "assume", "id": rid, "part": named[0] if named else (s.order or ["-"])[0]})
     for r in out.get("reports") or []:
+        if r["severity"] in ("minor", "info"):   # a note, and never a repair
+            pack.carry_small(con, pid, stage, [{"id": "REPORT", "part": ", ".join(r["parts"]), "issue": r["error"], "evidence": r["evidence"]}], run_id)
+            continue
         report(con, proj, s, r["parts"], {"error": r["error"], "evidence": r["evidence"]}, run_id, maker=job if tt in pack.AUTHOR.values() else None, by=pack.TASK_TYPES[tt]["role"])
     if tt == "survey":
         pack.rec(con, pid, "survey", stage, out, run_id)
@@ -581,6 +664,8 @@ def checked(con, proj, job, task, run_id, out, s):
         k = pack.ARTEFACT_KIND[kind]
         for d in [d for d in bodies(con, pid, "draft") if d["job"] == job["id"] and d["kind"] == k][-1:]:
             pack.rec(con, pid, k, task["stage"], d["body"] if kind != "implement" else dict(d["body"], wp_index=json.loads(task["input"])["wp_index"]), run_id)
+    if job.get("cut") and (moved := draft(con, job, "requirements")["for_design"]):
+        pack.carry_small(con, pid, task["stage"], [{"id": "FOR-DESIGN", "part": n["requirement"], "issue": n["text"]} for n in moved], run_id)
     end(con, proj, job, "written", "", run_id=run_id)
 
 
@@ -591,7 +676,7 @@ def end(con, proj, job, outcome, why, bad=(), more=None, run_id=None, upheld=Non
     con.execute("UPDATE tasks SET status='cancelled', note='its job is over' WHERE project=? AND created_by=? AND status IN ('queued','ready')", (pid, f"job {job['id']}"))
     pack.rec(con, pid, "job_end", STAGE_OF[job["group"]], {"job": job["id"], **{k: job[k] for k in ("kind", "group", "parts", "report", "try")},
              "outcome": "passed" if outcome == "written" else outcome, "why": why, "commit": git(proj, "rev-parse", ref(job)).stdout.strip(),
-             "reviewed": upheld is not None, "upheld": upheld}, run_id)
+             "reviewed": upheld is not None, "upheld": upheld, **({"cut": job["cut"]} if job.get("cut") else {})}, run_id)
     before, gone, out = now(con, pid), [], []
     after = content(con, proj) if outcome == "written" else None
     for p in job["parts"] or [None]:
@@ -627,7 +712,7 @@ def decided(con, proj, job, s, verdict, findings, run_id):
     pack.carry_small(con, pid, STAGE_OF[job["group"]], [f for f in findings if f not in serious], run_id)
     if job["kind"] in ("check", "review"):
         named = {f["part"] for f in serious if f.get("part") in job["parts"]}
-        bad = set() if verdict == "ACCEPT" else named or set(job["parts"])
+        bad = named if verdict == "ACCEPT" else named or set(job["parts"])   # only something blocking fails a review
         for f in serious:   # an error in another part than the one under review
             if f.get("part") in s.project and f["part"] not in job["parts"]:
                 report(con, proj, s, [f["part"]], finding(f), run_id, by="reviewer")
@@ -699,7 +784,7 @@ def report(con, proj, s, named, evidence, run_id, by, shown=False, maker=None, a
     rid = pack.rec(con, pid, "report", None, {"parts": named, "evidence": evidence, "by": by, "maker": maker["parts"] if maker else None}, run_id)
     task = f"{maker['id']}/{maker['parts'][0]}" if maker and len(maker["parts"]) == 1 else None   # when he is right, this round of his does not count
     note(con, pid, {"type": "report", "id": rid, "parts": named, "how": "shown" if shown else "judged", "task": task})
-    if not shown and not only_requirements(s, named):   # those are asked together (ask_about_requirements)
+    if not shown and not only_requirements(s, named) and undecided(now(con, pid), rid):   # those are asked together (ask_about_requirements)
         ask_about(con, proj, s, rid, named, evidence, by, run_id, anywhere)
 
 
@@ -718,6 +803,7 @@ def ask_about(con, proj, s, rid, named, evidence, by, run_id, anywhere):
     options = {o: "A repair of exactly this starts. All else goes on." for o in yes}
     for r in s.open_repairs():
         options[f"the same as report {r['id']}: {error_in(r['parts'])}"] = "The evidence goes to that repair."
+    options[SMALL] = "It goes to the authors and reviewers of later work. Nothing is repaired now."
     options[NO_ERROR] = "The report ends, and nothing changes."
     rule = any(s.project[p]["kind"] == "requirement" for p in near)
     if rule:
@@ -738,7 +824,7 @@ def ask_about_requirements(con, proj, s):
 
     @relation(SF-LAB-012, scope=function)"""
     pid = proj["id"]
-    ours = [r for r in bodies(con, pid, "report") if not r.get("joins") and s.reports[r["id"]]["status"] == "report" and f"judge/{r['id']}" not in s.running and only_requirements(s, r["parts"])]
+    ours = [r for r in bodies(con, pid, "report") if not r.get("joins") and undecided(s, r["id"]) and only_requirements(s, r["parts"])]
     if not ours:
         return s
     note(con, pid, *({"type": "start", "task": f"judge/{r['id']}", "kind": "judge", "target": r["id"], "part": None} for r in ours))
@@ -773,6 +859,8 @@ def decide_requirements(con, proj, s, body, choice):
         elif a["answer"] == "error":
             errors.append(rid)
         else:
+            if a["answer"] == "small":
+                small(con, pid, proj["stage"], reports[rid])
             settle_report(con, pid, s, rid, None)
     for rid in errors[1:]:
         pack.rec(con, pid, "report", None, {"joins": errors[0], **{k: reports[rid][k] for k in ("parts", "evidence", "by")}}, None)
@@ -780,6 +868,13 @@ def decide_requirements(con, proj, s, body, choice):
     if errors:
         settle_report(con, pid, s, errors[0], sorted({p for rid in errors for p in reports[rid]["parts"]}))
     return f"{len(errors)} of {len(body['reports'])} reports are repaired"
+
+
+def small(con, pid, stage, r):
+    """The judges say that a reported error is true and small: a note for later work.
+
+    @relation(SF-LAB-013, scope=function)"""
+    pack.carry_small(con, pid, stage, [{"id": f"REPORT-{r['id']}", "part": ", ".join(r["parts"]), "issue": r["evidence"]["error"], "evidence": r["evidence"]["evidence"]}], None)
 
 
 def ask_owner(con, proj, r, why, quote):
@@ -814,8 +909,9 @@ def panel_form(old, body):
         new["required"] = new["required"] + ["owner_statement"]
         return new
     new["properties"]["answers"] = {"type": "array", "items": {"type": "object", "additionalProperties": False, "properties": {
-        "report": {"type": "integer", "enum": body["reports"]}, "answer": {"type": "string", "enum": ["error", "no error", "owner"]}, "owner_statement": pack.S, "why": pack.S},
+        "report": {"type": "integer", "enum": body["reports"]}, "answer": {"type": "string", "enum": ["error", "small", "no error", "owner"]}, "owner_statement": pack.S, "why": pack.S},
         "required": ["report", "answer", "owner_statement", "why"]}}
+    new["properties"]["choice"] = {"type": "string", "enum": [EACH]}
     new["required"] = new["required"] + ["answers"]
     return new
 
@@ -834,7 +930,7 @@ def panel_context(con, proj, inp):
         return None
     rs = [r for r in bodies(con, pid, "report") if r["id"] in body.get("reports", []) or r.get("joins") in body.get("reports", [])]
     about = {p for r in rs for p in r["parts"]} | set(body.get("parts") or []) | {p for ps in body.get("named", {}).values() for p in ps}
-    return {"rule": RULE + (f" Choose '{EACH}' and give each report its answer in `answers`: error, no error or owner." if rs else f" Choose '{OWNER}' in these cases only."), "owner_said": owner_said(con, pid),
+    return {"rule": RULE + (f" Choose '{EACH}' and give each report its answer in `answers`: error, small, no error or owner." if rs else f" Choose '{OWNER}' in these cases only."), "owner_said": owner_said(con, pid),
             "requirements": [r for r in (pack.newest(con, pid, "requirements")[1] or {}).get("requirements", []) if r["id"] in about],
             **({"reports": [{"report": r.get("joins") or r["id"], "parts": r["parts"], **r["evidence"], "by": r["by"]} for r in rs]} if rs else {})}
 
@@ -965,11 +1061,9 @@ def apply_answer(con, proj, row, body, choice):
             note(con, pid, {"type": "answer", "question": f"assumption:{row['id']}", "choice": "same" if same else "differs"})
         evidence = {"error": f"the question '{body.get('short')}' was answered: {choice}", "evidence": [{"locator": f"record {row['id']}", "note": f"{body.get('question')} {body.get('note') or ''}"[:3000]}],
                     "conditions": body.get("panel_conditions") or []}
-        if same:   # the answer agrees, but a condition of the judges can still ask for a change
-            named = [p for p in s.order if any(re.search(rf"\b{re.escape(p.removeprefix('offer:'))}\b", c) for c in evidence["conditions"]) and s.project[p]["kind"] != "package"]
-            if not named:
-                pack.carry_small(con, pid, row["stage"], [{"id": f"HIP-{row['id']}", "issue": c} for c in evidence["conditions"]], None)
-                return "recorded"
+        if same:   # a condition of the judges is a note for later work
+            pack.carry_small(con, pid, row["stage"], [{"id": f"HIP-{row['id']}", "issue": c} for c in evidence["conditions"]], None)
+            return "recorded"
         change(con, proj, named, kind, evidence)
         return f"work for {', '.join(named) or kind}"
     return None
@@ -986,6 +1080,9 @@ def decide_report(con, proj, s, body, choice):
         if judged:
             note(con, pid, {"type": "result", "task": f"judge/{rid}", "outcome": "error" if choice == ALLOW else "none"})
         return choice
+    if choice == SMALL:
+        small(con, pid, proj["stage"], next(r for r in bodies(con, pid, "report") if r["id"] == rid))
+        choice = NO_ERROR
     if choice != NO_ERROR and choice not in body["named"]:
         return "REFUSED: name one of the offered parts"
     named = body["named"].get(choice)
