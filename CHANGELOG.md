@@ -5,6 +5,7 @@ What is new in each version, newest first. The numbers follow [Semantic Versioni
 ## 0.2.1, not released yet
 
 - **The demo tells of science.** Its invented labs study climate and genes, and build tools for research groups. Before, they counted trains and shopping lists.
+- **The discovery team wastes fewer tries.** A brief may name several sources for one requirement, and a new try hears every reason why the earlier ones were refused.
 
 ## 0.2.0, 2026-12-29
 

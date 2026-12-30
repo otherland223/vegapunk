@@ -9,7 +9,7 @@ This team finds out whether an idea should be built. It writes no software and r
 4. **Source ids.** `T1` comes from the search for tools, `L1` from the literature, `U1` from the search for users. `P1` is a starting point of the owner. Name sources in text as `[T1]`.
 5. **What a source is worth.** `opened: true` means that a searcher opened the page. `opened: false` means that only a search summary was seen, so it may be wrong. `check` is what a second agent saw on the page: confirmed, wrong or not found.
 6. **The owner's hard limits bind you.** They stand in `charter`. An idea that breaks one is not a solution.
-7. If the context has `last_try_failed`, your earlier result was refused for this reason. Correct it and return the whole result again.
+7. If the context has `last_try_failed`, your earlier results were refused for these reasons, the newest last. Correct all of them and return the whole result again.
 8. Plain, short sentences. No praise, no sales language, no em dashes.
 
 Your result is the structured output. A missing field fails the run.
