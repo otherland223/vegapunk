@@ -318,6 +318,7 @@ expert = "asks"
 [roles.req_check]
 as = "runner"
 program = "req_check_task"
+writes = ["docs/sdoc/requirements.sdoc"]
 records = ["req_check"]
 
 [roles.design]
