@@ -1,6 +1,6 @@
 // @relation(SF-MON-001, SF-MON-002, SF-MON-003, SF-MON-004, SF-MON-005, scope=file)
 // The money page and its smaller forms for the start page, one lab and one project. Every sentence here is fixed: the numbers come from lib/money.ts.
-import { average, bought, costOf, FATES, flow, groups, open, PERIODS, steps, total, unknown, type Book, type Fate, type Flow, type Paid, type Step } from "./money.ts";
+import { begun, average, bought, costOf, FATES, flow, groups, open, PERIODS, steps, total, unknown, type Book, type Fate, type Flow, type Paid, type Step } from "./money.ts";
 import { day, dollars, esc, longDay, num, plural, stamp, usd } from "./html.ts";
 import { costBar } from "./bar.ts";
 import { teamName } from "./lab.ts";
@@ -136,7 +136,7 @@ export function moneyPage(b: Book, key: string, from: number, now: number, mid: 
   const ps = b.paid.filter((p) => p.started >= from), c = costOf(ps), sec = (id: string, h: string, body: string, lead = "") => `<section class="tile" id="${id}"><h2>${h}</h2>${lead ? `<p class="mut">${lead}</p>` : ""}${body}</section>`, name = key === "all" ? "" : ` in ${PERIODS.find((p) => p.key === key)!.name}`;
   const shut = (id: string, h: string, say: string, body: string) => `<details class="tile part1" id="${id}" data-key="money-${id}"><summary><h2>${h}</h2><span>${say}</span></summary>${body}</details>`;
   const nav = `<nav class="sw" aria-label="Time">${PERIODS.map((p) => `<a href="/money${p.key === "all" ? "" : `?days=${p.key}`}" data-l="${p.name}"${p.key === key ? ' aria-current="true"' : ""}>${p.name}</a>`).join("")}</nav>`;
-  const top = `<div class="top money0"><div><h1>Where the money went</h1>${ps.length ? short3(ps, b, mid) : ""}<p>${ps.length ? `<b>${esc(spent(c))}</b>${name || " in all"}, in ${plural(ps.length, "run")}${from ? "" : ` since ${longDay(ps[0].started)}`}.${c.unknown ? ` <a href="#unknown">${plural(c.unknown, "run has", "runs have")} no known cost</a> and ${c.unknown === 1 ? "is" : "are"} not in this sum.` : ""}` : `No run started${name || " yet"}.`} All numbers come from the ledger, the factory’s own record of every run.</p></div>${nav}</div>`;
+  const top = `<div class="top money0"><div><h1>Where the money went</h1>${ps.length ? short3(ps, b, mid) : ""}<p>${ps.length ? `<b>${esc(spent(c))}</b>${name || " in all"}, in ${plural(ps.length, "run")}${from ? "" : ` since ${longDay(begun(ps))}`}.${c.unknown ? ` <a href="#unknown">${plural(c.unknown, "run has", "runs have")} no known cost</a> and ${c.unknown === 1 ? "is" : "are"} not in this sum.` : ""}` : `No run started${name || " yet"}.`} All numbers come from the ledger, the factory’s own record of every run.</p></div>${nav}</div>`;
   if (!ps.length) return `<div class="moneyp">${top}${b.paid.length ? sec("bought", "What it bought", results(b), "Always over the whole time.") : ""}</div>`;
   const models = by(ps, (p) => p.model), teams = [...groups(ps, (p) => p.team)], all = total(ps), part = (rs: Paid[]) => share(total(rs), all), { unit, steps: xs } = steps(ps, from, now), most = Math.max(...xs.map((s) => s.made + s.check + s.lost)), role = by(ps, (p) => p.role)[0], again1 = ps.filter((p) => p.again), fails = ps.filter((p) => p.failed).length;
   return `<div class="moneyp">${top}${sec("flow", "What became of it", picture(flow(ps, mid, 8, "smaller labs"), "Lab", "", counted(ps)) + meaning())}
@@ -147,7 +147,7 @@ export function moneyPage(b: Book, key: string, from: number, now: number, mid: 
 }
 export function homeMoney(b: Book, now: number): string {   // the short block of the start page
   const f = flow(b.paid, () => ({ key: "", name: "" })); if (f.sum <= 0) return `<h2>Where the money went</h2><p class="none">No cost is known yet.</p>`;
-  return `<h2>Where the money went</h2><p class="mut">${esc(dollars(f.sum / 100))} in all since ${longDay(b.paid[0].started || now)}.</p>${bars(FATES.filter((x) => f.cents[x.key] > 0).map((x) => ({ name: x.name, v: f.cents[x.key as Fate], say: dollars(f.cents[x.key] / 100) })), "What became of the money")}<p><a href="/money">The full breakdown</a></p>`;
+  return `<h2>Where the money went</h2><p class="mut">${esc(dollars(f.sum / 100))} in all since ${longDay(begun(b.paid) || now)}.</p>${bars(FATES.filter((x) => f.cents[x.key] > 0).map((x) => ({ name: x.name, v: f.cents[x.key as Fate], say: dollars(f.cents[x.key] / 100) })), "What became of the money")}<p><a href="/money">The full breakdown</a></p>`;
 }
 export function labMoney(b: Book, now: number, month: number, week: number, lab: string, mid: Mid): string {
   const ps = b.paid, c = costOf(ps), part = (from: number) => esc(spent(costOf(ps.filter((p) => p.started >= from)))); if (!ps.length) return `<h2>Costs</h2><p class="none">Nothing was spent yet.</p>`;

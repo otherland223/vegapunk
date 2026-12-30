@@ -13,7 +13,9 @@ sys.path.insert(0, str(ROOT))
 from factory import cli  # noqa: E402
 from factory.core import db, experts, gates, interviews as iv, lifecycle, points, runner, teams  # noqa: E402
 from factory.packs.discovery import pack as discovery  # noqa: E402
+from factory.packs.experiment import pack as experiment  # noqa: E402
 from factory.packs.research import pack as research  # noqa: E402
+from factory.packs.software import pack as software  # noqa: E402
 
 OWNER = "owner, relayed by claude from the chat"
 ASK = {"purpose": "decide", "field": "law", "why": "The text is a contract.", "cost_if_wrong": "A wrong word binds.", "hold_stage": None, "sources": [],
@@ -266,8 +268,10 @@ class NewProjects(Base):
             pack.card_record = lambda con, lab, card: con.execute("SELECT * FROM records WHERE id=?", (i,)).fetchone()
             self.assertEqual(iv.is_on(self.con, lifecycle.spawn(self.con, pack, lab, "S01", mode, "t")), on, (pack.NAME, mode))
 
-    def test_the_other_teams_say_nothing(self):
-        self.assertEqual((experts.of(research), experts.steps(research)), ({}, []))
+    def test_every_included_team_asks(self):
+        """@relation(SF-INT-019, scope=function)"""
+        self.assertEqual({p.NAME: experts.steps(p) for p in (research, discovery, software, experiment)},
+                         {"research": ["3-design"], "discovery": ["2-brief"], "software": ["0-requirements", "1-design"], "experiment": ["experiment"]})
 
 
 FAKE = '''#!/usr/bin/python3

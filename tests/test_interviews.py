@@ -508,6 +508,7 @@ class Standing(Base):
 class Commands(Base):
     W = ("--writer", "owner:cli", "--json")
 
+    @mock.patch.object(research, "EXPERTS", {})   # a team that does not say who asks and who reads
     def test_the_owners_way(self):
         p, w = self.make(team="research", on=False, stage="3-plan"), self.W
         self.assertEqual(self.cli("interview", "new", p["id"], "--field", "TLS", "--topic", "Which?", "--writer", "builder", "--json")[0], 4)
@@ -590,11 +591,11 @@ class Software(Base):
         self.assertEqual({tt for (on, tt), v in said.items() if on and not v[0]}, {*software.EXPERTS["asks"], *software.EXPERTS["reads"]})
 
     def test_a_new_project_has_it(self):
-        for team, on in ((software, True), (research, False)):
+        for team in (software, research):
             lab = self.make(kind="lab", on=False, team=team.NAME)
             self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,'card','x',?,'runner',0)", (lab["id"], json.dumps({"id": "S01", "card": "S01", "title": "t"})))
             with mock.patch.object(team, "card_record", lambda con, lab, card: con.execute("SELECT * FROM records WHERE project=? AND kind='card'", (lab,)).fetchone()):
-                self.assertEqual(iv.is_on(self.con, lifecycle.spawn(self.con, team, lab, "S01", "exploratory", "t")), on)
+                self.assertTrue(iv.is_on(self.con, lifecycle.spawn(self.con, team, lab, "S01", "exploratory", "t")))
 
     def test_the_author_asks(self):
         """@relation(SF-INT-001, scope=function)"""

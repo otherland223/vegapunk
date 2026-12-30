@@ -10,6 +10,9 @@ team have it from the start (`interviews_on`). In a project without that event n
 Cards may come late. A team with the hook `cards_changed` decides itself what follows. For the others `start_round` does: one more
 round in the step that asked, once for each talk. When nobody can take the cards, the owner gets a note.
 
+A team without gates asks in the one stage its projects have. It needs the hook, and it asks `interviews.gate_reasons` itself before work that
+the talk should hold.
+
 `"own_prompt": True` is for a team whose build_prompt calls `prompt` and places the text and the cards itself.
 """
 import json
@@ -91,13 +94,15 @@ def steps(pack):
     return sorted(set(of(pack).get("asks", {}).values()), key=interviews.step_no)
 
 
-def _on(con, pack, proj):
-    return bool(of(pack)) and (proj["kind"] or "project") == "project" and interviews.is_on(con, proj["id"])
+def on(con, pack, proj):
+    """True when the agents of this project ask and read. Never in a signed (confirmatory) study, also when a card made it one later."""
+    from . import gates
+    return bool(of(pack)) and interviews.takes_part(proj, pack) and interviews.is_on(con, proj["id"]) and gates.effective_mode(con, proj["id"]) != "confirmatory"
 
 
 def _asks(con, pack, proj, task):
     """True when this run may ask, and has to answer the cards."""
-    return of(pack).get("asks", {}).get(task["type"]) == task["stage"] and _on(con, pack, proj)
+    return of(pack).get("asks", {}).get(task["type"]) == task["stage"] and on(con, pack, proj)
 
 
 def answering_step(pack, stage):
@@ -119,7 +124,7 @@ def prompt(con, pack, proj, task):
     """(more text for the role, more context) of this run. Both empty for a project without interviews.
     @relation(SF-INT-019, scope=function)"""
     pid, tt, who = proj["id"], task["type"], of(pack)
-    if tt not in [*who.get("asks", {}), *who.get("reads", [])] or not _on(con, pack, proj):
+    if tt not in [*who.get("asks", {}), *who.get("reads", [])] or not on(con, pack, proj):
         return "", {}
     held, all_ = interviews.cards(con, pid), interviews.listed(con, pid)
     ctx = {}
@@ -202,7 +207,7 @@ def take(con, pack, proj, task, run_id, out):
 
 def missing(con, pack, proj, stage):
     """For the gate: must cards that nobody at this stage has answered yet."""
-    if stage not in steps(pack) or not _on(con, pack, proj):
+    if stage not in steps(pack) or not on(con, pack, proj):
         return []
     out = []
     for c in interviews.cards(con, proj["id"]):
@@ -245,7 +250,7 @@ def start_round(con, pack, proj):
         if not (todo := interviews.rounds_wanted(con, pid)):
             return ""
         proj = con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()   # an answer may have moved it
-        effect = _nobody(con, pack, proj) or _round(con, pack, proj, todo)
+        effect = nobody(con, pack, proj) or _round(con, pack, proj, todo)
         if effect.startswith("wait: "):
             return effect.removeprefix("wait: ")
         for w in todo:
@@ -253,12 +258,18 @@ def start_round(con, pack, proj):
         return effect
 
 
-def _nobody(con, pack, proj):
+def nobody(con, pack, proj):
     """Nobody can take the cards: a note to the owner, never silence."""
     pid = proj["id"]
-    why = f"the project is {proj['status']}" if proj["status"] in points.ENDED else "" if _on(con, pack, proj) else "its agents do not read cards, because it was made before they could"
-    if not why:
-        return ""
+    from . import gates
+    why = (f"the project is {proj['status']}" if proj["status"] in points.ENDED else "" if on(con, pack, proj) else
+           "it is a signed study, and its plan is fixed" if gates.effective_mode(con, pid) == "confirmatory" else "its agents do not read cards, because it was made before they could")
+    return tell_owner(con, proj, why) if why else ""
+
+
+def tell_owner(con, proj, why):
+    """No work follows from new cards, for this reason. The owner gets a note. Returns the effect as a text."""
+    pid = proj["id"]
     points.add(con, pid, proj["stage"], {
         "type": "information", "blocking": False, "raised_by": "runner", "action": "cards_unread", "short": "Nobody in the team takes the cards of the expert",
         "question": f"An interview of {pid} brought cards, and no work follows from them: {why}. Read them, and decide yourself what follows.", "options": ["noted"], "default": "noted"})

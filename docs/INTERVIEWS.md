@@ -1,10 +1,10 @@
 # Interviews with experts
 
-Interviews are a part of the core, like checks and questions. Every team can use them with [two lines](TEAMS.md#ask-an-expert).
+Interviews are a part of the core, like checks and questions. The included teams ask by themselves, yours can with [two lines](TEAMS.md#ask-an-expert).
 
 A team of agents works alone until it lacks something that no document tells it: what goes wrong in practice, or which of two good ways fits this case. Then it invites a person who knows.
 
-*Example:* the software team designs a crypto module. It invites a TLS expert from your list, goes on with a marked assumption, and does not end its design before the answers are there.
+*Example:* a software team designs a crypto module. It invites a TLS expert from your list, goes on with a marked assumption, and does not end its design before the answers are there.
 
 <p align="center">
 <picture>
@@ -89,7 +89,7 @@ Each rule is a [requirement](https://otherland223.github.io/vegapunk/requirement
 
 - **No project has used it with a human expert so far.** It was tested with simulated experts (clear, vague, contradicting, not knowing, hostile, and one who rejects the plan), and in short real talks with an AI in the role of the expert. Three of these cost about 1 USD each.
 - **No invitation has gone to a real person yet.**
-- Of the included teams, software and discovery ask by themselves.
+- A signed study never asks: its plan is fixed.
 - When an expert names another one, that person is not invited by itself.
 - You are told about each invitation, not when somebody arrives.
 - No voice, no groups, no PDF files.

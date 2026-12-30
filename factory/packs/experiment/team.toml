@@ -79,6 +79,7 @@ prompt = "prompts/design_review.md"
 tools = ["Read", "Glob", "Grep"]
 records = ["design_review"]
 read_limited = true
+expert = "asks"
 
 [roles.trial]
 as = "runner"

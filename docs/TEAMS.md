@@ -185,7 +185,7 @@ How to choose:
 - **Who reads:** everyone who builds on that decision or judges it. Leave out a reviewer who must stay blind, and a worker whose words leave the machine.
 - **Its result** must have room for a card. If your checks accept only known sources, let them accept the id of a card, such as `EC-01`.
 
-**Cards that come late.** If the stage that asked is still ahead, or its worker is still waiting to run, that worker gets the cards. Otherwise the project goes back to that stage for one more round, once for each talk. While a run works, a task is held or a question is open, the cards wait. When the project has ended, you get a note. A team that needs another way defines `cards_changed`.
+**Cards that come late.** If the stage that asked is still ahead, or its worker is still waiting to run, that worker gets the cards. Otherwise the project goes back to that stage for one more round, once for each talk. While a run works, a task is held or a question is open, the cards wait. When the project has ended, you get a note. A team that needs another way defines `cards_changed`. A team without gates must, and holds its work itself.
 
 Only new projects ask. A project from before the declaration stays as it is.
 

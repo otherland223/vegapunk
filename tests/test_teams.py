@@ -460,6 +460,9 @@ class Mistakes(unittest.TestCase):
             self.assertIn(want, says(line.replace(old, new)), new)
         self.assertIn("Role 'review' must have expert = \"reads\"", says(line, toml.replace('expert = "reads"', 'expert = "asks"')))
         self.assertIn("pack.py does not define EXPERTS", says(""))
+        flat = "".join(('stage = "all"\n' + x if x.startswith("work") else x) for x in toml.splitlines(keepends=True))   # a team without gates holds the work itself
+        for more, want in (("", True), ("\ndef cards_changed(con, proj):\n    return ''", False)):
+            self.assertEqual("a stage without a gate" in says(line.replace("0-translate", "all") + more, flat), want)
 
     def test_chain(self):
         """@relation(SF-PRJ-001, scope=function)"""

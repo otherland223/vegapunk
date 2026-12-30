@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-from ...core import db, points
+from ...core import db, experts, interviews, points
 from . import design as D
 from . import grading, taskgen
 
@@ -46,6 +46,17 @@ TASK_TYPES = {
                "schema": {"type": "object", "properties": {"handoff": {"type": "string"}, "export": {"type": "object"}},
                           "required": ["handoff", "export"]}},
 }
+# Who asks for an expert (core/experts.py): the critic of the design. The design comes from the owner's file, so no agent writes it, and the critic is the
+# last one who looks before it is fixed and money is spent. Nobody else reads the cards: trials and export are programs.
+EXPERTS = {"asks": {"design_review": "experiment"}, "reads": []}
+EXPERT_NOTE = f"""
+
+## An expert for this design
+You cannot change the design, and after its first trial nobody can. Ask only what decides whether it can answer its question. `hold_stage` is always
+`{STAGE}`: no design starts before the talk is over. Give your verdict with the assumption and name it in `body_md`. When the talk brings cards, you
+review the design again: `where` names the part of the design or your finding. If the design does not fit a `must` card, the verdict is REVISE and the
+finding says what the next design needs. A card is advice about design and meaning. It is never evidence, and no result comes from it.
+"""
 GRADE_TIME_S = 900   # the runner's timeout of a trial task is the design's wall time plus this (grading, proxy, copy)
 
 
@@ -134,6 +145,51 @@ def signature_ok(con, pid, design_id, s):
     return bool(v and v["verdict"] == "approve" and v["reviewed"])
 
 
+# ---------------- an expert's advice on a design (only for projects with `interviews_on`) ----------------
+
+def begun(con, pid, s):
+    """True when this exact design has a trial, waiting or run: from then on it is fixed, and no advice touches it."""
+    return bool(con.execute("SELECT 1 FROM tasks WHERE project=? AND type='trial' AND json_extract(input, '$.design_sha')=?", (pid, s)).fetchone())
+
+
+def advice_open(con, proj, design_id, s):
+    """Why a design that has no trial yet must wait for an expert. This is what a gate does in the other teams.
+    @relation(SF-INT-004, scope=function)"""
+    if not experts.on(con, _self(), proj) or begun(con, proj["id"], s):
+        return []
+    _, at = review_record(con, proj["id"], design_id, s)
+    late = [c["id"] for c in interviews.cards(con, proj["id"]) if at and c["created"] > at]
+    return interviews.gate_reasons(con, proj, STAGE) + ([f"the critic has not reviewed design {design_id} with the expert's cards {', '.join(late)}"] if late else [])
+
+
+def cards_changed(con, proj):
+    """An expert's cards are new: the critic reviews again each accepted design without a trial, and the newest one. The core calls this again after every
+    run. A design with a trial stays as it is, and the owner is told when no design is left.
+    @relation(SF-INT-019, scope=function)"""
+    pid, me = proj["id"], _self()
+    if not (todo := interviews.rounds_wanted(con, pid)):
+        return ""
+    if not (effect := experts.nobody(con, me, con.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone())):
+        if con.execute("SELECT 1 FROM tasks WHERE project=? AND type='design_review' AND status='running'", (pid,)).fetchone():
+            return "the cards reach the critic when the running review ends"
+        designs = [json.loads(r["body"]) for r in con.execute("SELECT body FROM records WHERE project=? AND kind='design' ORDER BY id", (pid,))]
+        again = [d for d in designs if not begun(con, pid, d["sha"]) and (d is designs[-1] or (review_record(con, pid, d["id"], d["sha"])[0] or {}).get("verdict") == "ACCEPT")]
+        for d in again:
+            con.execute("UPDATE tasks SET status='cancelled', note='an expert''s cards start a new review' WHERE project=? AND type='design_review' AND status IN ('queued','ready') "
+                        "AND json_extract(input, '$.design_sha')=?", (pid, d["sha"]))
+            con.execute("INSERT INTO tasks(project, type, stage, input, created, created_by) VALUES(?,?,?,?,?,?)", (pid, "design_review", STAGE, json.dumps(
+                {"design_id": d["id"], "design_sha": d["sha"], "expert": [w["payload"] for w in todo]}), time.time(), "expert cards"))
+        effect = "one more review of " + ", ".join(d["id"] for d in again) if again else experts.tell_owner(
+            con, proj, "every design has a trial already, so it is fixed" if designs else "there is no design yet. The critic gets the cards with the next one")
+    for w in todo:
+        interviews.round_started(con, pid, w["key"], effect)
+    return effect
+
+
+def _self():
+    return sys.modules[__name__]
+
+
 def design_state(con, proj, design_id, allow_small=False):
     """(design, sha, problems): problems is empty only for a reviewed, unchanged design that is signed by the owner
     or has a small_run record for its sha. allow_small: a missing signature is not a problem if the design
@@ -146,6 +202,7 @@ def design_state(con, proj, design_id, allow_small=False):
         p.append(f"design {design_id} ({s[:12]}) has no passed critic review")
     elif rv.get("verdict") != "ACCEPT":
         p.append(f"the critic review of design {design_id} says {rv.get('verdict')}, not ACCEPT")
+    p += advice_open(con, proj, design_id, s)
     v = signature(con, proj["id"], design_id, s)
     if v and v["verdict"] == "approve" and v["reviewed"]:
         if rv_at and v["created"] < rv_at:
@@ -256,7 +313,10 @@ def export_view(rec):
 def build_prompt(con, proj, task, inp):
     if task["type"] == "design_review":
         text = (PROMPTS / "design_review.md").read_text()
-        return text + f"\n\nDesign to review: `designs/{inp['design_id']}/design.md` and `design.json`, sha256 {inp['design_sha']}.\n", []
+        text += f"\n\nDesign to review: `designs/{inp['design_id']}/design.md` and `design.json`, sha256 {inp['design_sha']}.\n"
+        if experts.on(con, _self(), proj):
+            text += EXPERT_NOTE + (f"\nWhat is new since the last review (data): {json.dumps(inp['expert'])}\n" if inp.get("expert") else "")
+        return text, []
     d, s, p = load_design(con, proj, inp.get("design_id", ""))
     if p:
         return json.dumps({"error": p}), []
@@ -293,6 +353,8 @@ def check_output(con, proj, task, out, wt):
         if (t.get("design_sha"), t.get("task_id"), t.get("cell_id"), t.get("replicate", 1)) != \
                 (inp.get("design_sha"), inp.get("task_id"), inp.get("cell_id"), inp.get("replicate", 1)):
             return ["the trial record does not name this task's design, task, cell and replicate"]
+    if task["type"] == "design_review" and (out.get("interview_request") or {}).get("hold_stage", STAGE) != STAGE and experts.on(con, _self(), proj):
+        return [f"`hold_stage` must be {STAGE}: after the first trial the advice comes too late"]
     return []
 
 
@@ -557,6 +619,7 @@ def init_project(con, pid, title):
     con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, created, kind) VALUES(?,?,?,?,?,?,?,?,?)",
                 (pid, NAME, "C", title, STAGE, "exploratory", str(repo), time.time(), KIND))
     db.event(con, "project_created", pid, stage=STAGE, pack=NAME)
+    interviews.switch_on(con, pid, "runner")
     return repo
 
 
@@ -713,6 +776,8 @@ def start_design(con, pid, design_id, sha, limit, confirm, writer, source, reque
         rv, rv_at = review_record(con, pid, design_id, s)
         if not rv or rv.get("verdict") != "ACCEPT":
             return refuse("the AI reviewer has not accepted this plan")
+        if left := advice_open(con, proj, design_id, s):   # before the trials are queued: with a trial the design counts as fixed
+            return refuse("; ".join(left))
         if con.execute("SELECT 1 FROM tasks WHERE project=? AND type='trial' AND status NOT IN ('done','failed','cancelled')", (pid,)).fetchone():
             return refuse("runs of this study are still waiting or running", oa.CONFLICT)
         v = signature(con, pid, design_id, s)

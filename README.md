@@ -5,7 +5,7 @@
 # Vegapunk
 
 **A modular factory for AI agent teams.**<br>
-One core runs the work, the checks and your questions.<br>
+One core runs the work and the checks, and asks you or an expert.<br>
 Plug in a lab team for research, software or experiments, or build your own.
 
 [![Tests](../../actions/workflows/tests.yml/badge.svg)](../../actions/workflows/tests.yml)
@@ -82,14 +82,14 @@ The page of a lab shows who does what, what is checked, and when you are asked:
 <p align="center">
 <picture>
 <source media="(max-width: 600px)" srcset="assets/people-phone.svg">
-<img src="assets/people.svg" width="900" alt="A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. The second is a room for an interview: an AI interviewer that knows the project talks with an expert whom the team invited from the owner's list, or with the owner. Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.">
+<img src="assets/people.svg" width="900" alt="A plan of a building. On the left are five teams of the same size: software, discovery, research, experiments and your own. One line connects all with the core, a thick wall in the middle. Every team can report a result, ask for a decision and invite an expert. For a decision the owner stands outside at a counter and picks one choice. AI judges answer low risks, if there are any. For an interview an expert from the owner's list or the owner comes in and talks to an AI interviewer. Only confirmed cards go back: decisions with reasons, warnings, open points.">
 </picture>
 </p>
 
 - **Runs agents.** Each task gets a new agent, a copy of the project and a list of files that it may write.
 - **Guards them.** Code that agents write runs in a sandbox. The agent itself has no shell, and a guard checks each of its tool calls.
 - **Requires checks.** In research, software and discovery a stage ends when its checks have passed. The program runs them, so an agent cannot just say that the tests pass.
-- **Asks people.** You get a question with choices. When knowledge is missing, the team [invites an expert](#a-team-can-invite-an-expert) by itself.
+- **Asks people.** You get a question with choices. When knowledge is missing, it [invites an expert](#every-team-can-invite-an-expert).
 - **Records everything** in one database, the *ledger*: tasks, runs, reviews, decisions and costs. After a crash the work goes on from there. If you use [Langfuse](https://langfuse.com), each run [can also go there](docs/OPERATIONS.md#what-leaves-the-machine), with its tokens and costs.
 
 It pushes and publishes nothing. But what its agents read goes to Anthropic, and research and discovery agents search the web.
@@ -116,11 +116,11 @@ The program raises a level that is too low for the kind of question, and never l
 </picture>
 </p>
 
-## A team can invite an expert
+## Every team can invite an expert
 
-For knowledge that stands in no document, the team invites a person from a list that you made once. An AI interviewer that knows the project asks in the browser. Work that needs the answer waits, the rest goes on.
+Interviews are part of the core. Every team can use them. For what no document says, the team invites a person from a list that you made once. An AI interviewer asks in the browser. Work that needs the answer waits, the rest goes on.
 
-This is part of the core. Any team can use it with [two lines](docs/INTERFACE.md#interviews-with-experts).
+[Two lines](docs/INTERFACE.md#interviews-with-experts) let a team ask by itself.
 
 <p align="center">
 <picture>

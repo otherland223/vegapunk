@@ -233,7 +233,7 @@ def arch_wide(f):
     f.go([(360, 198), (360, 224)], both=True)
     f.rect(256, 224, 208, 392, "core")
     f.text(304, 260, "Core", "x o")
-    for k, (s, n) in enumerate([("ask", "Questions"), ("run", "Runner"), ("guard", "Guard"), ("check", "Checks"), ("merge", "Merge"), ("record", "Ledger")]):
+    for k, (s, n) in enumerate([("ask", "Asks people"), ("run", "Runner"), ("guard", "Guard"), ("check", "Checks"), ("merge", "Merge"), ("record", "Ledger")]):
         y = 276 + k * 52
         f.add(f'<path class="orule" d="M304,{y} H464"/>')
         f.sign(s, 304, y + 15, "ir" if s == "ask" else "io", .92)
@@ -288,7 +288,7 @@ def arch_phone(f):
     f.go([(232, 176), (232, 208)], both=True)
     f.rect(136, 208, 192, 350, "core")
     f.text(172, 239, "Core", "x o")
-    for k, (s, n) in enumerate([("ask", "Questions"), ("run", "Runner"), ("guard", "Guard"), ("check", "Checks"), ("merge", "Merge"), ("record", "Ledger")]):
+    for k, (s, n) in enumerate([("ask", "Asks people"), ("run", "Runner"), ("guard", "Guard"), ("check", "Checks"), ("merge", "Merge"), ("record", "Ledger")]):
         y = 252 + k * 48
         f.add(f'<path class="orule" d="M172,{y} H328"/>')
         f.sign(s, 172, y + 13, "ir" if s == "ask" else "io", .92)
@@ -324,7 +324,7 @@ def arch_phone(f):
 
 SIGN["merge"] = '<circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><circle cx="19" cy="14" r="3"/><path d="M6,8 V16 M6,8 C6,12 10,14 16,14"/>'
 both("architecture", "The whole system",
-     "You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. Experts whom a team invites give interviews on a web page. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. "
+     "You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. Experts whom a team invites give interviews on a web page. In the middle is one core that asks people for decisions and interviews, with runner, guard, checks, merge and, below them all, the ledger, the one record. "
      "The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. "
      "Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.", 656, 822, arch_wide, arch_phone)
 

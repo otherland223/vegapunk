@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { langfuse, loadConfig } from "../lib/config.ts";
 import { Model } from "../lib/model.ts";
-import { average, book, bought, FATES, flow, since, steps, tokensOf, total, unknown, type Paid } from "../lib/money.ts";
+import { average, begun, book, bought, FATES, flow, since, steps, tokensOf, total, unknown, type Paid } from "../lib/money.ts";
 import { Pages } from "../lib/pages.ts";
 
 const NOW = Date.now() / 1000, DAY = 86400, EVIL = `<img src=x onerror=alert(1)>"'`, STAGES = ["0-question", "1-novelty", "2-data"];
@@ -121,4 +121,8 @@ test("a link to Langfuse needs the address and the project id of the configurati
     assert.equal(link({}), ""); assert.equal(link({ langfuseProject: "abc" }), "", "no address is assumed"); assert.equal(link({ langfuseBase: "http://localhost:3000/", langfuseProject: "abc" }), "http://localhost:3000/project/abc/traces/t");
     for (const bad of ["javascript:alert(1)", "https://user:pw@lf.example", "lf.example", 7]) assert.equal(link({ langfuseBase: bad, langfuseProject: "abc" }), "", String(bad)); assert.equal(link({ ...full, langfuseProject: "../x" }), "");
   } finally { if (old === undefined) delete process.env.FACTORY_CP_CONFIG; else process.env.FACTORY_CP_CONFIG = old; }
+});
+
+test("the first day comes from the first run with a known start, not from one without", () => {
+  const p = (started: number) => ({ started }) as Paid; assert.equal(begun([p(0), p(1764000000), p(1763000000)]), 1763000000); assert.equal(begun([p(0)]), 0);
 });

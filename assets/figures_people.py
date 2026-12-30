@@ -13,54 +13,81 @@ BLUE = F.TEAM["software"]
 class Plan(F.Fig):
     """The plan of a building: walls, a counter, a door, and people seen from above."""
     more = """
-.lo{fill:none;stroke:#babdbf;stroke-width:2}.ao{fill:#babdbf}.oq{fill:#babdbf}
-.tab{fill:{raised};stroke:{edge};stroke-width:{thick}}.card{fill:{surface};stroke:{quiet};stroke-width:1.5}
-.t{font-size:11.2px;font-weight:650}
-.thin{fill:none;stroke:{quiet};stroke-width:1.5}.bot{fill:{mark}}.face{fill:{surface}}.gap{fill:{surface}}"""
+.lo{fill:none;stroke:#babdbf;stroke-width:2}.ao,.rail{fill:#babdbf}.oq{fill:#babdbf}
+.fine{fill:{surface};stroke:{edge};stroke-width:1.5}.open{fill:none;stroke:{edge};stroke-width:1.5}.in{fill:{surface}}.tab{fill:{raised};stroke:{edge};stroke-width:1.5}
+.card{fill:{surface};stroke:{quiet};stroke-width:1}.slip{fill:#f2f2ef}.st{fill:none;stroke:#1d1f21;stroke-width:1.5}
+.t{font-size:11.2px;font-weight:650}.swing{fill:none;stroke:{quiet};stroke-width:1.5}.leaf{fill:none;stroke:{ink};stroke-width:3}
+.bot{fill:{mark}}.ring{fill:{surface}}.is{fill:none;stroke:{signal};stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.go{fill:none;stroke:{signal};stroke-width:3}"""
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self.size = (14, 22, 16, 12.5) if self.phone else (16, 26, 18, 14.5)
 
-    def way(self, pts, c="lo"):
-        """a line with a head at its end, also for the dark core"""
-        self.go(pts, "lr" if c == "lr" else "l")
-        if c == "lo":
-            self.out[-2] = self.out[-2].replace('class="a"', 'class="ao"')
-            self.out[-1] = self.out[-1].replace('class="l"', 'class="lo"')
+    def d(self, d, c):
+        self.add(f'<path class="{c}" d="{d}"/>')
 
-    def scale(self, x, y, s=30, h=26, small="s"):
+    def way(self, pts):
+        """a line with a head at its end, on the dark core"""
+        self.go(pts)
+        self.out[-2] = self.out[-2].replace('class="a"', 'class="ao"')
+        self.out[-1] = self.out[-1].replace('class="l"', 'class="lo"')
+
+    def scale(self, x, y, s=30, h=26):
         """risk 1 to 4 and the line of the owner"""
         for k in range(4):
             self.rect(x + k * s + (6 if k > 1 else 0), y, s - 4, h, "card" if k < 2 else "you")
             self.text(x + k * s + (6 if k > 1 else 0) + s / 2 - 2, y + h / 2 + 5, k + 1, "s b m" + (" y" if k > 1 else ""))
-        self.add(f'<path class="lr" d="M{x + 2 * s + 1:g},{y - 18:g} V{y + h + 7:g}"/>')
+        self.d(f"M{x + 2 * s + 1:g},{y - 18:g} V{y + h + 7:g}", "lr")
         self.text(x, y - 7, "risk", "s q")
         self.text(x + 2 * s + 7, y - 7, "your line", "s r")
 
     def cards(self, x, y, w, h, step, rows):
         for k, t in enumerate(rows):
             self.rect(x, y + k * step, w, h, "card")
-            self.add(f'<path class="i" d="M{x + 10:g},{y + k * step + h / 2:g} l4,4 l8,-9"/>')
-            self.text(x + 30, y + k * step + h / 2 + 5, t, "s")
+            self.d(f"M{x + 8:g},{y + k * step + h / 2:g} l4,4 l8,-9", "i")
+            self.text(x + 27, y + k * step + h / 2 + 5, t, "s")
 
-    def seen_from_above(self, x, y, c, turn=0):
-        self.add(f'<g transform="translate({x:g},{y:g}) rotate({turn})">')
-        if c == "bot":
-            self.rect(-13, -26, 26, 52, "bot")
-            self.rect(4, -19, 4, 38, "face")
+    def slips(self, x, y, n=3, step=30):
+        """confirmed cards on their way back"""
+        for k in range(n):
+            self.rect(x + k * step, y - 8, 22, 16, "slip")
+            self.d(f"M{x + k * step + 6:g},{y:g} l3.500,3.500 l6,-7", "st")
+
+    def seen_from_above(self, x, y, c, turn=0, k=1.0, chair=False):
+        """Somebody at a table at their left hand side: shoulders, two arms, a head. A human is round, an AI has corners."""
+        r, body = (13, "you") if c == "man" else (0, "bot")
+        self.add(f'<g transform="translate({x:g},{y:g}) rotate({turn}) scale({k:g})">')
+        if chair:
+            self.d("M22,-24 V24", "i")
+        for y0 in (-36, 25):
+            self.add(f'<rect class="{body}" x="-27" y="{y0}" width="34" height="11" rx="{r and 5.5}"/>')
+        self.add(f'<rect class="{body}" x="-11" y="-42" width="26" height="84" rx="{r}"/>')
+        if c == "man":
+            self.add('<circle class="ring" cx="-7" cy="0" r="18.5"/><circle class="you" cx="-7" cy="0" r="15.5"/>')
         else:
-            self.add('<path class="i" d="M20,-18 V18"/><rect class="you" x="-7" y="-31" width="21" height="62" rx="9"/><circle class="face" cx="-1" cy="0" r="14.5"/><circle class="you" cx="-1" cy="0" r="11.5"/>')
+            self.add('<rect class="bot" x="-25" y="-21" width="36" height="42"/><rect class="ring" x="-21" y="-17" width="28" height="34"/><path class="bot" d="M-16,-10.500 h6 v6 h-6 Z M-16,4.500 h6 v6 h-6 Z"/>')
         self.add("</g>")
 
-    def door(self, x, y, r):
-        """an opening in a right wall, with the swing of the door"""
-        self.add(f'<path class="gap" d="M{x - 3:g},{y:g} h6 v{r:g} h-6 Z"/><path class="wall" d="M{x:g},{y:g} h{-r:g}"/><path class="thin" d="M{x - r:g},{y:g} A{r:g},{r:g} 0 0 0 {x:g},{y + r:g}"/>')
+    def door(self, x, x2, y, r):
+        """an opening in the wall from x to x2, with the door open into the room"""
+        self.rect(x - 1, y, x2 - x + 1, r, "in")
+        self.d(f"M{x - r:g},{y:g} A{r:g},{r:g} 0 0 0 {x:g},{y + r:g}", "swing")
+        self.d(f"M{x:g},{y + 1.5:g} H{x - r:g}", "leaf")
 
-    def plate(self, x, y, w, h, team, name, side="right"):
-        dash = team is None
-        self.socket(x + w if side == "right" else x + w / 2, y + h / 2 if side == "right" else y + h, side)
-        self.team(x, y, w, 0, h, team, name, side, dash=dash)
+    def crew(self, x, y, w, h, plate, team, name):
+        """a team: a name plate with one plug to the right, and below it what it wants to know"""
+        r, m, p = x + w, y + plate / 2, 11
+        self.d(f"M{r + 4},{m - p - 4} H{r + 20} V{m + p + 4} H{r + 4} Z", "ground")
+        shape = f"M{x},{y} H{r} V{m - p} H{r + 16} V{m + p} H{r} V{y + plate} H{x} Z"
+        if team:
+            self.rect(x + .75, y + plate, w - 1.5, h - plate - .75, "fine")
+            self.add(f'<path fill="{F.TEAM[team]}" d="{shape}"/>')
+            self.sign(team, x + 14, m - 9, "iw", .75)
+            self.text(x + 42, m + 6, name, "h w")
+        else:
+            self.d(f"M{x},{y + plate} V{y + h} H{r} V{y + plate}", "open dash")
+            self.d(shape, "open dash")
+            self.text(x + 14, m + 6, name, "h")
 
 
 class Score(F.Fig):
@@ -88,121 +115,116 @@ def tick(f, x, y, c="i"):
 
 
 # ---------------------------------------------------------------- the plan: the core is a thick wall with a counter and a room in it
-SERVE = [("run", "runs agents", ""), ("guard", "guards tools", "and files"), ("check", "runs the", "checks"), ("record", "records all", "in one ledger"), ("cost", "counts costs", "")]
-OTHERS = [("discovery", "Discovery"), ("research", "Research"), ("experiments", "Experiments"), (None, "Your own")]
-CARDS = ["decision, with reason", "warning", "open point"]
+SERVE = [("run", "runs", "agents"), ("guard", "guards tools", "and files"), ("check", "runs the", "checks"), ("record", "records", "everything"), ("cost", "counts", "costs")]
+ASKS = [("software", "Software", ["Which old devices", "still need TLS 1.2?"]), ("discovery", "Discovery", ["How do labs share", "a microscope today?"]), ("research", "Research", ["What does this sensor", "really measure?"]),
+        ("experiments", "Experiments", ["Is this task like", "the real work?"]), (None, "Your own", ["What does no", "document say?"])]
+CARDS = ["decision and why", "warning", "open point"]
 
 
-def person(f, x, y, w, h, plate, name):
-    """a room with a name plate in the signal colour: here is a human"""
+def person(f, x, y, w, h, name):
     f.rect(x, y, w, h, "room")
-    f.rect(x - 1, y - 1, w + 2, plate + 1, "you")
-    f.sign("you", x + 14, y + plate / 2 - 11, "iy", .9)
-    f.text(x + 46, y + plate / 2 + 6, name, "h y")
+    f.sign("you", x + 14, y + 14, "is", .9)
+    f.text(x + 44, y + 31, name, "h")
 
 
 def plan(f):
-    for x, a, b, d in [(24, "Teams", "work alone", 92), (224, "Core", "stands between, the same for every team", 70), (784, "People", "step in", 96)]:
-        f.text(x, 44, a, "x")
-        f.text(x + d, 44, b, "q")
-    f.rect(224, 64, 520, 616, "core")
-    f.rect(222, 506, 7, 176, "ground")
-    # the example team, opened
-    f.plate(24, 64, 192, 44, "software", "Software")
-    f.rect(24, 108, 192, 388, "room")
-    f.text(40, 136, "its own", "s q")
-    f.lines(40, 156, 20, ["stages, roles, prompts,", "checks, limits"], "s")
-    f.rect(40, 196, 160, 64, "card")
-    f.text(54, 222, "Other work", "b")
-    f.text(54, 244, "goes on", "s q")
-    f.rect(40, 332, 160, 148, "card")
-    f.text(54, 360, "Crypto module", "b")
-    f.lines(54, 382, 20, ["needs a TLS expert"], "s q")
-    f.lines(54, 448, 20, ["waits for", "the answer"], "s b")
-    for k, (t, n) in enumerate(OTHERS):
-        f.plate(24, 512 + k * 44, 192, 36, t, n)
-    # result, straight through
-    f.text(244, 113, "reports a result", "b o s")
-    f.add('<path class="lo" d="M224,121 H744"/>')
-    f.way([(744, 121), (784, 121)], "lr")
-    # decision
-    f.sign("ask", 412, 131, "ir")
-    f.text(446, 149, "asks people", "h o")
-    f.rect(412, 164, 332, 110, "room")
-    f.text(432, 198, "Decision", "x")
-    f.text(432, 221, "a question with choices", "s")
-    f.text(432, 258, "AI judges: software team only", "s q")
-    f.scale(598, 196)
-    f.text(626, 240, "AI", "s m")
-    f.text(692, 240, "you", "s m r")
-    f.rect(734, 176, 20, 86, "tab")
-    f.way([(224, 200), (410, 200)])
-    f.text(244, 190, "asks for a decision", "b o s")
-    f.way([(412, 242), (226, 242)])
-    f.text(244, 232, "gets the answer", "s oq")
-    # interview
-    f.rect(412, 294, 332, 262, "room")
-    f.text(432, 328, "Interview", "x")
-    f.text(432, 351, "a conversation in the browser", "s")
-    f.rect(488, 372, 188, 136, "tab")
-    f.cards(498, 382, 168, 34, 41, CARDS)
-    f.seen_from_above(456, 440, "bot")
-    f.seen_from_above(708, 440, "man")
-    f.text(432, 538, "AI interviewer, knows the project", "s q")
-    f.text(728, 538, "expert", "s r e")
-    f.door(744, 310, 52)
-    f.way([(224, 366), (410, 366)])
-    f.text(244, 356, "invites an expert", "b o s")
-    f.lines(244, 388, 19, ["says why, and what", "it knows already"], "s oq")
-    f.way([(412, 464), (226, 464)])
-    f.text(244, 454, "only confirmed cards", "b o s")
+    # the core is a wall through the whole picture
+    f.rect(224, 0, 520, f.h, "core")
+    for x, a, d, b, c in [(24, "Teams", 90, ["work alone,", "ask experts"], ""), (268, "Core", 76, ["stands between,", "the same for every team"], "o"), (792, "People", 98, ["answer", "or step in"], "")]:
+        f.text(x, 47, a, "x " + c)
+        f.lines(x + d, 31, 18, b, "s " + ("oq" if c else "q"))
+    # five teams of the same size, each with a question that only a person can answer, all on one rail
+    for k, (t, n, ask) in enumerate(ASKS):
+        y = 76 + k * 124
+        f.crew(24, y, 192, 104, 38, t, n)
+        f.lines(38, y + 62, 20, ask, "s")
+        f.rect(236, y + 17.5, 12, 3, "rail")
+    f.rect(246, 93.5, 6, 499, "rail")
+    f.text(268, 101, "Every team can", "h o")
+    # result, straight through the wall
+    f.text(268, 128, "report a result", "b o s")
+    f.d("M252,137 H744", "lo")
+    f.go([(744, 137), (790, 137)])
+    # decision: a counter in the wall. The human stays outside
+    f.rect(412, 166, 308, 112, "in")
+    f.text(430, 200, "Decision", "x")
+    f.text(430, 223, "pick one choice", "s")
+    f.text(430, 265, "a team without AI judges: you decide all", "s q")
+    f.scale(568, 196)
+    f.text(596, 239, "AI", "s m")
+    f.text(662, 239, "you", "s m r")
+    f.rect(712, 178, 40, 88, "tab")
+    f.seen_from_above(770, 222, "man", k=.74)
+    f.way([(252, 204), (410, 204)])
+    f.text(268, 194, "ask for a decision", "b o s")
+    f.way([(412, 248), (254, 248)])
+    f.text(268, 238, "the answer", "s oq")
+    # interview: a room with a door. The human comes in
+    f.rect(412, 310, 308, 250, "in")
+    f.text(430, 344, "Interview", "x")
+    f.text(430, 367, "a talk in the browser", "s")
+    f.door(720, 744, 326, 44)
+    f.rect(476, 392, 166, 122, "tab")
+    f.cards(484, 400, 150, 30, 38, CARDS)
+    f.seen_from_above(451, 453, "bot", 180)
+    f.seen_from_above(668, 453, "man", chair=True)
+    f.d("M792,350 H668 V394", "go")
+    f.d("M668,404 l-8,-13 h16 Z", "you")
+    f.text(430, 543, "AI interviewer, knows the project", "s q")
+    f.text(702, 543, "expert", "s r e")
+    f.way([(252, 380), (410, 380)])
+    f.text(268, 370, "invite an expert", "b o s")
+    f.lines(268, 402, 19, ["with the reason", "and what it knows"], "s oq")
+    f.way([(412, 480), (254, 480)])
+    f.slips(292, 480)
+    f.text(268, 463, "confirmed cards", "s oq")
     # people
-    person(f, 784, 64, 172, 210, 40, "You")
-    f.text(800, 126, "result", "b")
-    f.text(800, 150, "charter, stop", "b")
-    f.text(800, 224, "answer", "b")
-    f.text(800, 244, "with one click", "s q")
-    f.way([(784, 145), (746, 145)], "lr")
-    f.way([(784, 219), (756, 219)], "lr")
-    f.way([(916, 274), (916, 308)], "lr")
-    f.text(904, 296, "on your list", "s r e")
-    person(f, 784, 310, 172, 226, 40, "Expert")
-    f.text(800, 376, "or you yourself", "b")
-    f.lines(800, 398, 20, ["talks in writing,", "can stop and return"], "s q")
-    f.text(800, 460, "confirms", "b")
-    f.lines(800, 482, 20, ["or changes each card,", "one by one"], "s q")
-    f.way([(784, 464), (746, 464)], "lr")
-    f.way([(784, 336), (750, 336)], "lr")
-    f.text(784, 572, "Outside", "h")
-    for y, a, b in [(588, "AI model", ""), (640, "Web", "for some teams")]:
-        f.rect(784, y, 172, 40, "wall dash")
-        f.text(800, y + 26, a, "b")
-        f.text(942, y + 26, b, "s q e")
-        f.go([(746, y + 20), (782, y + 20)], both=True)
+    person(f, 792, 76, 164, 202, "You")
+    f.text(806, 142, "get the result", "b")
+    f.text(806, 169, "give the charter", "b")
+    f.text(806, 188, "and can always stop", "s q")
+    f.go([(792, 164), (746, 164)])
+    f.text(806, 227, "answer", "b")
+    f.text(806, 246, "with one click", "s q")
+    f.go([(920, 279), (920, 308)])
+    f.text(908, 298, "you list who", "s q e")
+    person(f, 792, 310, 164, 214, "Expert")
+    f.text(806, 376, "or you yourself", "b")
+    f.lines(806, 396, 19, ["talks in writing,", "can stop and return"], "s q")
+    f.text(806, 448, "confirms", "b")
+    f.lines(806, 468, 19, ["or edits each card,", "one by one"], "s q")
+    f.text(792, 594, "Outside", "h")
+    for y, a, b in [(610, "AI model", ""), (654, "Web", "some teams")]:
+        f.rect(792, y, 164, 34, "open dash")
+        f.text(806, y + 23, a, "b")
+        f.text(942, y + 23, b, "s q e")
+        f.go([(746, y + 17), (790, y + 17)], both=True)
     # services
     for k, (g, a, b) in enumerate(SERVE):
-        x = 256 + k * 97
-        f.sign(g, x, 588, "io")
-        f.text(x, 634, a, "s b o")
-        f.text(x, 653, b, "s b o")
+        x = (268, 350, 462, 552, 654)[k]
+        f.sign(g, x, 602, "io")
+        f.text(x, 648, a, "s o")
+        f.text(x, 667, b, "s o")
 
 
 NAMES = {"software": "Software", "discovery": "Discovery", "research": "Research", "experiments": "Experiments", None: "Your own"}
 
 
 def small_teams(f, y, order):
-    for k, t in enumerate(order):
-        x = 12 + k * 71.5 + (12.5 if "experiments" in order[:k] else 0)
-        w, fill = 80 if t == "experiments" else 67.5, f' fill="{F.TEAM[t]}"' if t else ""
-        f.rect(x + w / 2 - 17, y + 48, 34, 19, "ground")
-        side = w / 2 - 11
-        shape = f"M{x},{y} h{w} v48 h{-side} v14 h-22 v-14 h{-side} Z"
+    """name plates with the plug down. The longest name gets the widest plate"""
+    x = 12
+    for t in order:
+        w = 83 if t == "experiments" else 66.5
+        m, shape = x + w / 2, f"M{x:g},{y} h{w} v46 h{-(w / 2 - 10):g} v14 h-20 v-14 h{-(w / 2 - 10):g} Z"
+        f.rect(m - 14, y + 50, 28, 14, "ground")
         if t:
-            f.add(f'<path{fill} d="{shape}"/>')
-        f.add(f'<path class="wall{"" if t else " dash"}" d="{shape}"/>')
-        if t:
-            f.sign(t, x + w / 2 - 9, y + 6, "iw", .75)
-        f.text(x + w / 2, y + (40 if t else 29), NAMES[t], "t m" + (" w" if t else ""))
+            f.add(f'<path fill="{F.TEAM[t]}" d="{shape}"/>')
+            f.sign(t, m - 9, y + 6, "iw", .75)
+        else:
+            f.d(shape, "open dash")
+        f.text(m, y + (39 if t else 28), NAMES[t], "t m" + (" w" if t else ""))
+        f.rect(m - 1.5, y + 60, 3, 12, "rail")
+        x += w + 4.25
 
 
 def services_phone(f, x1, x2, y):
@@ -214,72 +236,74 @@ def services_phone(f, x1, x2, y):
 
 def outside_phone(f, y):
     f.text(12, y + 22, "Outside", "b")
-    f.rect(84, y, 106, 34, "wall dash")
-    f.text(96, y + 22, "AI model", "b s")
-    f.rect(202, y, 176, 34, "wall dash")
-    f.text(214, y + 22, "Web", "b s")
-    f.text(366, y + 22, "for some teams", "s q e")
-    for x in (137, 260):
-        f.go([(x, y - 32), (x, y - 2)], both=True)
+    for x, w, a, b in [(84, 106, "AI model", ""), (202, 176, "Web", "for some teams")]:
+        f.rect(x, y, w, 34, "open dash")
+        f.text(x + 12, y + 22, a, "b s")
+        f.text(x + w - 12, y + 22, b, "s q e")
+        f.go([(x + 30, y - 30), (x + 30, y - 2)], both=True)
 
 
-def person_phone(f, x, y, w, h, name):
-    f.rect(x, y, w, h, "room")
-    f.rect(x - 1, y - 1, w + 2, 47, "you")
-    f.sign("you", x + w / 2 - 9, y + 6, "iy", .75)
-    f.text(x + w / 2, y + 40, name, "s b m y")
+def person_phone(f, y, h, name):
+    f.rect(288, y, 90, h, "room")
+    f.sign("you", 297, y + 10, "is", .75)
+    f.text(321, y + 24, name, "b")
 
 
 def plan_phone(f):
     f.text(12, 32, "Teams", "x")
-    f.text(90, 32, "work alone", "q")
-    f.rect(12, 104, 366, 660, "core")
+    f.text(92, 32, "work alone, ask experts", "q")
+    f.rect(12, 98, 366, 684, "core")
     small_teams(f, 48, ["software", "discovery", "research", "experiments", None])
-    f.text(72, 146, "Core", "x o")
-    f.text(130, 146, "stands between, for every team", "s oq")
-    services_phone(f, 72, 214, 162)
+    f.rect(43.75, 118, 301, 5, "rail")
+    f.rect(35, 118, 5, 544, "rail")
+    f.rect(35, 118, 12, 5, "rail")
+    f.text(64, 158, "Core", "x o")
+    f.text(122, 158, "the same for every team", "s oq")
+    services_phone(f, 64, 210, 174)
     # the people stand in a yard that the core surrounds
-    f.rect(284, 262, 96, 503, "ground")
-    f.text(72, 265, "asks for a decision", "s b o")
-    f.rect(72, 276, 212, 154, "room")
-    f.text(86, 304, "Decision", "x")
-    f.text(86, 323, "a question with choices", "s")
-    f.scale(86, 350)
-    f.text(114, 392, "AI", "s m")
-    f.text(180, 392, "you", "s m r")
-    f.text(86, 418, "AI judges: software team only", "s q")
-    f.rect(276, 336, 16, 82, "tab")
+    f.rect(252, 274, 126, 509, "ground")
+    f.text(64, 280, "every team can ask", "s b o")
+    f.rect(64, 291, 176, 136, "in")
+    f.text(76, 317, "Decision", "x")
+    f.text(76, 335, "pick one choice", "s")
+    f.scale(76, 367)
+    f.text(76, 416, "1, 2: AI judges, if any", "s q")
+    f.rect(231, 334, 27, 80, "tab")
+    f.seen_from_above(273, 374, "man", k=.6)
+    f.way([(40, 340), (62, 340)])
+    f.way([(64, 390), (42, 390)])
     # interview
-    f.text(72, 458, "invites an expert", "s b o")
-    f.lines(72, 475, 16, ["says why, and what", "it knows already"], "s oq")
-    f.rect(72, 502, 212, 236, "room")
-    f.text(86, 530, "Interview", "x")
-    f.text(86, 549, "talk in the browser", "s")
-    f.door(284, 516, 34)
-    f.seen_from_above(118, 574, "bot", 90)
-    f.text(152, 579, "AI interviewer", "s q")
-    f.rect(86, 594, 184, 98, "tab")
-    f.cards(94, 602, 168, 25, 28.5, CARDS)
-    f.seen_from_above(118, 712, "man", 90)
-    f.text(160, 722, "expert", "s r")
-    f.text(72, 757, "only confirmed cards go back", "s b o")
-    for y in (353, 640):
-        f.way([(46, 118), (46, y), (70, y)])
-        f.add(f'<path class="ao" d="M46,114 l-6,11 h12 Z"/>')
+    f.text(64, 464, "every team can invite", "s b o")
+    f.text(64, 481, "an expert, with the reason", "s oq")
+    f.rect(64, 494, 176, 252, "in")
+    f.text(76, 521, "Interview", "x")
+    f.text(76, 539, "a talk in the", "s")
+    f.text(76, 555, "browser", "s")
+    f.door(240, 252, 508, 32)
+    f.seen_from_above(198, 587, "man", 270, .62)
+    f.d("M288,524 H198 V563", "go")
+    f.d("M198,575 l-7,-12 h14 Z", "you")
+    f.text(76, 594, "expert", "s r")
+    f.rect(76, 607, 152, 91, "tab")
+    f.cards(82, 613, 140, 23, 28, CARDS)
+    f.seen_from_above(198, 714, "bot", 90, .62)
+    f.text(76, 717, "AI, knows", "s q")
+    f.text(76, 733, "the project", "s q")
+    f.way([(40, 540), (62, 540)])
+    f.way([(64, 659), (42, 659)])
+    f.text(64, 767, "only confirmed cards go back", "s b o")
     # people
-    person_phone(f, 318, 298, 60, 144, "You")
-    f.way([(336, 296), (336, 264)], "lr")
-    f.way([(360, 262), (360, 296)], "lr")
-    f.lines(348, 361, 15, ["charter,", "stop,", "result"], "s m")
-    f.lines(348, 415, 15, ["one", "click"], "s m")
-    f.way([(318, 406), (294, 406)], "lr")
-    f.way([(348, 442), (348, 498)], "lr")
-    f.lines(340, 463, 16, ["on your", "list"], "s r e")
-    person_phone(f, 318, 500, 60, 124, "Expert")
-    f.text(348, 562, "or you", "s b m")
-    f.lines(348, 584, 15, ["confirms", "the", "cards"], "s m")
-    f.way([(318, 533), (288, 533)], "lr")
-    outside_phone(f, 798)
+    f.text(288, 295, "People", "h")
+    person_phone(f, 306, 132, "You")
+    f.lines(298, 352, 17, ["answer with", "one click"], "s")
+    f.lines(298, 396, 17, ["set the goal,", "can stop"], "s q")
+    f.go([(333, 439), (333, 492)])
+    f.lines(323, 462, 15, ["list", "who"], "s q e")
+    person_phone(f, 494, 180, "Expert")
+    f.text(298, 541, "or you", "s b")
+    f.lines(298, 566, 17, ["talks in", "writing"], "s q")
+    f.lines(298, 610, 17, ["confirms or", "edits each", "card"], "s q")
+    outside_phone(f, 814)
 
 
 # ---------------------------------------------------------------- one project over its whole time
@@ -367,7 +391,7 @@ def traces(f, x0, x1, ys, ends, span, click, judge, k=1.0):
 
 def score_wide(f):
     X = [240, 364, 668, 732, 816, 878, 956]
-    f.text(24, 46, "The team works alone. It needs people for two reasons.", "x")
+    f.text(24, 46, "Every team works alone. It needs people for two reasons.", "x")
     # people
     f.text(24, 112, "People", "x")
     f.lines(24, 138, 20, ["you, and the experts", "on your list. You can", "also stop the work."], "q")
@@ -431,12 +455,12 @@ def score_wide(f):
     f.text(766, 612, "asks for a decision", "s e")
     f.go([(934, 626), (934, 587)])
     f.text(924, 612, "reports the result", "s e")
-    f.text(24, 749, "Discovery, Research, Experiments and your own team plug in the same way.", "s q")
+    f.text(24, 749, "One example. Every other team asks people in the same way.", "s q")
     f.text(956, 749, "Outside: the AI model, the web for some teams", "s q e")
 
 
 def score_phone(f):
-    f.lines(12, 34, 24, ["The team works alone.", "It needs people for two reasons."], "h")
+    f.lines(12, 34, 24, ["Every team works alone.", "It needs people for two reasons."], "h")
     X = [12, 86, 236, 264, 310, 338, 378]
     f.sign("you", 12, 82, "ip")
     f.lines(46, 94, 18, ["You give", "the charter"], "b")
@@ -494,7 +518,7 @@ def score_phone(f):
     f.sign("software", 24, 1012, "iw", .75)
     f.text(50, 1027, "Software team", "h w")
     f.lines(24, 1052, 18, ["1 requirements, 2 design, 3 tests, 4 build,", "5 verify, 6 release. Brings its stages, roles,", "prompts, checks and limits. Asks only the core:", "for a decision or an interview. Reports a result."], "s w")
-    f.lines(12, 1146, 18, ["One bar is one run, one stroke one entry in the", "ledger. An example, not to scale. Other teams plug in", "the same way. Outside: the AI model, the web for", "some teams."], "s q")
+    f.lines(12, 1146, 18, ["One bar is one run, one stroke one entry in the", "ledger. One example, not to scale. Every other team", "asks people in the same way. Outside: the AI model, the web for", "some teams."], "s q")
 
 
 def make(kind, name, title, desc, wide, phone, draw, draw_phone):
@@ -504,11 +528,11 @@ def make(kind, name, title, desc, wide, phone, draw, draw_phone):
         d(f)
 
 
-make(Plan, "people", "Teams, core and people", "A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. "
-     "The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. "
-     "The second is a room for an interview: an AI interviewer that knows the project talks with an expert whom the team invited from the owner's list, or with the owner. "
-     "Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.", 704, 844, plan, plan_phone)
-make(Score, "interview", "One project with an interview", "A software project from left to right. You give a charter. In design the team lacks knowledge about a crypto module and invites a TLS expert from your list. The expert talks with an AI interviewer and confirms short cards. "
+make(Plan, "people", "Teams, core and people", "A plan of a building. On the left are five teams of the same size: software, discovery, research, experiments and your own. They work alone, and one line connects them all with the core. Every team can report a result, ask for a decision and invite an expert. Each has an example of a question for an expert, for research: what does this sensor really measure? In the middle stands the core as a thick wall. On the right are the people. "
+     "The wall has two openings. The first is a counter for a decision: the owner stands outside and answers a question with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, if the team has them. "
+     "The second is a door to a room for an interview, where both sit at a table: an AI interviewer that knows the project talks with an expert whom the team invited from the owner's list, or with the owner. "
+     "Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.", 704, 860, plan, plan_phone)
+make(Score, "interview", "One project with an interview", "An example: a software project from left to right. Every other team asks people in the same way. You give a charter. In design the team lacks knowledge about a crypto module and invites a TLS expert from your list. The expert talks with an AI interviewer and confirms short cards. "
      "Only these go back. The crypto module waits, other work goes on. In build the team asks for a decision, which you answer with one click. AI judges answer questions up to your line. "
      "Six lines show what the core does all the time: it asks people, runs agents, guards tools and files, runs the checks, records everything and counts costs.", 760, 1216, score_wide, score_phone)
 

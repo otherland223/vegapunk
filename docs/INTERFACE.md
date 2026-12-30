@@ -75,5 +75,5 @@ Each run, try, verdict, answer and price goes into the ledger. No agent can writ
 | Checks that end a stage | yes | yes | yes | no |
 | Decisions by you | yes | yes | yes | yes |
 | Lower decisions by AI judges | no | yes | no | no |
-| Invites experts by itself | no | yes | yes | no |
+| Invites experts by itself | for the plan | for requirements and design | for the brief | for the design |
 | Works with other teams in a project | no | takes a brief | gives a brief | no |

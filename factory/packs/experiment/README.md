@@ -59,5 +59,6 @@ With `--small`, `schedule` starts a reviewed pilot without your signature, if it
 ## When it asks the owner
 
 - To approve a design, after the critic accepted it. Only a small test run within fixed limits may start without this.
+- When the critic needs to know something about the design that no file answers: a talk with an expert. No new design starts before it is over, and then the critic reviews again.
 - When the spend limit is reached: set a new limit, or stop.
 - When too many trials fail for technical reasons: go on after the cause is fixed, or stop.
