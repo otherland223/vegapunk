@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 822" width="360" height="822" role="img" aria-labelledby="title desc">
 <!-- made by assets/figures.py -->
 <title id="title">The whole system</title>
-<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. Experts whom a team invites give interviews on a web page. In the middle is one core with questions, runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.</desc>
+<desc id="desc">You are at the top. You give a charter in the terminal. Questions come to the web page and the terminal, and you can answer in both. Experts whom a team invites give interviews on a web page. In the middle is one core that asks people for decisions and interviews, with runner, guard, checks, merge and, below them all, the ledger, the one record. The discovery, research, software and experiment teams plug into the core from the left with the same plug, and a fifth socket is free for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into the project repositories. Outside your machine are the Claude model, the web for the discovery and research teams and an optional trace export.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;fill:#1d1f21}
 .x{font-size:24px}.h{font-size:17px}.s{font-size:13px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
@@ -41,7 +41,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="172" y="239" class="x o">Core</text>
 <path class="orule" d="M172,252 H328"/>
 <g class="ir" transform="translate(172,265) scale(0.92)" style="stroke-width:2.17"><path d="M3,3 H21 V17 H9 L4,21.500 V17 H3 Z M8,10 H16"/></g>
-<text x="206" y="282" class="h o">Questions</text>
+<text x="206" y="282" class="h o">Asks people</text>
 <path class="orule" d="M172,300 H328"/>
 <g class="io" transform="translate(172,313) scale(0.92)" style="stroke-width:2.17"><path d="M6,3 L20,12 L6,21 Z"/></g>
 <text x="206" y="330" class="h o">Runner</text>

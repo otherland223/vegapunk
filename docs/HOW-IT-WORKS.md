@@ -5,11 +5,11 @@ Vegapunk is one core and the teams that plug into it. The core runs the work and
 <p align="center">
 <picture>
 <source media="(max-width: 600px)" srcset="../assets/architecture-phone.svg">
-<img src="../assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter goes in through the terminal, and questions come to the web page and the terminal, where you can answer in both. Experts whom a team invites give interviews on a web page. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Discovery, research, software and experiment teams plug into the core from the left with the same connector, and a fifth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for discovery and research agents, and an optional trace export.">
+<img src="../assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter goes in through the terminal, and questions come to the web page and the terminal, where you can answer in both. Experts whom a team invites give interviews on a web page. In the middle stands one core that asks people for decisions and interviews, with runner, guard, checks and merge, which all write to the ledger. Discovery, research, software and experiment teams plug into the core from the left with the same connector, and a fifth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for discovery and research agents, and an optional trace export.">
 </picture>
 </p>
 
-Red concerns you. Green is where agents work. Dashed parts are there only if you add them. [What each part of the core does](CORE.md).
+Red concerns you. Green is where agents work. Dashed parts are optional. [What each part of the core does](CORE.md).
 
 ## From a charter to a result
 
@@ -19,7 +19,7 @@ Red concerns you. Green is where agents work. Dashed parts are there only if you
 4. The project goes through the **stages** of its team. For software these are requirements, design, tests, build, verify and release.
 5. At the end you get a report or a program. Nothing is published.
 
-When the agents cannot go on, or a decision is yours, you get a [question with choices](HIPS.md). Each has a [risk level](HIPS.md#risk-levels-who-may-decide-what), and in the software team you can let AI judges answer the lower ones.
+When the agents cannot go on, or a decision is yours, you get a [question with choices](HIPS.md). In the software team, AI judges may answer those with a low [risk level](HIPS.md#risk-levels-who-may-decide-what). When knowledge is missing, a team invites [an expert](INTERVIEWS.md).
 
 ## The loop of a stage
 

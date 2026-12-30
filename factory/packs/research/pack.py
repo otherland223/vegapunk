@@ -11,7 +11,7 @@ import re
 import time
 from pathlib import Path
 
-from ...core import db, points
+from ...core import db, experts, points
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 
@@ -46,6 +46,24 @@ STAGES_BY_MODE = {
     },
 }
 STAGES = STAGES_BY_MODE["confirmatory"]   # kept for older callers
+
+# Who asks for an expert, and who gets the cards (core/experts.py), only in exploratory projects. The author of the plan asks: what it fixes, all later
+# numbers rest on. Not among the readers: the blind critic and the unprimed reviewer, the authors of the scripts (they follow the plan, which names the
+# card), the writer (the report lists the talk among its decisions), and everybody who searches the web.
+EXPERTS = {"asks": {"analysis_plan": "3-design"}, "reads": ["critic", "lab_head", "interpret", "panel_primed"]}
+# In the code and not in prompts/: the meta audit gets every file there, and nothing may change for a project without interviews.
+EXPERT_NOTE = """
+
+## What an expert is for in a study
+An expert gives advice about design and meaning: which measure fits, what a value means, which difference matters. A card is never evidence: no
+finding, number or claim of the study comes from it or rests on it.
+"""
+EXPERT_PLAN_NOTE = """
+Ask here, before any result is there. `hold_stage` is always `3-design`. In `analysis/plan.md`, name a card where you use it (`[EC-01]`), with the
+role of the person: it may be the source of a definition or a cut-off. If you get `expert_round` and the context has a `result`, the cards came after
+results were seen: keep the key number names where their meaning stays, add a section "Amendment after stage 5" that lists every change, and say there
+that it was made after results were seen.
+"""
 
 
 def stages(mode):
@@ -2420,6 +2438,9 @@ def report_context(con, proj):
     for _, b in design_send_backs(con, pid):   # an owner send back to design: the plan changed after stage 5 output
         limits.append(f"The analysis plan was amended after stage 5 output was seen (owner decision {b['decision']}, point {b['point']}): "
                       "the amended plan is not a plan fixed before the analysis.")
+    if any(b.get("by") == "expert cards" and stage_index(b["frm"]) >= 5 for b in (json.loads(e[0]) for e in con.execute(
+            "SELECT body FROM events WHERE project=? AND kind='advanced'", (pid,)))):   # cards of a talk that nothing waited for
+        limits.append("The analysis plan was opened again for the advice of an expert after the analysis had begun: it is not a plan fixed before the analysis.")
     sb = send_back_event(con, pid) if mode != "confirmatory" else None
     added = added_numbers(con, pid, sb) if sb else []
     if sb:   # numbers of a send back pass are post hoc
@@ -3672,6 +3693,8 @@ def build_prompt(con, proj, task, inp):
             handoffs = handoffs + [{"role": "lab_head shortlist", "shortlist": json.loads(sl["body"])["shortlist"]}]
             ids.append(sl["id"])
     base = (PROMPTS / "common.md").read_text() + "\n\n" + (PROMPTS / f"{tt}.md").read_text()
+    if tt in (*EXPERTS["asks"], *EXPERTS["reads"]) and experts.on(con, SELF, proj):
+        base += EXPERT_NOTE + (EXPERT_PLAN_NOTE if tt in EXPERTS["asks"] else "")
     prefix = (proj["lab"] or "X")[-1].upper()
     ctx = {"charter": charter_text, "lab": proj["lab"], "project": proj["id"], "stage": task["stage"],
            "card_id_prefix": prefix, "input": inp, "previous_handoffs": handoffs}
@@ -4019,6 +4042,8 @@ def check_output(con, proj, task, out, wt):
                      "and say in the handoff which package is needed and why: the lab head and the owner decide")
         if not out.get("numbers"):
             p.append("the plan names no key number")
+        if (out.get("interview_request") or {}).get("hold_stage", PREREG_STAGE) != PREREG_STAGE and experts.on(con, SELF, proj):
+            p.append(f"`hold_stage` must be {PREREG_STAGE}: advice that comes after the results would change the plan too late")
         from ...core import report as _report
         meanings = {n["name"]: n.get("meaning", "") for n in out.get("numbers", [])}
         prim = out.get("primary")

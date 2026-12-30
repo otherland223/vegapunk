@@ -479,6 +479,10 @@ def _experts(team, folder):
         elif "program" in roles[w]:
             out.append(f"EXPERTS names '{w}', which is a program. Only an agent asks an expert or reads the cards.")
     for w, step in asks.items():
+        if any(s.get("stage") == step and w in s.get("work", []) for s in team["steps"]):   # no gate there: the team holds the work and starts the round itself
+            if "def cards_changed(" not in text:
+                out.append(f"EXPERTS: '{w}' asks in '{step}', a stage without a gate. For that pack.py must define cards_changed.")
+            continue
         for mode in team["modes"]:
             table = {s["id"]: s for s in steps_in(team, mode) if "stage" not in s}
             if step not in table:

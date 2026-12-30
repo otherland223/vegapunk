@@ -136,3 +136,6 @@ export function steps(ps: Paid[], from: number, now: number): { unit: "day" | "w
   }
   return { unit, steps: out };
 }
+
+// the start of the first run. An old run may have none
+export const begun = (ps: Paid[]): number => ps.reduce((a, p) => (p.started > 0 && (!a || p.started < a) ? p.started : a), 0);

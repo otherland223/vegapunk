@@ -41,6 +41,7 @@ A lab head plans extra work in a stage when the critic is not satisfied. The cod
 - To pick a card for a confirmatory project.
 - To sign the question, the plan and the release of a confirmatory project.
 - When a stage has used its rounds: allow more, or stop. After the paper review of an exploratory project also: back to analysis.
+- When the author of an exploratory plan needs to know something that no file answers: a talk with an expert. The design stage waits for it. The advice shapes the plan and is never evidence.
 - When the lab head needs a decision. During an exploratory analysis the owner can then also send the project back to design.
 - When the main number differs between the two scripts, or the data cannot give it.
 - When the held-back data of a confirmatory project cannot be opened, or the second script does not give the same numbers on it.

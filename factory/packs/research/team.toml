@@ -381,12 +381,14 @@ reviews = true
 prompt = "prompts/critic.md"
 tools = ["Read", "Glob", "Grep"]
 records = ["verdict"]
+expert = "reads"
 
 [roles.lab_head]
 as = "lab_head"
 prompt = "prompts/lab_head.md"
 tools = ["Read", "Glob", "Grep"]
 records = ["shortlist"]
+expert = "reads"
 
 [roles.novelty]
 as = "novelty_searcher"
@@ -433,6 +435,7 @@ tools = ["Read", "Write", "Glob", "Grep"]
 writes = ["analysis/plan.md", "analysis/vocabulary.csv"]
 records = ["plan"]
 read_limited = true
+expert = "asks"
 
 [roles.analysis_script]
 as = "analyst"
@@ -490,6 +493,7 @@ prompt = "prompts/interpret.md"
 tools = ["Read", "Write", "Glob", "Grep"]
 writes = ["analysis/claims/*.md"]
 records = ["claim"]
+expert = "reads"
 
 [roles.converge]
 as = "convergence"
@@ -517,6 +521,7 @@ reviews = true
 prompt = "prompts/panel_primed.md"
 tools = ["Read", "Glob", "Grep"]
 records = ["review"]
+expert = "reads"
 
 [roles.panel_unprimed]
 as = "reviewer_unprimed"

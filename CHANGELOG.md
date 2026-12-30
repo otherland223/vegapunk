@@ -4,7 +4,7 @@ What is new in each version, newest first. The numbers follow [Semantic Versioni
 
 ## 0.3.0, 2026-12-30
 
-- **A team can invite an expert by itself.** When it lacks knowledge, it invites a person from a list that you made once. An AI interviewer asks in the browser, and only the cards that the person confirmed reach the team. This is part of the core: a team needs two lines, and software and discovery use it. No invitation has gone to a real person yet, and no human expert has used it in a real project. [How it works](docs/INTERVIEWS.md).
+- **A team can invite an expert by itself.** When it lacks knowledge, it invites a person from a list that you made once. An AI interviewer asks in the browser, and only the cards that the person confirmed reach the team. This is part of the core: all four teams use it, and a team of your own needs two lines. No invitation has gone to a real person yet, and no human expert has used it in a real project. [How it works](docs/INTERVIEWS.md).
 - **[What the core offers a team](docs/INTERFACE.md):** each part, who starts it and what a team writes for it.
 - **The demo tells of science.** Its invented labs study climate and genes, and build tools for research groups. Before, they counted trains and shopping lists.
 - **The discovery team wastes fewer tries.** A brief may name several sources for one requirement, and a new try hears every reason why the earlier ones were refused.

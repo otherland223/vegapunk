@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 760" width="980" height="760" role="img" aria-labelledby="title desc">
 <!-- made by assets/figures.py -->
 <title id="title">One project with an interview</title>
-<desc id="desc">A software project from left to right. You give a charter. In design the team lacks knowledge about a crypto module and invites a TLS expert from your list. The expert talks with an AI interviewer and confirms short cards. Only these go back. The crypto module waits, other work goes on. In build the team asks for a decision, which you answer with one click. AI judges answer questions up to your line. Six lines show what the core does all the time: it asks people, runs agents, guards tools and files, runs the checks, records everything and counts costs.</desc>
+<desc id="desc">An example: a software project from left to right. Every other team asks people in the same way. You give a charter. In design the team lacks knowledge about a crypto module and invites a TLS expert from your list. The expert talks with an AI interviewer and confirms short cards. Only these go back. The crypto module waits, other work goes on. In build the team asks for a decision, which you answer with one click. AI judges answer questions up to your line. Six lines show what the core does all the time: it asks people, runs agents, guards tools and files, runs the checks, records everything and counts costs.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
 .x{font-size:28px}.h{font-size:18px}.s{font-size:15px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
@@ -18,7 +18,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 @media (prefers-color-scheme:dark){text{fill:#dcdddb}.q{fill:#b0b3b5}.r{fill:#ff9c80}.o{fill:#dcdddb}.oq{fill:#b0b3b5}.w{fill:#fff}.y{fill:#1d1f21}.ground{fill:#1d1f21}.room{fill:#2b2d30;stroke:#7d8287;stroke-width:2}.wall{stroke:#7d8287;stroke-width:2}.panel{stroke:#b0b3b5;stroke-width:1}.rule{stroke:#4a4d52;stroke-width:1}.orule{stroke:#b0b3b5;stroke-width:1}.core{fill:#43474c}.a{fill:#a9acaf}.you,.ar{fill:#ff9c80}.l,.lr,.i,.iw,.io,.iy,.ir,.seg{stroke:#dcdddb;stroke-width:2}.l{stroke:#a9acaf}.lr{stroke:#ff9c80}.seg{stroke:#b0b3b5;stroke-width:1.5}.iw{stroke:#fff}.io{stroke:#dcdddb}.iy{stroke:#1d1f21}.ir{stroke:#ff9c80}.ask{fill:#2b2d30;stroke:#ff9c80;stroke-width:2}.tint{fill:#5a3026}.pick{stroke:#ff9c80;stroke-width:1.5}.tr{fill:#dcdddb}.trs{fill:#ff9c80}.hol{stroke:#dcdddb;stroke-width:2}.ln{stroke:#dcdddb;stroke-width:2}.lc{stroke:#ff9c80;stroke-width:2}.ac,.rc{fill:#ff9c80}.trk{stroke:#a9acaf;stroke-width:3}.idle{fill:#1d1f21;stroke:#7d8287;stroke-width:1.5}.card{fill:#2b2d30;stroke:#7d8287;stroke-width:1.5}.talk{fill:#35383c}.ip{stroke:#ff9c80;stroke-width:2}}
 </style>
 <rect class="ground" width="980" height="760"/>
-<text x="24" y="46" class="x">The team works alone. It needs people for two reasons.</text>
+<text x="24" y="46" class="x">Every team works alone. It needs people for two reasons.</text>
 <text x="24" y="112" class="x">People</text>
 <text x="24" y="138" class="q">you, and the experts</text>
 <text x="24" y="158" class="q">on your list. You can</text>
@@ -191,6 +191,6 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="a" d="M934,587 L940,598 L928,598 Z"/>
 <path class="l" d="M934,626 L934,595"/>
 <text x="924" y="612" class="s e">reports the result</text>
-<text x="24" y="749" class="s q">Discovery, Research, Experiments and your own team plug in the same way.</text>
+<text x="24" y="749" class="s q">One example. Every other team asks people in the same way.</text>
 <text x="956" y="749" class="s q e">Outside: the AI model, the web for some teams</text>
 </svg>

@@ -36,6 +36,7 @@ Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Wei
 - **The small bar:** one segment for each stage, filled when done, half filled where the work is now.
 - **The line:** right angles only. A signal line joins a question to its room. A line never crosses text and never runs through a room.
 - **The plug:** a team fits into the core with one stepped edge.
+- **The human** in a plan is seen from above, round and in the signal colour, with the hands on the table. An AI has corners and the mark colour. The place says what they do: outside at the counter for a decision, inside at the table for an interview.
 - Hatching means ended early. A dashed edge means planned or outside.
 - Signs are drawn with one line of 2 px, the same family everywhere.
 

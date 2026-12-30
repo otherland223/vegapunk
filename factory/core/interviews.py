@@ -142,6 +142,12 @@ def is_point(body):
 # ---- the switch of a project ---------------------------------------------------------------------------------------------
 
 
+def takes_part(proj, pack=None):
+    """True for a project that works on something: the usual kind, or the own kind of a team (KIND in pack.py). Never a lab or a project of several teams."""
+    kind = proj["kind"] or "project"
+    return kind == "project" or kind not in ("lab", "mission", "meta") and kind == getattr(pack or _pack(proj), "KIND", None)
+
+
 def is_on(con, project):
     return bool(con.execute("SELECT 1 FROM events WHERE project=? AND kind='interviews_on'", (project,)).fetchone())
 
@@ -213,7 +219,7 @@ def request(con, proj, task, run_id, role, body):
     with _tx(con):
         now = _proj(con, pid)
         bad = problems(dict(body, asked_by=role))
-        if (now["kind"] or "project") != "project" or now["status"] in points.ENDED:
+        if not takes_part(now) or now["status"] in points.ENDED:
             bad = [f"{pid} is no project that goes on"]
         elif gates.effective_mode(con, pid) == "confirmatory":
             bad = ["a signed (confirmatory) study takes no advice while it runs: its plan is fixed"]
@@ -221,7 +227,7 @@ def request(con, proj, task, run_id, role, body):
             bad = ["an interview of this project is still open: one at a time"]
         hold = body.get("hold_stage") or None
         pack = _pack(now)
-        stages = list(pack.stages(now["mode"]) if hasattr(pack, "stages") else getattr(pack, "STAGES", {}))
+        stages = list(pack.stages(now["mode"]) if hasattr(pack, "stages") else getattr(pack, "STAGES", {})) or [now["stage"]]   # a team without gates has the one stage
         if hold and hold not in stages:
             bad.append(f"`hold_stage` {hold!r} is no stage of this team")
         elif hold and step_no(hold) < step_no(now["stage"]):

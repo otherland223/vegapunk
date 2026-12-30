@@ -407,7 +407,7 @@ def cmd_interview(con, args):
         out(args, {"status": "refused", "why": why})
     if args.action in ("new", "on"):
         proj = con.execute("SELECT * FROM projects WHERE id=?", (x,)).fetchone()
-        if not proj or (proj["kind"] or "project") != "project":
+        if not proj or not interviews.takes_part(proj):
             out(args, {"status": "refused", "why": f"no project {x}"})
         reads = bool(experts.of(runner.pack_for(proj, PACK)))
         if args.action == "on":
