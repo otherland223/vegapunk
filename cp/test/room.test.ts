@@ -335,7 +335,7 @@ test("the head has the cost of today, and a lab that works without a study is na
 
 test("the page knows the same questions that hold a study as the core and the software team", () => {
   const py = (f: string) => readFileSync(join(import.meta.dirname, "../../factory", f), "utf8"), list = (f: string, name: string) => [...py(f).match(new RegExp(`^${name} = .*?\\(([^)]*)\\)`, "m"))![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  const core = [...list("core/points.py", "STAGE_BOUND"), ...list("core/points.py", "DECIDES")], soft = ["design_conflict", ...list("packs/software/pack.py", "DECIDES")]; assert.equal(core.length, 10); assert.equal(soft.length, 5);
+  const core = [...list("core/points.py", "STAGE_BOUND"), ...list("core/points.py", "DECIDES")], soft = ["design_conflict", ...list("packs/software/pack.py", "DECIDES")]; assert.equal(core.length, 10); assert.equal(soft.length, 8);
   for (const a of [...core, ...soft]) assert.ok(DECIDES.test(a), a);
   assert.ok(!DECIDES.test("pick_candidate:X1") && !DECIDES.test("hip") && !DECIDES.test("hangs"));
 });
