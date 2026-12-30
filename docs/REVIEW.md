@@ -6,6 +6,20 @@ An error happens once. When somebody finds one, it is repaired in three steps:
 2. The repair, in every place that has the same error.
 3. The next review goes through the list.
 
+## Before anything new is built
+
+The factory has a model: the core, the definition of each team, and the rules of how a project moves. Nothing is built past it.
+
+1. Say where the new thing belongs: the core or one team, and which term of the model it uses.
+2. If it belongs to the core, say what a team declares for it in its definition.
+3. If it fits nowhere, change the model first. Then change the documents, the code and the tests together.
+4. A reviewer who did not write a large change reads it before it is published, and checks points 1 to 3.
+
+Errors that broke this rule:
+
+- An amendment of the owner existed only in the software team, although projects belong to the core.
+- A new kind of question was added to the software team, and the page did not know it.
+
 ## Before a change to the look is shown
 1. Make pictures of every page that changed: dark and light, a wide window and a phone, full and empty. Look at each one.
 2. Three reviewers who did not make it look at the pictures alone: comfort for long reading, order of importance, and a first-time reader with tired eyes. They do not hear what the maker or the owner thinks.
