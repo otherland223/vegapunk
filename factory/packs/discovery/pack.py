@@ -77,7 +77,8 @@ TASK_TYPES = {   # turns, money and time like the scout, verify, synthesize and 
 
 
 def read_scope(task, inp):
-    """The blind reviewer and the adjudicator open these two files and nothing else. @relation(SF-DIS-006, scope=function)"""
+    """The blind reviewer and the adjudicator open these two files and nothing else.
+    @relation(SF-DIS-006, scope=function)"""
     return ["brief.md", "sources.md"]
 
 
@@ -168,7 +169,8 @@ def points_of(text):
 
 
 def on_lab_created(con, lab):
-    """The lab starts its one study by itself: no agent and no round of cards. @relation(SF-DIS-001, scope=function)"""
+    """The lab starts its one study by itself: no agent and no round of cards.
+    @relation(SF-DIS-001, scope=function)"""
     text = newest(con, lab, "charter")[2].get("text", "").strip()
     if not text:
         raise ValueError("the charter is empty: write the idea into it")
@@ -196,7 +198,8 @@ def stage_plan_for(con, project, stage, mode):
 
 
 def gate_checks(con, project, stage):
-    """What must be new after a way back, because older records stay valid. @relation(SF-DIS-004, SF-DIS-006, scope=function)"""
+    """What must be new after a way back, because older records stay valid.
+    @relation(SF-DIS-004, SF-DIS-006, scope=function)"""
     at = lambda *kinds: newest(con, project, *kinds)[0]
     if stage == "1-check":
         return [f"a second look at source {s['id']}" for s in unchecked(con, project)] + (
@@ -424,7 +427,8 @@ def answer_of(url):
 
 
 def list_sources_task(ctx, folder):
-    """Writes sources.md from the ledger, so no author can change a source. @relation(SF-DIS-004, scope=function)"""
+    """Writes sources.md from the ledger, so no author can change a source.
+    @relation(SF-DIS-004, scope=function)"""
     from concurrent.futures import ThreadPoolExecutor
     src = ctx["sources"]
     with ThreadPoolExecutor(8) as pool:

@@ -71,7 +71,7 @@ class P0(unittest.TestCase):
     def test_failed_commit_does_not_merge(self):
         repo = self.project("p-commit")
         name = runner.git(repo, "config", "user.name").stdout.strip()
-        runner.git(repo, "config", "user.name", "")   # git refuses to commit; a hook would not run (SF-SAF-003)
+        runner.git(repo, "config", "user.name", "")   # git refuses to commit; a hook would not run
         head = runner.git(repo, "rev-parse", "HEAD").stdout.strip()
         r, tid = self.run_one("p-commit", "synthesize", "synth_ok")
         runner.git(repo, "config", "user.name", name)

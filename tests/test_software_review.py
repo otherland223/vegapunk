@@ -59,7 +59,8 @@ except (OSError, subprocess.CalledProcessError) as e:
         self.assertEqual(why, "")   # the mount alone stops it
 
     def test_a_changed_git_is_refused(self):
-        """The second lock, for a .git the mount did not cover. @relation(SF-SAF-003, scope=function)"""
+        """The second lock, for a .git the mount did not cover.
+        @relation(SF-SAF-003, scope=function)"""
         wt = self.worktree("")
         before, text = build.git_state(wt), (wt / ".git").read_bytes()
         (wt / ".git").unlink()
@@ -73,7 +74,8 @@ except (OSError, subprocess.CalledProcessError) as e:
         self.assertFalse((d / ".git").exists())
 
     def test_nested_repository_with_a_filter(self):
-        """No flag turns off a filter with an unknown name: the nested repository has to go. @relation(SF-SAF-003, scope=function)"""
+        """No flag turns off a filter with an unknown name: the nested repository has to go.
+        @relation(SF-SAF-003, scope=function)"""
         mark, why, wt = self.attack(self.PLANT + """
 plant('src/n')
 open('src/n/f.txt', 'w').write('one')
@@ -89,7 +91,8 @@ os.utime('src/n/f.txt', (1, 1))
         self.assertFalse((wt / "src/n/.git").exists())
 
     def test_hardened_flags(self):
-        """The second layer: a hostile config alone runs nothing. @relation(SF-SAF-003, scope=function)"""
+        """The second layer: a hostile config alone runs nothing.
+        @relation(SF-SAF-003, scope=function)"""
         d, mark = repo({"a.txt": "a\n", ".gitattributes": "* diff=x\n"}), tmp("mark") / "ran"
         hook = d / ".git/hooks/post-commit"
         hook.parent.mkdir(exist_ok=True)
@@ -105,7 +108,8 @@ os.utime('src/n/f.txt', (1, 1))
             self.assertFalse(mark.exists(), args)
 
     def test_the_runner_removes_a_nested_repository(self):
-        """Any pack, any way in: before the runner's own git calls. @relation(SF-SAF-003, scope=function)"""
+        """Any pack, any way in: before the runner's own git calls.
+        @relation(SF-SAF-003, scope=function)"""
         d = repo({"a.txt": "a"})
         subprocess.run(["git", "init", "-q", str(d / "res/n")], check=True)
         got = runner.post_run_checks(d, d, "HEAD", {"schema": {}, "scope": ["**"]}, {}, True, False)

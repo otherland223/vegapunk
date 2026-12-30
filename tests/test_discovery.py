@@ -198,7 +198,8 @@ class Rules(unittest.TestCase):
         self.says("unknown source T8", check(points=[{"id": "P1", "answer": "a", "sources": ["T8"]}]))
 
     def test_the_log_of_a_run(self):
-        """A blocked call is no opened page. @relation(SF-DIS-003, scope=function)"""
+        """A blocked call is no opened page.
+        @relation(SF-DIS-003, scope=function)"""
         from factory.core import runner
         with mock.patch.object(runner, "RUNS_ROOT", Path(tempfile.mkdtemp(dir=TMP))):
             (runner.RUNS_ROOT / "r1").mkdir()

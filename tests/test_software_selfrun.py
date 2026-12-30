@@ -43,7 +43,8 @@ class SelfRuns(unittest.TestCase):
         self.assertTrue(all(isinstance(e["seconds"], float) and e["t"] for e in es), es)   # a fast run takes 0.0 s
 
     def test_only_known_step_names(self):
-        """Commands, chains, paths and options have no way in, and a refused call runs nothing. @relation(SF-BLD-011, scope=function)"""
+        """Commands, chains, paths and options have no way in, and a refused call runs nothing.
+        @relation(SF-BLD-011, scope=function)"""
         sr = self.tool()
         with mock.patch.object(sr, "run", side_effect=AssertionError("ran")):
             for bad in ({"steps": ["tests: unit; id"]}, {"steps": ["tests: unit && touch x"]}, {"steps": "tests: unit"}, {"steps": ["../x"]},
@@ -411,7 +412,8 @@ class Conflicts(unittest.TestCase):
         self.assertEqual(rec(conflict(), conflict(wrong="design", loc="docs/design.md:9")), design)   # the earliest owner
 
     def test_old_records_and_old_points(self):
-        """A ledger from before: plain sentences, a non-blocking point with the old action. @relation(SF-HIP-007, SF-HIP-008, scope=function)"""
+        """A ledger from before: plain sentences, a non-blocking point with the old action.
+        @relation(SF-HIP-007, SF-HIP-008, scope=function)"""
         con, proj = self.build()
         text = "REQ-095 needs byte-equal screenshots, the renderer is not deterministic"
         old = {"class": "design", "action": "hip", "stage": "3-build", "raised_by": "implementer", "short": "s", "question": "q", "assumed": pack.CONTINUE,

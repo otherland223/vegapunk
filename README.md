@@ -90,7 +90,7 @@ The page of a lab shows who does what, what is checked, and when you are asked:
 - **Guards them.** Code that agents write runs in a sandbox. The agent itself has no shell, and a guard checks each of its tool calls.
 - **Requires checks.** In research, software and discovery a stage ends when its checks have passed. The program runs them, so an agent cannot just say that the tests pass. Some misses in research go on with a visible mark.
 - **Asks you.** When a decision is yours, you get a question with choices.
-- **Records everything** in one database, the *ledger*: tasks, runs, reviews, decisions and costs. After a crash the work goes on from there.
+- **Records everything** in one database, the *ledger*: tasks, runs, reviews, decisions and costs. After a crash the work goes on from there. If you use [Langfuse](https://langfuse.com), each run [can also go there](docs/OPERATIONS.md#what-leaves-the-machine), with its tokens and costs.
 
 It pushes and publishes nothing. But what its agents read goes to Anthropic, and research and discovery agents search the web.
 

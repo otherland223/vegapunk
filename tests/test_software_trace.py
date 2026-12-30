@@ -10,12 +10,14 @@ REL = re.compile(r"@relation\(([^)]*)\)")
 
 
 def relations(*folders):
+    """{requirement: {file: how many markers}}"""
     out = {}
     for f in (f for folder in folders for kind in ("*.py", "*.ts") for f in (ROOT / folder).rglob(kind)):
         for m in REL.finditer(f.read_text(errors="replace")):
             for uid in (x.strip() for x in m.group(1).split(",")):
                 if uid.startswith("SF-"):
-                    out.setdefault(uid, set()).add(str(f.relative_to(ROOT)))
+                    files, name = out.setdefault(uid, {}), str(f.relative_to(ROOT))
+                    files[name] = files.get(name, 0) + ("range_end" not in m.group(1))
     return out
 
 
@@ -33,6 +35,8 @@ class SystemTrace(unittest.TestCase):
         self.assertEqual(stray, [], "relations to unknown requirements")
 
     def test_strictdoc_export(self):
+        """Every marker in the code is a link in the pages, counted one by one.
+        @relation(SF-TRC-004, scope=function)"""
         exe = shutil.which("strictdoc")
         if not exe:
             self.skipTest("strictdoc not installed")
@@ -42,6 +46,12 @@ class SystemTrace(unittest.TestCase):
                            capture_output=True, text=True, timeout=900)
         self.assertEqual(p.returncode, 0, p.stdout[-2000:] + p.stderr[-2000:])
         self.assertTrue((out / "html" / "source_coverage.html").is_file())
+        # StrictDoc skips a marker without a word when it is not at the start of a line, or names a function outside Python
+        page = next((out / "html").rglob("software-factory*.html")).read_text()
+        links = [(uid, f) for f, uid, _ in set(re.findall(r'_source_files/([^"#]+)\.html#([^"#]+)#([\d#]+)"', page))]
+        unread = {(uid, f): (n, links.count((uid, f))) for uid, files in relations("factory", "tests", "cp/lib", "cp/test").items()
+                  for f, n in files.items() if links.count((uid, f)) != n}
+        self.assertEqual(unread, {}, "markers in the code, and how many of them StrictDoc links")
 
 
 if __name__ == "__main__":

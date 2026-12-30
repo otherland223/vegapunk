@@ -34,10 +34,11 @@ export function other(cfg: Config, e: Config["extra"][number]): Config {
 function webAddress(s: unknown): string {
   try { const u = new URL(String(s ?? "")); return /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.origin + u.pathname.replace(/\/+$/, "") : ""; } catch { return ""; }
 }
-// @relation(SF-MON-006, scope=function)
+// @relation(SF-MON-006, scope=range_start)
 export function langfuse(cfg: Config, kind: "traces" | "sessions", id: string): string {
   return cfg.langfuseBase && cfg.langfuseProject ? `${cfg.langfuseBase}/project/${encodeURIComponent(cfg.langfuseProject)}/${kind}/${encodeURIComponent(id)}` : "";
 }
+// @relation(SF-MON-006, scope=range_end)
 
 export function loadConfig(): Config {
   const env = process.env;
