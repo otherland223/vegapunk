@@ -704,7 +704,7 @@ STATUS: PROPOSED
 UID: SF-BLD-001
 TITLE: Agents have no shell
 STATEMENT: >>>
-Agents shall have no shell; the runner runs the steps of the closed build manifest (node, npm run, uv, python3; tests and smoke without npm scripts) in a bubblewrap sandbox.
+Agents shall have no shell; the runner runs the steps of the closed build manifest (node, npm run, uv, python3; tests and smoke without npm scripts) in a bubblewrap sandbox. StrictDoc reads text of agents, so it runs in such a sandbox too, without a network.
 <<<
 PRIORITY: MUST
 KIND: CONSTRAINT

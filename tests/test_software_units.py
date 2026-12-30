@@ -611,6 +611,28 @@ class RequirementsForm(unittest.TestCase):
         self.assertTrue(res["all_pass"], res["problems"])
         self.assertIn(trace.REQS, pack.TASK_TYPES["req_check"]["scope"])
 
+    def test_a_directive_reads_no_file_of_this_computer(self):
+        """StrictDoc follows `include`. The same text with a file of the check itself shows that this test can see it.
+        @relation(SF-BLD-001, scope=function)"""
+        if not trace.strictdoc_exe():
+            self.skipTest("StrictDoc is not installed")
+        d = Path(tempfile.mkdtemp(dir=BASE))
+        self.addCleanup(shutil.rmtree, d)
+        (d / "private.txt").write_text("only-for-the-owner")
+        f = d / "wt" / trace.REQS
+        f.parent.mkdir(parents=True)
+        found = {}
+        for name, path in (("outside", d / "private.txt"), ("inside", d / "in" / "near.txt")):
+            out = d / ("in" if name == "inside" else "out")
+            for x in (out, d / "in"):
+                x.mkdir(exist_ok=True)
+            (d / "in" / "near.txt").write_text("only-for-the-owner")
+            f.write_text(trace.tidy(self.WRONG, "DOC-REQ").replace("RATIONALE: >>>", f"RATIONALE: >>>\n.. include:: {path}\n", 1))
+            self.assertIn("include::", f.read_text())
+            problems, _ = trace.export(d / "wt", out)
+            found[name] = (bool(problems), any("only-for-the-owner" in h.read_text(errors="replace") for h in out.rglob("*.html")))
+        self.assertEqual(found, {"outside": (True, False), "inside": (False, True)})
+
 
 if __name__ == "__main__":
     unittest.main()

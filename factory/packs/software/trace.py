@@ -279,6 +279,29 @@ def is_verified(r, matrix, vmap):
     return bool(v and v["verdict"] == "verified")
 
 
+def boxed(exe, argv, out_dir):
+    """The command for StrictDoc in a sandbox without a network: an agent wrote the text, and a directive such as `include`
+    reads a file by its path. It sees /usr, its own program and the folder of this check, and nothing else.
+
+    @relation(SF-BLD-001, scope=function)
+    """
+    real = Path(exe).resolve()
+    see = {str(real)}
+    venv = real.parent.parent
+    if (venv / "pyvenv.cfg").is_file():   # uv and pip put it into an environment of its own, whose Python may lie elsewhere
+        see, link = {str(venv)}, venv / "bin" / "python"
+        for _ in range(9):   # every step of the way to this Python, because the system follows it by name
+            see |= {str(d) for d in (link.parent.parent, link.resolve().parent.parent) if not Path.home().is_relative_to(d)}   # never the home folder itself
+            if not link.is_symlink():
+                break
+            link = link.parent / os.readlink(link)
+    out = str(Path(out_dir).resolve())
+    return ["bwrap", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin",
+            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--unshare-all", "--die-with-parent", "--new-session",
+            *(x for d in sorted(see) if not d.startswith("/usr/") and d != "/usr" for x in ("--ro-bind", d, d)), "--bind", out, out, "--chdir", out,
+            "--clearenv", "--setenv", "HOME", "/tmp", "--setenv", "PATH", "/usr/bin", "--setenv", "LANG", "C.UTF-8", "--", str(real), *argv]
+
+
 def export(wt, out_dir):
     """StrictDoc export of docs/sdoc/ only (JSON and HTML), from a copy, with a runner-owned configuration.
     Returns (problems, json index or None).
@@ -302,8 +325,8 @@ def export(wt, out_dir):
     cfg.mkdir(parents=True, exist_ok=True)
     (cfg / "strictdoc.toml").write_text('[project]\ntitle = "Lab project trace"\n')
     try:
-        p = subprocess.run([exe, "export", "--formats", "json,html", "--no-parallelization", "--config", str(cfg / "strictdoc.toml"),
-                            str(src), "--output-dir", str(out)], capture_output=True, text=True, timeout=EXPORT_TIMEOUT_S)
+        p = subprocess.run(boxed(exe, ["export", "--formats", "json,html", "--no-parallelization", "--config", str(cfg.resolve() / "strictdoc.toml"),
+                                       str(src.resolve()), "--output-dir", str(out.resolve())], out_dir), capture_output=True, text=True, timeout=EXPORT_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         return [f"StrictDoc export did not finish within {EXPORT_TIMEOUT_S} s"], None
     except OSError as e:
