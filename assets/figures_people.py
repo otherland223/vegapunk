@@ -152,8 +152,8 @@ def plan(f):
     f.text(728, 538, "expert", "s r e")
     f.door(744, 310, 52)
     f.way([(224, 366), (410, 366)])
-    f.text(244, 356, "asks for an interview", "b o s")
-    f.lines(244, 388, 19, ["topic, why, what it", "knows, which expert"], "s oq")
+    f.text(244, 356, "invites an expert", "b o s")
+    f.lines(244, 388, 19, ["says why, and what", "it knows already"], "s oq")
     f.way([(412, 464), (226, 464)])
     f.text(244, 454, "only confirmed cards", "b o s")
     # people
@@ -165,7 +165,7 @@ def plan(f):
     f.way([(784, 145), (746, 145)], "lr")
     f.way([(784, 219), (756, 219)], "lr")
     f.way([(916, 274), (916, 308)], "lr")
-    f.text(904, 296, "private link", "s r e")
+    f.text(904, 296, "on your list", "s r e")
     person(f, 784, 310, 172, 226, 40, "Expert")
     f.text(800, 376, "or you yourself", "b")
     f.lines(800, 398, 20, ["talks in writing,", "can stop and return"], "s q")
@@ -250,8 +250,8 @@ def plan_phone(f):
     f.text(86, 418, "AI judges: software team only", "s q")
     f.rect(276, 336, 16, 82, "tab")
     # interview
-    f.text(72, 458, "asks for an interview", "s b o")
-    f.lines(72, 475, 16, ["topic, why, what it", "knows, which expert"], "s oq")
+    f.text(72, 458, "invites an expert", "s b o")
+    f.lines(72, 475, 16, ["says why, and what", "it knows already"], "s oq")
     f.rect(72, 502, 212, 236, "room")
     f.text(86, 530, "Interview", "x")
     f.text(86, 549, "talk in the browser", "s")
@@ -274,7 +274,7 @@ def plan_phone(f):
     f.lines(348, 415, 15, ["one", "click"], "s m")
     f.way([(318, 406), (294, 406)], "lr")
     f.way([(348, 442), (348, 498)], "lr")
-    f.lines(340, 463, 16, ["private", "link"], "s r e")
+    f.lines(340, 463, 16, ["on your", "list"], "s r e")
     person_phone(f, 318, 500, 60, 124, "Expert")
     f.text(348, 562, "or you", "s b m")
     f.lines(348, 584, 15, ["confirms", "the", "cards"], "s m")
@@ -370,7 +370,7 @@ def score_wide(f):
     f.text(24, 46, "The team works alone. It needs people for two reasons.", "x")
     # people
     f.text(24, 112, "People", "x")
-    f.lines(24, 138, 20, ["you, and the experts", "you invite. You can", "also stop the work."], "q")
+    f.lines(24, 138, 20, ["you, and the experts", "on your list. You can", "also stop the work."], "q")
     f.sign("you", 244, 196, "ip")
     f.lines(244, 240, 20, ["You give", "the charter"], "b")
     f.go([(256, 268), (256, 290)], "lr")
@@ -391,14 +391,14 @@ def score_wide(f):
     # interview
     leg(f, 388, 268, 292, 371, "u")
     leg(f, 624, 268, 292, 371, "d")
-    f.lines(398, 316, 19, ["topic, why,", "what it knows,", "which expert"], "s o")
+    f.lines(398, 316, 19, ["why, and", "what it knows", "already"], "s o")
     f.lines(614, 316, 19, ["only", "confirmed", "cards"], "s o e")
     f.rect(372, 64, 288, 204, "ask")
     f.rect(372, 64, 288, 34, "you")
     f.text(384, 87, "Knowledge: an interview", "h y")
     f.text(384, 120, "AI interviewer, knows the project", "s q")
     talk(f, 384, 128, 180, ["Which versions of TLS?"], False)
-    f.text(648, 178, "you, or an expert by private link", "s q e")
+    f.text(648, 178, "the expert whom the team invited", "s q e")
     talk(f, 440, 186, 208, ["Only 1.3. We run both ends."], True)
     cards(f, 384, 229, 84, [("decision", 1), ("warning", 1), ("not yet", 0)])
     # decision
@@ -424,7 +424,7 @@ def score_wide(f):
     f.text(506, 676, "crypto module waits", "s m")
     f.text(506, 700, "other work goes on", "s m")
     f.go([(388, 626), (388, 587)])
-    f.text(398, 612, "asks for an interview", "s")
+    f.text(398, 612, "invites an expert", "s")
     f.go([(624, 587), (624, 626)])
     f.text(614, 612, "cards", "s e")
     f.go([(776, 626), (776, 587)], both=True)
@@ -452,7 +452,7 @@ def score_phone(f):
     f.text(252, 230, "knowledge", "s y e")
     f.text(52, 260, "AI interviewer, knows the project", "s q")
     talk(f, 52, 268, 158, ["Which versions of TLS?"], False, 16)
-    f.text(252, 318, "you, or an expert by private link", "s q e")
+    f.text(252, 318, "the expert whom the team invited", "s q e")
     talk(f, 64, 326, 188, ["Only 1.3. We run both ends."], True, 16)
     cards(f, 52, 370, 97, [("decision", 1), ("warning", 1)])
     f.lines(52, 424, 17, ["The expert confirms short cards."], "s q")
@@ -506,9 +506,9 @@ def make(kind, name, title, desc, wide, phone, draw, draw_phone):
 
 make(Plan, "people", "Teams, core and people", "A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. "
      "The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. "
-     "The second is a room for an interview: an AI interviewer that knows the project talks with an expert, who comes by private link, or with the owner. "
+     "The second is a room for an interview: an AI interviewer that knows the project talks with an expert whom the team invited from the owner's list, or with the owner. "
      "Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.", 704, 844, plan, plan_phone)
-make(Score, "interview", "One project with an interview", "A software project from left to right. You give a charter. In design the team lacks knowledge about a crypto module and asks for an interview. A TLS expert talks with an AI interviewer and confirms short cards. "
+make(Score, "interview", "One project with an interview", "A software project from left to right. You give a charter. In design the team lacks knowledge about a crypto module and invites a TLS expert from your list. The expert talks with an AI interviewer and confirms short cards. "
      "Only these go back. The crypto module waits, other work goes on. In build the team asks for a decision, which you answer with one click. AI judges answer questions up to your line. "
      "Six lines show what the core does all the time: it asks people, runs agents, guards tools and files, runs the checks, records everything and counts costs.", 760, 1216, score_wide, score_phone)
 

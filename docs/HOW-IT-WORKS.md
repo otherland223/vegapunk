@@ -1,23 +1,23 @@
 # How it works
 
-Vegapunk is one core and the teams that plug into it. The core knows how to run work and keeps the record. A team says what the work is.
+Vegapunk is one core and the teams that plug into it. The core runs the work and keeps the record. A team says what the work is.
 
 <p align="center">
 <picture>
 <source media="(max-width: 600px)" srcset="../assets/architecture-phone.svg">
-<img src="../assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter goes in through the terminal, and questions come to the web page and the terminal, where you can answer in both. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Discovery, research, software and experiment teams plug into the core from the left with the same connector, and a fifth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for discovery and research agents, and an optional trace export.">
+<img src="../assets/architecture.svg" width="900" alt="The whole system. You are at the top: a charter goes in through the terminal, and questions come to the web page and the terminal, where you can answer in both. Experts whom a team invites give interviews on a web page. In the middle stands one core with questions, runner, guard, checks and merge, which all write to the ledger. Discovery, research, software and experiment teams plug into the core from the left with the same connector, and a fifth place is open for your own team. On the right the core gives tasks to agents, runs code in a sandbox and merges into project repositories. Outside your machine are the Claude model, the web for discovery and research agents, and an optional trace export.">
 </picture>
 </p>
 
-Red is what concerns you. Green is where agents work. Dashed parts are there only if you add them. [What each part of the core does](CORE.md).
+Red concerns you. Green is where agents work. Dashed parts are there only if you add them. [What each part of the core does](CORE.md).
 
 ## From a charter to a result
 
-1. You write a **charter** in the terminal: a short text that says what a lab is for. A lab is one team at work on one field or product.
-2. The lab writes **cards**. Each card is an idea for a study or a program. Other agents review them.
+1. You write a **charter** in the terminal: a short text that says what a lab is for. A lab is one team at work on one field.
+2. The lab writes **cards**. Each card is an idea for a study or a program. Others review them.
 3. An accepted card becomes a **project** with its own git repository: one study or one program.
 4. The project goes through the **stages** of its team. For software these are requirements, design, tests, build, verify and release.
-5. At the end you get a report or a program. The factory publishes nothing.
+5. At the end you get a report or a program. Nothing is published.
 
 When the agents cannot go on, or a decision is yours, you get a [question with choices](HIPS.md). Each has a [risk level](HIPS.md#risk-levels-who-may-decide-what), and in the software team you can let AI judges answer the lower ones.
 
@@ -45,9 +45,10 @@ In [a study on predicting how happy people say they are](https://github.com/othe
 | A guard on every tool call, and a sandbox for code | The files and tools that each role may use |
 | Gates that count only recorded results | The checks behind each gate |
 | [Questions to you (HIPs)](HIPS.md), and your answers carried out | The situations in which it asks |
+| [Interviews with experts](INTERVIEWS.md) | Who may ask, and who reads the answers |
 | Costs, digest, backup and the web page | Its limits for rounds, and its own tools |
 
-[The exact contract](CORE.md#what-the-core-asks-from-a-team), and [where the line is not clean yet](CORE.md#where-the-line-is-not-clean-yet).
+[Each part in detail](INTERFACE.md), [the exact contract](CORE.md#what-the-core-asks-from-a-team), and [where the line is not clean yet](CORE.md#where-the-line-is-not-clean-yet).
 
 Four teams are included: research, software, discovery and experiments. Research and experiments share one ledger, software and discovery have one each. A [project](PROJECTS.md) can go through several teams: the core locks the result of one, asks you, and gives it to the next. This has run in the tests only.
 
@@ -55,7 +56,7 @@ Four teams are included: research, software, discovery and experiments. Research
 
 - **An agent** is one short run of Claude Code for one task. It works in its own *git worktree*, a separate copy of the project files.
 - **Code that agents wrote** runs in the *sandbox*, a closed box made with bubblewrap. Its network is off, except while a software build installs its packages.
-- **Tasks without an agent**, such as a build, a test run or a download, are code that the runner starts. They leave the same record.
+- **Tasks without an agent**, such as a build, a test run or a download, are code that the runner starts.
 - **Trials** of the experiment team are different: the agent under test runs inside the sandbox and reaches the model through a [proxy that counts its use](../factory/packs/experiment/proxy.py).
 - **The pilot** (`factory pilot`) starts one worker for each project with waiting tasks. For the software team a supervisor looks every five minutes and restarts work that stopped. For the research ledger a [daily job](OPERATIONS.md#daily-oversight) makes a backup, checks the ledger and writes a report.
 - **Outside your machine** are the Claude model, the web for three research roles and four discovery roles, and a trace server if you set one. [All that leaves the machine](OPERATIONS.md#what-leaves-the-machine).

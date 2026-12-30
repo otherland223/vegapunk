@@ -82,14 +82,14 @@ The page of a lab shows who does what, what is checked, and when you are asked:
 <p align="center">
 <picture>
 <source media="(max-width: 600px)" srcset="assets/people-phone.svg">
-<img src="assets/people.svg" width="900" alt="A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. The second is a room for an interview: an AI interviewer that knows the project talks with an expert, who comes by private link, or with the owner. Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.">
+<img src="assets/people.svg" width="900" alt="A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. The second is a room for an interview: an AI interviewer that knows the project talks with an expert whom the team invited from the owner's list, or with the owner. Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.">
 </picture>
 </p>
 
 - **Runs agents.** Each task gets a new agent, a copy of the project and a list of files that it may write.
 - **Guards them.** Code that agents write runs in a sandbox. The agent itself has no shell, and a guard checks each of its tool calls.
 - **Requires checks.** In research, software and discovery a stage ends when its checks have passed. The program runs them, so an agent cannot just say that the tests pass.
-- **Asks people.** You get a question with choices. When knowledge is missing, an expert gets [an interview](#when-a-team-needs-an-expert).
+- **Asks people.** You get a question with choices. When knowledge is missing, the team [invites an expert](#a-team-can-invite-an-expert) by itself.
 - **Records everything** in one database, the *ledger*: tasks, runs, reviews, decisions and costs. After a crash the work goes on from there. If you use [Langfuse](https://langfuse.com), each run [can also go there](docs/OPERATIONS.md#what-leaves-the-machine), with its tokens and costs.
 
 It pushes and publishes nothing. But what its agents read goes to Anthropic, and research and discovery agents search the web.
@@ -116,9 +116,11 @@ The program raises a level that is too low for the kind of question, and never l
 </picture>
 </p>
 
-## When a team needs an expert
+## A team can invite an expert
 
-Some knowledge stands in no document. Then the software team asks for an **interview**. You send a private link to a person who knows the subject, or take it yourself. An AI interviewer that has read the project asks in the browser. The work that needs the answer waits, the rest goes on.
+For knowledge that stands in no document, the team invites a person from a list that you made once. An AI interviewer that knows the project asks in the browser. Work that needs the answer waits, the rest goes on.
+
+This is part of the core. Any team can use it with [two lines](docs/INTERFACE.md#interviews-with-experts).
 
 <p align="center">
 <picture>

@@ -138,7 +138,7 @@ The file is [TOML](https://toml.io). `factory teams --json` gives all teams as J
 
 The core asks some questions for every team, so no `team.toml` lists them: a task that failed and is held (`task_hold`), a project with nothing to do and a closed gate (`idle`), a disk that is too full (`disk_floor`), a talk with a person who knows more about the subject (`interview`), work that departs from what that person said as a must (`card_departure`), and the rental of a GPU machine that you asked for (`gpu_rent`, research team only).
 
-**A package** (`[package]`), only for a team that works in a project with other teams. The core compares only the kind. What such a text must hold is a matter of the team that writes it.
+**A package** (`[package]`), only for a team that works with others in one [project](PROJECTS.md). A kind is a name that both teams use, for example `product_brief`. The core compares only the kind. What such a text must hold is a matter of the team that writes it.
 
 | Field | Meaning |
 |---|---|
@@ -156,6 +156,7 @@ The core asks some questions for every team, so no `team.toml` lists them: a tas
 | `reviews` | `true`: this agent judges the work of others and gives a verdict |
 | `tools`, `writes` | an agent's tools, and the files the worker may write |
 | `records` | the records it leaves. Every worker also leaves a short handover text |
+| `expert` | `asks` or `reads`: its part in [talks with experts](#ask-an-expert) |
 | `read_limited` | it may open only the files `read_scope` in `pack.py` names |
 | `write_limited` | `write_scope` in `pack.py` sets its files for each run |
 | `once_per` | it runs once for each of these, for example each work package |
@@ -163,18 +164,30 @@ The core asks some questions for every team, so no `team.toml` lists them: a tas
 
 **A limit** (`[limits.<name>]`): `meaning`, and one `value` or a number for each mode.
 
-**What goes to another team** (`[package]`). Only a team that works with others in one [project](PROJECTS.md) needs it.
-
-| Field | Meaning |
-|---|---|
-| `takes` | the kinds of package it can start from. Without it: only a goal in words |
-| `gives` | the kind of package it makes. Without it: no team can follow |
-| `record` | with `gives`: the record whose newest accepted content goes along |
-| `files` | with `gives`: the files that go along. The first is the main text |
-
-A kind is a name that both teams use, for example `product_brief`. The core compares only the name.
-
 There are no conditions in the file. A rule that needs one is a function in `pack.py`, and the file only names it. Turns, time, cost limits and result forms of a worker stay in `TASK_TYPES` in `pack.py`.
+
+## Ask an expert
+
+A team can ask a person who knows the subject for [an interview](INTERVIEWS.md). The core invites somebody from [the owner's list](INTERVIEWS.md#your-list-of-experts). The team says in `pack.py` who asks and who reads, and the core does the rest. For the translation team:
+
+```python
+EXPERTS = {"asks": {"translate": "0-translate"},   # worker: the stage in which it may ask
+           "reads": ["review"]}                    # the other workers that get the answers
+```
+
+In `team.toml` the same workers get `expert = "asks"` or `expert = "reads"`. `factory teams check` compares the two.
+
+The core then adds the rules for asking to the prompt, takes the request, and gives the confirmed cards to these workers. The one who asks must also answer each card: it follows the card, departs from it, or says why it belongs elsewhere. A reader that gives a verdict is told to check these answers. The gate stays closed while a `must` card has no answer.
+
+How to choose:
+
+- **Who asks:** the worker whose decision is costly to change later, in the stage where it decides. It should know by then what the files and the web do not say.
+- **Who reads:** everyone who builds on that decision or judges it. Leave out a reviewer who must stay blind, and a worker whose words leave the machine.
+- **Its result** must have room for a card. If your checks accept only known sources, let them accept the id of a card, such as `EC-01`.
+
+**Cards that come late.** If the stage that asked is still ahead, or its worker is still waiting to run, that worker gets the cards. Otherwise the project goes back to that stage for one more round, once for each talk. While a run works, a task is held or a question is open, the cards wait. When the project has ended, you get a note. A team that needs another way defines `cards_changed`.
+
+Only new projects ask. A project from before the declaration stays as it is.
 
 ## Example: a translation team
 

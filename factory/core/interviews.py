@@ -233,6 +233,7 @@ def request(con, proj, task, run_id, role, body):
              "language": None, "sources": [str(s) for s in body.get("sources") or []][:FILES], "commit": None, "link_sha": None, "link_until": None, "talk_sha": None,
              "cost_usd": 0.0, "closed_because": None, "requested": time.time(), **{k: clean(body.get(k), TEXT[k]) for k in ("field", "why", "cost_if_wrong")},
              **({"about_point": body["about_point"]} if body.get("about_point") else {}), **({"after": body["after"]} if body.get("after") else {}),
+             **({"expert": clean(body["expert"], 40)} if body.get("expert") else {}), **({"tried": body["tried"]} if body.get("tried") else {}),   # whom the team wants, and who was asked in vain
              "topics": [{"id": f"T{n}", **{k: clean(t.get(k), TEXT[k]) for k in ("question", "decides", "done_when", "assumption")},
                          "options": [clean(o) for o in t.get("options") or []],
                          "looked": [{k: clean(x.get(k), TEXT[k]) for k in ("where", "found")} for x in t.get("looked") or []]} for n, t in enumerate(body["topics"], 1)]}
@@ -317,10 +318,20 @@ def approve(con, rid, who, role, minutes, language, sources, writer, source, req
     """The owner approves once: requested -> approved. Copies the released files to sources/ (None: the files the team named).
     Result: {"status": "applied" | "already" | "conflict" | "refused", "why": ...}, as in owner_actions.
     @relation(SF-INT-002, scope=function)"""
-    from .owner_actions import _decide, _seen
-    from .runner import git
     if why := _owner(writer):
         return _res("refused", why)
+    return _approve(con, rid, who, role, minutes, language, sources, writer, source, request)
+
+
+def approve_by_list(con, rid, role, minutes, language, sources, source):
+    """The approval that the owner gave before, with the list of experts (invitations.py). No agent run gets here.
+    @relation(SF-INT-002, scope=function)"""
+    return _res("refused", why) if (why := _agent()) else _approve(con, rid, "expert", role, minutes, language, sources, "runner", source, None)
+
+
+def _approve(con, rid, who, role, minutes, language, sources, writer, source, request):
+    from .owner_actions import _decide, _seen
+    from .runner import git
     role = clean(role) or ("owner" if who == "owner" else "")
     iv = get(con, rid)
     if not iv:
@@ -366,6 +377,13 @@ def new_link(con, rid, writer):
     Raises ValueError when the interview is not approved or running.
     @relation(SF-INT-002, scope=function)"""
     if why := _owner(writer):
+        raise ValueError(why)
+    return link(con, rid, writer)
+
+
+def link(con, rid, writer):
+    """`new_link` without the question who asks: for the program, after an approval by the owner's list."""
+    if why := _agent():
         raise ValueError(why)
     token = secrets.token_urlsafe(32)
     with _tx(con):
@@ -469,15 +487,15 @@ def confirm(con, rid, cards, talk_sha, writer, topics=None):
 
 
 def _round(con, pid, key, stage, payload):
-    """The work gets one more round for this, if its team can (pack hook cards_changed). Otherwise the owner reads the cards."""
+    """The work gets one more round for this, if its team can (experts.changed). Otherwise the owner reads the cards."""
     db.event(con, "card_round_wanted", pid, key=key, stage=stage, payload=payload)
     return _told(con, pid)
 
 
 def _told(con, pid):
+    from . import experts
     proj = _proj(con, pid)
-    pack = _pack(proj)
-    return (pack.cards_changed(con, proj) if hasattr(pack, "cards_changed") else "") or ""
+    return experts.changed(con, _pack(proj), proj)
 
 
 def rounds_wanted(con, pid):
@@ -501,17 +519,17 @@ def _end(con, iv, why, writer, source, request=None, did=None, note=""):
         _change(con, iv["point"], "interaction_point", status="applied", answer=f"closed: {why}", decision=did, writer=writer)
     db.event(con, "interview_closed", iv["project"], record=iv["record"], decision=did, why=why)
     again = None
-    if iv["hold_stage"] and iv["who"] == "expert" and not is_owner(writer) and _proj(con, iv["project"])["status"] not in points.ENDED:
+    if (iv["hold_stage"] or iv.get("invited")) and iv["who"] == "expert" and not is_owner(writer) and _proj(con, iv["project"])["status"] not in points.ENDED:
         again = request_again(con, iv, why)
     return did, again
 
 
 def request_again(con, iv, why):
     now = _proj(con, iv["project"])
-    hold = iv["hold_stage"] if step_no(iv["hold_stage"]) >= step_no(now["stage"]) else now["stage"]
+    hold = iv["hold_stage"] if not iv["hold_stage"] or step_no(iv["hold_stage"]) >= step_no(now["stage"]) else now["stage"]
     note = f"The talk with {iv['role']} brought no answer: {why}."   # what they wrote stays with the owner: the next person reads this
     first = iv["why"].split("\n\n", 1)[1] if iv.get("after") and "\n\n" in iv["why"] else iv["why"]   # only the newest note
-    b = dict(iv, why=clean(note + "\n\n" + first, TEXT["why"]), hold_stage=hold, after=iv["record"])
+    b = dict(iv, why=clean(note + "\n\n" + first, TEXT["why"]), hold_stage=hold, after=iv["record"], tried=[*iv.get("tried", []), *([iv["invited"]["expert"]] if iv.get("invited") else [])])
     return request(con, now, None, None, iv["asked_by"], b)
 
 
@@ -687,8 +705,18 @@ def gate_reasons(con, proj, stage):
 
 
 def waits(con, pid, stage, now):
-    """True when a project may stand still because a talk is on its way: approved, with a link that still works, or running."""
-    return any(holds(iv, stage) and (iv["status"] == "running" or iv["status"] == "approved" and now < (iv["link_until"] or iv["approved"] + LINK_S)) for iv in listed(con, pid))
+    """True when a project may stand still because a talk is on its way: approved or running, with a link that still works. A talk that
+    somebody began and left must not hold the project in silence."""
+    return any(holds(iv, stage) and iv["status"] in ("approved", "running") and now < (iv["link_until"] or iv["approved"] + LINK_S) for iv in listed(con, pid))
+
+
+def with_the_expert(con, body, now):
+    """True for the open question of an interview that now waits for the expert and not for the owner: approved or running, with a link that works."""
+    iv = get(con, body.get("interview")) if is_point(body) else None
+    sent = (iv or {}).get("invited") or {"ok": True}
+    if iv and iv["status"] == "approved" and sent["ok"] is False and now - sent["at"] < 86400:
+        return True   # the program tries again to send the mail
+    return bool(iv) and iv["who"] == "expert" and iv["status"] in ("approved", "running") and bool(iv["link_sha"]) and now < iv["link_until"]
 
 
 def deciding(con, body, stage):

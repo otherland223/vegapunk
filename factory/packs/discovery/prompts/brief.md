@@ -32,4 +32,6 @@ Rules that the program checks:
 - `use an existing tool` needs `tool` and `tool_source`, a source with `usable_as_proof: true`. Otherwise both are empty.
 - The structured output says the same as the file.
 
+If you get `expert_cards`, each holds what a person who knows the field said. Name the card where you use it (`[EC-01]`) and say the role of the person. A card may be the `source` of a requirement. It never stands in `main_sources` or in the `sources` of a starting point, because it is no page that a second agent has opened.
+
 If the context has `findings`, a review refused the last version. `brief.md` holds it. Repair each finding and change nothing else without need. `owner_note` is the owner's word on it. Do not argue with a finding in the brief.

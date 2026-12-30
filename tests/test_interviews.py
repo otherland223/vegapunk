@@ -10,7 +10,8 @@ TMP = Path(tempfile.mkdtemp(prefix="factory-iv-"))
 os.environ["FACTORY_STATE"] = str(TMP / "state")   # before the first factory import
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from factory import cli  # noqa: E402
-from factory.core import audit, dashboard, db, gates, hips, interviews as iv, lifecycle, missions, owner_actions, points, runner, supervisor, views  # noqa: E402
+from factory.core import audit, dashboard, db, experts, gates, hips, interviews as iv, lifecycle, missions, owner_actions, points, runner, supervisor, views  # noqa: E402
+from factory.packs.research import pack as research  # noqa: E402
 from factory.packs.software import expert, pack as software  # noqa: E402
 
 OWNER = "owner, relayed by claude from the chat"
@@ -381,7 +382,7 @@ class End(Base):
         iv.begin(self.con, rid)
         iv.confirm(self.con, rid, [CARD], "s", "x", topics=[{"id": "T1", "state": "settled", "missing": "from which release on"}, {"id": "T2", "state": "settled", "missing": ""},
                                                             {"id": "T3", "state": "unknown", "missing": ""}, {"id": "T4", "state": "open", "missing": "all"}, {"id": "LAST", "state": "open", "missing": "x"}])
-        left = expert.prompt(self.con, p, {"type": "design"})[1]["expert_open_points"]["points"]
+        left = experts.prompt(self.con, software, p, {"type": "design", "stage": DESIGN})[1]["expert_open_points"]["points"]
         self.assertEqual([(x["topic"], x["result"], x["missing"]) for x in left],
                          [("T1", "answered, but a detail is missing", "from which release on"), ("T3", "the person did not know", ""), ("T4", "not answered", "all")])
 
@@ -561,13 +562,17 @@ class Software(Base):
     def output(self, **more):
         return {"handoff": "x", "hips": [], "not_verified": [], "requirements": [{"id": "REQ-001"}], "assumptions": [], **more}
 
+    def said(self, p, task, out):
+        """What the core and the team say about the part on experts, as after a run."""
+        return experts.check(self.con, software, p, task, out) + expert.check(self.con, p, task, out)
+
     def test_without_the_switch_nothing_changes(self):
         p = self.make(on=False)
         for kind, b in (("charter", {"text": "c"}), ("requirements", {"requirements": []}), ("design", {"work_packages": [{"id": "WP-01", "scope": []}]})):
             self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,?,?,?,'runner',0)", (p["id"], kind, REQ, json.dumps(b)))
         self.ask(p)   # even with an interview in the ledger
         author = {"id": 1, "type": "requirements", "stage": REQ, "input": "{}"}
-        self.assertEqual(expert.check(self.con, p, author, self.output(expert_cards=[FOLLOWS])), [])
+        self.assertEqual(self.said(p, author, self.output(expert_cards=[FOLLOWS])), [])
         said = {}
         for on in (False, True):
             if on:
@@ -577,27 +582,30 @@ class Software(Base):
                     continue
                 t = {"id": 1, "type": tt, "stage": DESIGN, "input": "{}"}
                 text = software.build_prompt(self.con, p, t, {})[0]
-                with mock.patch.object(expert, "prompt", return_value=("", {})):
+                with mock.patch.object(experts, "prompt", return_value=("", {})):
                     plain = software.build_prompt(self.con, p, t, {})[0]
-                said[on, tt] = (text == plain, software.result_schema(self.con, p, t, spec) is spec["schema"])
+                said[on, tt] = (text == plain, experts.result_schema(self.con, software, p, t, spec["schema"]) is spec["schema"])
         self.assertEqual({v for (on, _), v in said.items() if not on}, {(True, True)})
-        self.assertEqual({tt for (on, tt), v in said.items() if on and not v[1]}, {"requirements", "design"})
-        self.assertEqual({tt for (on, tt), v in said.items() if on and not v[0]}, set(expert.READERS))
+        self.assertEqual({tt for (on, tt), v in said.items() if on and not v[1]}, {"design"})   # at the stage where each of them asks
+        self.assertEqual({tt for (on, tt), v in said.items() if on and not v[0]}, {*software.EXPERTS["asks"], *software.EXPERTS["reads"]})
 
     def test_a_new_project_has_it(self):
-        lab, pid = self.make(kind="lab", on=False), f"new{Base.n}"
-        (db.STATE / "projects" / pid / ".git/info").mkdir(parents=True)
-        software.on_spawn(self.con, lab, pid, "S01", "exploratory")
-        self.assertTrue(iv.is_on(self.con, pid))
+        for team, on in ((software, True), (research, False)):
+            lab = self.make(kind="lab", on=False, team=team.NAME)
+            self.con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES(?,'card','x',?,'runner',0)", (lab["id"], json.dumps({"id": "S01", "card": "S01", "title": "t"})))
+            with mock.patch.object(team, "card_record", lambda con, lab, card: con.execute("SELECT * FROM records WHERE project=? AND kind='card'", (lab,)).fetchone()):
+                self.assertEqual(iv.is_on(self.con, lifecycle.spawn(self.con, team, lab, "S01", "exploratory", "t")), on)
 
     def test_the_author_asks(self):
         """@relation(SF-INT-001, scope=function)"""
         p, t = self.make(), {"id": 1, "type": "requirements", "stage": REQ, "input": "{}"}
         design = dict(t, type="design", stage=DESIGN)
-        said = lambda t, **k: " ".join(expert.check(self.con, p, t, self.output(interview_request={**ASK, **k})))
+        said = lambda t, **k: " ".join(self.said(p, t, self.output(interview_request={**ASK, **k})))
         self.assertEqual(said(t), "")
         self.assertIn("different places", said(t, topics=[dict(ASK["topics"][0], looked=[])]))
-        software.ingest(self.con, p, t, None, self.output(interview_request=ASK, expert_cards=[]))
+        out = self.output(interview_request=ASK, expert_cards=[])
+        experts.take(self.con, software, p, t, None, out)
+        software.ingest(self.con, p, t, None, out)
         x, = iv.listed(self.con, p["id"])
         self.assertEqual((x["asked_by"], x["stage"]), ("req_author", REQ))
         self.assertNotIn("interview_request", software.newest(self.con, p["id"], "requirements")[1])
@@ -611,7 +619,7 @@ class Software(Base):
         p = self.make()
         self.talk(p, {})
         got = {tt for tt, spec in software.TASK_TYPES.items() if tt not in hips.TASK_TYPES and not spec.get("runner_task")
-               and "Offer only TLS 1.3." in json.dumps(expert.prompt(self.con, p, {"type": tt}))}
+               and "Offer only TLS 1.3." in json.dumps(experts.prompt(self.con, software, p, {"type": tt, "stage": DESIGN}))}
         self.assertEqual(got, set(software.TASK_TYPES) - set(hips.TASK_TYPES) - set(software.RUNNER_TASKS) - {"intake", "review_unprimed", "review_ux"})
         self.assertIn("Offer only TLS 1.3.", software.build_prompt(self.con, p, {"id": 1, "type": "adjudicator", "stage": DESIGN, "input": "{}"}, {})[0])
 
@@ -620,10 +628,10 @@ class Software(Base):
         p = self.make()
         self.talk(p, {}, {"strength": "note"})
         t, two = {"type": "requirements", "stage": REQ}, dict(FOLLOWS, card="EC-02")
-        check = lambda *x, **k: " ".join(expert.check(self.con, p, {**t, **k}, self.output(expert_cards=list(x))))
+        check = lambda *x, **k: " ".join(self.said(p, {**t, **k}, self.output(expert_cards=list(x))))
         self.assertEqual(check(FOLLOWS, two), "")
         self.assertIn("no answer for EC-02", check(FOLLOWS))
-        self.assertIn("no answer for EC-01, EC-02", " ".join(expert.check(self.con, p, t, self.output())))
+        self.assertIn("no answer for EC-01, EC-02", " ".join(self.said(p, t, self.output())))
         self.assertIn("twice", check(FOLLOWS, FOLLOWS, two))
         self.assertIn("no card that holds", check(FOLLOWS, two, dict(FOLLOWS, card="EC-07")))
         self.assertIn("say in `where`", check(dict(FOLLOWS, where=" "), two))
@@ -639,11 +647,11 @@ class Software(Base):
     def test_the_gate_waits_for_the_answer(self):
         p = self.make(DESIGN)
         self.talk(p, {}, {"strength": "should"})
-        self.assertEqual(expert.missing(self.con, p["id"], DESIGN), [f"the must card EC-01 of the expert has no answer at {DESIGN}"])
+        self.assertEqual(experts.missing(self.con, software, p, DESIGN), [f"the must card EC-01 of the expert has no answer at {DESIGN}"])
         self.assertIn("EC-01", " ".join(gates.gate_status(self.con, software, p["id"])["missing"]))
-        self.assertEqual(expert.missing(self.con, p["id"], TESTS), [])
+        self.assertEqual(experts.missing(self.con, software, p, TESTS), [])
         iv.use(self.con, p, DESIGN, None, [FOLLOWS])
-        self.assertEqual(expert.missing(self.con, p["id"], DESIGN), [])
+        self.assertEqual(experts.missing(self.con, software, p, DESIGN), [])
 
     def test_only_the_owner_accepts_a_departure(self):
         """@relation(SF-INT-013, scope=function)"""
@@ -720,9 +728,9 @@ class LateCards(Base):
         t, head = self.task(p, "review_primed", "running"), git(p["repo"], "rev-parse", "HEAD")
         confirm()
         self.assertEqual((self.tasks(p), git(p["repo"], "rev-parse", "HEAD")), ([], head))
-        self.assertTrue(expert.missing(self.con, p["id"], DESIGN))
+        self.assertTrue(experts.missing(self.con, software, p, DESIGN))
         self.con.execute("UPDATE tasks SET status='done' WHERE id=?", (t["id"],))
-        software.after_run(self.con, p, t, "r")
+        experts.changed(self.con, software, p)
         self.assertEqual((self.tasks(p)[0], git(p["repo"], "rev-parse", "HEAD") == head), (("design", DESIGN), False))
 
     def test_a_queued_author_takes_them(self):

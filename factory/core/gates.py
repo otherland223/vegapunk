@@ -8,7 +8,7 @@ import os
 import sys
 import time
 
-from . import db, interviews
+from . import db, experts, interviews
 
 
 def in_agent():
@@ -102,6 +102,7 @@ def gate_status(con, pack, project_id):
                                (project_id, st, need, entered)).fetchall()
             if not rows:
                 missing.append(f"record '{need}' from a passed run")
+    missing += experts.missing(con, pack, p, st)
     if hasattr(pack, "gate_checks"):
         missing += pack.gate_checks(con, project_id, st)
     missing += interviews.gate_reasons(con, p, st)

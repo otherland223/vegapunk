@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 704" width="980" height="704" role="img" aria-labelledby="title desc">
 <!-- made by assets/figures.py -->
 <title id="title">Teams, core and people</title>
-<desc id="desc">A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. The second is a room for an interview: an AI interviewer that knows the project talks with an expert, who comes by private link, or with the owner. Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.</desc>
+<desc id="desc">A plan of a building. On the left are the teams, which work alone. In the middle stands the core as a thick wall. On the right are the people. The wall has two openings. The first is a counter for a decision: a question with choices, answered with one click. The owner sets a line on the risk from 1 to 4. AI judges may answer up to it, for the software team only. The second is a room for an interview: an AI interviewer that knows the project talks with an expert whom the team invited from the owner's list, or with the owner. Only confirmed cards go back to the team: decisions with reasons, warnings, open points. The work that needs the answer waits, other work goes on.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;fill:#1d1f21}
 .x{font-size:26px}.h{font-size:18px}.s{font-size:14px}.x,.h,.b{font-weight:650}.m{text-anchor:middle}.e{text-anchor:end}
@@ -122,9 +122,9 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="gap" d="M741,310 h6 v52 h-6 Z"/><path class="wall" d="M744,310 h-52"/><path class="thin" d="M692,310 A52,52 0 0 0 744,362"/>
 <path class="ao" d="M410,366 L399,360 L399,372 Z"/>
 <path class="lo" d="M224,366 L402,366"/>
-<text x="244" y="356" class="b o s">asks for an interview</text>
-<text x="244" y="388" class="s oq">topic, why, what it</text>
-<text x="244" y="407" class="s oq">knows, which expert</text>
+<text x="244" y="356" class="b o s">invites an expert</text>
+<text x="244" y="388" class="s oq">says why, and what</text>
+<text x="244" y="407" class="s oq">it knows already</text>
 <path class="ao" d="M226,464 L237,470 L237,458 Z"/>
 <path class="lo" d="M412,464 L234,464"/>
 <text x="244" y="454" class="b o s">only confirmed cards</text>
@@ -142,7 +142,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <path class="lr" d="M784,219 L764,219"/>
 <path class="ar" d="M916,308 L910,297 L922,297 Z"/>
 <path class="lr" d="M916,274 L916,300"/>
-<text x="904" y="296" class="s r e">private link</text>
+<text x="904" y="296" class="s r e">on your list</text>
 <rect class="room" x="784" y="310" width="172" height="226"/>
 <rect class="you" x="783" y="309" width="174" height="41"/>
 <g class="iy" transform="translate(798,319) scale(0.9)" style="stroke-width:2.22"><circle cx="12" cy="7.500" r="4.500"/><path d="M3,22 C3,12.500 21,12.500 21,22"/></g>

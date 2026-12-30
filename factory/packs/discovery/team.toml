@@ -137,6 +137,7 @@ prompt = "prompts/brief.md"
 tools = ["Read", "Write", "Edit"]
 writes = ["brief.md"]
 records = ["brief"]
+expert = "asks"
 
 [roles.review_informed]
 as = "reviewer"
@@ -144,6 +145,7 @@ reviews = true
 prompt = "prompts/review_informed.md"
 tools = ["Read", "Glob", "Grep"]
 records = ["review"]
+expert = "reads"
 
 [roles.review_blind]
 as = "reviewer"
@@ -160,3 +162,4 @@ prompt = "prompts/adjudicator.md"
 tools = ["Read"]
 records = ["verdict"]
 read_limited = true
+expert = "reads"

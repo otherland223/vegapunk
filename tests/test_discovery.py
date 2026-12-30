@@ -123,6 +123,24 @@ class Studies(unittest.TestCase):
         self.factory("pilot")
         self.assertEqual(self.study(), ("reported", "reported"))   # and nothing starts again
 
+    def test_the_brief_asks_an_expert(self):
+        """@relation(SF-INT-013, scope=function)"""
+        self.start("expert")
+        self.assertEqual(self.study(), ("2-brief", "active"), self.reasons())   # written on the assumption, and its gate waits for the talk
+        self.assertEqual(self.runs()[-1], ("brief", "passed"))
+        talk = """from factory.core import db, interviews as iv
+con = db.connect()
+rid = iv.listed(con, "words-d1")[0]["record"]
+assert iv.approve(con, rid, "expert", "typesetter", 25, "en", ["sources.md"], "owner:cli", "test")["status"] == "applied" and iv.begin(con, rid)
+iv.confirm(con, rid, [{"topic": "T1", "type": "decision", "strength": "must", "statement": "A number is a word.", "quotes": ["yes"]}], "s", "typesetter")"""
+        subprocess.run([sys.executable, "-W", "ignore", "-c", talk], cwd=HERE.parent, env=self.env, check=True, capture_output=True, timeout=60)
+        self.factory("pilot")
+        self.assertEqual(self.study(), ("reported", "reported"), self.reasons())
+        self.assertEqual([t for t, _ in self.runs()][-4:], ["brief", "review_informed", "review_blind", "adjudicator"])
+        self.assertEqual((self.bodies("brief")[-1]["requirements"][0]["source"], [b["status"] for b in self.bodies("card_use")]), ("P1, EC-01", ["follows"]))
+        seen = {r["type"]: "A number is a word." in (self.home / "state/runs" / r["id"] / "prompt.md").read_text() for r in self.sql("SELECT u.id, t.type FROM runs u JOIN tasks t ON t.id=u.task ORDER BY u.started")}
+        self.assertEqual({t for t, x in seen.items() if x}, {"brief", "review_informed", "adjudicator"})
+
     def test_use_an_existing_tool(self):
         """@relation(SF-DIS-001, SF-DIS-005, scope=function)"""
         self.start("use")

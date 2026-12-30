@@ -9,7 +9,7 @@ import { ago } from "./now.ts";
 
 export type Topic = { id: string; question: string; decides: string; done_when: string; assumption: string; options: string[]; looked: { where: string; found: string }[] };
 export type Talk = { record: number; project: string; stage: string; created: number; status: string; field: string; why: string; cost_if_wrong: string; topics: Topic[]; hold_stage: string | null; asked_by: string;
-  who: string | null; role: string | null; minutes: number | null; language: string | null; sources: string[]; link_until: number | null; linked: boolean; approved?: number; begun?: number; confirmed?: number; closed?: number; closed_because: string | null; end_note?: string; cards?: string[] };
+  who: string | null; role: string | null; minutes: number | null; language: string | null; sources: string[]; link_until: number | null; linked: boolean; approved?: number; begun?: number; confirmed?: number; closed?: number; closed_because: string | null; invited?: { ok: boolean | null; at: number; reminder: boolean }; end_note?: string; cards?: string[] };
 export type Use = { stage: string; status: string; where: string; why: string; decision: number | null };
 export type Said = { record: number; id: string; interview: number; created: number; topic: string; type: string; strength: string; statement: string; reason: string; holds_for: string; not_for: string; otherwise_when: string; basis: string; quotes: string[]; referral: string;
   role: string; expert: boolean; use: Use[]; withdrawn?: string; replaced?: string };
@@ -29,8 +29,10 @@ export const talks = (m: Model, project: string): Talk[] => m.all("SELECT id, pr
 export function talkOf(m: Model, body: any): Talk | null {
   const r = isTalk(body) ? m.one("SELECT id, project, stage, created, body FROM records WHERE id=? AND kind='interview'", Number(body.interview) || 0) : null; return r ? talk(r) : null;
 }
+// The program itself invites and tries again when the mail could not be sent. After a day nobody does that any more, and it is the owner's again
+const sending = (t: Talk): boolean => t.status === "approved" && t.invited?.ok === false && Date.now() / 1000 - Number(t.invited.at) < 86400;
 // It waits for the owner: to be decided, to be done by himself, or because the person has no link that works
-export const yours = (t: Talk | null): boolean => !!t && (t.status === "requested" || (["approved", "running"].includes(t.status) && (t.who === "owner" || !t.linked)));
+export const yours = (t: Talk | null): boolean => !!t && (t.status === "requested" || (["approved", "running"].includes(t.status) && (t.who === "owner" || !t.linked) && !sending(t)));
 export const under = (m: Model, project: string): Talk | undefined => talks(m, project).find((t) => OPEN.includes(t.status) && !yours(t));
 
 export function said(m: Model, project: string): Said[] {   // the same reading as cards() in the core: all cards, each with its newest use at each stage
@@ -84,7 +86,8 @@ const when = (t: number | undefined) => (t ? ` ${ago(t)} ago` : "");
 export function state(t: Talk, active: boolean): string {   // HTML
   const at = t.minutes ? `, ${num(t.minutes)} minutes, ${esc(LANG[t.language || ""] || t.language || "")}` : "", who = esc(cap(role(t)));
   if (t.status === "requested") return `<b>Asked</b>${when(t.created)}.${active ? " It waits for your decision." : ""}`;
-  if (t.status === "approved") return t.who === "owner" ? `<b>Ready for you</b>${at}. You have not started.` : `<b>Invited</b>${when(t.approved)}: ${who}${at}. ${t.linked ? `The link is valid until ${longDay(t.link_until!)}. Nobody has started yet.` : "The link has ended."}`;
+  if (t.status === "approved") return t.who === "owner" ? `<b>Ready for you</b>${at}. You have not started.` : sending(t) ? `<b>Being invited:</b> ${who}${at}. The mail could not be sent yet. The program tries again.`
+    : `<b>Invited${t.invited ? " by the team" : ""}</b>${when(t.approved)}: ${who}${at}. ${t.invited?.reminder ? "They got a reminder. " : ""}${t.linked ? `The link is valid until ${longDay(t.link_until!)}. Nobody has started yet.` : "The link has ended."}`;
   if (t.status === "running") return `<b>Running</b>, begun${when(t.begun)}: ${who}${at}.${t.linked || t.who === "owner" ? "" : " The link has ended."}`;
   if (t.status === "confirmed") return `<b>Finished</b> on ${longDay(t.confirmed || t.created)}: ${who}, ${plural(t.cards?.length || 0, "card")} confirmed.`;
   return `<b>Closed</b> on ${longDay(t.closed || t.created)}${t.closed_because === GO_ON ? ". The work goes on with what it assumes." : t.closed_because ? `: ${esc(dot(t.closed_because))}` : "."}${t.end_note ? ` The note with it, which the team does not get: “${esc(t.end_note)}”` : ""}`;   // the team never gets the note

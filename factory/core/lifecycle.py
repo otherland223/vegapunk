@@ -11,7 +11,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import db, gates, points
+from . import db, experts, gates, interviews, points
 
 UNFINISHED = ("queued", "ready", "running", "hold", "quarantine")
 
@@ -159,6 +159,8 @@ def spawn(con, pack, lab, card, mode, reason, writer="runner", source=None):
     con.execute("INSERT INTO edges(src, dst, kind) VALUES(?,?,?)", (src["id"], cur.lastrowid, "spawned_from"))
     db.event(con, "spawned", pid, lab=lab["id"], card=card, mode=mode, reason=reason, source_record=src["id"], writer=writer,
              shortlist_record=source, card_file_missing=not card_file.exists())
+    if experts.of(pack) and mode != "confirmatory":   # a signed study takes no advice while it runs
+        interviews.switch_on(con, pid, "runner")
     if hasattr(pack, "on_spawn"):   # a confirmatory project lists the lab's reads on its data (stage 0 checkpoint)
         pack.on_spawn(con, lab, pid, card, mode)
     queue_plan(con, pack, pid, first, mode, now + 0.001)
@@ -196,6 +198,9 @@ def step(con, pack, pid):
         busy = con.execute(f"SELECT 1 FROM tasks WHERE project=? AND status IN ({','.join('?' * len(UNFINISHED))})",
                            (pid, *UNFINISHED)).fetchone()
         if p["status"] != "active" or busy:
+            con.execute("COMMIT")
+            return
+        if experts.waiting(con, pack, p):   # an expert's cards started a round, or they wait for an answer of the owner
             con.execute("COMMIT")
             return
         g = gates.gate_status(con, pack, pid)

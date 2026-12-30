@@ -33,7 +33,7 @@ The daily run keeps the newest 7 backups in `STATE/backups`. **They are on the s
 | Make a backup elsewhere | `factory backup --out <folder>` |
 | Restore one, after `factory stop` and when no task runs | `factory restore <backup folder>` |
 
-A backup may run while tasks run. On a nearly full disk it leaves out the data store. [What a backup holds and where it has gaps](HARDENING.md#backup-and-restore).
+A backup may run while tasks run. On a nearly full disk it leaves out the data store. [What a backup holds and where it has gaps](HARDENING.md#backup-and-restore). Invitations sent after the backup are not in it: the program would send them again.
 
 ## Where things live
 
@@ -70,7 +70,7 @@ The digest counts your actions, and separately those of other writers. Add `--mi
 
 ## Interviews with experts
 
-The private link of an [interview](INTERVIEWS.md) works while `factory interview serve` runs. `"interviews"` in the `config.json` of the web page is the address where the expert reaches it, by default `http://127.0.0.1:7475`. If something else on this computer uses that port, choose another one in both places. `~/.config/factory/owner.json` can hold a `name` and a `contact`, which the expert sees before the start.
+The private link of an [interview](INTERVIEWS.md) works while `factory interview serve` runs, and only then are experts from [your list](INTERVIEWS.md#your-list-of-experts) invited. `"interviews"` in the `config.json` of the web page is the address where the expert reaches it, by default `http://127.0.0.1:7475`. If something else on this computer uses that port, choose another one in both places. `~/.config/factory/owner.json` can hold a `name` and a `contact`, which the expert sees before the start.
 
 ## Data settings
 

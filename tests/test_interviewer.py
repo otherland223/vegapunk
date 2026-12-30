@@ -20,8 +20,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import interview_sim_kit as kit  # noqa: E402  (first: it sets the state folder)
 import interview_sim  # noqa: E402
-from factory.core import db, interview_web as web, interviewer as iv, interviews, runner  # noqa: E402
-from factory.packs.software import expert  # noqa: E402
+from factory.core import db, experts, interview_web as web, interviewer as iv, interviews, runner  # noqa: E402
+from factory.packs.software import pack as software  # noqa: E402
 
 A1 = "Only TLS 1.3. The 1.2 fallback cost us two years."
 
@@ -606,7 +606,7 @@ class Cards(Base):
         self.assertIn("Old devices can break.", dump)
         self.assertNotIn("harbour", dump)   # no record, no event, no decision
         proj = self.con.execute("SELECT * FROM projects WHERE id=?", (rec["project"],)).fetchone()
-        prompt = json.dumps(expert.prompt(self.con, proj, {"type": "design", "stage": "3-design"}))
+        prompt = json.dumps(experts.prompt(self.con, software, proj, {"type": "design", "stage": "1-design"}))
         self.assertIn("Old devices can break.", prompt)
         self.assertNotIn("harbour", prompt)
         self.assertFalse([p for p in Path(proj["repo"]).rglob("*") if p.is_file() and b"harbour" in p.read_bytes()])
