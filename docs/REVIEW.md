@@ -16,8 +16,9 @@ An error happens once. When somebody finds one, it is repaired in three steps:
 |---|---|
 | White walls and bars shone in dark, brighter than the text | `cp/test/look.test.ts` |
 | The core was one large white area in the dark figures, and a repair took the signal colour from a sign | `cp/test/look.test.ts` |
-| The card for shared links (`assets/og.png`) kept the old look | step 4: it is a picture made by hand |
+| The card for shared links (`assets/og.png`) kept the old look | step 4: it is a photo of the first screen of the website, made anew when that changes |
 | The figures and the site had other colours than the pages | `cp/test/look.test.ts` |
+| The site kept an old first picture after the README had a new one, and its figures had a system font | `cp/test/look.test.ts` |
 | Text ran out of its box or touched a line | `cp/test/views.test.ts` |
 | Previews of views were empty | step 1: open `/views` without scrolling |
 | One could not see at which stage a project stands | step 2: ask "how far is each project?" |

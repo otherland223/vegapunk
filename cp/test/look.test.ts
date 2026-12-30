@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../.."), read = (f: string) => readFileSync(join(ROOT, f), "utf8");
@@ -62,4 +63,26 @@ test("in the figures the human keeps the signal colour in dark, and the core is 
     for (const c of ["ir", "lr", "you"]) assert.equal(last(c), DARK.need, `${f}: .${c}`);
     assert.ok(shine(last("core")!) < .15, `${f}: the core shines`);
   }
+});
+
+/** The figures of the finished start page, and what is wrong with them. */
+function siteFigures(page: string): { names: string[]; bad: string[] } {
+  const figs = [...page.matchAll(/<svg [^>]*id="([\w-]+)" class="fig[^>]*>[\s\S]*?<\/svg>/g)], bad: string[] = [];
+  for (const [, src] of page.matchAll(/(?:src|srcset)="([^"]+\.svg)"/g)) bad.push(`${src} is an image: it cannot load the font of the page`);
+  for (const [svg, id] of figs) {
+    const fonts = [...svg.matchAll(/font(?:-family)?:([^;}"]+)|font-family="([^"]+)"/g)].map((m) => (m[1] ?? m[2]).trim());
+    if (!fonts.length || fonts.some((f) => f !== "inherit")) bad.push(`${id} has a font of its own: ${fonts}`);
+    for (const k of ["title", "desc"]) if (!svg.includes(`<${k} id="${id}-${k}">`)) bad.push(`${id} has no ${k}`);
+  }
+  const ids = [...page.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  for (const id of new Set(ids)) if (ids.filter((x) => x === id).length > 1) bad.push(`the id ${id} stands twice`);
+  return { names: figs.map((m) => m[1]), bad };
+}
+test("the site starts with the same figure as the README, and its figures have the font of the page", () => {
+  const page = execFileSync("python3", [join(ROOT, "docs/site/figures.py")], { encoding: "utf8" }), { names, bad } = siteFigures(page);
+  const first = read("README.md").match(/<img src="assets\/(?!vegapunk-)([\w-]+)\.(?:svg|png)"/)![1];
+  assert.deepEqual(names.slice(0, 2), [first, `${first}-phone`], "the first picture of docs/site/index.html is not the first one of README.md");
+  assert.ok(page.indexOf('class="fig') < page.indexOf("<img"), "a screenshot stands before the first figure"); assert.deepEqual(bad, []);
+  const before = '<img src="img/core-and-teams.svg"><svg id="x" class="fig"><style>text{font-family:system-ui,sans-serif}</style></svg>';   // the page that looked old
+  assert.ok(siteFigures(before).bad.length >= 2, "the test does not find the old fault");
 });

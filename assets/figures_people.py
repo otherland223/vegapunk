@@ -261,7 +261,7 @@ def plan_phone(f):
     f.text(122, 158, "the same for every team", "s oq")
     services_phone(f, 64, 210, 174)
     # the people stand in a yard that the core surrounds
-    f.rect(252, 274, 126, 509, "ground")
+    f.rect(252, 274, 127, 509, "ground")
     f.text(64, 280, "every team can ask", "s b o")
     f.rect(64, 291, 176, 136, "in")
     f.text(76, 317, "Decision", "x")

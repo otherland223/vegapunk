@@ -24,7 +24,7 @@ On the web page a colour always means a lab. A team has a sign and a name on a q
 Nothing else gets a colour. Done and working are shown by form and words, not by green. No gradient, no glow, no shadow, no transparent colour over text.
 
 ## Type
-Bricolage Grotesque on the page and the site (own file, OFL). In SVG files a system sans of similar width.
+Bricolage Grotesque on the page and the site (own file, OFL). In SVG files a system sans of similar width, because an SVG in an `<img>` cannot load a font. On the site the figures stand in the page itself and have its font.
 Few sizes, clear steps: title 24 to 30, heading 18, text 15 to 16, small 13. Weight 650 for headings and names, 400 for the rest: a sentence to read is never bold or large, also not a question. Numbers stand in columns with equal width. No capitals for whole words, no letterspacing.
 
 ## Forms

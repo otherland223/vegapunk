@@ -19,8 +19,8 @@ Every team of AI agents needs the same things: a queue, safe places to work, che
 
 <p align="center">
 <picture>
-<source media="(max-width: 600px)" srcset="assets/core-and-teams-phone.svg">
-<img src="assets/core-and-teams.svg" width="900" alt="One solid core with five sockets. Four team modules of the same shape are plugged in and included today: discovery, research, software and experiments. A fifth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.">
+<source media="(max-width: 600px)" srcset="assets/people-phone.svg">
+<img src="assets/people.svg" width="900" alt="A plan of a building. On the left are five teams of the same size: software, discovery, research, experiments and your own. One line connects all with the core, a thick wall in the middle. Every team can report a result, ask for a decision and invite an expert. For a decision the owner stands outside at a counter and picks one choice. AI judges answer low risks, if there are any. For an interview an expert from the owner's list or the owner comes in and talks to an AI interviewer. Only confirmed cards go back: decisions with reasons, warnings, open points.">
 </picture>
 </p>
 
@@ -81,8 +81,8 @@ The page of a lab shows who does what, what is checked, and when you are asked:
 
 <p align="center">
 <picture>
-<source media="(max-width: 600px)" srcset="assets/people-phone.svg">
-<img src="assets/people.svg" width="900" alt="A plan of a building. On the left are five teams of the same size: software, discovery, research, experiments and your own. One line connects all with the core, a thick wall in the middle. Every team can report a result, ask for a decision and invite an expert. For a decision the owner stands outside at a counter and picks one choice. AI judges answer low risks, if there are any. For an interview an expert from the owner's list or the owner comes in and talks to an AI interviewer. Only confirmed cards go back: decisions with reasons, warnings, open points.">
+<source media="(max-width: 600px)" srcset="assets/core-and-teams-phone.svg">
+<img src="assets/core-and-teams.svg" width="900" alt="One solid core with five sockets. Four team modules of the same shape are plugged in and included today: discovery, research, software and experiments. A fifth module, your team, is ready for the open socket. You define its stages, roles, prompts, checks and limits. The core runs agents, guards them, requires checks, asks you, records everything and counts costs, the same for every team.">
 </picture>
 </p>
 

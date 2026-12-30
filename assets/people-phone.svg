@@ -63,7 +63,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Aria
 <text x="89" y="246" class="s o">counts costs</text>
 <g class="io" transform="translate(210,232) scale(0.75)" style="stroke-width:2.67"><path d="M4,5 C4,1.500 20,1.500 20,5 C20,8.500 4,8.500 4,5 V19 C4,22.500 20,22.500 20,19 V5 M4,12 C4,15.500 20,15.500 20,12"/></g>
 <text x="235" y="246" class="s o">records all in a ledger</text>
-<rect class="ground" x="252" y="274" width="126" height="509"/>
+<rect class="ground" x="252" y="274" width="127" height="509"/>
 <text x="64" y="280" class="s b o">every team can ask</text>
 <rect class="in" x="64" y="291" width="176" height="136"/>
 <text x="76" y="317" class="x">Decision</text>
