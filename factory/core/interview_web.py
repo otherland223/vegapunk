@@ -122,7 +122,9 @@ class Server(ThreadingHTTPServer):
         threading.Thread(target=self._work, daemon=True).start()
 
     def start_inviting(self):
-        threading.Thread(target=self._invite, daemon=True).start()
+        t = threading.Thread(target=self._invite, daemon=True)
+        t.start()
+        return t
 
     def _invite(self):
         """The page itself sends the invitations of its team, because nobody can be invited while it is off. So this works for every team, with or without a supervisor.

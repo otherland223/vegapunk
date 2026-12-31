@@ -120,14 +120,15 @@ class Invitations(Base):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.shutdown)
         self.people(dict(ANNA, teams=["discovery"]), page=srv.url)
-        with mock.patch.object(supervisor, "push", lambda *a: (True, "")), mock.patch.object(inv, "reachable", REACHABLE):
-            srv.start_inviting()
+        with mock.patch.dict(os.environ, FACTORY_PUSH_CMD="true"), mock.patch.object(inv, "reachable", REACHABLE):   # `tell` keeps its own `push`: without this a real message goes to the desktop, and the pass waits for it
+            page = srv.start_inviting()
             for _ in range(100):
                 if self.mails():
                     break
                 time.sleep(.05)
             srv.done = True
-            time.sleep(.1)
+            page.join(30)   # its pass holds the lock of the list, and the next tests need it
+        self.assertFalse(page.is_alive())
         self.assertEqual((iv.get(self.con, rid)["status"], len(self.mails())), ("approved", 1))
 
     def test_without_the_list_the_links_end(self):
