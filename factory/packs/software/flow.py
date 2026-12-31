@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from ...core import db, hips, interviews, points
+from ...core import db, hips, interviews, points, teams
 from ...core.db import seg_match
 from . import baseline, build, pack, parts, size, trace
 from .state import GONE, KINDS, ROUNDS, replay, rounds, task_key
@@ -26,7 +26,6 @@ STAGE_OF = {"requirement": "0-requirements", "offer": "1-design", "plan": "1-des
             "whole": "3-build", "verify": "4-verify", "release": "5-release"}
 AUTHORS = {"requirement": ["requirements", "req_check"], "offer": ["design", "design_check"], "plan": ["design", "design_check"],
            "test": ["tests", "red_check"], "package": ["implement", "package_check"]}
-REVIEWERS = ["review_primed", "review_unprimed", "adjudicator"]
 BIG = {"whole": ["green_check"], "verify": ["verify_check", "verify"], "release": ["release", "release_check"]}   # then the reviewers of that stage
 ITSELF = "this report"          # where a finding belongs that is about the paper of Verify or Release and about no part
 LABELS = {"again": "try again with three new rounds", "aside": "set the requirements aside that need it", "design": "design again as a whole", "stop": "stop the project"}
@@ -196,6 +195,7 @@ def step(con, proj):
         s = now(con, pid)
     keep_findings(con, pid)
     s = old_questions(con, proj, s)
+    s = cancelled(con, proj, s)
     s = cut(con, proj, s)
     enter(con, proj, s)
     ask(con, proj, s)
@@ -215,6 +215,19 @@ def step(con, proj):
             f"All of project {pid}.", {"look again": "The state is worked out once more.", LABELS["stop"]: EFFECTS["stop"]}, "look again",
             "The cause has to be found in the records.", "The project stands still."), {"action": "silent", "importance": 3, "blocking": True, "short": f"{proj['title'][:50]}: the program does not know how to go on", "owner_only": True})
     return True
+
+
+def cancelled(con, proj, s):
+    """A job of which somebody cancelled a task can never end by itself: what comes after that task waits for it. So the job is over as a
+    lost try, and the same work starts again. The third one in a row asks the owner.
+
+    @relation(SF-LAB-010, scope=function)"""
+    for n in sorted({int(str(t).split("/")[0]) for t in s.running if not str(t).startswith("judge/")}):
+        tasks = con.execute("SELECT type, status FROM tasks WHERE project=? AND created_by=?", (proj["id"], f"job {n}")).fetchall()
+        gone = [t["type"] for t in tasks if t["status"] == "cancelled"]
+        if gone and not {t["status"] for t in tasks} & {"running", "hold", "quarantine"}:
+            end(con, proj, dict(next(j for j in bodies(con, proj["id"], "job") if j["id"] == n), project=proj["id"]), "lost", f"the task {', '.join(gone)} was cancelled")
+    return now(con, proj["id"])
 
 
 def undecided(s, rid):
@@ -322,16 +335,26 @@ def proved_once(con, pid, names):
     return set(names) <= done
 
 
+def kinds_of(con, pid, group, names):
+    """The kinds of the parts of a job. Offers and the plan are often in one job, whose group is then "offer"."""
+    known = now(con, pid).project if names else {}
+    return {known[p]["kind"] for p in names if p in known} or ({group} if group in AUTHORS else {"product"})
+
+
 def plan_of(con, proj, kind, group, names):
-    """The tasks of a job. Requirements and offers always have two reviewers, a test has them the first time."""
+    """The tasks of a job: its author and the programs, or the reviewers of all conditions of the gate that are about its parts.
+
+    @relation(SF-LAB-016, scope=function)"""
     if kind in BIG:
         return BIG[kind] + pack.review_tasks(STAGE_OF[kind])
     if kind in ("work", "author"):
         survey = [] if group != "requirement" or pack.newest(con, proj["id"], "survey")[0] else ["survey"]
         return survey + AUTHORS[group]
-    if group == "package":
-        return ["package_check"] if kind == "check" else ["review_primed"]
-    return REVIEWERS if group in ("requirement", "offer") or not proved_once(con, proj["id"], names) else ["review_primed"]
+    if (kind, group) == ("check", "package"):
+        return ["package_check"]
+    known = now(con, proj["id"]).project
+    mine = lambda gate: [p for p in names if p not in known or known[p]["kind"] in gate.get("of", [])]
+    return teams.reviewers(pack.reviews_at(STAGE_OF[group], kinds_of(con, proj["id"], group, names)), passed=lambda gate: proved_once(con, proj["id"], mine(gate)))
 
 
 def start(con, proj, s, kind, group, names, report=None):
@@ -479,9 +502,13 @@ def what_to_review(con, proj, s, job, judged):
     @relation(SF-REV-007, scope=function)"""
     pid, shown = proj["id"], {}
     c = last_cut(con, pid) if job["group"] == "requirement" else None
-    if c and c["done"] and not any(j["reviewed"] and j["job"] > c["done"] for j in judged):   # everything may have moved: no difference of one part tells it
+    if c and c["done"] and not any(j["reviewed"] and j["group"] == "requirement" and j["job"] > c["done"] for j in bodies(con, pid, "job_end")):
+        # the first review after it: everything may have moved, and no difference of one part tells it
         there = [p for p in job["parts"] if s.version.get(p) not in (None, GONE)]
-        return {"first_review": {"parts": there, "rule": "Review these in full."}, "the_cut": {"before": before_cut(con, pid, c), "removed": [p for p in job["parts"] if p not in there],
+        fact = pack.size_now(con, pid)
+        over = {"size": fact, "rule": "The requirements are over the limit, and the program does not have them cut again: that happens once for each charter. So you judge it now, once: "
+                "is what is left needed? If it can still be merged or is design, that is one major finding, \"too detailed\". If all of it is needed, say so in `handoff`."}
+        return {**({"still_too_large": over} if fact["too_large"] else {}), "first_review": {"parts": there, "rule": "Review these in full."}, "the_cut": {"before": before_cut(con, pid, c), "removed": [p for p in job["parts"] if p not in there],
                 "rule": "The author has cut the requirements, because they were too large. Compare with `before`. Is something gone that the owner asked for, and nobody named it for the designer? That is a major finding. "
                         "A detail that is design, or two requirements that became one, is no loss. Are they still too detailed? That is one major finding too."}}
 
@@ -536,7 +563,7 @@ def context(con, proj, task, ctx):
             ctx["last_check"] = last[-1]
         if tt == "implement":
             ctx["frozen_files"] = sorted(locks(proj, s, job))
-    if tt.startswith("review_") or tt == "adjudicator":
+    if tt in pack.REVIEWING:
         ctx.update(what_to_review(con, proj, s, job, [j for j in mine if j["reviewed"]]))
         if job["report"]:
             ctx["the_error"] = [r["evidence"] for r in bodies(con, pid, "report") if job["report"] in (r["id"], r.get("joins"))]
@@ -582,6 +609,8 @@ def ingest(con, proj, task, run_id, out):
     pid, tt, stage = proj["id"], task["type"], task["stage"]
     job = dict(job_of(con, task), project=pid)
     s = now(con, pid)
+    if not any(str(t).startswith(f"{job['id']}/") for t in s.running):   # its job is over: a result now would have no place in the state, and no replay would work again
+        return db.event(con, "late_result", pid, task=task["id"], job=job["id"], run=run_id)
     for rid, h in pack.take_hips(con, proj, task, run_id, out):   # work goes on with the assumption. It is written down, and another answer later is a repair
         named = [p for p in h.get("parts") or job["parts"] if p in s.project]
         body = json.loads(con.execute("SELECT body FROM records WHERE id=?", (rid,)).fetchone()[0])
@@ -620,14 +649,17 @@ def ingest(con, proj, task, run_id, out):
                 report(con, proj, s, [x["part"]], {"error": x["item"], "evidence": [{"locator": "docs/verification.md", "note": x["note"]}]}, run_id, by="verifier")
         if ours:
             end(con, proj, job, "failed", "; ".join(x["item"] for x in ours)[:6000], run_id=run_id)
-    elif tt.startswith("review_"):
+    elif tt in pack.REVIEWING and tt not in pack.JUDGES:
         pack.rec(con, pid, "review", stage, {"reviewer": tt, "round": job["id"], **out}, run_id)
         if out["verdict"] == "INCOMPLETE":
             end(con, proj, job, "lost", "a reviewer could not finish: " + "; ".join(out["not_verified"])[:1000], run_id=run_id)
-        elif plan_of_job(con, job)[-1] == tt:
-            decided(con, proj, job, s, out["verdict"], out["findings"], run_id)
-    elif tt == "adjudicator":
-        pack.rec(con, pid, "verdict", stage, {"role": "adjudicator", "verdict": out["verdict"], "upheld": out["upheld"], "round": job["id"]}, run_id)
+        elif plan_of_job(con, job)[-1] == tt:   # nobody decides over them: all must accept
+            reviews = pack.review_inputs(con, pid, stage, job["id"])[1]
+            if late := pack.not_reviewed(con, dict(task, project=pid), job["id"]):
+                return end(con, proj, job, "lost", f"no complete review by {', '.join(late)}", run_id=run_id)
+            decided(con, proj, job, s, "ACCEPT" if all(r["verdict"] == "ACCEPT" for r in reviews) else "REVISE", [f for r in reviews for f in r["findings"]], run_id)
+    elif tt in pack.JUDGES:
+        pack.rec(con, pid, "verdict", stage, {"role": pack.TASK_TYPES[tt]["role"], "verdict": out["verdict"], "upheld": out["upheld"], "round": job["id"]}, run_id)
         decided(con, proj, job, s, out["verdict"], out["upheld"], run_id)
 
 
@@ -719,9 +751,10 @@ def decided(con, proj, job, s, verdict, findings, run_id):
         why = json.dumps(serious)[:12000] if bad else ""
         return end(con, proj, job, "passed" if not bad else "failed", why, bad=bad, run_id=run_id, upheld=serious)
     if verdict != "ACCEPT":
+        judged = bool(pack.JUDGES & set(plan_of_job(con, job)))   # else nobody has confirmed it but its finder
         for f in serious:
             if f.get("part") in s.project:
-                report(con, proj, s, [f["part"]], finding(f), run_id, by="adjudicator", shown=True)
+                report(con, proj, s, [f["part"]], finding(f), run_id, by="adjudicator" if judged else "reviewer", shown=judged)
         return end(con, proj, job, "failed", json.dumps(serious)[:12000], run_id=run_id, upheld=serious)
     if why := land(proj, job):
         return end(con, proj, job, "failed", why, run_id=run_id)

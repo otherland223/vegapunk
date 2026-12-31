@@ -155,17 +155,21 @@ LIMIT = {"meaning": (str, True), "value": (int, False), **{m: (int, False) for m
 ROLE = {"as": (str, True), "prompt": (str, False), "program": (str, False), "tools": (list, False), "writes": (list, False),
         "records": (list, True), "read_limited": (bool, False), "write_limited": (bool, False), "once_per": (str, False),
         "outside": (str, False), "reviews": (bool, False), "expert": (str, False),
+        "sees": (list, False), "turns": (int, False), "minutes": (int, False), "usd": (float, False), "usd_usual": (float, False), "beyond_reading": (str, False),   # of an agent that reviews at a gate
         "sandbox": (str, False), "agent_code": (str, False), "online": (str, False), "offline": (str, False), "after_yes": (str, False)}   # core/profile.py
 WORK = {"work": (list, False), "may_add": (list, False), "takes": (list, False), "makes": (list, False), "files": (list, False),
         "checks": (list, False), "carried_checks": (list, False), "judged": (list, False), "verdict": (str, False), "owner": (str, False),
         "hands_over": (list, False), "limits": (dict, False), "code": (list, False)}
-GATE = {"kind": (str, True), "of": (list, False), "run": (str, False), "agents": (list, False), "decides": (str, False), "who": (str, False), "passes": (str, True), "fails": (str, False)}
+LAB = {**WORK, "gate": (list, False)}
+GATE = {"kind": (str, True), "of": (list, False), "run": (str, False), "agents": (list, False), "decides": (str, False), "later": (list, False), "brief": (str, False), "who": (str, False),
+        "passes": (str, True), "fails": (str, False)}
+WHOLE = ("sees", "turns", "minutes", "usd", "usd_usual")   # a role with these fields stands completely in team.toml
 GATE_KINDS = {"program": "run", "review": "agents", "person": "who"}   # and the field that each needs
 STEP = {"id": (str, True), "label": (str, True), "stage": (str, False), "modes": (list, False), "mode": (dict, False), "gate": (list, False), **WORK}
 BACK = {"from": (list, True), "to": (str, False), "by": (list, True), "when": (str, True), "work": (list, False), "limit": (str, False),
         "modes": (list, False), "code": (str, False)}
 QUESTION = {"id": (str, True), "when": (str, True), "from": (list, False), "judges": (bool, False), "modes": (list, False), "code": (str, False)}
-WORDS = {str: "a text", list: "a list of texts", dict: "a table", int: "a whole number", bool: "true or false"}
+WORDS = {str: "a text", list: "a list of texts", dict: "a table", int: "a whole number", float: "a number", bool: "true or false"}
 
 
 class TeamError(Exception):
@@ -191,7 +195,7 @@ def _fields(where, table, spec):
                 out.append(f"{where}: the field '{k}' is missing.")
             continue
         v = table[k]
-        ok = isinstance(v, kind) and not (kind is int and isinstance(v, bool))
+        ok = isinstance(v, (int, float) if kind is float else kind) and not (kind in (int, float) and isinstance(v, bool))
         if ok and kind is list and k not in ("steps", "back", "questions", "gate"):
             ok = all(isinstance(x, str) for x in v)
         if not ok:
@@ -270,6 +274,56 @@ def conditions(team, step):
             *([{"kind": "person", "who": "owner", "passes": step["owner"]}] if step.get("owner") else [])]
 
 
+def reviews_of(step, kinds=()):
+    """All review conditions of a gate that are about one of these kinds of parts. Without kinds: what the stage made as a whole, so the
+    conditions about the product, and in a stage without one all of them. Never none where the gate has a review.
+
+    @relation(SF-LAB-016, scope=function)"""
+    every = [g for g in step.get("gate", []) if g["kind"] == "review"]
+    return [g for g in every if set(kinds or ["product"]) & set(g.get("of", []))] or every
+
+
+def reviewers(gates, passed=lambda gate: False):
+    """Who works for these conditions together: each reviewer once, then the one who decides. `passed`: the parts of this condition have
+    passed it before, so those in `later` are enough for it.
+
+    @relation(SF-LAB-016, scope=function)"""
+    again = [("later" in g and passed(g)) for g in gates]
+    return list(dict.fromkeys([*[w for g, a in zip(gates, again) for w in g["later" if a else "agents"]], *[g["decides"] for g, a in zip(gates, again) if "decides" in g and not a]]))
+
+
+def briefing(gates):
+    """What a reviewer reads between its own prompt and its context: the briefs of all conditions that it works for.
+
+    @relation(SF-LAB-016, scope=function)"""
+    about = lambda g: f"For each {' and '.join(g['of'])}:\n" if len(gates) > 1 and g.get("of") else ""
+    return "## What this gate asks\nThis text is for all who review here. Your part of it follows from your role.\n\n" + "\n\n".join(about(g) + g["brief"].strip() for g in gates)
+
+
+def reviewing_agents(team, review, decision):
+    """The entries for TASK_TYPES of the agents that team.toml describes completely. `review`, `decision`: the result forms.
+
+    @relation(SF-LAB-016, scope=function)"""
+    deciders = {g["decides"] for s in [team.get("lab", {}), *team["steps"]] for g in s.get("gate", []) if "decides" in g}
+    return {n: {"role": r["as"], "tools": r.get("tools", []), "scope": [], **({"read_scoped": True} if r.get("read_limited") else {}), "max_turns": r["turns"], "timeout_s": r["minutes"] * 60,
+                "max_budget_usd": r["usd"], "est_cost_usd": r["usd_usual"], "schema": decision if n in deciders else review} for n, r in team["roles"].items() if "sees" in r}
+
+
+def _with_reviewers(team):
+    """A stage whose gate names reviewers gets them into `work`, and so does each way back that gives work in it."""
+    steps = {s["id"]: s for s in team["steps"]} | ({"lab": team["lab"]} if "lab" in team else {})
+    for s in steps.values():
+        gates = [g for g in s.get("gate", []) if g["kind"] == "review"]
+        for w in [*[w for g in gates for w in [*g.get("agents", []), *g.get("later", [])]], *[g["decides"] for g in gates if "decides" in g]]:
+            if w in team["roles"] and w not in s.get("work", []):
+                s["work"] = [*s.get("work", []), w]
+    for b in team.get("back", []):
+        s = steps.get(b.get("to", b["from"][0]), {})
+        if "work" in b and any(g["kind"] == "review" and g.get("agents") for g in s.get("gate", [])):
+            b["work"] = [*b["work"], *[w for w in reviewers(reviews_of(s)) if w in team["roles"] and w not in b["work"]]]
+    return team
+
+
 def limit(team, name, mode, step=None):
     """The number of a limit in one mode, with a step's own number first."""
     x = team["limits"][name]
@@ -296,15 +350,16 @@ def problems(folder):
     bad = _shape(team)   # the later checks may rely on the types
     if bad:
         return bad
+    _with_reviewers(team)
     return _readme(folder) + _team(team, folder) + _roles(team, folder, names) + _steps(team, names) + _back(team, names) + _questions(team, names) + _package(team) + _experts(team, folder) + _hooks(team, names)
 
 
 def load(folder):
-    """The team as a dict, or TeamError with every problem."""
+    """The team as a dict, with the reviewers of each gate in `work`, or TeamError with every problem."""
     bad = problems(folder)
     if bad:
         raise TeamError(folder, bad)
-    return tomllib.loads((Path(folder) / "team.toml").read_text())
+    return _with_reviewers(tomllib.loads((Path(folder) / "team.toml").read_text()))
 
 
 def _shape(team):
@@ -316,7 +371,9 @@ def _shape(team):
     for n, x in team["roles"].items():
         out += _fields(f"role '{n}'", x, ROLE)
     if "lab" in team:
-        out += _fields("[lab]", team["lab"], WORK)
+        out += _fields("[lab]", team["lab"], LAB)
+        for g in team["lab"].get("gate") or [] if isinstance(team["lab"], dict) and isinstance(team["lab"].get("gate"), list) else ():
+            out += _fields("the gate of [lab]", g, GATE)
     if "package" in team:
         out += _fields("[package]", team["package"], PACKAGE)
     out += [f"[sandbox]: '{k}' must be a text." for k, x in team.get("sandbox", {}).items() if not isinstance(x, str) or not x]
@@ -366,6 +423,8 @@ def _team(team, folder):
 
 def _roles(team, folder, names):
     out, used = [], set()
+    at_gates = {w for s in [team.get("lab", {}), *team["steps"]] for g in s.get("gate", []) for w in [*g.get("agents", []), *g.get("later", []), *([g["decides"]] if "decides" in g else [])]}
+    out += [f"Role '{n}' reviews at a gate, so it needs 'sees': what it gets to read. Without it the agent never starts." for n, r in team["roles"].items() if n in at_gates and "sees" not in r]
     for s in [team.get("lab", {})] + [x for m in team["modes"] for x in steps_in(team, m)]:
         used |= set(s.get("work", [])) | set(s.get("may_add", []))
     prompts = {r["prompt"] for r in team["roles"].values() if "prompt" in r} | ({team["shared_prompt"]} if "shared_prompt" in team else set())
@@ -387,6 +446,16 @@ def _roles(team, folder, names):
             out.append(f"Role '{n}' is a program, so it cannot have agent tools.")
         if "prompt" in r and (r.get("writes") or r.get("write_limited")) and not {"Write", "Edit"} & set(r.get("tools", [])):
             out.append(f"Role '{n}' has files to write but no tool to write them.")
+        if have := [k for k in WHOLE if k in r]:
+            if "prompt" not in r or not r.get("reviews"):
+                out.append(f"Role '{n}' has '{have[0]}', which only an agent with 'reviews' can have. For the others it stands in pack.py.")
+            out += [f"Role '{n}' has '{have[0]}', so it also needs '{k}'." for k in WHOLE if k not in r]
+            out += [f"Role '{n}' sees '{x}', but pack.py has no function see_{x}.{_guess('see_' + x, names)}" for x in r.get("sees", []) if not names.get(f"see_{x}")]
+            more = [t for t in r.get("tools", []) if t not in ("Read", "Glob", "Grep")]
+            if more and "beyond_reading" not in r:
+                out.append(f"Role '{n}' reviews and may use {', '.join(more)}. A reviewer only reads. If it needs more, say why in 'beyond_reading'.")
+            if "beyond_reading" in r and not more:
+                out.append(f"Role '{n}' has 'beyond_reading', but it only reads.")
         if r.get("agent_code", "closed") not in ("closed", "online"):
             out.append(f"Role '{n}': 'agent_code' is 'closed' (a sandbox without network) or 'online', not '{r['agent_code']}'.")
         if r.get("agent_code") == "online" and "online" not in r:
@@ -413,6 +482,7 @@ def _steps(team, names):
     if "lab" in ids:
         out.append("No step can be called 'lab': ways back use that word for the lab.")
     known = {k for r in roles.values() for k in r["records"]} | set(team["starts_with"])
+    deciders = {g["decides"] for s in [team.get("lab", {}), *team["steps"]] for g in s.get("gate", []) if "decides" in g}
     for n, s in enumerate(team["steps"]):
         if "stage" not in s and not (s["id"].startswith(f"{n}-") and len(s["id"]) > len(f"{n}-")):
             out.append(f"Step '{s['id']}' is number {n}, so its id must start with '{n}-'. The core reads the order from it.")
@@ -444,7 +514,9 @@ def _steps(team, names):
             out += [f"{at} sets the limit '{k}' to something that is not a whole number." for k, v in s.get("limits", {}).items() if type(v) is not int]
             out += [f"{at} names the code '{f}', but pack.py has no such function.{_guess(f, names)}" for f in s.get("code", []) if not names.get(f)]
             for g in s.get("gate", []):
-                out += _condition(at, g, crew, made, roles, names)
+                out += _condition(at, g, crew, made, roles, names, deciders)
+            if len(judges := {g["decides"] for g in s.get("gate", []) if "decides" in g}) > 1:
+                out.append(f"{at}: {' and '.join(sorted(judges))} decide at the same gate. One review can be about several parts, so one alone decides.")
             if "gate" in s:
                 kinds = [g["kind"] for g in s["gate"]]
                 out += [f"{at} needs the check '{k}', but its gate has no such condition." for k in s.get("checks", []) if k not in [g.get("run") for g in s["gate"]]]
@@ -453,17 +525,27 @@ def _steps(team, names):
     return list(dict.fromkeys(out))   # a step that is the same in both modes says it once
 
 
-def _condition(at, g, crew, made, roles, names):
+def _condition(at, g, crew, made, roles, names, deciders=()):
     """@relation(SF-LAB-015, scope=function)"""
     need = GATE_KINDS.get(g["kind"])
     if not need:
         return [f"{at} has a condition of kind '{g['kind']}'. A gate knows {', '.join(GATE_KINDS)}."]
     if need not in g:
         return [f"{at} has a condition of kind {g['kind']} without '{need}'."]
-    out = [f"{at}: a condition of kind {g['kind']} has no '{f}'." for f in ("run", "agents", "decides", "who") if f in g and f != need and (f, g["kind"]) != ("decides", "review")]
+    out = [f"{at}: a condition of kind {g['kind']} has no '{f}'." for f in ("run", "agents", "decides", "later", "brief", "who") if f in g and f != need and not (g["kind"] == "review" and f in ("decides", "later", "brief"))]
+    if g["kind"] == "review" and not g.get("brief", "").strip():
+        out.append(f"{at} has a review without a 'brief': one text that tells all its reviewers what to look for here.")
+    out += [f"{at} has a review with nobody in '{f}'." for f in ("agents", "later") if g["kind"] == "review" and g.get(f, [""]) == []]
+    named = [*g.get("agents", []), *g.get("later", []), *([g["decides"]] if "decides" in g else [])]
+    if lost := [w for w in named if w not in roles]:
+        return out + [f"{at}: its gate names the agent '{w}', but there is no role with that name.{_guess(w, roles)}" for w in lost]
+    if "decides" in g and roles[g["decides"]]["as"] not in JUDGES:
+        out.append(f"{at}: '{g['decides']}' decides, so it must work as {' or '.join(JUDGES)}.")
+    out += [f"{at}: '{w}' decides over reviews, so it cannot stand in 'agents' or 'later'. Else a gate could pass without a review." for w in [*g.get("agents", []), *g.get("later", [])]
+            if w in deciders or roles[w]["as"] == "adjudicator"]
     if g["kind"] == "program" and g["run"] not in made | set(crew) and not names.get(g["run"]):
         out.append(f"{at}: its gate runs '{g['run']}', but that is no worker of this step and no function in pack.py.{_guess(g['run'], made | set(names))}")
-    out += [f"{at}: its gate names the reviewer '{w}', who does not work in this step or does not review.{_guess(w, crew)}" for w in [*g.get("agents", []), *([g["decides"]] if "decides" in g else [])]
+    out += [f"{at}: its gate names the reviewer '{w}', who does not work in this step or does not review.{_guess(w, crew)}" for w in named
             if w not in crew or not (roles[w].get("reviews") or roles[w]["as"] in JUDGES)]
     return out + ([f"{at}: a condition waits for '{g['who']}'. It can be owner or expert."] if g.get("who", "owner") not in ("owner", "expert") else [])
 

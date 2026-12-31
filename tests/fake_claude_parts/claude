@@ -14,6 +14,8 @@ changed offer leads to a changed test and then to changed code. FAKE_PARTS adds 
   chatty       every review finds something small, in its own part and in another one
   picky        every review of requirements finds an error in one more of them, and the judges always agree
   large        the requirements are far too long, and the author cuts them when it is asked
+  security     a reviewer that a test added to two gates finds an error in what WP-01 offers
+  huge         with large: they are still too long after the cut
   late         the review of the whole finds an error in WP-02, and its repair needs a change of the test too
 """
 import json, os, re, shlex, subprocess, sys, time
@@ -28,7 +30,7 @@ task, mode = attrs.get("factory.task", ""), set(os.environ.get("FAKE_PARTS", "")
 hooks = [h["command"] for m in json.loads(Path(argv[argv.index("--settings") + 1]).read_text())["hooks"]["PreToolUse"] for h in m["hooks"]]
 schema = json.loads(argv[argv.index("--json-schema") + 1])
 ctx = json.loads(PROMPT.rsplit("```json", 1)[1].split("```", 1)[0])
-job, asked = ctx.get("your_job") or {}, json.dumps(ctx.get("what_to_repair") or "")
+job, asked = ctx.get("your_job") or {}, json.dumps([ctx.get("what_to_repair") or "", ctx.get("why_it_failed") if "security" in mode else ""])
 mine = job.get("parts") or []
 
 
@@ -61,7 +63,7 @@ elif task == "requirements":
     reqs = {i: was.get(i) or {"id": i, "title": f"rule {i[-1]}", "statement": t, "priority": "MUST", "kind": "functional", "acceptance": [f"the check of {i} holds" + " in each case of the table" * (40 * ("large" in mode))], "verification": "test", "source": "charter"} for i, t in texts.items()}
     changed = [i for i in reqs if i not in was]
     if "the_cut" in ctx:
-        reqs, changed = {i: dict(r, acceptance=[f"the check of {i} holds"]) for i, r in reqs.items()}, list(reqs)
+        reqs, changed = {i: dict(r, acceptance=[f"the check of {i} holds" + " in each case of the table" * (35 * ("huge" in mode))]) for i, r in reqs.items()}, list(reqs)
         so.update(covers=[{"point": p, "requirements": ["REQ-002"], "why_none": ""} for p in ctx["the_cut"]["charter_points"]], gone=[{"requirement": "REQ-004", "into": ["REQ-001"], "why": "one thing"}],
                   for_design=[{"requirement": "REQ-001", "text": "MARKTABLE: the table of all cases"}])
     for i in reqs:
@@ -158,8 +160,10 @@ elif task == "release":
     for f in ("README.md", "docs/operations.md", "CHANGELOG.md"):
         write(f, f"# {f}\n" + "".join(f"Not met: {r}\n" for r in aside))
     so.update(files=["README.md"], install_steps=["node src/app/server.ts"], known_limits=[f"{r} is not met" for r in aside])
-elif task.startswith("review_"):
+elif task.startswith("review_") or task == "security":
     found = []
+    if task == "security" and "offer:WP-01" in mine and "below 0" not in offer1:
+        found = [{"id": "F1", "severity": "major", "false_green": False, "part": "offer:WP-01", "where": "docs/offers/WP-01.md", "issue": "a result below 0 opens the door", "evidence": "line 2", "fix": "say that it is never below 0"}]
     if "test:tests/add.test.ts" in mine and "below 0" in offer1 and "add(-3, 1)" not in read("tests/add.test.ts"):
         found = [{"id": "F1", "severity": "major", "false_green": False, "part": "test:tests/add.test.ts", "where": "tests/add.test.ts", "issue": "the limit at 0 is not tested", "evidence": "docs/offers/WP-01.md:3", "fix": "test it"}]
     elif "small" in mode and "REQ-001" in mine and task == "review_primed":

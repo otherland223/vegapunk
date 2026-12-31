@@ -1,4 +1,5 @@
-# The software team in the standard form (docs/TEAMS.md). tests/test_teams.py compares most of it with pack.py.
+# The software team in the standard form (docs/TEAMS.md). The code reads the reviews of each gate and the agents with `sees` from here.
+# tests/test_teams.py compares most of the rest with pack.py. To add a reviewer: its name in a gate, and its entry at the end.
 name = "software"
 purpose = "Build a small software product from a description, with tests that exist before the code."
 modes = ["exploratory"]
@@ -56,7 +57,7 @@ meaning = "rounds in which the author cuts requirements that are too large, for 
 value = 1
 
 [limits.words_of_requirements]
-meaning = "words of all requirements for each 100 words of the charter. Above it they are cut before their review"
+meaning = "words of all requirements for each 100 words of the newest charter, whoever wrote it, and never less than 600. Above it they are cut once before their review"
 value = 150
 
 [limits.projects_at_once]
@@ -66,7 +67,7 @@ value = 1
 # ---- the lab: turns the description into product cards ----
 
 [lab]
-work = ["intake", "review_primed", "review_unprimed", "adjudicator"]
+work = ["intake"]
 takes = ["charter"]
 makes = ["card"]
 files = ["cards/*.md"]
@@ -75,12 +76,23 @@ verdict = "ACCEPT"
 hands_over = ["card"]
 code = ["on_lab_created", "spawn_candidates", "on_spawn"]
 
+[[lab.gate]]
+kind = "review"
+agents = ["review_primed", "review_unprimed"]
+decides = "adjudicator"
+of = ["card"]
+brief = """
+Judge the product cards before a project starts from one. Does a card say what the product does and for whom?
+Does it keep all that the owner asked for, and is it small enough for one project?"""
+passes = "no blocking finding is confirmed"
+fails = "the cards are written again. This is a failed round"
+
 # ---- the steps of a project ----
 
 [[steps]]
 id = "0-requirements"
 label = "Requirements"
-work = ["survey", "requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+work = ["survey", "requirements", "req_check"]
 takes = ["charter"]
 makes = ["survey", "requirements"]
 files = ["docs/sdoc/requirements.sdoc", "docs/context/*"]
@@ -101,7 +113,7 @@ fails = "its author gets the reasons and works again. This is a failed round"
 kind = "program"
 run = "too_large"
 of = ["requirement"]
-passes = "the requirements have at most 150 words for each 100 words of the charter, or were cut once since the charter changed"
+passes = "they are within the limit of 150 words for each 100 words of the charter, or were cut once for this charter. If they are still over it after that cut, they pass here, and the first review after the cut gets the numbers and judges the size"
 fails = "their author has the duty cut: say less, merge, move design out. This is no failed round"
 
 [[steps.gate]]
@@ -109,13 +121,19 @@ kind = "review"
 agents = ["review_primed", "review_unprimed"]
 decides = "adjudicator"
 of = ["requirement"]
-passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
+brief = """
+First: is the set larger or more detailed than its task needs? `check.size` has the numbers. A requirement says what the
+product does for its user and how one sees it. Tables of all cases, lists of codes and internal steps are design. When this
+is so for more than a few places, it is one finding with severity major, "too detailed", with the ids. Do not ask for more
+detail that the designer can decide.
+Then: does one requirement contradict another? What could the finished product say that is false?"""
+passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note. All reviewers look for contradictions and false statements: no reviewer has that as its only task"
 fails = "its author gets the reasons and works again. This is a failed round"
 
 [[steps]]
 id = "1-design"
 label = "Design"
-work = ["design", "design_check", "review_primed", "review_unprimed", "adjudicator"]
+work = ["design", "design_check"]
 takes = ["charter", "requirements"]
 makes = ["design"]
 files = ["docs/design.md", "factory-build.json"]
@@ -136,14 +154,29 @@ fails = "its author gets the reasons and works again. This is a failed round"
 kind = "review"
 agents = ["review_primed", "review_unprimed"]
 decides = "adjudicator"
-of = ["offer", "plan"]
+later = ["review_primed"]                              # a changed plan that this gate has passed before
+of = ["plan"]
+brief = """
+Judge how the product is checked. Can each planned check fail when its requirement is not met?
+Is the overview of the design complete, and does it fit the pages of the packages?"""
+passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
+fails = "its author gets the reasons and works again. This is a failed round"
+
+[[steps.gate]]
+kind = "review"
+agents = ["review_primed", "review_unprimed"]
+decides = "adjudicator"
+of = ["offer"]
+brief = """
+Judge the design before any code exists. Is each requirement covered? Can the programmer of a package work with nothing but
+what the other packages promise? Is the design larger than the requirements need?"""
 passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
 fails = "its author gets the reasons and works again. This is a failed round"
 
 [[steps]]
 id = "2-tests"
 label = "Tests"
-work = ["tests", "red_check", "review_primed", "review_unprimed", "adjudicator"]
+work = ["tests", "red_check"]
 takes = ["charter", "requirements", "design"]
 makes = ["test_suite"]
 checks = ["red_check"]
@@ -163,14 +196,18 @@ fails = "its author gets the reasons and works again. This is a failed round"
 kind = "review"
 agents = ["review_primed", "review_unprimed"]
 decides = "adjudicator"
+later = ["review_primed"]                              # a changed test that this gate has passed before
 of = ["test"]
-passes = "no blocking finding is confirmed. After its first review, a changed test has review_primed alone"
+brief = """
+Look for ways the tests could pass while the product is broken: tests that assert nothing, skipped tests, mocks that replace
+the behaviour under test. Mark these `false_green`."""
+passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
 fails = "its author gets the reasons and works again. This is a failed round"
 
 [[steps]]
 id = "3-build"
 label = "Build"
-work = ["implement", "green_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+work = ["implement", "green_check"]
 may_add = ["focus_check", "package_check"]
 takes = ["charter", "requirements", "design", "test_suite", "red_check"]
 makes = ["implementation"]
@@ -193,6 +230,9 @@ fails = "its author gets the reasons and works again. This is a failed round"
 kind = "review"
 agents = ["review_primed"]
 of = ["package"]
+brief = """
+This package was repaired. Is the reported error gone at its cause, and is all else as it was? Look for ways the checks could
+pass while the product is broken: hard-coded answers for test inputs, code that patches the test harness. Mark these `false_green`."""
 passes = "only for the repair of a package: no blocking finding"
 fails = "its author gets the reasons and works again. This is a failed round"
 
@@ -208,13 +248,17 @@ kind = "review"
 agents = ["review_primed", "review_unprimed", "review_ux"]
 decides = "adjudicator"
 of = ["product"]
+brief = """
+Judge the whole product: does it do what the requirements say? Look for ways the checks could pass while it is broken: product
+code that patches the test harness, tests that assert nothing, skipped tests, mocks that replace the behaviour under test,
+hard-coded answers for test inputs. Mark these `false_green`."""
 passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
 fails = "each confirmed error becomes a repair of its part"
 
 [[steps]]
 id = "4-verify"
 label = "Verify"
-work = ["verify_check", "verify", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+work = ["verify_check", "verify"]
 takes = ["charter", "requirements", "design", "red_check"]
 makes = ["verification"]
 files = ["docs/verification.md"]
@@ -236,13 +280,17 @@ kind = "review"
 agents = ["review_primed", "review_unprimed", "review_ux"]
 decides = "adjudicator"
 of = ["product"]
+brief = """
+Judge whether each requirement is proved on this version. Does the report say what the computed matrix says? Look for ways the
+checks could pass while the product is broken: product code that patches the test harness, tests that assert nothing, skipped
+tests, mocks that replace the behaviour under test, hard-coded answers for test inputs. Mark these `false_green`."""
 passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
 fails = "each confirmed error becomes a repair of its part"
 
 [[steps]]
 id = "5-release"
 label = "Release"
-work = ["release", "release_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+work = ["release", "release_check"]
 takes = ["charter", "requirements", "design", "red_check", "verification", "verify_check"]
 makes = ["release"]
 files = ["README.md", "CHANGELOG.md", "docs/operations.md"]
@@ -264,6 +312,10 @@ kind = "review"
 agents = ["review_primed", "review_unprimed", "review_ux"]
 decides = "adjudicator"
 of = ["product"]
+brief = """
+Judge what a stranger gets. Do the steps to install and use the product work as written? Are the known limits named, and does
+no text promise more than was verified? Look for ways the checks could pass while the product is broken: product code that
+patches the test harness, tests that assert nothing, skipped tests, hard-coded answers. Mark these `false_green`."""
 passes = "no blocking finding is confirmed. A small one does not fail it and goes on as a note"
 fails = "each confirmed error becomes a repair of its part"
 
@@ -280,7 +332,7 @@ code = "new_round"
 from = ["0-requirements"]
 by = ["adjudicator"]
 when = "the adjudicator says REVISE"
-work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+work = ["requirements", "req_check"]
 limit = "review_rounds"
 code = "new_round"
 
@@ -288,7 +340,7 @@ code = "new_round"
 from = ["0-requirements"]
 by = ["req_check"]
 when = "the program check of the requirements fails"
-work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+work = ["requirements", "req_check"]
 limit = "fix_rounds"
 code = "new_round"
 
@@ -296,7 +348,7 @@ code = "new_round"
 from = ["0-requirements"]
 by = ["req_check"]
 when = "the requirements are larger than the charter needs: their author cuts them before the review"
-work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+work = ["requirements", "req_check"]
 limit = "cutting_rounds"
 code = "too_large"
 
@@ -311,7 +363,7 @@ code = "new_round"
 from = ["3-build"]
 by = ["green_check", "focus_check"]
 when = "a build check fails: only the implementer works and only the failed tests run, then the full suite"
-work = ["implement", "focus_check", "green_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+work = ["implement", "focus_check", "green_check"]
 limit = "fix_rounds"
 code = "new_round"
 
@@ -320,7 +372,7 @@ from = ["1-design", "2-tests", "3-build", "4-verify", "5-release"]
 to = "0-requirements"
 by = ["adjudicator", "implement", "owner"]
 when = "only in projects from before 31 December 2026, newer ones repair the part: a requirement is wrong, or the owner changes the task"
-work = ["requirements", "req_check", "review_primed", "review_unprimed", "adjudicator"]
+work = ["requirements", "req_check"]
 limit = "reopens"
 code = "reopen"
 
@@ -353,7 +405,7 @@ from = ["4-verify", "5-release"]
 to = "3-build"
 by = ["owner"]
 when = "the project hangs and the owner sets the failing requirements aside: the full check and the reviews run again"
-work = ["green_check", "review_primed", "review_unprimed", "review_ux", "adjudicator"]
+work = ["green_check"]
 code = "apply_answer"
 
 [[back]]
@@ -387,7 +439,7 @@ when = "the program finds nothing to do and nobody was asked: its own error"
 
 [[questions]]
 id = "round_limit"
-when = "a step has used its rounds or its returns"
+when = "a step has used its rounds or its returns. To go on with the open findings needs one more review by all reviewers of the gate"
 judges = true
 code = "new_round"
 
@@ -443,7 +495,12 @@ expert = "reads"
 as = "adjudicator"
 reviews = true
 prompt = "prompts/adjudicator.md"
+sees = ["work", "check", "files", "reviews"]
 tools = ["Read"]
+turns = 30
+minutes = 40
+usd = 5
+usd_usual = 1.2
 records = ["verdict"]
 read_limited = true
 expert = "reads"
@@ -579,7 +636,12 @@ online = "to install packages. The names of the packages go out. Install scripts
 as = "reviewer"
 reviews = true
 prompt = "prompts/review_primed.md"
+sees = ["charter", "decisions", "requirements", "design", "work", "check", "files", "notes", "instruments"]
 tools = ["Read", "Glob", "Grep"]
+turns = 50
+minutes = 50
+usd = 8
+usd_usual = 2.0
 records = ["review"]
 expert = "reads"
 
@@ -587,7 +649,12 @@ expert = "reads"
 as = "reviewer"
 reviews = true
 prompt = "prompts/review_unprimed.md"
+sees = ["check", "files", "plan"]
 tools = ["Read"]
+turns = 50
+minutes = 50
+usd = 8
+usd_usual = 2.0
 records = ["review"]
 read_limited = true
 
@@ -595,5 +662,10 @@ read_limited = true
 as = "ux_reviewer"
 reviews = true
 prompt = "prompts/review_ux.md"
+sees = ["charter", "decisions", "requirements", "screens", "notes"]
 tools = ["Read", "Glob", "Grep"]
+turns = 40
+minutes = 50
+usd = 6
+usd_usual = 1.5
 records = ["review"]

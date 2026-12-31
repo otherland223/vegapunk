@@ -409,7 +409,7 @@ def workers(team, pack, trace):
              "sandbox": r.get("sandbox", ""), "agent_code": r.get("agent_code", ""), "online": r.get("online", ""), "offline": r.get("offline", ""),
              "pays": not agent and bool(t.get("est_cost_usd")), "usd": t.get("max_budget_usd") or 0, "seconds": t.get("timeout_s", TIME_S), "seconds_set_by_code": n in late,
              "turns": t.get("max_turns", 0), "model": t.get("model", MODEL) if agent else "", "after_yes": r.get("after_yes", ""), "once_per": r.get("once_per", ""), "outside": r.get("outside", ""),
-             "expert": r.get("expert", "")}
+             "expert": r.get("expert", ""), "beyond_reading": r.get("beyond_reading", "")}
         w["level"], w["why"], w["held_by"] = rate(w)
         w["say"] = say(w)
         out.append(w)

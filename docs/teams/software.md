@@ -28,14 +28,15 @@ A stage is done when its gate is passed. All conditions must pass:
 
 | Stage | Condition | About each | Passes when | If not |
 |---|---|---|---|---|
-| The lab | review: review primed, review unprimed, adjudicator decides | the work of the stage | The verdict is ACCEPT. | A new round, or a question. |
+| The lab | review: review primed, review unprimed, adjudicator decides | card | No blocking finding is confirmed. | The cards are written again. This is a failed round. |
 | Requirements | program: req check | requirement | The document can be read and says the same as the record. | Its author gets the reasons and works again. This is a failed round. |
-| Requirements | program: too large | requirement | The requirements have at most 150 words for each 100 words of the charter, or were cut once since the charter changed. | Their author has the duty cut: say less, merge, move design out. This is no failed round. |
-| Requirements | review: review primed, review unprimed, adjudicator decides | requirement | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Its author gets the reasons and works again. This is a failed round. |
+| Requirements | program: too large | requirement | They are within the limit of 150 words for each 100 words of the charter, or were cut once for this charter. If they are still over it after that cut, they pass here, and the first review after the cut gets the numbers and judges the size. | Their author has the duty cut: say less, merge, move design out. This is no failed round. |
+| Requirements | review: review primed, review unprimed, adjudicator decides | requirement | No blocking finding is confirmed. A small one does not fail it and goes on as a note. All reviewers look for contradictions and false statements: no reviewer has that as its only task. | Its author gets the reasons and works again. This is a failed round. |
 | Design | program: design check | offer, plan | Each requirement has a package, no package needs itself and no two write one file. | Its author gets the reasons and works again. This is a failed round. |
-| Design | review: review primed, review unprimed, adjudicator decides | offer, plan | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Its author gets the reasons and works again. This is a failed round. |
+| Design | review: review primed, review unprimed, adjudicator decides. A changed part again: review primed | plan | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Its author gets the reasons and works again. This is a failed round. |
+| Design | review: review primed, review unprimed, adjudicator decides | offer | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Its author gets the reasons and works again. This is a failed round. |
 | Tests | program: red check | test | Each test fails for the right reason before the code exists. | Its author gets the reasons and works again. This is a failed round. |
-| Tests | review: review primed, review unprimed, adjudicator decides | test | No blocking finding is confirmed. After its first review, a changed test has review_primed alone. | Its author gets the reasons and works again. This is a failed round. |
+| Tests | review: review primed, review unprimed, adjudicator decides. A changed part again: review primed | test | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Its author gets the reasons and works again. This is a failed round. |
 | Build | program: package check | package | The tests of the package and of the finished packages that use it pass. | Its author gets the reasons and works again. This is a failed round. |
 | Build | review: review primed | package | Only for the repair of a package: no blocking finding. | Its author gets the reasons and works again. This is a failed round. |
 | Build | program: green check | product | No report or repair is open, and the whole product builds, starts and passes all tests. | The error becomes a report about the part where it is. |
@@ -44,6 +45,18 @@ A stage is done when its gate is passed. All conditions must pass:
 | Verify | review: review primed, review unprimed, review ux, adjudicator decides | product | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Each confirmed error becomes a repair of its part. |
 | Release | program: release check | product | The state is the saved and verified one, no report, repair or question is open, and the papers of the release are right. | Its author gets the reasons, or the error becomes a report about a part. |
 | Release | review: review primed, review unprimed, review ux, adjudicator decides | product | No blocking finding is confirmed. A small one does not fail it and goes on as a note. | Each confirmed error becomes a repair of its part. |
+
+What each review looks for. Every reviewer gets this one text after its own prompt, and so does the one who decides. Each takes from it what fits its role:
+
+- **The lab**, card (review primed, review unprimed, adjudicator decides): Judge the product cards before a project starts from one. Does a card say what the product does and for whom? Does it keep all that the owner asked for, and is it small enough for one project?
+- **Requirements**, requirement (review primed, review unprimed, adjudicator decides): First: is the set larger or more detailed than its task needs? `check.size` has the numbers. A requirement says what the product does for its user and how one sees it. Tables of all cases, lists of codes and internal steps are design. When this is so for more than a few places, it is one finding with severity major, "too detailed", with the ids. Do not ask for more detail that the designer can decide. Then: does one requirement contradict another? What could the finished product say that is false?
+- **Design**, plan (review primed, review unprimed, adjudicator decides. A changed part again: review primed): Judge how the product is checked. Can each planned check fail when its requirement is not met? Is the overview of the design complete, and does it fit the pages of the packages?
+- **Design**, offer (review primed, review unprimed, adjudicator decides): Judge the design before any code exists. Is each requirement covered? Can the programmer of a package work with nothing but what the other packages promise? Is the design larger than the requirements need?
+- **Tests**, test (review primed, review unprimed, adjudicator decides. A changed part again: review primed): Look for ways the tests could pass while the product is broken: tests that assert nothing, skipped tests, mocks that replace the behaviour under test. Mark these `false_green`.
+- **Build**, package (review primed): This package was repaired. Is the reported error gone at its cause, and is all else as it was? Look for ways the checks could pass while the product is broken: hard-coded answers for test inputs, code that patches the test harness. Mark these `false_green`.
+- **Build**, product (review primed, review unprimed, review ux, adjudicator decides): Judge the whole product: does it do what the requirements say? Look for ways the checks could pass while it is broken: product code that patches the test harness, tests that assert nothing, skipped tests, mocks that replace the behaviour under test, hard-coded answers for test inputs. Mark these `false_green`.
+- **Verify**, product (review primed, review unprimed, review ux, adjudicator decides): Judge whether each requirement is proved on this version. Does the report say what the computed matrix says? Look for ways the checks could pass while the product is broken: product code that patches the test harness, tests that assert nothing, skipped tests, mocks that replace the behaviour under test, hard-coded answers for test inputs. Mark these `false_green`.
+- **Release**, product (review primed, review unprimed, review ux, adjudicator decides): Judge what a stranger gets. Do the steps to install and use the product work as written? Are the known limits named, and does no text promise more than was verified? Look for ways the checks could pass while the product is broken: product code that patches the test harness, tests that assert nothing, skipped tests, hard-coded answers. Mark these `false_green`.
 
 Work can go back:
 
@@ -74,7 +87,7 @@ Limits:
 - **Conflict questions:** 3. Design conflicts in one build that the judges may answer. Later ones go to the owner.
 - **Repairs from reports:** 3. Repairs in one of the first three steps that start because the judges agreed with a report. Later reports wait for the next step.
 - **Cutting rounds:** 1. Rounds in which the author cuts requirements that are too large, for each version of the charter.
-- **Words of requirements:** 150. Words of all requirements for each 100 words of the charter. Above it they are cut before their review.
+- **Words of requirements:** 150. Words of all requirements for each 100 words of the newest charter, whoever wrote it, and never less than 600. Above it they are cut once before their review.
 - **Projects at once:** 1. Open projects of one lab.
 
 ## People
@@ -87,7 +100,7 @@ Nothing is decided because time passed. An open question stays open. You set the
 | Somebody reports an error in a finished part and no program can show it. About a requirement the owner is asked only when their own words do not settle it. | any stage | 2 or 3 | AI judges up to your line, you above it | What it holds stands still |
 | Three rounds of one piece of work have failed, a part needs its third repair, or eight checks or the money limit are used up. | any stage | 3 | only you | What it holds stands still |
 | The program finds nothing to do and nobody was asked: its own error. | any stage | 3 | only you | What it holds stands still |
-| A step has used its rounds or its returns. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |
+| A step has used its rounds or its returns. To go on with the open findings needs one more review by all reviewers of the gate. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |
 | The same failure is still there after several repairs, or comes back again and again. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |
 | Requirements, design and tests cannot all be met. | Build | 3 | AI judges up to your line, you above it | What it holds stands still |
 | A reviewer could not finish its review twice. | any stage | 3 | AI judges up to your line, you above it | What it holds stands still |

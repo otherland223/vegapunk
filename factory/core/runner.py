@@ -107,7 +107,7 @@ def code_sha():
     h = hashlib.sha256()
     root = CODE_ROOT
     for p in sorted(root.rglob("*")):
-        if p.is_file() and p.suffix in (".py", ".md", ".json") and "__pycache__" not in p.parts:
+        if p.is_file() and p.suffix in (".py", ".md", ".json", ".toml") and "__pycache__" not in p.parts:
             h.update(p.relative_to(root).as_posix().encode()); h.update(p.read_bytes())
     repo = root.parent
     head = git(repo, "rev-parse", "--short=12", "HEAD", check=False).stdout.strip() or "nogit"
@@ -604,6 +604,8 @@ def run_task(con, pack, task):
     """
     proj = con.execute("SELECT * FROM projects WHERE id=?", (task["project"],)).fetchone()
     pack = pack_for(proj, pack)   # an experiment project runs with its own pack
+    if task["type"] not in pack.TASK_TYPES:   # it was queued before the team changed
+        raise LookupError(f"the team has no worker '{task['type']}' any more. Put it back into the team, or cancel the task")
     tt = pack.TASK_TYPES[task["type"]]
     if hasattr(pack, "write_scope"):   # a pack may narrow or set the scope per task (software pack: one work package)
         tt = dict(tt, scope=pack.write_scope(con, proj, task, tt))

@@ -170,6 +170,10 @@ def task(con, task_id, action, reason, writer, source, request=None):
         ended = con.execute("SELECT status FROM projects WHERE id=? AND status IN ('stopped','dropped','reported')", (t["project"],)).fetchone()
         if action == "requeue" and ended:
             return {"status": REFUSED, "why": f"the project is {ended['status']}: the task would never start"}
+        job = json.loads(t["input"] or "{}").get("job")   # a team that works in jobs: what a closed job still waits for is nothing
+        if action == "requeue" and job and any(json.loads(r["body"]).get("job") == job for r in
+                                               con.execute("SELECT body FROM records WHERE project=? AND kind='job_end'", (t["project"],))):
+            return {"status": REFUSED, "why": f"its job {job} is over: the same work starts again in a new job, or a question about it waits for you"}
         new = {"requeue": "queued", "cancel": "cancelled", "finish": "done"}[action]
         panel = (t["created_by"] or "").startswith("hip:") and action == "requeue"
         if panel:   # a judge panel that failed (an infra or policy cause): the whole panel again, the point back to the judges

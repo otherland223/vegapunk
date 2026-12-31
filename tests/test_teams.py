@@ -33,7 +33,7 @@ from factory.packs.software import baseline, flow, pack as software, size, state
 INCLUDED = {"discovery": discovery, "research": research, "software": software, "experiment": experiment}
 PACKS = {n: importlib.import_module(f"factory.packs.{n}.pack") for n in teams.folders()}   # your own team too, when there is one
 # the functions that read what a step takes, when it is not build_prompt alone
-READS = {"research": ["build_prompt", "signable"], "experiment": ["build_prompt", "design_state"], "software": ["build_prompt", "runner_context"]}
+READS = {"research": ["build_prompt", "signable"], "experiment": ["build_prompt", "design_state"], "software": ["build_prompt", "runner_context", "see_charter", "see_requirements", "see_design"]}
 # the software team queues the build in parts: the packages first, then the check and the reviews
 DRIFT = {"software": {"plan": lambda st, mode: software.round_plan(st) if st == "3-build" else software.stage_plan(st, mode), "not_ours": hips.TASK_TYPES}}
 
@@ -127,9 +127,9 @@ class SameAsCode(unittest.TestCase):
             for g in s["gate"]:
                 for of in g["of"]:
                     x = said.setdefault((s["id"], of), {"program": [], "review": []})
-                    x[g["kind"]] += [g["run"]] if g["kind"] == "program" else [*g["agents"], *([g["decides"]] if "decides" in g else [])]
+                    x[g["kind"]] += [g["run"]] if g["kind"] == "program" else teams.reviewers([g])
         program = lambda ts: [t for t in ts if software.TASK_TYPES[t].get("runner_task") and t != "survey"]
-        agents = lambda ts: [t for t in ts if t.startswith("review_") or t == "adjudicator"]
+        agents = lambda ts: [t for t in ts if t in software.REVIEWING]
         with mock.patch.object(flow, "proved_once", return_value=False):
             for of in flow.AUTHORS:
                 made, seen = flow.plan_of(self.con, {"id": "x"}, "work", of, ["p"]), flow.plan_of(self.con, {"id": "x"}, "check", of, ["p"])
@@ -139,9 +139,11 @@ class SameAsCode(unittest.TestCase):
             plan = flow.plan_of(self.con, {"id": "x"}, of, of, [])
             real[flow.STAGE_OF[of], "product"] = {"program": program(plan), "review": agents(plan)}
         self.assertEqual(said, real)
-        with mock.patch.object(flow, "proved_once", return_value=True):   # the one exception, and team.toml says it in `passes`
+        with mock.patch.object(flow, "proved_once", return_value=True):   # `later` in the gate of Tests
             self.assertEqual(flow.plan_of(self.con, {"id": "x"}, "check", "test", ["p"]), ["review_primed"])
-            self.assertEqual(flow.plan_of(self.con, {"id": "x"}, "check", "requirement", ["p"]), flow.REVIEWERS)
+            self.assertEqual(flow.plan_of(self.con, {"id": "x"}, "review", "plan", ["p"]), ["review_primed"])
+            self.assertEqual(flow.plan_of(self.con, {"id": "x"}, "review", "offer", ["p"]), ["review_primed", "review_unprimed", "adjudicator"])
+            self.assertEqual(flow.plan_of(self.con, {"id": "x"}, "check", "requirement", ["p"]), ["review_primed", "review_unprimed", "adjudicator"])
 
     def test_the_lab_head_may_plan_the_labs_work(self):
         self.assertLessEqual(set(self.team["research"]["lab"]["may_add"]), set(research.LAB_HEAD_TASKS))
@@ -247,7 +249,7 @@ class Contract(unittest.TestCase):
                               ("work", [*t["steps"], *[m for s in t["steps"] for m in s.get("mode", {}).values()]])):
                 used[key] |= {k for r in rows for k in r}
         for key, spec in (("team", teams.TEAM), ("role", teams.ROLE), ("work", teams.STEP), ("back", teams.BACK), ("limit", teams.LIMIT), ("question", teams.QUESTION)):
-            self.assertEqual(set(spec) - used[key], set(), key)
+            self.assertEqual(set(spec) - used[key], {"beyond_reading"} if key == "role" else set(), key)   # no included reviewer needs more than reading
 
 
 class Example(unittest.TestCase):
@@ -433,6 +435,15 @@ class Mistakes(unittest.TestCase):
                             (['kind = "person"\nwho = "judge"'], "It can be owner or expert"), (['kind = "person"\nwho = "owner"\nrun = "translate"'], "has no 'run'"),
                             (['kind = "person"\nwho = "owner"'], "do not say the same about a condition of kind person")):
             self.wrong(whole, gate(*lines), says)
+        for lines, says in (('agents = ["nobody"]\nbrief = "look"', "names the agent 'nobody', but there is no role"), ('agents = ["review"]\nlater = ["nobody"]\nbrief = "look"', "names the agent 'nobody'"),
+                            ('agents = ["review"]', "a review without a 'brief'"), ('agents = []\nbrief = "look"', "nobody in 'agents'"), ('agents = ["review"]\ndecides = "review"\nbrief = "look"', "'review' decides over reviews, so it cannot stand in 'agents'"),
+                            ('agents = ["review"]\nbrief = "look"', "Role 'review' reviews at a gate, so it needs 'sees'"), ('agents = ["review"]\nlater = []\nbrief = "look"', "nobody in 'later'")):
+            self.wrong('verdict = "ACCEPT"\n', 'verdict = "ACCEPT"\n\n[[steps.gate]]\nkind = "review"\npasses = "yes"\n' + lines + "\n", says)
+        for lines, says in (("turns = 5", "so it also needs 'sees'"), ('sees = ["card", "sun"]\nturns = 5\nminutes = 5\nusd = 1\nusd_usual = 0.5', "has no function see_sun")):
+            self.wrong("reviews = true", "reviews = true\n" + lines, says)
+        full = 'turns = 5\nminutes = 5\nusd = 1\nusd_usual = 0.5'
+        self.wrong('reviews = true\n', f'reviews = true\nsees = []\n{full}\nbeyond_reading = "why"\n', "but it only reads")
+        self.wrong("[roles.translate]", '[roles.translate]\nsees = ["card"]', "only an agent with 'reviews' can have")
 
     def test_gates_that_follow_from_the_other_fields(self):
         t = teams.load(teams.PACKS / "research")

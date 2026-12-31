@@ -12,7 +12,7 @@ BASE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "factory
 BASE.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("FACTORY_STATE", tempfile.mkdtemp(prefix="flow-state-"))   # before the first factory import
 sys.path[:0] = [str(HERE.parent), str(HERE)]
-from factory.core import teams  # noqa: E402
+from factory.core import owner_actions, teams  # noqa: E402
 from factory.packs.software import flow, pack  # noqa: E402
 import needs  # noqa: E402
 
@@ -35,6 +35,8 @@ RUNS = {
     "chatty": ("chatty", []),
     "picky": ("picky", []),
     "large": ("large", []),
+    "huge": ("large,huge", [["Build: 1 of 3", "amend: REQ-001 must hold MARKONE."]]),
+    "cancel": ("plain", [["1-design", "cancel: review_unprimed"]] * 3 + [["did not succeed", "try again"]] * 2),
     "money": ("money", [["money limit", "go on"]] * 3),
     "switch": ("old", []),
 }
@@ -215,6 +217,57 @@ class Flow(unittest.TestCase):
         self.assertNotIn("REQ-004", self.product("large", "docs/sdoc/requirements.sdoc"))
         self.assertEqual([r for r in self.rows("wrong_test", "fact") if r["type"] == "cut"], [])   # a small set is not cut
         self.assertIn("reported", self.advanced("large"))
+
+    def test_reviewers_judge_what_is_still_too_large_after_the_cut(self):
+        """@relation(SF-LAB-014, scope=function)"""
+        self.assertEqual(len([r for r in self.rows("huge", "fact") if r["type"] == "cut"]), 1)
+        self.assertGreater(len([j for j in self.rows("huge", "job_end") if j["reviewed"] and j["group"] == "requirement"]), 1)
+        for who in ("review_primed", "review_unprimed", "adjudicator"):
+            size = self.prompts("huge", who)[0]["still_too_large"]["size"]
+            self.assertGreater(size["words"], size["words_allowed"])
+            self.assertFalse(any("still_too_large" in c for c in self.prompts("huge", who)[1:]))   # judged once
+            self.assertNotIn("still_too_large", self.prompts("large", who)[0])
+        self.assertIn("reported", self.advanced("huge"))
+
+    def test_a_cancelled_task_never_leaves_the_project_without_a_question(self):
+        """@relation(SF-LAB-010, scope=function)"""
+        lost = [j for j in self.jobs("cancel", "check") if j["outcome"] == "lost"]
+        self.assertEqual([j["why"] for j in lost], ["the task review_unprimed was cancelled"] * 3)
+        self.assertNotIn("silent", [q["action"] for q in self.rows("cancel", "interaction_point")])   # the owner is asked about the work, not about an error of the program
+        self.assertIn("reported", self.advanced("cancel"))
+
+    def test_a_task_of_a_closed_job_does_not_start_again(self):
+        """Its result has no place in the state: written once, no replay would work again and the project would stand still.
+
+        @relation(SF-LAB-010, scope=function)"""
+        con = sqlite3.connect(":memory:", isolation_level=None)
+        self.runs["cancel"]["con"].backup(con)
+        con.row_factory = sqlite3.Row
+        con.execute("UPDATE projects SET status='active' WHERE id=?", (P,))   # an ended project refuses it for another reason
+        gone = con.execute("SELECT * FROM tasks WHERE project=? AND type='review_unprimed' AND status='cancelled' ORDER BY id", (P,)).fetchone()
+        for status in ("cancelled", "failed"):
+            con.execute("UPDATE tasks SET status=? WHERE id=?", (status, gone["id"]))
+            no = owner_actions.task(con, gone["id"], "requeue", "again", "owner:cli", "test")
+            self.assertEqual((no["status"], "is over" in no["why"]), ("refused", True))
+        before = flow.now(con, P)
+        flow.ingest(con, flow.project(con, P), gone, None, {"verdict": "INCOMPLETE", "findings": [], "not_verified": ["x"]})   # one that ran already when its job ended
+        self.assertEqual(flow.now(con, P), before)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM events WHERE kind='late_result'").fetchone()[0], 1)
+
+    def test_the_blind_reviewer_gets_every_part_that_it_judges(self):
+        """A part that a reviewer cannot open makes the review incomplete, and each new round ends the same way.
+
+        @relation(SF-REV-001, scope=function)"""
+        seen = 0
+        for name in RUNS:
+            for c in self.prompts(name, "review_unprimed"):
+                offers = [p.split(":")[1] for p in (c.get("your_job") or {}).get("parts", []) if p.startswith("offer:")]
+                for wp in offers:
+                    self.assertIn(f"docs/offers/{wp}.md", c["files_under_review"], name)
+                if "check plan" in (c.get("your_job") or {}).get("parts", []):
+                    self.assertTrue(c["check_plan"], name)
+                seen += len(offers)
+        self.assertGreater(seen, 0)
 
     def test_the_gates_that_ran_are_the_gates_of_the_definition(self):
         """In a whole project every condition named in team.toml was met before the next stage was entered, by the workers it names.

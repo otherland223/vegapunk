@@ -190,7 +190,7 @@ class Baseline(Case):
         self.assertNotIn("src/x", build.worktree_files(self.dir))
 
     def test_a_build_that_carries_its_open_findings_is_saved(self):
-        """That round has no UX review: the one since the check counts, on the same hash.
+        """All reviewers of the gate review once more, on the same hash.
 
         @relation(SF-BLD-013, scope=function)"""
         _, sha, _ = self.accepted(verdict="REVISE")
@@ -199,6 +199,7 @@ class Baseline(Case):
         pack.queue(self.con, "p1", "3-build", ["green_check"], {"round": 1})
         self.con.execute("UPDATE tasks SET status='done'")
         self.assertEqual(owner_actions.answer(self.con, pack, rid, pack.CARRY, OWNER, "test")["status"], "applied")
+        self.assertEqual(self.queued(), ["review_primed", "review_unprimed", "review_ux", "adjudicator"])   # all that the gate names, else nobody can decide
         rnd = json.loads(self.con.execute("SELECT input FROM tasks WHERE type='adjudicator' AND status='queued'").fetchone()[0])["round"]
         for i, t in enumerate(x for x in self.queued() if x.startswith("review")):
             self.rec("review", {"reviewer": t, "round": rnd, "verdict": "ACCEPT", "findings": []}, run=self.run_row(f"c{i}", sha, "reviewer"))

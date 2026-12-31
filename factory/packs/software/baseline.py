@@ -152,7 +152,7 @@ def unfit(con, proj, green, verdict):
     if {r["req"] for r in g.get("set_aside") or []} != aside_ids(con, pid):
         return "the requirements set aside changed after the check"
     run = lambda r, col: (con.execute(f"SELECT {col} FROM runs WHERE id=?", (r["run"],)).fetchone() or [None])[0]
-    # the newest review of each reviewer since the check: a round that carries the open findings has no UX review of its own
+    # the newest review of each reviewer since the check
     reviews = {json.loads(r["body"])["reviewer"]: r for r in pack.records(con, pid, "review", "3-build") if r["id"] > green["id"]}
     seen = {"check": run(green, "commit_sha"), "adjudicator": run(verdict, "base_sha"), "main": _git(proj, "rev-parse", "HEAD"),
             **{who: run(r, "base_sha") for who, r in reviews.items()}}

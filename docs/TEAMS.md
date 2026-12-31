@@ -1,6 +1,6 @@
 # Teams
 
-A team is a folder that says who works, in which stages, who checks, and when a human is asked. The [core](CORE.md) runs it. Four teams are included: [research](../factory/packs/research/README.md), [software](../factory/packs/software/README.md), [discovery](../factory/packs/discovery/README.md) and [experiments](../factory/packs/experiment/README.md). `factory teams` lists them, and you can add your own.
+A team is a folder that says who works, in which stages, who checks, and when a human is asked. The [core](CORE.md) runs it. Four teams are included: [research](../factory/packs/research/README.md), [software](../factory/packs/software/README.md), [discovery](../factory/packs/discovery/README.md) and [experiments](../factory/packs/experiment/README.md). You can add your own.
 
 The files and commands call a stage a *step*, and the code counts from 0, so `0-translate` is stage 1 on the web page.
 
@@ -22,7 +22,7 @@ The files and commands call a stage a *step*, and the code counts from 0, so `0-
 </picture>
 </p>
 
-**The factory runs from `pack.py`.** A change in `team.toml` alone changes nothing in the work. [A test compares the two](DEVELOPMENT.md#what-the-test-of-the-teams-compares), but not every field.
+**The factory runs from `pack.py`.** One thing it reads from `team.toml`: the reviewers of a gate that names them. For the rest [a test compares the two](DEVELOPMENT.md#what-the-test-of-the-teams-compares), but not every field.
 
 ## The profile
 
@@ -30,11 +30,11 @@ Every team has a profile of the same form: [discovery](teams/discovery.md), [res
 
 `factory teams show <team>` makes it from the settings the factory runs with. `factory teams check` follows the code of each program. It fails when a program starts a sandbox or can reach the network and `team.toml` says nothing about it.
 
-**The risk level**, 1 to 4, follows from facts: who is on the web, runs code of agents, sends files out or spends money. Each profile states the rule. A team gets the highest level that one worker reaches without you, with its name. It says how bad it could be, not how likely.
+**The risk level**, 1 to 4, follows from facts: who is on the web, runs code of agents, sends files out or spends money. Each profile states the rule. A team gets the highest level that one worker reaches without you, with its name.
 
 ## Make your own team
 
-This starts from the [example below](#example-a-translation-team). Tests follow these six points with a fake `claude`.
+This starts from the [example below](#example-a-translation-team).
 
 1. Copy the example. The folder name is the team's name: small letters, digits and `_`.
 
@@ -42,13 +42,13 @@ This starts from the [example below](#example-a-translation-team). Tests follow 
    cp -r docs/examples/translation factory/packs/translation
    ```
 
-2. Check it. There is no list to edit: the command line finds the folder.
+2. Check it.
 
    ```bash
    factory teams check
    ```
 
-3. Give the team its own state folder and make a lab. The state folder holds the projects and the ledger, the database that records everything. The charter is your order to the team.
+3. Give the team its own state folder and make a lab. The charter is your order to the team.
 
    ```bash
    export FACTORY_PACK=translation FACTORY_STATE=~/.local/share/factory-translation
@@ -120,7 +120,9 @@ The file is [TOML](https://toml.io). `factory teams --json` gives all teams as J
 | `modes`, `[steps.mode.<mode>]` | only in these, and what differs |
 | `[[steps.gate]]` | the conditions of the `gate`. Without it they follow from the fields above |
 
-**A condition of a gate:** `kind` with `run` (a program), `agents` and `decides` (a review), or `who` (a person). `of`: its parts. `passes`, `fails`: when, and what then.
+**A condition of a gate:** `kind` with `run` (a program), `agents` (a review), or `who` (a person). `of`: its parts. `passes`, `fails`: when, and what then. A review has one `brief` that tells all its reviewers what to look for. `decides` names who decides. Without it all must accept. `later`: who reviews a changed part again.
+
+To add a reviewer, put its name into `agents`. A new one also needs an entry under `[roles]` and a prompt file. The gate puts its reviewers into `work`.
 | `stage` | only for a team without gates: the one name under which the ledger keeps all of them. Then commands and the named code move the work, and the team works inside the factory of another team |
 
 **A way back** (`[[back]]`)
@@ -163,6 +165,7 @@ The core asks some questions for every team, so no `team.toml` lists them: a tas
 | `as` | the role name in the ledger. The core counts a verdict only from `critic` and `adjudicator` |
 | `prompt` or `program` | an agent's prompt file, or a function in `pack.py` |
 | `reviews` | `true`: this agent judges the work of others and gives a verdict |
+| `sees` | what a reviewer gets, each from a function `see_<name>` in `pack.py`. Then `turns`, `minutes`, `usd` and `usd_usual` stand here too, and `beyond_reading` if it may write or use the web: why |
 | `tools`, `writes` | an agent's tools, and the files the worker may write |
 | `records` | the records it leaves. Every worker also leaves a short handover text |
 | `expert` | `asks` or `reads`: its part in [talks with experts](#ask-an-expert) |
@@ -178,7 +181,7 @@ The core asks some questions for every team, so no `team.toml` lists them: a tas
 
 **A limit** (`[limits.<name>]`): `meaning`, and one `value` or a number for each mode.
 
-There are no conditions in the file. A rule that needs one is a function in `pack.py`, and the file only names it. Turns, time, cost limits and result forms of a worker stay in `TASK_TYPES` in `pack.py`.
+There are no conditions in the file. A rule that needs one is a function in `pack.py`, and the file only names it. Other limits and result forms of a worker stay in `TASK_TYPES`.
 
 ## Ask an expert
 
@@ -195,13 +198,13 @@ The core then adds the rules for asking to the prompt, takes the request, and gi
 
 How to choose:
 
-- **Who asks:** the worker whose decision is costly to change later, in the stage where it decides. It should know by then what the files and the web do not say.
+- **Who asks:** the worker whose decision is costly to change later, in the stage where it decides.
 - **Who reads:** everyone who builds on that decision or judges it. Leave out a blind reviewer, and a worker whose words leave the machine.
 - **Its result** must have room for a card. Checks of sources must accept its id, such as `EC-01`.
 
-**Cards that come late.** If the stage that asked is still ahead, or its worker is still waiting to run, that worker gets the cards. Otherwise the project goes back to that stage for one more round, once for each talk. While a run works, a task is held or a question is open, the cards wait. When the project has ended, you get a note. A team that needs another way defines `cards_changed`. A team without gates must, and holds its work itself.
+**Cards that come late.** If the stage that asked is still ahead, or its worker is still waiting to run, that worker gets the cards. Otherwise the project goes back to that stage for one more round, once for each talk. When it has ended, you get a note. A team that needs another way defines `cards_changed`. A team without gates must, and holds its work itself.
 
-Only new projects ask. A project from before the declaration stays as it is.
+Only new projects ask.
 
 ## Example: a translation team
 

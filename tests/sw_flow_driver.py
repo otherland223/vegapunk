@@ -1,7 +1,7 @@
 """Driver for tests/test_software_flow.py: one project with repairs beside the step, in its own process (own FACTORY_STATE and
 FACTORY_PACK, tests/fake_claude_parts first on PATH). Usage: python3 tests/sw_flow_driver.py <tmp dir> <what the fake does, comma separated>
 What the owner does comes from FLOW_OWNER, a list of [when, what]: `when` is a text in the state line or in an open question, `what` an
-answer to that question, `amend: text` or `stop`."""
+answer to that question, `amend: text`, `cancel: type of a task` or `stop`."""
 import json, os, sys
 from pathlib import Path
 
@@ -48,7 +48,10 @@ for _ in range(int(os.environ.get("FLOW_LIMIT", "400"))):
     asked = [(r, b) for r, b in hips.open_points(con, P) if b.get("owner_only") or hips.importance(b) > hips.judge_level(con, P)] if proj else []
     if MODE == "money" and proj and not con.execute("SELECT 1 FROM records WHERE kind=?", (pack.MONEY_LIMIT_KIND,)).fetchone():
         pack.rec(con, P, pack.MONEY_LIMIT_KIND, None, {"usd": 0.15, "why": "test"}, None)
-    if todo and line and (todo[0][0] in line or any(todo[0][0] in b["short"] for _, b in asked)):
+    if todo and todo[0][1].startswith("cancel: "):   # as soon as it waits
+        if con.execute("UPDATE tasks SET status='cancelled' WHERE id=(SELECT id FROM tasks WHERE type=? AND stage=? AND status='queued')", (todo[0][1][8:], todo[0][0])).rowcount:
+            todo.pop(0)
+    elif todo and line and (todo[0][0] in line or any(todo[0][0] in b["short"] for _, b in asked)):
         when = todo[0][0]
         what = todo.pop(0)[1]
         if what.startswith("amend: "):

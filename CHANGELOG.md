@@ -4,6 +4,14 @@ What is new in each version, newest first. The numbers follow [Semantic Versioni
 
 Not released yet, for the next version:
 
+- **The gate of a stage names its reviewers and tells them what to look for,** in `team.toml` and no longer in the code. A new reviewer needs its name in the gate, an entry and a prompt file.
+- One text speaks to all reviewers of a gate and to the one who decides. So the adjudicator and the reviewer of the pictures now also read what the others look for. This is on purpose: one text to maintain, and whoever decides knows what was asked.
+- When you let a stage of an older project go on with its open findings, all reviewers of the gate review once more. In Build, Verify and Release this now includes the pictures. Before, the decision was refused there, because one review was missing.
+- The size of the requirements is measured against the newest charter, whoever wrote it. Before, a project made on the command line counted as one without a charter, so it was never cut.
+- A review takes the reviewers and the texts of all conditions of the gate that are about its parts. Requirements that are still too large after their cut are judged once and not in each later review.
+- The reviewer without the charter now gets the page of each package and the plan of the checks. Before, it could not open them, so each review of a design with such pages was lost.
+- A cancelled task no longer leaves a project with repairs standing still. Its work starts again, and after three tries you are asked.
+- A task whose job is already over cannot start again. Before, its late result stopped the project for good.
 - **Labs are easier to tell apart in a picture.** With the pointer on the sign of a lab only its projects stay. On the ground floor each hall has the signs of its labs, and the projects of one lab stand together. The first sign says what kind of lab works there, such as research or software.
 - **The page of all views says which picture tells what,** as a list below each one and as a table. A test measures it, so no picture claims more than it draws. At the top stands what is missing in your tabs, and which view has it.
 

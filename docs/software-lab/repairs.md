@@ -24,7 +24,7 @@ A requirement, an offer or a test that its author **removes** counts until a rev
 
 ## Stages and gates
 
-Requirements, Design, Tests, Build, Verify and Release. A stage is done when its **gate** is passed. A gate is a list of conditions, and all must pass: a program says yes, or a review accepts. The [profile](../teams/software.md#the-way) lists them for each stage. No gate of this team waits for a person.
+Requirements, Design, Tests, Build, Verify and Release. A stage is done when its **gate** is passed. A gate is a list of conditions, and all must pass: a program says yes, or a review accepts. The [profile](../teams/software.md#the-way) lists them for each stage, with the brief that tells the reviewers what to look for. To add a reviewer, change the gate in `team.toml`: [Teams](../TEAMS.md#the-fields-of-teamtoml). No gate of this team waits for a person.
 
 - **A part is finished** when the conditions that concern it passed for exactly this version.
 - **The gate is passed** when all parts of its stage are finished. Build, Verify and Release also check the product as a whole.
@@ -54,7 +54,9 @@ An answer that differs from what the work assumed becomes a repair or new work i
 |---|---|
 | A try fails, or its worker dies | The next try starts from the work of the last one, with the reasons. What fails in the check of the program never reaches the main branch. Requirements, offers and tests reach it after that check and before their review, and nothing is built on them before the review has passed |
 | A programmer fails because of an error in a test or an offer, and reports it | When the error is confirmed, this try does not count |
+| Somebody cancels a task | The work it belongs to counts as a failed try and starts again |
 | Three tries fail, or a part needs its third repair | You choose: three more tries, set its requirements aside, design again as a whole, or stop. All else goes on |
+| The requirements are larger than the limit | Their author cuts them, once for this charter. If they are still over it, they pass this condition, and the first review after the cut gets the numbers and judges the size |
 | Judges have agreed to three repairs in one of the first three stages | Later reports wait until the next stage begins, and hold nothing |
 | Eight checks of the whole product fail one after the other, or the money limit is reached | Everything stops, and you choose: go on or stop |
 | Nothing can start and nobody was asked | The program reports its own error |

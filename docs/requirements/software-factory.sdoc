@@ -512,6 +512,27 @@ SOURCE: owner request 2026-12-30
 STATUS: ACCEPTED
 
 [REQUIREMENT]
+UID: SF-LAB-016
+TITLE: The gate names its reviewers and briefs them
+STATEMENT: >>>
+A review condition of a gate shall name its reviewers, who decides, and one brief for all of them, and the factory shall take them from the definition of the team.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- A reviewer joins a gate of the software team by its name in the gate and, when it is new, one entry with a prompt file. No Python changes. Its findings reach the one who decides, and the verdict counts them.
+- The task of a reviewer is its own prompt, then the brief of the gate, then what its entry says it sees. The same agent gets a different brief in another gate.
+- Without somebody who decides, every reviewer must accept.
+- When a gate has several review conditions, a review takes the reviewers and briefs of all that are about its parts, each reviewer once.
+- Nobody decides before each reviewer with whom the round began has given a complete review, also when its task was cancelled or it has left the team. The one who decides is no reviewer.
+- A reviewer whose tools can write or reach the web is refused, unless its entry says why.
+- The checker refuses a gate that names an agent that is not defined, a review without a brief, and an agent that sees something for which the team has no function.
+<<<
+SOURCE: owner request 2026-12-30
+STATUS: ACCEPTED
+
+[REQUIREMENT]
 UID: SF-LAB-005
 TITLE: Defects go to the owning stage
 STATEMENT: >>>

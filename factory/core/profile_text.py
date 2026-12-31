@@ -35,9 +35,10 @@ def way(p):
 
 def gates(p):
     """@relation(SF-LAB-015, scope=function)"""
-    who = lambda g: names([g["run"]] if "run" in g else g["agents"] if "agents" in g else [g["who"]]) + (f", {plain(g['decides'])} decides" if "decides" in g else "")
+    who = lambda g: names([g["run"]] if "run" in g else g["agents"] if "agents" in g else [g["who"]]) + (f", {plain(g['decides'])} decides" if "decides" in g else "") + (f". A changed part again: {names(g['later'])}" if "later" in g else "")
+    briefs = [f"- **{s['label']}**, {', '.join(g.get('of', [])) or 'the work of the stage'} ({who(g)}): {' '.join(g['brief'].split())}" for s in p["steps"] for g in s["gate"] if "brief" in g]
     rows = [[s["label"], f"{g['kind']}: {who(g)}", ", ".join(g.get("of", [])) or "the work of the stage", dot(g["passes"]) + (f" Only {g['mode']}." if "mode" in g else ""), dot(g.get("fails") or "a new round, or a question")] for s in p["steps"] for g in s["gate"]]
-    return ["A stage is done when its gate is passed. All conditions must pass:", "", *table(["Stage", "Condition", "About each", "Passes when", "If not"], rows)] if rows else ["No stage has a gate: a command moves the work.", ""]
+    return ["A stage is done when its gate is passed. All conditions must pass:", "", *table(["Stage", "Condition", "About each", "Passes when", "If not"], rows), *(["What each review looks for. Every reviewer gets this one text after its own prompt, and so does the one who decides. Each takes from it what fits its role:", "", *briefs, ""] if briefs else [])] if rows else ["No stage has a gate: a command moves the work.", ""]
 
 
 def page(p):
@@ -58,6 +59,7 @@ def page(p):
            f"## {HEADINGS[3]}", "", "What a program holds:", "", *[f"- {x['text']}" for x in p["rules"] if x["held"]], "", "What no program holds:", "", *[f"- {x['text']}" for x in p["rules"] if not x["held"]], "",
            "### Agents", "", f"All use the model `{'`, `'.join(sorted({w['model'] for w in agents}))}`. `*` stands for any name, `**` also for folders. A name in `<` and `>` is set for each task." + (f" A list of {p['blocked_addresses']} patterns keeps their web tool away from downloads of data." if p["blocked_addresses"] else ""), "",
            *table(["Agent", "Stage", "Reads", "Writes", "Web", "Starts", "Time", "Money", "Level"], [[plain(w["name"]), where(w), w["say"]["reads"], w["say"]["writes"], w["say"]["web"], w["say"]["runs"], w["say"]["time"], w["say"]["money"], w["level"]] for w in agents]),
+           *([f"- **{plain(w['name'])}** does more than read: {dot(w['beyond_reading'])}" for w in agents if w["beyond_reading"]] + [""] if any(w["beyond_reading"] for w in agents) else []),
            "### Programs", "",
            *table(["Program", "Stage", "Writes", "Starts in a sandbox", "Network", "Time", "Level"], [[plain(w["name"]), where(w), w["say"]["writes"], w["say"]["runs"], w["online"].split(". ")[0] or ("no: " + w["offline"] if w["offline"] else "no"), w["say"]["time"],
                                                                                                   f"{w['level']}, after your yes" if w["after_yes"] else w["level"]] for w in programs]),
