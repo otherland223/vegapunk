@@ -2,6 +2,11 @@
 
 What is new in each version, newest first. The numbers follow [Semantic Versioning](https://semver.org). Before 1.0.0 a change of the second number may break something.
 
+Not released yet, for the next version:
+
+- **Labs are easier to tell apart in a picture.** With the pointer on the sign of a lab only its projects stay. On the ground floor each hall has the signs of its labs, and the projects of one lab stand together. The first sign says what kind of lab works there, such as research or software.
+- **The page of all views says which picture tells what,** as a list below each one and as a table. A test measures it, so no picture claims more than it draws. At the top stands what is missing in your tabs, and which view has it.
+
 ## 0.3.0, 2026-12-30
 
 - **A team can invite an expert by itself.** When it lacks knowledge, it invites a person from a list that you made once. An AI interviewer asks in the browser, and only the cards that the person confirmed reach the team. This is part of the core: all four teams use it, and a team of your own needs two lines. No invitation has gone to a real person yet, and no human expert has used it in a real project. [How it works](docs/INTERVIEWS.md).

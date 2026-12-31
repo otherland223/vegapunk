@@ -8,6 +8,9 @@ switch between them. Click, keyboard, selection, focus, details and answers belo
 1. Make a folder `cp/views/<name>/` (small letters, digits and `-`). It is found by its folder; there is no list.
 2. Put four files in it. `cp/test/plain-view/` is the smallest example that passes.
    - `view.toml`: `name` (at most 20 letters), `what` (one sentence: what stands for what), `shows`, `lacks` (what it does not show).
+     `carries` and `room`: the kinds of information it tells always, and only when there is room. They are measured, not chosen: the test
+     changes one kind in the state and looks whether the drawing changes ([carries.ts](../lib/carries.ts)). When they are wrong, it prints the right ones.
+     `/views` shows them below each picture and as a table.
    - `draw.ts`: `export default draw`, a function of the type `Draw` in [kit.ts](kit.ts).
    - `style.css` (optional): only paint. It holds inside this drawing alone.
    - `README.md`: the idea, how it grows, what is weak.

@@ -28,6 +28,7 @@ export function groupsOf(m: Model, kind: Kind, all: Proj[]): Way[] {
   return groups;
 }
 const answer = (r: Row | undefined) => { const v = (r?.verdict || "").replace(/[.]$/, ""); return !r || !r.answer ? "" : v && v.length <= 24 ? v : r.outcome ? OUTCOME[r.outcome] : ""; };
+const KINDS: Record<Kind, string> = { r: "Research", e: "Experiments", s: "Software", d: "Discovery" }, kindOf = (m: Model | undefined, k: Kind) => { const own = String(m?.views.overview?.pack || ""); return k === "r" && own && own !== "research" ? cap(own) : KINDS[k]; };   // a team that this program does not know keeps its own name
 const word = (s: string, n: number) => short(s, n).replace(/…$/, "");
 
 export function drawState(vs: Source[], f: Front, rs: Row[], now = Date.now() / 1000): State {
@@ -38,7 +39,7 @@ export function drawState(vs: Source[], f: Front, rs: Row[], now = Date.now() / 
   // A project with a plan is one row in the lab of the team that works on it now, with the stages of this team (placeOf in several.ts)
   const labFor = (p: Project): Lab => { const q = placeOf(p, jobs), s = live.get(p.id), st = q.m && q.job ? sentBack(q.m, q.job) : new Map<number, number>(), legs = legsOf(p), end = q.stages.length - 1, run = q.m?.running().filter((x) => own.get(x.project)?.id === p.id).map((x) => Number(x.started)).filter(Boolean) || [], r = q.job ? row.get(q.job.id) : undefined, over = p.status === "reported" || (p.status === "active" && q.at === end); placed.add(p.id);
     const x: Study = { id: p.id, code: p.code, short: p.m.words.projects[p.id]?.short || opening(p.title, 24), title: p.title, state: s?.need ? "wait" : s ? "run" : over ? "done" : ["active", "stopping"].includes(p.status) ? "rest" : "ended", stage: q.at, rounds: q.stages.map((_, i) => (i < q.first ? 0 : st.get(i - q.first) || 0)), cost: spentBy(p), ...ask(s), ...(s?.need ? {} : { since: run.length ? Math.min(...run) : 0 }), last: r?.finished || q.job?.last || Number(p.m.one("SELECT created FROM projects WHERE id=?", p.id)?.created) || 0, answer: over ? answer(r) : "", after: "", ...(legs ? { teams: legs } : {}) };
-    return { key: `${q.lab}/${q.kind}`, name: q.name, note: "", busy: false, project: teamWord(q.team), stages: q.stages, studies: [x] }; };
+    return { key: `${q.lab}/${q.kind}`, name: q.name, note: "", kind: kindOf(q.m, q.kind), busy: false, project: teamWord(q.team), stages: q.stages, studies: [x] }; };
   for (const v of vs) for (const b of blocks([v.m], new Map([[v.m, v.projects]]))) for (const l of b.labs) {
     const part = v.m.partOf?.(l.key); if (part) { const p = projects.find((x) => x.id === part.project)!; if (part.now && !shown.has(p.id)) { shown.add(p.id); made.push({ kind: b.kind, of: `${v.m.cfg?.name}/${l.key}`, lab: labFor(p) }); } continue; }   // an earlier team stands only in the mark of the project
     const groups = groupsOf(v.m, b.kind, [...l.items, ...l.done]);
@@ -47,7 +48,7 @@ export function drawState(vs: Source[], f: Front, rs: Row[], now = Date.now() / 
         const at = p.state === "done" ? end : g.keys.length ? Math.max(0, g.keys.indexOf(p.stage)) : Math.min(p.at, end), old = r?.replacedBy ? row.get(r.replacedBy)?.code || "" : "", run = v.m.running().filter((x) => x.project === p.id).map((x) => Number(x.started)).filter(Boolean);
         return { id: p.id, code: p.code, short: word(r?.topic || "", 24), title: p.title, state: s?.need ? "wait" : p.state === "run" ? "run" : p.state === "done" ? "done" : p.state === "stop" ? "ended" : "rest", stage: at, rounds: g.stages.map((_, j) => st.get(j) || 0),
           cost: p.cost.n && p.cost.unknown + p.cost.open === p.cost.n ? null : p.cost.known, ...ask(s), ...(s?.need ? {} : { since: run.length ? Math.min(...run) : 0 }), last: r?.finished || p.last, answer: p.state === "done" || p.state === "pause" ? answer(r) : "", after: old }; };
-      made.push({ kind: b.kind, of: `${v.m.cfg?.name}/${l.key}`, lab: { key: `${l.key}/${b.kind}${i || ""}`, name: l.name, note: b.kind === "e" ? "Experiments" : i ? "Other stages" : "", busy: !!l.busy && !i, stages: g.stages,
+      made.push({ kind: b.kind, of: `${v.m.cfg?.name}/${l.key}`, lab: { key: `${l.key}/${b.kind}${i || ""}`, name: l.name, note: b.kind === "e" ? "Experiments" : i ? "Other stages" : "", kind: kindOf(v.m, b.kind), busy: !!l.busy && !i, stages: g.stages,
         studies: [...g.ps.map(study), ...(i || b.kind === "e" ? [] : f.live.filter((s) => !s.kind && s.labKey === l.key && !placed.has(s.id)).map(guest))].sort((x, y) => x.stage - y.stage || x.last - y.last || (x.code < y.code ? -1 : 1)) } }); i++;
     }
   }

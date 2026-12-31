@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { folders, START, VIEWS } from "../lib/catalog.ts";
 import { air, boxes, check, read, toml } from "../lib/viewcheck.ts";
+import { carries, KINDS } from "../lib/carries.ts";
 import { CASES_OF } from "../views/cases.ts";
 import { studies, text, wide } from "../views/kit.ts";
 
@@ -19,6 +20,10 @@ test("the fixed cases are what they say", () => {
 });
 for (const f of folders()) test(`the visualization ${f.id} holds the interface`, async () => { const bad = await check(f.dir, CASES_OF); assert.equal(bad.length, 0, some(bad)); });
 
+for (const v of Object.values(VIEWS)) test(`the view ${v.id} tells what its view.toml says, and nothing else`, () => {
+  const was = carries(v.draw!, v.css, [CASES_OF.today, CASES_OF["worn, five wait"], CASES_OF["projects of teams"], CASES_OF["9 labs, 60 studies"]]);
+  assert.deepEqual(Object.fromEntries(KINDS.map((k) => [k.key, v.tells[k.key] || "no"])), was, `write carries and room of ${v.id}/view.toml like this`);
+});
 test("a view that is taken out says why, and is not in the catalog while its folder stays", () => {
   const all = folders().map((f) => ({ id: f.id, t: toml(readFileSync(join(f.dir, "view.toml"), "utf8")) })), out = all.filter((v) => v.t.shown === "no");
   assert.ok(out.length > 0 && out.length < all.length);

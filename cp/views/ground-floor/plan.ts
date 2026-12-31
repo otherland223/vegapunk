@@ -4,7 +4,7 @@ import { longest, open, ranked, roomHigh, roomWide, wings, wrap, type Says, type
 export type Card = { x: Study; dx: number; dy: number; w: number; h: number };
 export type Place = { stage: number; name: string[]; x: number; w: number; cards: Card[]; n: number };   // x: from the left edge of the plan. n: how many projects are in it
 export type Side = { rooms: Place[]; h: number; waits: number };
-export type Floor = { wing: Wing; up: Side; down: Side | null; hall: number };   // the rooms above and below the hall
+export type Floor = { wing: Wing; up: Side; down: Side | null; hall: number; head: number };   // the rooms above and below the hall. head: the line above them that names the labs
 export type Plan = { floors: Floor[]; h: number; f: Says; u: number; gap: number };
 const c = (topic: number, state: Says["state"], back: boolean, cost: Says["cost"]): Says => ({ cost, topic, state, back, head: true, who: true });
 export const MODES: Says[] = [c(2, true, true, "below"), c(3, true, true, "below"), c(2, true, false, "below"), c(3, "answers", false, "below"), c(3, true, false, false), c(3, false, false, false), c(0, true, false, "below"), c(0, false, false, "below"), c(0, false, false, false), { cost: false, topic: 0, state: false, back: false, small: true, who: true }];
@@ -23,14 +23,17 @@ function row(all: Study[][], stages: Wing["stages"], from: number, W: number, f:
   const rooms = all.map((xs, i): Place => { const t = wrap(label(i), w[i] - 2 * P, 13 * u, live[i] ? 700 : 500), cards: Card[] = []; let y = t.length * 15 * u + (f.small ? 9 : 12) * u; if (xs.length) { const { out, cw } = lines(xs, across[i], w[i]); for (const q of out) { q.xs.forEach((z, j) => cards.push({ x: z, dx: P + j * (cw + G), dy: y, w: cw, h: q.h })); y += q.h + G; } } const p = { stage: from + i, name: t, x, w: w[i], cards, n: xs.length }; x += w[i]; return p; });
   return { rooms, h, waits: all.flat().filter((z) => z.state === "wait").length };
 }
-export function plan(s: State, W: number, H: number, f: Says, u: number, who: (x: Study) => string): Plan | null {
-  const by = ranked(s), floors: Floor[] = [], gap = (f.small ? 8 : 16) * u;
+// the projects of one lab stand together, in the order of the signs above them
+export function beside(s: State): (a: Study, b: Study) => number { const rank = ranked(s), lab = new Map(s.labs.flatMap((l, i) => l.studies.map((x) => [x.id, i]))); return (a, b) => lab.get(a.id)! - lab.get(b.id)! || rank(a, b); }
+export function plan(s: State, W: number, H: number, f: Says, u: number, who: (x: Study) => string, head: (w: Wing) => number): Plan | null {
+  const by = beside(s);
+  const floors: Floor[] = [], gap = (f.small ? 8 : 16) * u;
   for (const wing of wings(s)) {
     const of = wing.teams, all = wing.stages.map((_, i) => wing.teams.flatMap((t) => t.studies.filter((x) => x.stage === i)).sort(by)), n = all.length; let best: Floor | null = null; const tall = (q: Floor) => q.up.h + q.hall + (q.down?.h || 0);
-    const try1 = (cut: number) => { const up = row(all.slice(0, cut), wing.stages, 0, W, f, u, who), down = cut < n ? row(all.slice(cut), wing.stages, cut, W, f, u, who) : null; if (!up || (cut < n && !down)) return; const q: Floor = { wing, up, down, hall: hallHigh(up.waits + (down?.waits || 0), u, !!down, !!f.small) }; if (!best || tall(q) < tall(best) - 1) best = q; };
+    const try1 = (cut: number) => { const up = row(all.slice(0, cut), wing.stages, 0, W, f, u, who), down = cut < n ? row(all.slice(cut), wing.stages, cut, W, f, u, who) : null; if (!up || (cut < n && !down)) return; const q: Floor = { wing, up, down, hall: hallHigh(up.waits + (down?.waits || 0), u, !!down, !!f.small), head: head(wing) }; if (!best || tall(q) < tall(best) - 1) best = q; };
     try1(n); if (n > 3 && of.length + all.flat().length > 4) for (const cut of new Set([0.4, 0.55, 0.65, 0.75].map((q) => Math.round(q * n)))) try1(cut); if (!best) return null; floors.push(best);
   }
-  const h = sum(floors.map((q) => q.up.h + q.hall + (q.down?.h || 0))) + gap * Math.max(0, floors.length - 1); if (h > H) return null;
+  const h = sum(floors.map((q) => q.head + q.up.h + q.hall + (q.down?.h || 0))) + gap * Math.max(0, floors.length - 1); if (h > H) return null;
   // the free height goes to the rows of rooms and to the cards in them
   const rows = floors.flatMap((q) => [q.up, ...(q.down ? [q.down] : [])]), more = Math.min((H - h) / Math.max(1, rows.length), 16 * u); for (const r of rows) r.h += more;
   return { floors, h: h + more * rows.length, f, u, gap };

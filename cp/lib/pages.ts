@@ -29,6 +29,7 @@ import { langfuse } from "./config.ts";
 import { average, book, bought, PERIODS, since, type Paid } from "./money.ts";
 import { homeMoney, labMoney, moneyPage, projectMoney } from "./moneypage.ts";
 import { choice, keep, MOST, pick, place, preview, VIEWS } from "./catalog.ts";
+import { KINDS } from "./carries.ts";
 import { questions } from "./questions.ts";
 import { HOW, KEY, SOURCE, size, twice, plan, planOf, ranked, sheets, stateWord, TEAM, teamName, type Plan } from "./lab.ts";
 import { levelOf, riskLine, sign, why } from "./risk.ts";
@@ -52,6 +53,8 @@ const TASK_WORD: Record<string, string> = { trial: "test run", design_review: "d
 const KIDS = ["you", "run", "pause", "done", "stop"];
 type View = { m: Model; cards: Card[]; asks: Group[]; projects: Proj[]; pace: Map<string, Pace> };
 
+const TELL = { yes: "shown", room: "only when there is room", no: "not shown" };
+const TELL_KEY = `<p class="key"><span class="t-yes"><i></i> shown</span><span class="t-room"><i></i> only when there is room</span><span class="t-no"><i></i> missing</span></p>`;
 export class Pages {
   models: Model[];
   constructor(models: Model[]) { this.models = models; for (const m of models) if (m instanceof Model) m.partOf = (lab) => S.partOf(this.models, m, lab); }
@@ -351,10 +354,27 @@ export class Pages {
   shelfOfViews(chosen = "", favourites = ""): string {
     const c = choice(chosen, favourites), xs = Object.values(VIEWS); if (!xs.length) return `<p class="none">No view is installed. The overview shows the questions as a list.</p>`;
     const good = xs.filter((v) => v.draw), order = [...c.tabs.map((id) => VIEWS[id]), ...good.filter((v) => !c.tabs.includes(v.id))], bad = xs.filter((v) => !v.draw);
-    return `<ul class="cat">${order.map((v) => { const first = v.id === c.first, tab = c.tabs.includes(v.id); return `<li data-id="${esc(v.id)}"><a class="shot" href="/?view=${esc(v.id)}" tabindex="-1" aria-hidden="true">${this.shot(v.id)}</a><h2><a href="/?view=${esc(v.id)}">${esc(v.name)}</a></h2><p>${esc(v.what)}</p><details data-key="view-${esc(v.id)}"><summary>What it shows</summary><p>${esc(v.shows)}</p><p><b>Not shown:</b> ${esc(v.lacks)}</p></details>
-      <p class="use"><button type="button" data-use="${esc(v.id)}" aria-pressed="${first}">Start page</button><button type="button" data-fav="${esc(v.id)}" aria-pressed="${tab}"${first ? " disabled" : ""}>Tab on Home</button></p></li>`; }).join("")}</ul>${bad.length ? `<section class="group"><h2>Left out</h2><p class="mut">These views break a rule or an error stops them. The others are not affected.</p><ul class="plain">${bad.map((v) => `<li><b>${esc(v.name)}</b> ${esc(v.why)}</li>`).join("")}</ul></section>` : ""}`;
+    return `${this.tellGaps(order, c.tabs)}${TELL_KEY}<ul class="cat">${order.map((v) => { const first = v.id === c.first, tab = c.tabs.includes(v.id); return `<li data-id="${esc(v.id)}"><a class="shot" href="/?view=${esc(v.id)}" tabindex="-1" aria-hidden="true">${this.shot(v.id)}</a><h2><a href="/?view=${esc(v.id)}">${esc(v.name)}</a></h2>${this.tellList(v)}
+      <p class="use"><button type="button" data-use="${esc(v.id)}" aria-pressed="${first}">Start page</button><button type="button" data-fav="${esc(v.id)}" aria-pressed="${tab}"${first ? " disabled" : ""}>Tab on Home</button></p></li>`; }).join("")}</ul>${this.tellTable(order, c.tabs)}${bad.length ? `<section class="group"><h2>Left out</h2><p class="mut">These views break a rule or an error stops them. The others are not affected.</p><ul class="plain">${bad.map((v) => `<li><b>${esc(v.name)}</b> ${esc(v.why)}</li>`).join("")}</ul></section>` : ""}`;
   }
-  catalog(chosen = "", favourites = ""): string { return this.page("Views", `<div class="top"><div><h1>Views</h1><p>Pictures of the factory, all with its state of now. The overview starts with one and has up to ${MOST} as tabs. This browser remembers your choice.</p></div></div><div data-frag="/frag/views">${this.shelfOfViews(chosen, favourites)}</div>`, "/"); }
+  // below each picture: what it shows and what is missing, side by side, each in the order of KINDS
+  tellList(v: (typeof VIEWS)[string]): string {
+    const has = KINDS.filter((k) => v.tells[k.key]), not = KINDS.filter((k) => !v.tells[k.key]), li = (k: (typeof KINDS)[number]) => { const w = v.tells[k.key] || "no"; return `<li class="t-${w}" title="${esc(k.what)}"><i aria-hidden="true"></i>${esc(k.name)}${w === "room" ? `<span class="vh">, ${TELL.room}</span>` : ""}</li>`; };
+    return `<div class="tell"><div><h3>Shows ${has.length}</h3><ul>${has.map(li).join("")}</ul></div><div><h3>Missing ${not.length}</h3><ul>${not.map(li).join("")}</ul></div></div>`;
+  }
+  // what the tabs of this browser do not tell together, and where it is
+  tellGaps(order: (typeof VIEWS)[string][], tabs: string[]): string {
+    const gone = KINDS.filter((k) => !order.some((v) => tabs.includes(v.id) && v.tells[k.key])); if (!gone.length) return `<section class="gaps"><h2>Your tabs show everything</h2></section>`;
+    return `<section class="gaps"><h2>Missing in your tabs</h2><ul>${gone.map((k) => { const xs = order.filter((v) => v.tells[k.key]); return `<li><b>${esc(k.name)}</b><span>${xs.length ? `in ${xs.map((v) => `<a href="/?view=${esc(v.id)}">${esc(v.name)}</a>`).join(", ")}` : "in no view"}</span></li>`; }).join("")}</ul></section>`;
+  }
+  // which picture tells what, as the test measured it, and what the tabs of this browser tell together
+  tellTable(order: (typeof VIEWS)[string][], tabs: string[]): string {
+    const cell = (w: "yes" | "room" | "no") => `<td class="t-${w}"><i aria-hidden="true"></i><span class="vh">${TELL[w]}</span></td>`;
+    const best = (xs: typeof order, k: string) => (xs.some((v) => v.tells[k] === "yes") ? "yes" : xs.some((v) => v.tells[k]) ? "room" : "no"), mine = order.filter((v) => tabs.includes(v.id));
+    return `<section class="tells"><h2>All views in one table</h2>
+      <div class="wide1" tabindex="0" role="region" aria-label="Which view tells what"><table><thead><tr><th scope="col">View</th>${KINDS.map((k) => `<th scope="col" title="${esc(k.what)}">${esc(k.name)}</th>`).join("")}</tr></thead><tbody>${order.map((v) => `<tr${tabs.includes(v.id) ? ' class="mine"' : ""}><th scope="row"><a href="/?view=${esc(v.id)}">${esc(v.name)}</a></th>${KINDS.map((k) => cell(v.tells[k.key] || "no")).join("")}</tr>`).join("")}</tbody><tfoot><tr><th scope="row">Your tabs together</th>${KINDS.map((k) => cell(best(mine, k.key))).join("")}</tr></tfoot></table></div></section>`;
+  }
+  catalog(chosen = "", favourites = ""): string { return this.page("Views", `<div class="top"><div><h1>Views</h1><p>Pictures of the factory, all with its state of now. The overview starts with one and has up to ${MOST} as tabs. This browser remembers your choice.</p><p><b>In every picture:</b> click a project to see all about it.</p></div></div><div data-frag="/frag/views">${this.shelfOfViews(chosen, favourites)}</div>`, "/"); }
   // one preview. The state is the expensive part, so all previews of a few seconds share it.
   shared: { at: number; s: State } | null = null;
   shot(id: string): string | null { if (!Object.hasOwn(VIEWS, id)) return null; const t = Date.now(); if (!this.shared || t - this.shared.at > 10_000) this.shared = { at: t, s: this.state() }; return preview(VIEWS[id], this.shared.s); }

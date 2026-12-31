@@ -24,6 +24,7 @@ export type State = {
 export type Lab = {
   key: string; name: string;
   note: string;           // what tells it from a lab with the same name, such as "Experiments"
+  kind?: string;          // what kind of lab it is, such as "Research": labs of one kind go through the same stages
   busy: boolean;          // the lab works on ideas of its own, without a study
   project?: string;       // the lab was made for one project: the name of its team
   stages: Stage[];        // in their order; the last one is where finished studies stand. Any number, any names

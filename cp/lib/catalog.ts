@@ -10,14 +10,15 @@ import { checkCode, fitting, toml, unsafe, type Info } from "./viewcheck.ts";
 
 export const ROOT = process.env.FACTORY_CP_VIEWS || join(dirname(fileURLToPath(import.meta.url)), "..", "views");   // another folder: for the tests
 export const folders = (root = ROOT) => (existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []).filter((d) => d.isDirectory() && /^[a-z][a-z0-9-]{0,30}$/.test(d.name) && existsSync(join(root, d.name, "view.toml"))).map((d) => ({ id: d.name, dir: join(root, d.name) })).sort((a, b) => (a.id < b.id ? -1 : 1));
-export type View = Info & { id: string; css: string; draw: Draw | null; why: string };   // why: what keeps it out, "" when nothing does
+export type View = Info & { id: string; css: string; draw: Draw | null; why: string; tells: Record<string, "yes" | "room"> };   // why: what keeps it out, "" when nothing does
+const words = (s = "") => s.split(/\s+/).filter(Boolean);
 export async function load(root: string): Promise<Record<string, View>> {
   const out: Record<string, View> = {};
   for (const f of folders(root)) {
     const t = toml(readFileSync(join(f.dir, "view.toml"), "utf8")); if (t.shown === "no") continue;   // taken out, with its reason beside it. The folder stays, and its test and try.ts still work
     const css = join(f.dir, "style.css"); let draw: Draw | null = null, why = checkCode(f.dir)[0] || "";   // code that breaks a rule is not even loaded
     if (!why) try { draw = (await import(join(f.dir, "draw.ts"))).default ?? null; if (typeof draw !== "function") { draw = null; why = "code: draw.ts has no default function"; } } catch (e) { why = `code: ${(e as Error).message.split("\n")[0]}`; } if (why) console.error(`view ${f.id} left out: ${why}`);
-    out[f.id] = { id: f.id, name: t.name || f.id, what: t.what || "", shows: t.shows || "", lacks: t.lacks || "", css: !why && existsSync(css) ? readFileSync(css, "utf8") : "", draw, why };
+    out[f.id] = { id: f.id, name: t.name || f.id, what: t.what || "", shows: t.shows || "", lacks: t.lacks || "", tells: Object.fromEntries([...words(t.carries).map((k) => [k, "yes" as const]), ...words(t.room).map((k) => [k, "room" as const])]), css: !why && existsSync(css) ? readFileSync(css, "utf8") : "", draw, why };
   }
   return out;
 }

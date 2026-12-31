@@ -75,11 +75,14 @@
 
   function reset() { if (!desk || !own) return; own = false; choose(start(), "back"); address("push"); }   // nothing is chosen any more
 
-  // the pointer on a project, or on a lab, lights the same project up in the drawing and in every list
+  // the pointer on a project, or on a lab, lights the same project up in the drawing and in every list.
+  // On the plate of a lab in the drawing its projects stay and all others fade, so one sees at once which are its own
   document.addEventListener("pointerover", (e) => {
-    const a = e.target.closest?.("a[data-study]"), lab = e.target.closest?.("[data-lab]"), ids = a ? [a.dataset.study] : lab ? lab.dataset.lab.split(" ") : [];
+    const a = e.target.closest?.("a[data-study]"), lab = e.target.closest?.("[data-lab]"), one = a?.closest(".draw") && a.dataset.study.startsWith("lab:") ? a.dataset.in : "",
+      ids = one ? [a.dataset.study, ...[...document.querySelectorAll(".draw a[data-in]")].filter((x) => x.dataset.in === one).map((x) => x.dataset.study)] : a ? [a.dataset.study] : lab ? lab.dataset.lab.split(" ") : [];
     for (const x of document.querySelectorAll("a[data-study]")) x.classList.toggle("hov", ids.includes(x.dataset.study));
     for (const x of document.querySelectorAll(".draw [data-for]")) x.classList.toggle("hov", ids.includes(x.dataset.for));
+    for (const x of document.querySelectorAll(".draw")) x.classList.toggle("one-lab", !!one);
   });
 
   document.addEventListener("click", (e) => {

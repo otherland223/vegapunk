@@ -86,11 +86,11 @@ export const door = (x: number, y: number, u: number, w = 20 * u) => rect(x - w 
 export type LabName = { t: Team; no: string; short: string };
 export function labNames(s: State): LabName[] { const short = shortNames(s), out: LabName[] = []; for (const t of teams(s)) { const q = out.find((z) => z.t.name === t.name); if (q) q.t = { ...q.t, busy: q.t.busy || t.busy, studies: [...q.t.studies, ...t.studies] }; else out.push({ t: { ...t, note: "" }, no: String(out.length + 1), short: short.get(t.name) || t.name }); } return out; }
 
-// the board at the entrance: a name plate for each lab. nos: with the number that stands on its projects
-export function board(s: State, ls: LabName[], x0: number, y: number, W: number, u: number, nos: boolean, id: string, marks: Mark[]): { svg: string; h: number } {
+// the board: a name plate for each lab. nos: with the number that stands on its projects. key: gives the lab of a plate, then one can point at it
+export function board(s: State, ls: LabName[], x0: number, y: number, W: number, u: number, nos: boolean, id: string, marks: Mark[], key?: (l: LabName) => string): { svg: string; h: number } {
   const outs = s.outside.map((x) => wide(x.code, 13 * u, 700) + 12 * u), ow = outs.length ? wide("Outside", 13 * u) + 20 * u + outs.reduce((a, b) => a + b + 4 * u, 0) : 0, name = (l: LabName) => (nos ? `${l.no} ${l.t.name}` : l.t.name), least = Math.max(0, ...ls.map((l) => longest(name(l).split(" "), 15 * u, 700))) + 18 * u, k = Math.max(1, Math.min(ls.length, Math.floor((W - ow) / Math.max(least, 118 * u)))), rows = Math.ceil(ls.length / k); let o = "", yy = y;
   for (let r = 0; r < rows; r++) { const xs = ls.slice(r * Math.ceil(ls.length / rows), (r + 1) * Math.ceil(ls.length / rows)), w = (W - (r === 0 ? ow : 0)) / xs.length, two = (l: LabName) => wrap(name(l), w - 16 * u, 15 * u, 700).length, say = xs.some((l) => plateSays(l.t).length && wide(name(l), 15 * u, 700) + 32 * u + wide(plateSays(l.t).slice(-1)[0], 13 * u) > w), h = (Math.max(...xs.map(two)) * 17 + (say && !nos ? 16 : 0) + 12) * u;
-    xs.forEach((l, i) => (o += plate(x0 + i * w, yy, w, h, { ...l.t, name: name(l) }, u, say && !nos)));
+    xs.forEach((l, i) => { const q = plate(x0 + i * w, yy, w, h, { ...l.t, name: name(l) }, u, say && !nos); o += key ? `<g data-for="lab:${key(l)}">${q}</g>` : q; if (key) marks.push({ id: `lab:${key(l)}`, what: "lab", x: x0 + i * w, y: yy, w, h }); });
     if (r === 0 && ow) { let x = x0 + W - ow; o += rect(x, yy, ow, h, "plate out") + text(x + 8 * u, yy + h / 2 + 4.5 * u, "Outside", { size: 13 * u }); x += wide("Outside", 13 * u) + 16 * u; s.outside.forEach((q, i) => { const box = { id: q.id, x, y: yy + h / 2 - 12 * u, w: outs[i], h: 24 * u }; o += room(q, x, box.y, box.w, box.h, { cost: false, topic: 0, state: false, back: false, small: true }, { u, id, edge: "thin" }); marks.push({ ...box, what: "study" }); x += outs[i] + 4 * u; }); }
     yy += h; }
   return { svg: o, h: yy - y };

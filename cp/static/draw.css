@@ -23,3 +23,5 @@
 .teampast rect{fill:var(--t,var(--mark));stroke:var(--paper);stroke-width:1}.teampast .teamsign{stroke:var(--lab-on)}
 .teamnow rect{fill:var(--paper);stroke:var(--wall);stroke-width:1.5}.teamnow .teamsign{color:var(--ink);stroke:currentColor}
 .teamlater rect{fill:var(--paper);stroke:var(--grey);stroke-width:1;stroke-dasharray:2 2}.teamlater .teamsign{stroke:var(--grey)}
+/* the pointer on the plate of a lab: only its projects stay */
+.draw.one-lab [data-for]:not(.hov){opacity:.18}
