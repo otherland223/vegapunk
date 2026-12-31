@@ -968,6 +968,10 @@ def panel_context(con, proj, inp):
             **({"reports": [{"report": r.get("joins") or r["id"], "parts": r["parts"], **r["evidence"], "by": r["by"]} for r in rs]} if rs else {})}
 
 
+# What stands between two pieces of a quote: words left out, or the end of one quote and the start of the next ("a" / "b", "a" and "b").
+BETWEEN_QUOTES = r"""\.\.\.|…|\s[|/]\s|["”“]\s*(?:(?:[/,;.+&|–—-]|and\b|und\b)\s*)*["“„]"""
+
+
 def panel_problems(con, proj, task, out):
     """A judge has to answer every report, and what it quotes has to be the owner's own words."""
     body = panel_point(con, json.loads(task["input"]))
@@ -977,7 +981,7 @@ def panel_problems(con, proj, task, out):
     said = plain(" ".join(x["text"] for x in owner_said(con, proj["id"])))
     answers = out.get("answers", [])
     found = [f"owner_statement {q[:200]!r} is not in owner_said: quote the exact words, or leave it empty" for q in [a["owner_statement"] for a in answers] or [out.get("owner_statement", "")]
-             if any(plain(piece) not in said for piece in re.split(r"\.\.\.|…", q))]
+             if any(plain(piece) not in said for piece in re.split(BETWEEN_QUOTES, q))]
     if body.get("reports") and (out["choice"] != EACH or sorted(a["report"] for a in answers) != sorted(body["reports"])):
         found.append(f"choose {EACH!r} and answer each of the reports {body['reports']} once")
     return found

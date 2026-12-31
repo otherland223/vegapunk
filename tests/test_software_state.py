@@ -164,6 +164,9 @@ class Judges(unittest.TestCase):
         task = self.ask(reports=[1, 2])
         problems = lambda *a, **k: flow.panel_problems(self.con, self.proj, task, self.answer(*a, **k))
         self.assertEqual(problems((1, "error", "cannot be read is a failed run ... counts as zero"), (2, "owner", "exit code: TEN")), [])
+        for between in ('" / "', '" and "', '", "', '"; "', '" "', '... ', ' | ', '", and "', '“ und „', '" - "'):   # two places in one answer: each piece is checked
+            self.assertEqual(problems((1, "error", f'"cannot be read{between}counts as zero"'), (2, "error", "")), [], between)
+            self.assertTrue(problems((1, "error", f'"cannot be read{between}counts as one"'), (2, "error", "")), between)
         self.assertIn("quote the exact words", problems((1, "error", "a result that cannot be read is invalid"), (2, "error", ""))[0])
         self.assertTrue(problems((1, "error", "Port: any"), (2, "error", "")))   # an answer of the judges is not the owner's
         self.assertTrue(problems((1, "error", "")))   # one report has no answer
