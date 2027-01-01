@@ -84,7 +84,8 @@ def parts(reqs, design, files, wishes=()):
         if r["priority"] == "MUST" and r["id"] not in left:
             add(f"offer for {r['id']}", "offer", [r["id"]], None, "design")
     manifests = [f for f in files if any(seg_match(f, g) for g in pack.MANIFEST_GLOBS)]
-    add(PLAN, "plan", [], trace.version([design.get("verification_plan"), design["test_globs"], files_hash(files, manifests)]), "design", manifests)
+    unplanned = design.get("verification_plan") and pack.unplanned(reqs, design["verification_plan"])   # a requirement is new or is verified in another way: the plan is work again
+    add(PLAN, "plan", [], None if unplanned else trace.version([design.get("verification_plan"), design["test_globs"], files_hash(files, manifests)]), "design", manifests)
 
     uses = {w["id"]: [offer[x] for x in (w["id"], *w["depends"]) if x in offer] for w in wps}
     suite, tested, cited = test_files(files, design["test_globs"]), {w: [] for w in offer}, set()

@@ -426,6 +426,8 @@ ACCEPTANCE: >>>
 - The program decides what it can show itself, the judges decide the rest (SF-LAB-012 for requirements). The maker never decides about its own work.
 - All other papers and tests are locked for the author. A change outside of the named parts is a failed round, and one more part needs a decision.
 - After three failed rounds, and before the third repair of the same part, the owner chooses: again, set aside, design again, or stop.
+- Errors in the same parts that are decided before the repair has begun are one repair. A new design as a whole takes over what is still reported about the old one.
+- A job answers for its own parts and for what it breaks, never for what was missing elsewhere before. A requirement without a planned check makes the check plan work again.
 - A dead worker is a failed round. A restart loses nothing.
 - Work that fails in the check of the program never reaches the main branch. Requirements, offers and tests are there before their review, and nothing is built on them before it has passed.
 - A named part that its author removes does not count as repaired before a review of the difference has passed.
@@ -1229,13 +1231,14 @@ STATUS: ACCEPTED
 UID: SF-TRC-006
 TITLE: An author returns only what it changed
 STATEMENT: >>>
-A requirements author may return only the requirements that it changed or added. The program keeps the others as they were accepted.
+An author of requirements or of a design may return only the entries that it changed or added. The program keeps the others as they were accepted.
 <<<
 PRIORITY: MUST
 KIND: FUNCTIONAL
 VERIFICATION: TEST
 ACCEPTANCE: >>>
-- A requirement that is no longer in the document is removed.
+- A requirement that is no longer in the document is removed. So is a package that is no longer in the list and has no page.
+- An entry of a part that is not the designer's job is not taken. The next author and the reviewers get a note of it.
 - The next stage gets the full list.
 <<<
 SOURCE: learning 30 of the first real project, 2026-12-30

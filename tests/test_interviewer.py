@@ -757,6 +757,23 @@ class Web(Base):
         self.assertEqual(p.post("finish", cards=[c["sha"]]), (200, {"ok": True, "n": 0}))
         return rid, p
 
+    def test_two_end_the_same_talk_at_once(self):
+        """The person's click and the sweep of the server: the slower one finds it done, and the person sees no error.
+
+        @relation(SF-INT-007, scope=function)"""
+        rid, _, p = self.open()
+        p.say(A1)
+        c = p.v["cards"][0]
+        p.post("verdict", card=c["id"], sha=c["sha"], verdict="right")
+        real = interviews.confirm
+
+        def twice(*a, **k):
+            real(*a, **k)
+            return real(*a, **k)
+        with mock.patch.object(interviews, "confirm", twice):
+            self.assertEqual(p.post("finish", cards=[c["sha"]]), (200, {"ok": True, "n": 0}))
+        self.assertEqual(interviews.get(self.con, rid)["status"], "confirmed")
+
     def test_afterwards_and_take_back(self):
         """@relation(SF-INT-014, scope=function)"""
         rid, p = self.finished()

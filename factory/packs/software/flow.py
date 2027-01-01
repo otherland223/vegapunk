@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import time
+from pathlib import PurePath
 
 from ...core import db, hips, interviews, points, teams
 from ...core.db import seg_match
@@ -254,10 +255,7 @@ def cut(con, proj, s):
             return s
         end(con, proj, dict(next(j for j in bodies(con, pid, "job") if j["id"] == n), project=pid), "lost", "the requirements are cut first")
     ids = {r["id"] for r in ours}
-    for r, b in list(hips.open_points(con, pid)):
-        if b.get("action") == "report" and not b.get("because") and ids & {b.get("report"), *b.get("reports", [])}:
-            settle(con, r["id"], b, "settled: the requirements are cut, and their author gets this error")
-            con.execute("UPDATE tasks SET status='cancelled', note='its question is settled' WHERE created_by=? AND status IN ('queued','ready','hold','quarantine')", (f"hip:{r['id']}",))
+    settle_questions(con, pid, ids, "settled: the requirements are cut, and their author gets this error")
     for r, b in list(hips.open_points(con, pid)):   # a held judge of such a question is cancelled too
         held = re.fullmatch(r"task_hold:(\d+)", b.get("action") or "")
         if held and con.execute("SELECT 1 FROM tasks WHERE id=? AND status='cancelled'", (int(held[1]),)).fetchone():
@@ -265,6 +263,14 @@ def cut(con, proj, s):
     note(con, pid, {"type": "cut", "reports": sorted(ids)})
     db.event(con, "requirements_cut", pid, size=pack.size_now(con, pid), reports=sorted(ids))
     return now(con, pid)
+
+
+def settle_questions(con, pid, ids, answer):
+    """The questions about these reports end, with the judges that wait for them."""
+    for r, b in list(hips.open_points(con, pid)):
+        if b.get("action") == "report" and not b.get("because") and ids & {b.get("report"), *b.get("reports", [])}:
+            settle(con, r["id"], b, answer)
+            con.execute("UPDATE tasks SET status='cancelled', note='its question is settled' WHERE created_by=? AND status IN ('queued','ready','hold','quarantine')", (f"hip:{r['id']}",))
 
 
 def last_cut(con, pid):
@@ -364,11 +370,13 @@ def start(con, proj, s, kind, group, names, report=None):
     earlier = [j for j in bodies(con, pid, "job_end") if j["kind"] == kind and (j["parts"], j["report"]) == (names, report)]
     tries = len(earlier) + 1
     c = last_cut(con, pid) if (kind, group) == ("work", "requirement") else None
-    job = {"kind": kind, "group": group, "parts": names, "report": report, "try": tries, "start": head, **({"cut": c["id"]} if c and not c["done"] else {})}
-    job["id"] = pack.rec(con, pid, "job", stage, job, None)
-    base = head
+    base, on_with = head, None
     if kind in ("work", "author", "release") and earlier and earlier[-1]["outcome"] != "passed":   # the next try goes on from the last one
-        base = joined(proj, f"refs/jobs/{earlier[-1]['job']}") or head
+        if base := joined(proj, f"refs/jobs/{earlier[-1]['job']}"):
+            on_with = earlier[-1]["job"]
+        base = base or head
+    job = {"kind": kind, "group": group, "parts": names, "report": report, "try": tries, "start": head, **({"cut": c["id"]} if c and not c["done"] else {}), **({"goes_on": on_with} if on_with else {})}
+    job["id"] = pack.rec(con, pid, "job", stage, job, None)
     git(proj, "update-ref", ref(job), base)
     note(con, pid, *({"type": "start", "task": f"{job['id']}/{p or kind}", "kind": kind, "target": (report if report else p) or kind, "part": p} for p in names or [None]))
     inp = {"job": job["id"], "round": job["id"]}
@@ -559,6 +567,14 @@ def context(con, proj, task, ctx):
             ctx["what_to_repair"] = asked
         if tt == "requirements":
             ctx["size"] = pack.size_now(con, pid)
+        if tt == "design" and (was := pack.design_of(con, pid)):
+            was = design_so_far(con, proj, s, job)
+            may = [p for p, d in s.project.items() if d["kind"] in ("offer", "plan") and (s.version[p] or p == parts.PLAN) and makes(job, d, p)]
+            ctx["you_may_change"] = {"parts": may, "files": sorted({"docs/design.md"} | {f for p in may for f in s.project[p]["files"]}), "rule": "These files exist and are open for you, and a new package gets a new page. All others are locked."}
+            ctx["accepted_entries"] = {"work_packages": [w for w in was["work_packages"] if f"offer:{w['id']}" in may or f"offer:{w['id']}" not in s.project], "test_globs": was["test_globs"], "toolchain": was.get("toolchain"),
+                                       **({"verification_plan": was.get("verification_plan", [])} if parts.PLAN in may else {}),
+                                       "rule": "Return only the entries that you change or add. The program keeps all others as they are. What you return for a requirement in `trace`, `deferred` or "
+                                               "`verification_plan` takes the place of all its entries there, so return all checks of a requirement together. `work_packages` holds at least one entry, also when it stays the same."}
         if tt == "implement" and (last := [c for c in bodies(con, pid, "package_check") if job["parts"][0] in c["packages"]]) and not last[-1]["all_pass"]:
             ctx["last_check"] = last[-1]
         if tt == "implement":
@@ -587,6 +603,9 @@ def runner_context(con, proj, task, ctx):
         ctx["reopened"] = any(s.version[p] for p in s.order if s.project[p]["kind"] == "package")   # code exists: a repaired test may pass at once
         ctx["design"] = dict(ctx["design"], work_packages=[w for w in ctx["design"]["work_packages"] if w["id"] not in s.aside])
     ctx["offers"] = True   # each package has a page for what it offers
+    if task["type"] == "design_check" and not any(open_part(p) for p in job["parts"]):
+        # a repair, or the plan alone: what was missing before and is another part's work does not fail it
+        ctx["design_before"], ctx["asked_for"] = pack.design_of(con, pid), ["plan"] if parts.PLAN in job["parts"] else []
     if s.aside:
         ctx["parts_aside"] = {"tests": sorted(p[5:] for p in s.aside if p.startswith("test:")), "packages": sorted(p for p in s.aside if s.project[p]["kind"] == "package")}
         ctx["red"] = None   # the number of tests has changed
@@ -628,7 +647,10 @@ def ingest(con, proj, task, run_id, out):
             return end(con, proj, job, "more", out["more"]["why"], more=out["more"]["part"], run_id=run_id)
         if tt == "requirements":
             out = pack.merged_requirements(con, proj, ref(job), out)
-        pack.rec(con, pid, "draft", stage, {"job": job["id"], "kind": pack.ARTEFACT_KIND[tt], "body": out}, run_id)
+        returned = {"returned": out} if tt == "design" else {}   # for the next try, when this one is refused
+        if tt == "design":
+            out = whole_design(con, proj, s, job, out, run_id)
+        pack.rec(con, pid, "draft", stage, {"job": job["id"], "kind": pack.ARTEFACT_KIND[tt], "body": out, **returned}, run_id)
     elif tt in ("req_check", "design_check", "red_check", "package_check"):
         checked(con, proj, job, task, run_id, out, s)
     elif tt in ("green_check", "verify_check", "release_check"):
@@ -663,6 +685,37 @@ def ingest(con, proj, task, run_id, out):
         decided(con, proj, job, s, out["verdict"], out["upheld"], run_id)
 
 
+def merge(con, proj, s, job, was, out):
+    reqs = {r["id"] for r in (pack.newest(con, proj["id"], "requirements")[1] or {}).get("requirements", [])}
+    pages = {PurePath(f).stem for f in build.commit_files(proj["repo"], ref(job), [f"{parts.OFFERS}/*.md"])}
+    return pack.merged_design(was, out, reqs, lambda p: p not in s.project or makes(job, s.project[p], p), pages)   # a package that main does not know is this job's own
+
+
+def design_so_far(con, proj, s, job):
+    """The accepted design as it is now, and on it, in their order, what the earlier tries returned whose files this try goes on with."""
+    pid, was = proj["id"], pack.design_of(con, proj["id"])
+    if not was:   # the first design is returned whole, each time
+        return was
+    jobs, drafts, tries = {j["id"]: j for j in bodies(con, pid, "job")}, {d["job"]: d for d in bodies(con, pid, "draft") if d["kind"] == "design"}, []
+    before = jobs[job["id"]].get("goes_on")
+    while before:
+        tries.insert(0, drafts.get(before, {}).get("returned"))
+        before = jobs[before].get("goes_on")
+    for out in [x for x in tries if x]:
+        was = merge(con, proj, s, job, was, out)[0]
+    return was
+
+
+def whole_design(con, proj, s, job, out, run_id):
+    """What the designer returned, with the accepted entries of all other parts. An entry of a part outside of its job is not taken: it becomes a note."""
+    new, left = merge(con, proj, s, job, design_so_far(con, proj, s, job), out)
+    if left:
+        given = {w["id"]: w for w in out["work_packages"]}
+        pack.carry_small(con, proj["id"], "1-design", [{"id": "NOT-TAKEN", "part": p, "issue": f"The author of {', '.join(job['parts'])} also changed {parts.name(p)}, which is not its job. Its change was not taken. Is it needed?",
+                                                        "evidence": json.dumps(given.get(p[6:]) or "its entries in the structured result")[:1500]} for p in left], run_id)
+    return new
+
+
 def plan_of_job(con, job):
     return [r[0] for r in con.execute("SELECT type FROM tasks WHERE project=? AND created_by=? ORDER BY id", (job["project"], f"job {job['id']}"))]
 
@@ -686,6 +739,7 @@ def checked(con, proj, job, task, run_id, out, s):
     strange = sorted(p for p in set(new) | set(old) if p in old and new.get(p, {}).get("version") != old[p]["version"]
                      and not makes(job, old[p], p) and not (job["group"] == "test" and old[p]["kind"] == "test" and set(old[p]["files"]) & allowed)
                      and old[p]["version"] is not None
+                     and not (p == parts.PLAN and job["group"] == "requirement" and new.get(p, {}).get("version") is None)   # a new requirement needs a check: the next work of the designer
                      and not (old[p]["kind"] == "package" and job["group"] in ("offer", "plan") and any(open_part(q) for q in job["parts"]))   # a new design moves files between packages
                      ) if job["group"] != "package" else []
     if strange:
@@ -896,7 +950,7 @@ def decide_requirements(con, proj, s, body, choice):
                 small(con, pid, proj["stage"], reports[rid])
             settle_report(con, pid, s, rid, None)
     for rid in errors[1:]:
-        pack.rec(con, pid, "report", None, {"joins": errors[0], **{k: reports[rid][k] for k in ("parts", "evidence", "by")}}, None)
+        join(con, pid, rid, errors[0])
         settle_report(con, pid, s, rid, None)
     if errors:
         settle_report(con, pid, s, errors[0], sorted({p for rid in errors for p in reports[rid]["parts"]}))
@@ -918,8 +972,21 @@ def ask_owner(con, proj, r, why, quote):
            "named": {error_in(r["parts"]): r["parts"]}, "owner_only": True, "because": why})
 
 
+def join(con, pid, rid, into):
+    """The evidence of a report, and of all that joined it, goes to another one."""
+    for r in [r for r in bodies(con, pid, "report") if rid in (r["id"], r.get("joins"))]:
+        pack.rec(con, pid, "report", None, {"joins": into, **{k: r[k] for k in ("parts", "evidence", "by")}}, None)
+
+
+def waiting_repair(s, rid, named):
+    return next((r["id"] for r in s.open_repairs() if r["id"] != rid and r["status"] == "decided" and set(named) <= set(r["parts"]) and not r["begun"]), None)
+
+
 def settle_report(con, pid, s, rid, named):
-    """`named`: the parts with the error, or None."""
+    """`named`: the parts with the error, or None. A repair that is about these parts and has not begun takes the evidence: one repair, not two."""
+    if named and not s.reports[rid]["task"] and (into := waiting_repair(s, rid, named)):
+        join(con, pid, rid, into)
+        named = None
     if f"judge/{rid}" in s.running:
         note(con, pid, {"type": "result", "task": f"judge/{rid}", "outcome": "error" if named else "none", "parts": named})
     else:   # the owner's own decision, also when he overrules the judges
@@ -1077,9 +1144,15 @@ def apply_answer(con, proj, row, body, choice):
                 set_aside(con, proj, s, q)
             if q == "limit" and s.halted and (usd := baseline.money_limit(con, pid)[0]):
                 pack.rec(con, pid, pack.MONEY_LIMIT_KIND, None, {"usd": 2 * usd, "why": f"answer to record {row['id']}"}, None)
-            note(con, pid, {"type": "answer", "question": q, "choice": word})
+            # a new design as a whole: what was reported about the old one and is still open goes to the designer
+            ours = [r for r in bodies(con, pid, "report") if word == "design" and s.reports[r.get("joins") or r["id"]]["status"] in ("report", "decided", "asked", "more")
+                    and all(s.project[p]["kind"] in ("offer", "plan") for p in r["parts"] if p in s.project)]
+            open_ones = sorted({r["id"] for r in ours if not r.get("joins") and s.reports[r["id"]]["status"] == "report"})
+            note(con, pid, {"type": "answer", "question": q, "choice": word, **({"reports": open_ones} if open_ones else {})})
             if word == "design":   # the designer may change every offer, the check plan and the packages
-                change(con, proj, [], "offer", {"error": "the owner wants a new design as a whole", "evidence": [{"locator": f"record {row['id']}", "note": body["happened"]}]})
+                settle_questions(con, pid, set(open_ones), "settled: the design is made again, and the designer gets this error")
+                change(con, proj, [], "offer", {"error": "the owner wants a new design as a whole", "evidence": [{"locator": f"record {row['id']}", "note": body["happened"]}] +
+                                                [{"locator": f"report {r['id']} about {', '.join(r['parts'])}", "note": r["evidence"]["error"][:1500]} for r in ours]})
                 break
         return choice
     if choice == OWNER:   # hips.ingest opens the question again, for the owner alone
@@ -1110,8 +1183,7 @@ def decide_report(con, proj, s, body, choice):
     pid, rid = proj["id"], body["report"]
     judged = f"judge/{rid}" in s.running
     if m := re.match(r"the same as report (\d+)", choice):
-        first = next(r for r in bodies(con, pid, "report") if r["id"] == rid)
-        pack.rec(con, pid, "report", None, {"joins": int(m.group(1)), "parts": first["parts"], "evidence": first["evidence"], "by": first["by"]}, None)
+        join(con, pid, rid, int(m.group(1)))
         choice = NO_ERROR
     if choice in (ALLOW, REFUSE):
         if judged:

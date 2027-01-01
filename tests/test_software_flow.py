@@ -39,6 +39,7 @@ RUNS = {
     "cancel": ("plain", [["1-design", "cancel: review_unprimed"]] * 3 + [["did not succeed", "try again"]] * 2),
     "money": ("money", [["money limit", "go on"]] * 3),
     "switch": ("old", []),
+    "newreq": ("newreq", [["Build: 1 of 3", "amend: MARKNEW: The library also adds large numbers."]]),
 }
 
 
@@ -331,6 +332,24 @@ class Flow(unittest.TestCase):
         drafts = [json.loads(r[0]) for r in self.runs["answer"]["con"].execute("SELECT body FROM records WHERE project=? AND kind='requirements' ORDER BY id", (P,))]
         self.assertEqual([r["id"] for r in drafts[-1]["requirements"]], ["REQ-001", "REQ-002", "REQ-003"])
         self.assertIn("port 8080", drafts[-1]["requirements"][2]["statement"])
+
+    def test_a_requirement_that_comes_after_the_design(self):
+        """Its package and its check are added by a designer who returns only these. A second try keeps what the first one returned.
+
+        @relation(SF-TRC-006, SF-LAB-011, scope=function)"""
+        since = next(j for j in self.jobs("newreq", "work") if j["group"] == "offer" and "offer for REQ-004" in j["parts"])
+        self.assertEqual(since["parts"], ["offer for REQ-004", "check plan"])
+        tries = [j["outcome"] for j in self.jobs("newreq", "work") if j["parts"] == since["parts"]]
+        self.assertEqual(tries, ["failed", "passed"], since["why"])
+        self.assertIn("overlap", since["why"])
+        self.assertNotIn("does not name", json.dumps(self.rows("newreq", "job_end")))   # the new requirement itself was no change of the plan
+        design = self.rows("newreq", "design")[-1]
+        self.assertEqual({w["id"]: w["reqs"] for w in design["work_packages"]}, {"WP-01": ["REQ-001", "REQ-004"], "WP-02": ["REQ-002"], "WP-03": ["REQ-003"]})
+        self.assertEqual([x["req"] for x in design["verification_plan"]], ["REQ-001", "REQ-002", "REQ-003", "REQ-004"])
+        seen = [c for c in self.prompts("newreq", "design") if "offer for REQ-004" in c["your_job"]["parts"]]
+        self.assertIn("check plan", seen[0]["you_may_change"]["parts"])
+        self.assertIn("package.json", seen[0]["you_may_change"]["files"])
+        self.assertIn("REQ-004", json.dumps(seen[1]["accepted_entries"]))   # the second try sees the entries of the first
 
     def test_small_findings_reach_the_next_author(self):
         """@relation(SF-REV-006, scope=function)"""

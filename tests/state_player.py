@@ -73,11 +73,13 @@ class Books:
         s.att[p,v]=(old+(how=='break'),{q:s.att.get((q,seen[q]),(0,))[0] for q in s.pr[p]['depends']}); return v
     def decide(s,r):
         r['st']='open'; r['parts']=set(r['parts'])&set(s.pr)-s.aside
+        still={p for o in s.opened() if o is not r and not o.get('began') for p in o['parts']}   # its repair has not begun: a second error in it is no further repair
         for p in r['parts']:
-            s.count[p]+=1; s.defect[p,s.ver[p]]=s.n
+            s.count[p]+=p not in still; s.defect[p,s.ver[p]]=s.n
             if s.count[p]>=3: r['ask']=True
     def note(s,e):
         s.n+=1; k=e['type']
+        if k=='start' and e['kind']=='author': s.rep[e['target']]['began']=True
         if k=='report':
             r=s.rep[e['id']]=dict(id=e['id'],parts=set(e['parts']),st='report',new=set(),fails=0,ask=False,more=None,own=e['how']=='owner')
             if e['how'] in('shown','wish'): s.decide(r)

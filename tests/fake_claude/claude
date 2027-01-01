@@ -370,7 +370,7 @@ elif sc in ("synth_ok", "scope"):
     card = {"id": cid, "question": "q", "source": "s", "charter_fit": "c", "novelty": "n", "data": "d", "power": "p",
             "cost": "c", "unblocks": "u", "tier": 1, "mode": os.environ.get("FAKE_CARD_MODE", "exploratory"), "new_human_data": False}
     out["structured_output"] = {"handoff": "made T01", "cards": [card], "forecasts": [
-        {"statement": f"{cid}: novelty survives", "probability": 0.4, "resolution_rule": "r", "resolver": "panel", "deadline": "2027-01-01"}]}
+        {"statement": f"{cid}: novelty survives", "probability": 0.4, "resolution_rule": "r", "resolver": "panel", "deadline": time.strftime("%Y-%m-%d", time.localtime(time.time() + 300 * 86400))}]}
 elif sc == "scout_readme":
     out["structured_output"] = {"handoff": "x", "notes_file": "README.md", "gaps": [], "datasets": [],
                                 "sources": [{"title": f"s{i}", "url": f"https://e.org/{i}", "tag": "S", "relevance": "r"} for i in range(5)]}

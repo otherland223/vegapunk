@@ -59,7 +59,7 @@ if task == "intake":
 elif task == "requirements":
     was = {r["id"]: r for r in (ctx.get("requirements") or {}).get("requirements", [])}
     texts = {"REQ-001": "The library adds two numbers.", "REQ-002": "The library doubles a number.", "REQ-003": "The server answers GET /double?x= with the double.",
-             **({"REQ-004": "One and one is three."} if "stuck" in mode else {}), **({"REQ-004": "The library adds two numbers of any size."} if "large" in mode and (not was or "REQ-004" in was) and "the_cut" not in ctx else {})}
+             **({"REQ-004": "One and one is three."} if "stuck" in mode else {}), **({"REQ-004": "The library adds large numbers."} if "newreq" in mode and ("MARKNEW" in asked or "REQ-004" in was) else {}), **({"REQ-004": "The library adds two numbers of any size."} if "large" in mode and (not was or "REQ-004" in was) and "the_cut" not in ctx else {})}
     reqs = {i: was.get(i) or {"id": i, "title": f"rule {i[-1]}", "statement": t, "priority": "MUST", "kind": "functional", "acceptance": [f"the check of {i} holds" + " in each case of the table" * (40 * ("large" in mode))], "verification": "test", "source": "charter"} for i, t in texts.items()}
     changed = [i for i in reqs if i not in was]
     if "the_cut" in ctx:
@@ -99,6 +99,16 @@ elif task == "design":
     so.update(components=[{"id": "C1", "name": "all", "purpose": "double", "interfaces": ["add"]}], decisions=[], trace=[{"req": r, "elements": ["C1"]} for r in rs], deferred=[],
               work_packages=[{"id": w, "title": w, "scope": s, "reqs": r, "depends": d, "contracts": [pages[w]]} for w, s, r, d in wps], test_globs=["tests/**"],
               verification_plan=[{"req": r, "instrument": "unit-test", "level": "component", "how": "tests/"} for r in rs], toolchain={"frontend": "none", "backend": "node", "runtime": "node"})
+    if (was := ctx.get("accepted_entries")) and "move" not in mode:   # only what it changes. At least one package has to stand there
+        so["work_packages"] = [w for w in so["work_packages"] if w not in was["work_packages"]] or so["work_packages"][-1:]
+        so["trace"], so["components"] = so["trace"][3:], []
+        so["verification_plan"] = [x for x in so["verification_plan"] if x not in was.get("verification_plan", [])]
+        if "newreq" in mode and "offer for REQ-004" in mine:   # the first try is refused for one package, the second returns that package alone
+            two = next({"id": w, "title": w, "scope": s, "reqs": r, "depends": d, "contracts": [pages[w]]} for w, s, r, d in wps if w == "WP-02")
+            if job["try"] == 1:
+                so["work_packages"].append(dict(two, scope=["tests/two/**"]))
+            else:
+                so.update(work_packages=[two], trace=[], verification_plan=[])
 elif task == "tests":
     head = 'import { test } from "node:test";\nimport assert from "node:assert";\n'
     low = 'assert.equal(add(-3, 1), 0);' if "below 0" in offer1 else ""
@@ -112,6 +122,8 @@ elif task == "tests":
     if "stuck" in mode:
         n = read("tests/three.test.ts").count("// try") + 1
         files["tests/three.test.ts"] = head + "// try\n" * n + 'import { add } from "../src/lib/add.ts";\n// @test TST-0004 REQ-004\ntest("TST-0004 is three", () => { assert.equal(add(1, 1), 3); });\n'
+    if "newreq" in mode and "REQ-004" in json.dumps(ctx["requirements"]):
+        files["tests/large.test.ts"] = head + 'import { add } from "../src/lib/add.ts";\n// @test TST-0006 REQ-004 WP-01\ntest("TST-0006 is large", () => { assert.equal(add(1e9, 1e9), 2e9); });\n'
     if "late" in mode and job["in_a_repair"]:
         files["tests/double.test.ts"] += "// clear\n"
     if "remove" in mode:

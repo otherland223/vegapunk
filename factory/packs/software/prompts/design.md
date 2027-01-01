@@ -8,6 +8,10 @@ The design document holds: context and constraints, components with their interf
 data shapes, error cases), data flow, security model, decisions with alternatives, the requirement trace, and
 the work packages. Every interface clause must be precise enough for a test author to test it without the code.
 
+When a design is already accepted, your context says what is yours: `your_job`, `you_may_change` (the files that are open for you) and
+`accepted_entries`. Return only the entries that you change or add. The program keeps the others as they are. To remove a package, leave it
+out and delete its page. A change that another part needs goes to `reports`, or in a repair to `more`.
+
 Structured result:
 - `trace`: each requirement to the design elements that meet it. A MUST you cannot meet goes to `deferred` with
   a reason and a scope HIP that names its id.

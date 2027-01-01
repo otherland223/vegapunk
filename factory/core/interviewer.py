@@ -489,7 +489,15 @@ def stop(con, rid, field=None, note=""):
 
 def settle(con, rid):
     """Bring the ledger to where the talk is. Called after the end, and for every talk when the server starts: a server that
-    was killed between the two does it then."""
+    was killed between the two does it then. Two can do it at the same moment: for the second one it is done."""
+    try:
+        _settle(con, rid)
+    except ValueError:
+        if interviews.get(con, rid)["status"] in ("approved", "running"):
+            raise
+
+
+def _settle(con, rid):
     rec, s = state(con, rid)
     if not s["over"] or rec["status"] not in ("approved", "running"):
         return

@@ -182,11 +182,13 @@ class State:
 
     def on_report(self, fact):
         r = self.reports[fact["id"]] = {"id": fact["id"], "parts": list(fact["parts"]), "status": "owner" if fact["how"] == "owner" else "report",
-                                        "rounds": [], "written": set(), "proved": set(), "more": None, "task": fact.get("task")}
+                                        "rounds": [], "written": set(), "proved": set(), "more": None, "task": fact.get("task"), "begun": False}
         if fact["how"] in ("shown", "wish"):
             self.decide(r)
 
     def on_start(self, fact):
+        if fact["kind"] == "author":
+            self.reports[fact["target"]]["begun"] = True
         self.running[fact["task"]] = {"id": fact["task"], "kind": fact["kind"], "target": fact["target"], "part": fact["part"], "time": self.time,
                                       "version": dict(self.version), "whole": self.whole()}
 
@@ -331,9 +333,10 @@ class State:
         @relation(SF-LAB-011, scope=function)"""
         r["parts"] = [p for p in parts or r["parts"] if p in self.project and p not in self.aside]
         r["status"] = "decided"
+        still = {p for o in self.open_repairs() if o is not r and not o["begun"] for p in o["parts"]}
         for p in r["parts"]:
             self.void(p)
-            self.repaired[p] = self.repaired.get(p, 0) + 1
+            self.repaired[p] = self.repaired.get(p, 0) + (p not in still)   # a second error found before the repair of the first has begun says nothing about that repair
             if self.repaired[p] >= ROUNDS:
                 r["status"] = "asked"
         if r["task"] and r["parts"]:
@@ -385,7 +388,7 @@ class State:
         elif choice == "aside":
             self.set_aside(r["parts"] if r else [which])
         elif choice == "design":
-            self.design_again()
+            self.design_again(set(fact.get("reports", [])))
 
     def set_aside(self, parts):
         for p in parts:
@@ -396,7 +399,11 @@ class State:
                 r["status"] = "set aside"
         self.assumed = {i: p for i, p in self.assumed.items() if p not in self.aside}
 
-    def design_again(self):
+    def design_again(self, reports):
+        """`reports`: errors in the old design that nobody has decided. The designer gets them, so their judges are not needed."""
+        for i in reports:
+            self.reports[i]["status"] = "replaced"
+        self.running = {i: t for i, t in self.running.items() if not (t["kind"] == "judge" and t["target"] in reports)}
         again = {p for p in self.order if self.project[p]["kind"] == "offer"}
         for r in self.open_repairs():
             again |= set(r["parts"])

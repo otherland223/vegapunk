@@ -936,8 +936,8 @@ def _supervise(con, pack, task, proj, tt, repo, run_id, branch, run_dir, wt, bas
     except (GitError, OSError) as e:   # nothing is merged that cannot be listed
         files, fclass, reason = [], fclass or "check", "; ".join(x for x in (reason, f"the worktree cannot be recorded: {e}") if x)
     con.execute("UPDATE runs SET files_changed=? WHERE id=?", (json.dumps(files), run_id))
-    if not fclass and STOP.exists():
-        fclass, reason = "infra", "STOP file present: result not merged"
+    if STOP.exists() and fclass in (None, "check"):   # the stop blocks its tools, also the one for the result: no fault of the run
+        fclass, reason = "infra", "STOP file present: result not merged" + (f". {reason}" if reason else "")
     if fclass:
         con.execute("UPDATE runs SET outcome='failed', failure_class=?, reason=? WHERE id=?", (fclass, reason, run_id))
     con.execute("BEGIN IMMEDIATE")   # one lock: lease check, merge and ledger write

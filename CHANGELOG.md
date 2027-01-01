@@ -11,6 +11,13 @@ Not released yet, for the next version:
 - A review takes the reviewers and the texts of all conditions of the gate that are about its parts. Requirements that are still too large after their cut are judged once and not in each later review.
 - The reviewer without the charter now gets the page of each package and the plan of the checks. Before, it could not open them, so each review of a design with such pages was lost.
 - A cancelled task no longer leaves a project with repairs standing still. Its work starts again, and after three tries you are asked.
+- **A designer returns only what it changed.** Before, it had to hand in the whole design each time, and good work was refused because an entry of somebody else was missing. Its context now names the files and entries that are its own.
+- A repair of a design is no longer blamed for what was missing elsewhere before. A new requirement without a planned check makes the check plan work again.
+- Several reports about the same parts become one repair while it has not begun. Before, each one counted, and the third asked you.
+- "Design again as a whole" gives the designer all errors that were reported about the old design. Before, judges went through each of them first.
+- Stopping the factory no longer counts as a failed try of the agent that was at work.
+- A second try of a design keeps what the first one returned. Before, its entries could get lost without a word.
+- An expert who ends an interview at the same moment as the server closes it no longer sees an error.
 - A task whose job is already over cannot start again. Before, its late result stopped the project for good.
 - **Labs are easier to tell apart in a picture.** With the pointer on the sign of a lab only its projects stay. On the ground floor each hall has the signs of its labs, and the projects of one lab stand together. The first sign says what kind of lab works there, such as research or software.
 - **The page of all views says which picture tells what,** as a list below each one and as a table. A test measures it, so no picture claims more than it draws. At the top stands what is missing in your tabs, and which view has it.

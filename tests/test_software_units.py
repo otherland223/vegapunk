@@ -135,7 +135,7 @@ class Trace(unittest.TestCase):
         ctx = {"requirements": reqs, "design": design, "out": str(d / "out")}
         cases = [{"name": "test_req_001_x", "status": "passed"}, {"name": "REQ-777 unknown", "status": "failed"}]
         p = trace.compose(d, ctx, cases=cases, matrix={"REQ-001": {"ok": True, "tests": 1, "passed": 1, "failed": []}}, verify=True)
-        self.assertEqual(sorted(p), sorted(["the design cites unknown requirement ids ['REQ-404']", "tests cite unknown requirement ids ['REQ-777']"]))
+        self.assertEqual(sorted(p), sorted(["the design cites the unknown requirement id REQ-404", "tests cite unknown requirement ids ['REQ-777']"]))
         self.assertIn("VALUE: REQ-001", (d / "docs/sdoc/design-trace.sdoc").read_text())
         self.assertNotIn("REQ-404", (d / "docs/sdoc/design-trace.sdoc").read_text())   # unknown ids are reported, never linked
         self.assertIn("VERDICT: VERIFIED", (d / "docs/sdoc/verification-trace.sdoc").read_text())

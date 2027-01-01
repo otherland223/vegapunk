@@ -1236,22 +1236,64 @@ def scope_problems(g):
     return p
 
 
-def design_check_task(ctx, wt):
-    """@relation(SF-LAB-007, scope=function)
+def coverage(ctx, d):
+    """{"offer": [...], "plan": [...]}: requirements that no package and no design element serves, and those without a fitting check.
 
-    @relation(SF-BLD-005, SF-TRC-003, scope=function)"""
-    p = []
-    d = ctx.get("design") or {}
-    musts = ctx.get("must_all", [])
+    @relation(SF-LAB-007, SF-LAB-011, scope=function)"""
+    offer, checks, musts = [], [], ctx.get("must_all", [])
     traced = {t["req"] for t in d.get("trace", []) if t["elements"]}
-    deferred = {x["req"]: x["why"] for x in d.get("deferred", [])}
+    deferred = {x["req"] for x in d.get("deferred", [])}
+    covered = {r for w in d.get("work_packages", []) for r in w["reqs"]}
     scope_hips = " ".join((h.get("short") or "") + " " + (h.get("question") or "") for h in ctx.get("hips", [])
                           if h.get("class") == "scope" and h.get("blocking"))
     for m in musts:
         if m not in traced and m not in deferred:
-            p.append(f"MUST {m} is neither traced to a design element nor deferred")
+            offer.append(f"MUST {m} is neither traced to a design element nor deferred")
         if m in deferred and m not in scope_hips:
-            p.append(f"MUST {m} is deferred without a blocking scope HIP that names it (the gate waits for its answer)")
+            offer.append(f"MUST {m} is deferred without a blocking scope HIP that names it (the gate waits for its answer)")
+        if m not in deferred and m not in covered:
+            offer.append(f"MUST {m} is in no work package")
+    plan, reqs_all = d.get("verification_plan", []), (ctx.get("requirements") or {}).get("requirements", [])
+    method = {rq["id"]: rq["verification"] for rq in reqs_all}
+    for r, named in unplanned(reqs_all, plan).items():
+        checks.append(f"{r} is verified by {method[r]}, but its plan names only {sorted(set(named))} (instruments for {method[r]}: "
+                      f"{sorted(k for k, v in INSTRUMENTS.items() if v[0] == method[r])})" if named else f"{r} has no entry in the verification plan")
+    if stray := sorted({x["req"] for x in plan} - set(method)):
+        checks.append(f"the verification plan names unknown requirements {stray[:10]}")
+    return {"offer": offer, "plan": checks}
+
+
+def missing_elsewhere(ctx, d):
+    """What was missing in the accepted design before this job and is not its work. A job answers for what it makes (`asked_for`), for what it
+    breaks, and for each requirement that its packages take over.
+
+    @relation(SF-LAB-011, scope=function)"""
+    was = ctx.get("design_before")
+    if not was:
+        return set()
+    served = lambda x: {r for w in x.get("work_packages", []) for r in w["reqs"]}
+    reqs = (ctx.get("requirements") or {}).get("requirements", [])
+    found, ids = coverage(ctx, was), {r["id"] for r in reqs}
+    found["offer"] += trace.coverage(reqs, ctx.get("must_all", []), design_links=trace.links_of(was)) + [f"the design cites the unknown requirement id {i}" for i in trace.links_of(was) - ids]
+    taken = served(d) - served(was)
+    return {x for about, texts in found.items() if about not in ctx["asked_for"] for x in texts if not (about == "offer" and x.startswith("MUST ") and x.split()[1] in taken)}
+
+
+def unplanned(reqs, plan):
+    """{requirement: the instruments its plan names} for each one without a check that fits its method."""
+    named = {}
+    for e in plan:
+        named.setdefault(e["req"], []).append(e["instrument"])
+    return {r["id"]: named.get(r["id"], []) for r in reqs if not any(INSTRUMENTS[i][0] == r["verification"] for i in named.get(r["id"], []))}
+
+
+def design_check_task(ctx, wt):
+    """@relation(SF-LAB-007, scope=function)
+
+    @relation(SF-BLD-005, SF-TRC-003, scope=function)"""
+    d = ctx.get("design") or {}
+    elsewhere = missing_elsewhere(ctx, d)
+    p = [x for found in coverage(ctx, d).values() for x in found if x not in elsewhere]
     wps = d.get("work_packages", [])
     known = {w["id"] for w in wps}
     for w in wps:
@@ -1293,21 +1335,9 @@ def design_check_task(ctx, wt):
             hit = sorted({x for x in reserved + installs if seg_match(x, g)})
             if hit:
                 p.append(f"{w['id']} scope {g!r} covers package or test-runner files {hit[:3]}")
-    reqs_all = (ctx.get("requirements") or {}).get("requirements", [])
     plan = {}
     for x in d.get("verification_plan", []):
         plan.setdefault(x["req"], []).append(x)
-    for rq in reqs_all:
-        entries = plan.get(rq["id"], [])
-        if not entries:
-            p.append(f"{rq['id']} has no entry in the verification plan")
-        elif not any(INSTRUMENTS[e["instrument"]][0] == rq["verification"] for e in entries):
-            p.append(f"{rq['id']} is verified by {rq['verification']}, but its plan names only "
-                     f"{sorted({e['instrument'] for e in entries})} (instruments for {rq['verification']}: "
-                     f"{sorted(k for k, v in INSTRUMENTS.items() if v[0] == rq['verification'])})")
-    stray_plan = sorted(set(plan) - {rq["id"] for rq in reqs_all})
-    if stray_plan:
-        p.append(f"the verification plan names unknown requirements {stray_plan[:10]}")
     try:
         mf = build.load_manifest(wt)
         if len((mf.get("screens") or {}).get("shots", [])) > build.MAX_SHOTS:
@@ -1321,10 +1351,6 @@ def design_check_task(ctx, wt):
             p += build.smoke_scope_problems(mf, wt, [g for w in wps for g in w["scope"]])
     except build.BuildError:
         pass
-    covered = {r for w in wps for r in w["reqs"]}
-    for m in musts:
-        if m not in deferred and m not in covered:
-            p.append(f"MUST {m} is in no work package")
     if not (Path(wt) / "docs/design.md").is_file():
         p.append("docs/design.md is missing")
     steps, lic, py = [], {}, {}
@@ -1354,7 +1380,7 @@ def design_check_task(ctx, wt):
     except build.BuildError as e:
         p.append(str(e))
     vers = {} if ctx.get("test_ids") else None
-    p += trace.compose(wt, ctx, vers=vers)   # requirements and design trace in StrictDoc; links checked by the export
+    p += [x for x in trace.compose(wt, ctx, vers=vers) if x not in elsewhere]   # requirements and design trace in StrictDoc; links checked by the export
     return {"all_pass": not p, "problems": p, "steps": build.summary(steps), "licences": len(lic), **({"python_licences": py} if py else {}), **({"versions": vers} if vers else {})}
 
 
@@ -2217,6 +2243,43 @@ def merged_requirements(con, proj, commit, out):
     new = {r["id"]: r for r in out["requirements"]}
     kept = [new.pop(r["id"], r) for r in was if r["id"] in new or re.search(rf"^UID: {r['id']}\s*$", doc, re.M)]
     return dict(out, requirements=kept + list(new.values()))
+
+
+def merged_design(was, out, reqs, mine, pages):
+    """A designer may return only the entries it changed. The program keeps the others as they were accepted, and also each entry of a part that
+    this job may not write. `mine(part)`: may it write this part? `pages`: the packages whose page is still there.
+    Returns the whole design and the names of the parts whose new entry was not taken.
+
+    @relation(SF-TRC-006, SF-LAB-011, scope=function)"""
+    if not was:
+        return out, []
+    left, new = [], {w["id"]: w for w in out["work_packages"]}
+    packages = []
+    for w in was["work_packages"]:
+        now = new.pop(w["id"], None)
+        if mine(f"offer:{w['id']}"):
+            packages += [now] if now else [w] if w["id"] in pages else []   # gone from the list and its page too: the designer removed it
+        else:
+            packages.append(w)
+            left += [f"offer:{w['id']}"] if now and now != w else []
+    packages += new.values()
+    if {w["id"] for w in packages} == (named := {w["id"] for w in out["work_packages"]}) and len(named) == len(out["work_packages"]):   # the whole list: its order is the build order
+        place = [w["id"] for w in out["work_packages"]]
+        packages.sort(key=lambda w: place.index(w["id"]))
+
+    def by_req(key):
+        given = {x["req"] for x in out[key]}
+        return [x for x in was.get(key, []) if x["req"] not in given and x["req"] in reqs] + out[key]
+    plan_changed = {k: v for k, v in (("verification_plan", by_req("verification_plan")), ("test_globs", out["test_globs"])) if v != was.get(k)}
+    if not mine("check plan") and plan_changed:
+        if any(sorted(map(json.dumps, v)) != sorted(map(json.dumps, was.get(k, []))) for k, v in plan_changed.items()):
+            left.append("check plan")
+        plan_changed = {}
+    served = {t["req"] for t in out["trace"] if t["elements"]} - {x["req"] for x in out["deferred"]}
+    by_id = lambda key: [x for x in was.get(key, []) if x["id"] not in {y["id"] for y in out[key]}] + out[key]
+    return dict(out, work_packages=packages, trace=by_req("trace"), deferred=[x for x in by_req("deferred") if x["req"] not in served],
+                components=by_id("components"), decisions=by_id("decisions"),
+                **{"verification_plan": was.get("verification_plan", []), "test_globs": was["test_globs"], **plan_changed}), left
 
 
 MAX_REOPENS = 2   # per target stage, before a round-limit HIP

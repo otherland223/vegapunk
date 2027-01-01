@@ -10,7 +10,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 from factory.core import db, hips  # noqa: E402
 from factory.packs.software import flow, pack, parts, size, state  # noqa: E402
 import state_player  # noqa: E402
-from test_software_units import repo  # noqa: E402
+from test_software_units import ledger, repo  # noqa: E402
 
 
 def broken(seconds, first=0):
@@ -213,6 +213,140 @@ class Judges(unittest.TestCase):
             for p in ("REQ-1", "REQ-2"):
                 s.add({"type": "result", "task": f"{job}/{p}", "outcome": "failed"})
         self.assertEqual(s.reports[1]["status"], "asked")
+
+
+class DesignInParts(unittest.TestCase):
+    """A designer returns what it changed, and answers for what its job is about.
+
+    @relation(SF-TRC-006, SF-LAB-011, scope=class)"""
+
+    def wp(self, n, *reqs, **more):
+        return {"id": f"WP-0{n}", "title": "t", "scope": [f"src/{n}/**"], "reqs": list(reqs), "depends": [], "contracts": [], **more}
+
+    def design(self, wps, reqs, **more):
+        return {"components": [], "decisions": [], "trace": [{"req": r, "elements": ["C"]} for r in reqs], "deferred": [], "work_packages": wps, "test_globs": ["tests/**"],
+                "toolchain": {}, "verification_plan": [{"req": r, "instrument": "unit-test", "level": "system", "how": "h"} for r in reqs], **more}
+
+    def setUp(self):
+        self.was = self.design([self.wp(1, "REQ-1"), self.wp(2, "REQ-2"), self.wp(3)], ["REQ-1", "REQ-2"])
+
+    def merge(self, out, mine=lambda p: True, reqs=("REQ-1", "REQ-2", "REQ-3"), pages=("WP-01", "WP-02", "WP-03")):
+        return pack.merged_design(self.was, out, set(reqs), mine, set(pages))
+
+    def test_only_the_new_entries_are_enough(self):
+        new, left = self.merge(self.design([self.wp(2, "REQ-2", "REQ-3")], ["REQ-3"]))
+        self.assertEqual([(w["id"], w["reqs"]) for w in new["work_packages"]], [("WP-01", ["REQ-1"]), ("WP-02", ["REQ-2", "REQ-3"]), ("WP-03", [])])
+        self.assertEqual([x["req"] for x in new["trace"]], ["REQ-1", "REQ-2", "REQ-3"])
+        self.assertEqual([x["req"] for x in new["verification_plan"]], ["REQ-1", "REQ-2", "REQ-3"])
+        self.assertEqual(left, [])
+        self.assertEqual(self.merge(json.loads(json.dumps(self.was)))[0], self.was)   # a whole design stays what it is
+
+    def test_entries_of_other_parts_stay(self):
+        out = self.design([self.wp(1, "REQ-1", "REQ-3"), self.wp(2), self.wp(3)], ["REQ-3"])
+        new, left = self.merge(out, mine=lambda p: p == "offer:WP-01")
+        self.assertEqual([w["reqs"] for w in new["work_packages"]], [["REQ-1", "REQ-3"], ["REQ-2"], []])
+        self.assertEqual((new["verification_plan"], left), (self.was["verification_plan"], ["offer:WP-02", "check plan"]))
+
+    def test_what_is_removed_and_what_is_no_longer_required(self):
+        new, _ = self.merge(self.design([self.wp(1, "REQ-1")], []), pages=("WP-01", "WP-02"), reqs=("REQ-1",))
+        self.assertEqual([w["id"] for w in new["work_packages"]], ["WP-01", "WP-02"])   # WP-03 and its page are gone, the page of WP-02 is there
+        self.assertEqual([x["req"] for x in new["trace"] + new["verification_plan"]], ["REQ-1", "REQ-1"])
+        self.was["deferred"] = [{"req": "REQ-3", "why": "later"}]
+        self.assertEqual(self.merge(self.design([self.wp(1)], []))[0]["deferred"], self.was["deferred"])
+        self.assertEqual(self.merge(self.design([self.wp(1)], ["REQ-3"]))[0]["deferred"], [])   # now it is served
+
+    def test_the_first_design_and_a_new_order(self):
+        first = self.design([self.wp(1)], [])
+        self.assertEqual(pack.merged_design({}, first, set(), lambda p: True, set()), (first, []))
+        new, _ = self.merge(self.design([self.wp(3), self.wp(1), self.wp(2)], []))
+        self.assertEqual([w["id"] for w in new["work_packages"]], ["WP-03", "WP-01", "WP-02"])
+
+    def test_a_job_answers_for_its_own_part(self):
+        reqs = [{"id": f"REQ-{n}", "title": "t", "statement": "s", "kind": "functional", "acceptance": ["a"], "source": "c", "priority": "MUST", "verification": "test"} for n in (1, 2, 3)]
+        ctx = {"requirements": {"requirements": reqs}, "must_all": [r["id"] for r in reqs], "out": tempfile.mkdtemp(prefix="sw-job-"), "design_before": self.was}
+        d0 = repo({"docs/design.md": "x"})
+
+        def about(d, asked):
+            return [x for x in pack.design_check_task({**ctx, "design": d, "asked_for": asked}, d0)["problems"] if "REQ-" in x and "sdoc" not in x]
+        self.assertEqual(about(self.was, []), [])   # a repair: that REQ-3 has no package was so before
+        self.assertEqual(about(self.was, ["plan"]), ["REQ-3 has no entry in the verification plan"])
+        self.assertEqual(len(about(self.was, ["offer", "plan"])), 4)
+        lost = self.design([self.wp(1, "REQ-1"), self.wp(2)], ["REQ-1", "REQ-2"])
+        self.assertEqual(about(lost, []), ["MUST REQ-2 is in no work package"])   # what the job breaks is always its own
+        over = self.design([self.wp(1, "REQ-1", "REQ-3"), self.wp(2, "REQ-2"), self.wp(3)], ["REQ-1", "REQ-2"])
+        self.assertEqual(about(over, []), ["MUST REQ-3 is neither traced to a design element nor deferred"])   # a package that takes it over needs its trace
+        ctx["requirements"] = {"requirements": reqs[:1]}   # REQ-2 was removed: its package is another job
+        ctx["must_all"] = ["REQ-1"]
+        self.assertEqual(about(self.was, []), [])
+
+    def test_a_requirement_without_a_check_makes_the_plan_work_again(self):
+        plan = lambda reqs: parts.parts(REQS, self.design(DESIGN["work_packages"], reqs), {})["check plan"]["version"]
+        self.assertTrue(plan(["REQ-001", "REQ-002"]))
+        self.assertIsNone(plan(["REQ-001"]))
+        self.assertIsNone(parts.parts([dict(REQS[0], verification="inspection"), REQS[1]], self.design(DESIGN["work_packages"], ["REQ-001", "REQ-002"]), {})["check plan"]["version"])   # verified in another way now
+
+    def test_a_second_try_stands_on_what_is_accepted_now(self):
+        """The first try added WP-04 with a wrong scope and WP-03. Then another job changed WP-01. Nothing of the two is lost or old.
+
+        @relation(SF-TRC-006, scope=function)"""
+        con, files = ledger(), {f"docs/offers/WP-0{n}.md": ("100644", b"x") for n in (1, 2, 3, 4)}
+        now = self.design([self.wp(1, "REQ-1", depends=["WP-02"]), self.wp(2, "REQ-2"), self.wp(3)], ["REQ-1", "REQ-2"])
+        pack.rec(con, "p1", "requirements", None, {"requirements": [{"id": f"REQ-{n}"} for n in (1, 2, 3)]}, None)
+        pack.rec(con, "p1", "design", None, now, None)
+        first = pack.rec(con, "p1", "job", None, {"kind": "work", "group": "offer", "parts": ["offer for REQ-3"]}, None)
+        pack.rec(con, "p1", "draft", None, {"job": first, "kind": "design", "body": {}, "returned": self.design([self.wp(3, "REQ-3"), self.wp(4, scope=["src/1/**"])], ["REQ-3"])}, None)
+        job = {"kind": "work", "group": "offer", "parts": ["offer for REQ-3"], "goes_on": first}
+        job["id"] = pack.rec(con, "p1", "job", None, job, None)
+        s = after({f"offer:WP-0{n}": {"kind": "offer", "depends": [], "file": "design", "version": "1"} for n in (1, 2, 3)})
+        proj = {"id": "p1", "repo": "/nowhere"}
+        with mock.patch.object(flow.build, "commit_files", lambda *a: files):
+            so_far = flow.design_so_far(con, proj, s, job)
+            self.assertEqual([(w["id"], w["reqs"], w["depends"]) for w in so_far["work_packages"]], [("WP-01", ["REQ-1"], ["WP-02"]), ("WP-02", ["REQ-2"], []), ("WP-03", ["REQ-3"], []), ("WP-04", [], [])])
+            new, left = flow.merge(con, proj, s, job, so_far, self.design([self.wp(4)], []))
+            self.assertEqual((new["work_packages"][3]["scope"], left), (["src/4/**"], []))   # the new package is corrected
+            del files["docs/offers/WP-04.md"]
+            new, _ = flow.merge(con, proj, s, job, so_far, self.design([self.wp(3, "REQ-3")], []))
+            self.assertEqual([w["id"] for w in new["work_packages"]], ["WP-01", "WP-02", "WP-03"])   # or taken back
+
+    def test_a_second_try_of_the_first_design_is_whole(self):
+        """No design is accepted: a package that the first try had and the second leaves out is gone, also when its page is still there.
+
+        @relation(SF-TRC-006, scope=function)"""
+        con, files = ledger(), {f"docs/offers/WP-0{n}.md": ("100644", b"x") for n in (1, 2, 3)}
+        first = pack.rec(con, "p1", "job", None, {"kind": "work", "group": "offer", "parts": ["offers"]}, None)
+        pack.rec(con, "p1", "draft", None, {"job": first, "kind": "design", "body": {}, "returned": self.design([self.wp(1), self.wp(2), self.wp(3)], [])}, None)
+        job = {"kind": "work", "group": "offer", "parts": ["offers"], "goes_on": first}
+        job["id"] = pack.rec(con, "p1", "job", None, job, None)
+        proj, s, second = {"id": "p1", "repo": "/nowhere"}, after({}), self.design([self.wp(1), self.wp(2)], [])
+        with mock.patch.object(flow.build, "commit_files", lambda *a: files):
+            so_far = flow.design_so_far(con, proj, s, job)
+            self.assertFalse(so_far)
+            self.assertEqual([w["id"] for w in flow.merge(con, proj, s, job, so_far, second)[0]["work_packages"]], ["WP-01", "WP-02"])
+
+    def test_all_evidence_goes_with_a_report(self):
+        con = ledger()
+        add = lambda **b: pack.rec(con, "p1", "report", None, {"parts": ["REQ-1"], "by": "t", **b}, None)
+        first = add(evidence={"error": "E1", "evidence": []})
+        second = add(evidence={"error": "E2", "evidence": []})
+        add(evidence={"error": "E3", "evidence": []}, joins=second)
+        flow.join(con, "p1", second, first)
+        self.assertEqual([r["evidence"]["error"] for r in flow.bodies(con, "p1", "report") if first in (r["id"], r.get("joins"))], ["E1", "E2", "E3"])
+
+    def test_two_errors_before_one_repair_count_once(self):
+        found = lambda s, *ids: [s.add({"type": "report", "id": i, "parts": ["REQ-1"], "how": "shown"}) for i in ids]
+        s = after(product())
+        found(s, 1, 2, 3)
+        self.assertEqual([r["status"] for r in s.reports.values()], ["decided"] * 3)
+        self.assertEqual(flow.waiting_repair(s, 3, ["REQ-1"]), 1)
+        s.add({"type": "start", "task": "9/REQ-1", "kind": "author", "target": 1, "part": "REQ-1"})
+        self.assertEqual(flow.waiting_repair(s, 3, ["REQ-1"]), 2)   # the first has begun without this evidence
+        self.assertIsNone(flow.waiting_repair(s, 3, ["REQ-1", "REQ-2"]))
+
+    def test_a_new_design_takes_the_open_reports(self):
+        s = after(product(), {"type": "report", "id": 1, "parts": ["offer:WP-1"], "how": "judged"}, {"type": "start", "task": "judge/1", "kind": "judge", "target": 1, "part": None})
+        s.failed["part:offer:WP-1"] = [1, 2, 3]
+        s.add({"type": "answer", "question": "part:offer:WP-1", "choice": "design", "reports": [1]})
+        self.assertEqual((s.reports[1]["status"], s.running), ("replaced", {}))
 
 
 REQS = [{"id": f"REQ-00{n}", "title": f"r{n}", "statement": "s", "priority": "MUST", "kind": "functional", "acceptance": ["a"], "verification": "test", "source": "c"} for n in (1, 2)]

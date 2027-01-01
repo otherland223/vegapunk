@@ -432,6 +432,11 @@ def check_requirements(index, reqs):
     return p
 
 
+def links_of(design):
+    return ({t["req"] for t in design.get("trace", []) if t["elements"]} | {r for w in design.get("work_packages", []) for r in w["reqs"]}
+            | {x["req"] for x in design.get("deferred", [])})
+
+
 def coverage(reqs, musts, design_links=None, test_links=None, verified=None):
     """Every MUST needs a design element, from tests on a test that cites it (when verified by test), and at release a
     VERIFIED node: the trace is a gate, not only a picture."""
@@ -473,10 +478,8 @@ def compose(wt, ctx, cases=None, matrix=None, files_refs=None, verifier=None, ve
     if ctx.get("design"):
         doc, unknown = design_doc(ctx["design"], ids, vers)
         (td / "design-trace.sdoc").write_text(doc)
-        probs += [f"the design cites unknown requirement ids {sorted(unknown)[:10]}"] if unknown else []
-        d = ctx["design"]
-        design_links = ({t["req"] for t in d.get("trace", []) if t["elements"]} | {r for w in d.get("work_packages", []) for r in w["reqs"]}
-                        | {x["req"] for x in d.get("deferred", [])})
+        probs += [f"the design cites the unknown requirement id {i}" for i in sorted(unknown)[:10]]
+        design_links = links_of(ctx["design"])
     if cases is not None or files_refs is not None:
         from .build import case_reqs as cited
         wps = {w["id"] for w in (ctx.get("design") or {}).get("work_packages", [])}
