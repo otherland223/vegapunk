@@ -1,6 +1,6 @@
 // What the card of one study says before the decision: what the study is about, where it stands, and the way it came.
 // The plain words come from words.json. Without them the question on the study's own ledger card stands in, never cut.
-import { dur, esc, longDay, plural, rounds } from "./html.ts";
+import { dur, esc, longDay } from "./html.ts";
 import { STAGES, type Model, type Proj } from "./model.ts";
 import { taskWord } from "./now.ts";
 import type { Pace } from "./pace.ts";
@@ -46,16 +46,4 @@ export function brief(m: Model, p: Proj, f: Pace | undefined, state: string, now
   const all = STAGES[p.belt], since = p.belt === "e" ? 0 : Number(m.one("SELECT MAX(created) AS t FROM events WHERE project=? AND kind='advanced'", p.id)?.t || 0);
   return { title, ask: ask === title ? "" : ask, about, answer: p.state === "done" && valid ? text(w.answer) : "", steps: steps(m, p), moved: moved(m, p), doing: doing(m, p, f, state, now),
     stage: p.state === "done" ? (p.passed ?? all.length) < all.length ? "All runs are done, no export yet" : `All ${all.length} stages passed` : `${all[p.at].name}, stage ${p.at + 1} of ${all.length}${since && p.state !== "stop" ? `, since ${longDay(since)}` : ""}` };
-}
-
-// the way of a project: a line with a stop for each stage. What is behind is solid, what is ahead is dotted, and the large stop is where it stands
-export function route(ss: Step[], tone: string, says: string /* HTML */): string {
-  const at = ss.findIndex((s) => s.at === "now"), end = at < 0 ? ss.length - 1 : at, place = (i: number) => ((i + 0.5) / ss.length) * 100;
-  return `<div class="route ${tone}"><p class="here" style="--x:${place(end).toFixed(1)}"><b>${esc(ss[end].name)}</b> ${says}</p><ol style="--n:${ss.length}">${ss.map((s, i) => `<li class="${s.at}"${s.at === "now" ? ' aria-current="step"' : ""} title="${esc(s.name)}${s.back ? `: sent back ${plural(s.back, "time")}` : ""}"><i></i><span class="vh">${esc(s.name)}, ${s.at === "past" ? "passed" : s.at === "now" ? "now" : "not yet"}</span>${s.back ? `<small>${rounds(s.back)}</small>` : ""}</li>`).join("")}</ol><p class="ends1" aria-hidden="true"><span>${esc(ss[0].name)}</span><span>${esc(ss[ss.length - 1].name)}</span></p></div>`;
-}
-// the stages as one line: full = passed, outlined = now, and a number where reviewers sent it back
-export function line(ss: Step[]): string {
-  const n = ss.reduce((a, s) => a + s.back, 0);
-  return `<ol class="way">${ss.map((s) => `<li class="${s.at}"${s.at === "now" ? ' aria-current="step"' : ""} title="${esc(s.name)}${s.back ? `: sent back ${plural(s.back, "time")}` : ""}"><span class="vh">${esc(s.name)}, ${s.at === "past" ? "passed" : s.at === "now" ? "now" : "not yet"}${s.back ? `, sent back ${plural(s.back, "time")}` : ""}</span>${s.back ? `<b aria-hidden="true">${s.back}</b>` : ""}</li>`).join("")}</ol>
-    <p class="mut s">${n ? `Sent back by AI reviewers: ${ss.filter((s) => s.back).map((s) => `<span class="nb">${esc(s.name)} ${rounds(s.back)}</span>`).join(", ")}` : "Never sent back by AI reviewers."}</p>`;
 }

@@ -15,14 +15,15 @@ import { frame, type View1 } from "./frame.ts";
 import { front, type Front } from "./front.ts";
 import { dot, sinceThen } from "./home.ts";
 import { count, dollars, dur, esc, layout, LOGO, longDay, money, num, plural, span, stamp, usd, when } from "./html.ts";
-import { Model, opening, STAGES, stageWord, type Card, type Kind, type Proj } from "./model.ts";
+import { Model, opening, replacedBy, STAGES, stageWord, successors, type Card, type Kind, type Proj } from "./model.ts";
 import { ago, alive, atWork, failures, lastRuns, runTable, sinceAccepted, spent, verdictOf, workOf, type Seen } from "./now.ts";
 import { pace, type Pace } from "./pace.ts";
 import { level, levelSide, LEVELS, list, resultSide, results, shelf } from "./results.ts";
 import { outsideRow, questionOf, REVIEWED, rows, said, unanswered, lastTests, type Row } from "./rows.ts";
 import { dayStart, ENDED, firstLine, PAUSED, sumCost } from "./stats.ts";
-import { about, brief1, context, doc, docBody } from "./story.ts";
+import { about, brief1, context, doc, docBody, endOf } from "./story.ts";
 import { atIdeas, studies } from "./studies.ts";
+import { allFacts, projectFacts, labFacts, strip, top, type More } from "./facts.ts";
 import { chart, facts, points, report, type Fact } from "./study.ts";
 import * as W from "./way.ts";
 import { langfuse } from "./config.ts";
@@ -36,12 +37,12 @@ import { levelOf, riskLine, sign, why } from "./risk.ts";
 import { DOCS, teamPage, type LabLink, type Plug } from "./teampage.ts";
 import { profileOf } from "./profile.ts";
 import { blocks, turns, type Lab } from "./belts.ts";
-import { asks, labTeams, newest, numbers, runs } from "./teams.ts";
+import { asks, labTeams, newest, numbers, runs, teams } from "./teams.ts";
 import { drawState, groupsOf, veil } from "./state.ts";
 import * as S from "./several.ts";
 import * as I from "./interviews.ts";
 import { labPane, labRow, paneHead, WORK } from "./pane.ts";
-import { shortNames, tone, type State } from "../views/kit.ts";
+import { shortNames, tone, type State, type Study } from "../views/kit.ts";
 
 const RUN_ID = /^[ri][0-9]{14}-[0-9a-f]{6}$/;
 export const WEB_TASK = { requeue: ["failed", "quarantine"], cancel: ["queued", "ready", "hold"] };   // owner_actions.py task()
@@ -61,8 +62,8 @@ export class Pages {
   get main(): Model { return this.models[0]; }
 
   page(title: string, body: string, active = ""): string { return layout(title, body, active, this.bar(), false, Math.max(...this.models.map((m) => m.lastRead))); }
-  views(): View[] { return this.models.map((m) => { const cards = m.cards(), projects = m.projects(cards), asks = group(m, cards), at = pace(m, projects, cards); for (const g of asks) { const f = at.get(g.main.project); if (f && g.since) f.since = g.since; } return { m, cards, asks, projects, pace: at };   // a project waits since its main question, not since an older one
-  }); }
+  views(): View[] { const vs = this.models.map((m) => { const cards = m.cards(), projects = m.projects(cards), asks = group(m, cards), at = pace(m, projects, cards); for (const g of asks) { const f = at.get(g.main.project); if (f && g.since) f.since = g.since; } return { m, cards, asks, projects, pace: at };   // a project waits since its main question, not since an older one
+    }), others = this.main.words.others || {}; successors(vs.flatMap((v) => v.projects), Object.entries(others).flatMap(([id, w]) => [id, String(w?.code || id)])); return vs; }
   // what the visualizations in cp/views draw, and what the questions and the right side need
   state(vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs)): State { return drawState(vs, d, rs); }
   front(vs = this.views(), rs = this.rows(vs)): Front { return front(vs.map((v) => ({ m: v.m, projects: v.projects, asks: v.asks, since: (p) => v.pace.get(p.id)?.since || 0, ask: (c) => this.askOf(v, c) })), rs); }
@@ -118,12 +119,26 @@ export class Pages {
     return [...rs.filter((r) => !own.has(r.id)), ...this.several().map((p): Row => { const q = this.place(vs, p), r = rs.find((x) => x.id === q.job?.id), state = S.stateOf(p, look), spent = S.spentBy(p), ps = S.jobsOf(p).map((id) => rs.find((x) => x.id === id));
       return { ...(r || outsideRow(p.id, {})), id: p.id, href: `/project/${p.id}`, code: p.code, title: p.title, question: p.title, topic: opening(p.title, 24), lab: q.name, labKey: q.lab, kind: q.kind, outside: false, state, stage: q.stages[q.at].name, at: q.at, of: q.stages.length - 1, count: "", cost: { known: spent, unknown: 0, open: 0, n: p.turns.length }, costText: usd(spent), last: Math.max(0, ...ps.map((x) => n(x, "last"))), finished: state === "done" ? n(r, "finished") : 0, outcome: state === "done" ? r?.outcome || "" : "", replacedBy: "", paused: "" }; })];
   }
+  purpose(name: string): string { for (const m of this.models) for (const [k, w] of Object.entries(m.words.labs)) if (m.labName(k) === name && w.sub) return w.sub; return ""; }
+  // what the lab itself has cost, beside its projects. A lab that was made for a project has no money of its own: the project has it
+  ownCost(name: string): number { return this.models.reduce((a, m) => a + m.ledgerProjects().filter((p) => p.kind === "lab" && m.labName(p.lab) === name).reduce((b, p) => b + (m.partOf(p.lab) ? 0 : m.stats.perProject().get(p.id)?.cost.known || 0), 0), 0); }
+  // what only the ledger knows about a project in the picture (facts.ts)
+  moreOf(vs: View[], rs: Row[]): (x: Study) => More {
+    const row = new Map(rs.map((r) => [r.id, r])), at = new Map(vs.flatMap((v) => v.projects.map((p) => [p.id, { v, p }] as const))), plans = new Map(this.several().map((p) => [p.id, p]));
+    return (x) => { const big = plans.get(x.id), r = row.get(x.id), one = at.get(x.id);
+      if (big) return { stage: S.stageSay(this.place(vs, big)).replace(", stage ", ", "), cost: S.spentOf(big), title: big.title, why: x.state === "ended" ? endOf(big.m, big.id)?.why : "" };
+      if (!r) return {}; const full = x.answer || r.state === "done" ? r.answer : "";
+      if (!one) return { answer: full, cost: r.costText, day: r.dateText, title: r.question };
+      return { answer: full, title: r.question, why: x.state === "ended" ? r.why || endOf(one.v.m, x.id)?.why : "", ...(x.cost === null ? {} : { cost: dollars(one.p.cost) }), ...(one.p.state === "done" && (one.p.passed ?? STAGES[one.p.belt].length) < STAGES[one.p.belt].length ? { stage: "All runs are done, no export yet" } : {}) }; };
+  }
+  facts(vs: View[], rs: Row[], s: State, shown = ""): string { return strip(allFacts(s, { more: this.moreOf(vs, rs), slug: (name) => this.slugOf(name), own: (name) => this.ownCost(name), purpose: (name) => this.purpose(name) }), shown); }
+  factsOf(id: string, vs: View[], rs: Row[], s: State): string {   // for the display area
+    for (const l of s.labs) for (const x of l.studies) if (x.id === id) return top(projectFacts(x, l, s, "", this.moreOf(vs, rs)(x))); const x = s.outside.find((q) => q.id === id); return x ? top(projectFacts(x, null, s, "", this.moreOf(vs, rs)(x))) : "";
+  }
   // the parts of Home beside the drawing
   parts(vs?: View[], rs?: Row[], d?: Front): Record<string, () => string> {
     const get = () => { vs ||= this.views(); rs ||= this.rows(vs); d ||= this.front(vs, rs); return { rs, d, s: this.state(vs, rs, d) }; };
-    const purpose = (name: string) => { for (const m of this.models) for (const [k, w] of Object.entries(m.words.labs)) if (m.labName(k) === name && w.sub) return w.sub; return ""; };
-    const own = (name: string) => this.models.reduce((a, m) => a + m.ledgerProjects().filter((p) => p.kind === "lab" && m.labName(p.lab) === name).reduce((b, p) => b + (m.partOf(p.lab) ? 0 : m.stats.perProject().get(p.id)?.cost.known || 0), 0), 0);   // a lab that was made for a project has no money of its own: the project has it
-    return { nums: () => numbers(get().s, get().d.live.filter((x) => x.need).length), asks: () => { const x = get(); return asks(x.d, x.s); }, runs: () => { const x = get(); return runs(x.d, x.s, (id) => { const p = this.several().find((q) => q.id === id), ids = p ? [...new Set([...S.jobsOf(p), ...[...S.owners(this.models)].filter(([, q]) => q.id === p.id).map(([k]) => k)])] : [id]; return vs!.flatMap((v) => ids.flatMap((k) => workOf(v.m, k))); }); }, teams: () => { const x = get(); return labTeams(x.s, purpose, (name) => this.labByName(name), own); }, newest: () => newest(get().rs), spend: () => { get(); return homeMoney(book(vs!), Date.now() / 1000); } };
+    return { facts: () => { const x = get(); return this.facts(vs!, x.rs, x.s); }, nums: () => numbers(get().s, get().d.live.filter((x) => x.need).length), asks: () => { const x = get(); return asks(x.d, x.s); }, runs: () => { const x = get(); return runs(x.d, x.s, (id) => { const p = this.several().find((q) => q.id === id), ids = p ? [...new Set([...S.jobsOf(p), ...[...S.owners(this.models)].filter(([, q]) => q.id === p.id).map(([k]) => k)])] : [id]; return vs!.flatMap((v) => ids.flatMap((k) => workOf(v.m, k))); }); }, teams: () => { const x = get(); return labTeams(x.s, (name) => this.purpose(name), (name) => this.labByName(name), (name) => this.ownCost(name)); }, newest: () => newest(get().rs), spend: () => { get(); return homeMoney(book(vs!), Date.now() / 1000); } };
   }
   // one visualization with the state of now
   drawn(id: string, vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs)): string | null {
@@ -143,19 +158,18 @@ export class Pages {
     const big = this.owner(id); if (big) id = big.id;   // a job or a lab of a project: the project is shown
     const body = this.sideBody(id, vs); if (body === null) return null;
     if (!id || id.startsWith("level:")) return `${paneHead({ kind: id ? "Results" : "Nothing is chosen", name: id ? LEVELS.find((l) => l.key === id.slice(6))?.head || "" : "Click a lab or a project to see it here", tone: "", sign: "" })}${body}`;
-    const v = vs.find((x) => x.projects.some((p) => p.id === id)), p = v?.projects.find((x) => x.id === id), r = this.rows(vs).find((x) => x.id === id), q = big && this.place(vs, big), d = big && this.front(vs).live.find((x) => x.id === big.id && x.need), g0 = vs.flatMap((x) => x.asks).find((g) => g.main.project === id), open = !!g0 || !!d, asked = d?.since || g0?.since, since = asked ? `, ${ago(asked)}` : "", first = open ? "Most urgent question" : "";
-    if (big && q) return `${paneHead({ kind: open ? "Question" : "Project", more: `${esc(q.name)}${big.teams.length > 1 ? `, ${big.teams.length} teams` : ""}${since}`, name: `${big.code} ${big.title}`, tone: this.labTone(vs, q.name), sign: q.kind, first })}${body}`;
-    if (!p) return `${paneHead({ kind: open ? "Question" : "Study", more: since.replace(/^, /, ""), name: r?.topic || r?.title || "The factory", tone: "", sign: "", first })}${body}`;
-    const lab = v!.m.labName(p.lab); return `${paneHead({ kind: open ? "Question" : WORK[p.belt], more: `${esc(lab)}${since}`, name: `${p.code} ${r?.topic || p.title}`, tone: this.labTone(vs, lab), sign: p.belt, first })}${body}`;
+    const v = vs.find((x) => x.projects.some((p) => p.id === id)), p = v?.projects.find((x) => x.id === id), rs = this.rows(vs), f = this.front(vs, rs), r = rs.find((x) => x.id === id), fact = this.factsOf(id, vs, rs, this.state(vs, rs, f)), q = big && this.place(vs, big), d = big && f.live.find((x) => x.id === big.id && x.need), g0 = vs.flatMap((x) => x.asks).find((g) => g.main.project === id), open = !!g0 || !!d, first = open ? "Most urgent question" : "";
+    if (big && q) return `${paneHead({ kind: open ? "Question" : "Project", more: esc(q.name), name: `${big.code} ${big.title}`, tone: this.labTone(vs, q.name), sign: q.kind, first })}${fact}${body}`;
+    if (!p) return `${paneHead({ kind: open ? "Question" : "Study", more: esc(r?.lab || ""), name: r ? `${r.code} ${r.topic || r.title}` : "The factory", tone: "", sign: "", first })}${fact}${body}`;
+    const lab = v!.m.labName(p.lab); return `${paneHead({ kind: open ? "Question" : WORK[p.belt], more: esc(lab), name: `${p.code} ${r?.topic || p.title}`, tone: this.labTone(vs, lab), sign: p.belt, first })}${fact}${body}`;
   }
   // how the address names a lab: as its page does
   slugOf(name: string): string { return decodeURIComponent(this.labByName(name).replace(/^\/lab\//, "").replace(/\?in=.*$/, "")); }
   labSide(slug: string, vs = this.views()): string | null {
     const rs = this.rows(vs), d = this.front(vs, rs), s = this.state(vs, rs, d), ls = s.labs.filter((l) => this.slugOf(l.name) === slug); if (!slug || !ls.length) return null;
     const name = ls[0].name, xs = ls.flatMap((l) => l.studies).map((x) => (x.teams ? { ...x, cost: x.teams.find((l) => l.state === "now")?.cost ?? x.teams[x.teams.length - 1].cost } : x)), ids = new Set(xs.map((x) => x.id)), mine = d.live.filter((x) => ids.has(x.id) || x.lab === name), row = new Map(rs.map((r) => [r.id, r])), at = (id: string) => { const v = vs.find((x) => x.projects.some((p) => p.id === id)); return v ? { v, p: v.projects.find((p) => p.id === id)! } : null; };
-    const own = this.models.reduce((a, m) => a + m.ledgerProjects().filter((p) => p.kind === "lab" && m.labName(p.lab) === name).reduce((b, p) => b + (m.partOf(p.lab) ? 0 : m.stats.perProject().get(p.id)?.cost.known || 0), 0), 0), cost = xs.reduce((a, x) => a + (x.cost || 0), own), all = this.models.reduce((a, m) => a + [...m.stats.perProject().values()].reduce((b, x) => b + x.cost.known, 0), 0), topic = (x: (typeof mine)[number]) => x.short || x.title;
-    let purpose = ""; for (const m of this.models) for (const [k, w] of Object.entries(m.words.labs)) if (m.labName(k) === name && w.sub) purpose ||= w.sub;
-    return labPane({ name, purpose, kinds: [...new Set(ls.map((l) => l.key.split("/").pop()![0] as Kind).filter((k) => WORK[k]))], tone: tone(s.labs, name), href: this.labByName(name), studies: xs, busy: ls.some((l) => l.busy), own, cost, share: all > 0 ? Math.round((cost / all) * 100) : null,
+    const own = this.ownCost(name), purpose = this.purpose(name), cost = xs.reduce((a, x) => a + (x.cost || 0), own), all = this.models.reduce((a, m) => a + [...m.stats.perProject().values()].reduce((b, x) => b + x.cost.known, 0), 0), topic = (x: (typeof mine)[number]) => x.short || x.title;
+    return labPane({ name, purpose, kinds: [...new Set(ls.map((l) => l.key.split("/").pop()![0] as Kind).filter((k) => WORK[k]))], tone: tone(s.labs, name), href: this.labByName(name), studies: xs, busy: ls.some((l) => l.busy), facts: top(labFacts(teams(s).find((t) => t.name === name)!, slug, s, own, purpose)), own, share: all > 0 ? Math.round((cost / all) * 100) : null,
       asks: mine.filter((x) => x.need).map((x) => ({ id: x.id, href: x.href, key: x.key, code: x.code, topic: topic(x), ask: x.ask, since: x.since ? span(s.now - x.since) : "" })), works: mine.filter((x) => !x.need).map((x) => { const big = this.owner(x.id), q = at((big && this.place(vs, big).job?.id) || x.id); return { id: x.id, href: x.href, code: x.code, topic: topic(x), now: q ? atWork(q.v.m, q.p) : "" }; }) }, (x) => row.get(x.id)?.href || `/project/${x.id}`);
   }
   sideBody(id: string, vs = this.views()): string | null {
@@ -165,11 +179,11 @@ export class Pages {
     const v = vs.find((x) => x.projects.some((p) => p.id === id)), p = v?.projects.find((x) => x.id === id);
     if (!v || !p) {   // a study from outside, or a lab or the factory itself that asks
       const w = vs.find((x) => x.asks.some((g) => g.main.project === id)), r = this.rows(vs).find((x) => x.id === id);
-      return r ? resultSide(r) : w ? `<p class="k need"><b>Needs you</b></p>${this.needs(w, id)}${door(`/project/${id}`)}` : null;
+      return r ? resultSide(r) : w ? `${this.needs(w, id)}${door(`/project/${id}`)}` : null;
     }
     const f = v.pace.get(id), g = v.asks.find((x) => x.main.project === id), r = this.rows(vs).find((x) => x.id === id)!, off = this.putOff(v, p), back = off && `<p class="gap">${off}</p>`;
     if (level(r)) return resultSide(r) + back;
-    const body = studyCard(p, v.m.labName(p.lab), brief(v.m, p, f, this.stateLine(v, p)), g ? this.ask(v, g) : "", this.since(p, f, g), p.state === "run" ? atWork(v.m, p) : "") + back;
+    const body = studyCard(p, brief(v.m, p, f, this.stateLine(v, p)), g ? this.ask(v, g) : "", p.state === "run" ? atWork(v.m, p) : "") + back;
     if (g) return body;
     const next = this.front(vs).live.find((s) => s.need); return next ? `${body}<p><a class="btn next" href="${esc(next.href)}" data-study="${esc(next.id)}" data-code="${esc(next.key)}" data-next>Next question, ${esc(next.code)}</a></p>` : body;
   }
@@ -179,7 +193,6 @@ export class Pages {
     const off = vs.length > 0 && vs.every((v) => v.m.stopped()); return `<p class="k"><span>${off ? "The factory is stopped" : "Nothing runs"}</span></p><h2 class="ttl">Nothing needs you</h2><p>${off ? "You can allow new runs again at the top of the page." : `<a href="/studies#ready">See what would start</a>`}</p>`; }
   // the id behind a code or an id in the address
   find(code: string, rs: Row[], d: Front): string { return code && (this.owner(code)?.id || this.several().find((p) => p.code === code)?.id || rs.find((r) => r.code === code || r.id === code)?.id || d.live.find((s) => s.key === code)?.id || (LEVELS.some((l) => l.key === code) ? `level:${code}` : "")) || ""; }
-  since(p: Proj, f?: Pace, g?: Group): string { return !f?.since || p.state === "stop" ? "" : p.state === "you" ? `${ago(f.since)}${g?.kind === "fault" ? ", something failed" : ""}` : p.state === "run" ? `for ${ago(f.since)}` : p.state === "done" ? `since ${longDay(f.since)}` : ""; }
 
   // on every page: who needs you, what runs, how old the newest event is, the theme, and the stop. The stop needs no reason and asks nothing back.
   bar(vs = this.views()): string {
@@ -338,16 +351,17 @@ export class Pages {
   }
 
   // a page in the frame: the views on the left, the chosen study on the right. The address names both.
-  framed(title: string, active: string, o: { label: string; views: View1[]; view: string; study: string; first: string; under?: string; over?: string; more?: string; side1?: string; side2?: string; below?: string; head?: string; desk?: boolean; quiet?: boolean; labs?: string; start?: string }, vs: View[]): string {
+  framed(title: string, active: string, o: { label: string; views: View1[]; view: string; study: string; first: string; under?: string; over?: string; more?: string; side1?: string; side2?: string; below?: string; head?: string; desk?: boolean; quiet?: boolean; labs?: string; strip?: string; start?: string }, vs: View[]): string {
     let id = o.study, side = id ? this.side(id, vs) : null; if (side === null) { id = o.first; side = this.side(id, vs) || ""; }
-    return this.page(title, `${o.head || `<h1 class="ph">${esc(title)}</h1>`}<div data-frag="/frag/alarm">${this.alarm(vs)}</div>${o.over || ""}${frame({ ...o, side, study: id, url: `/frag/side/${id || "none"}` })}<script src="/static/pick.js" defer></script>${o.desk ? '<script src="/static/join.js" defer></script>' : ""}`, active);
+    return this.page(title, `${o.head || `<h1 class="ph">${esc(title)}</h1>`}<div data-frag="/frag/alarm">${this.alarm(vs)}</div>${o.over || ""}${frame({ ...o, side, study: id, url: `/frag/side/${id || "none"}` })}<script src="/static/pick.js" defer></script>${o.desk ? '<script src="/static/facts.js" defer></script><script src="/static/join.js" defer></script>' : ""}`, active);
   }
   // Home: the chosen visualization, the other ones when they are asked for, and the plain list of questions
   overview(view = "", study = "", chosen = "", favourites = "", lab = ""): string {
     const vs = this.views(), rs = this.rows(vs), d = this.front(vs, rs), c = choice(chosen, favourites), first = c.first || "questions", now = view === "questions" || (Object.hasOwn(VIEWS, view) && VIEWS[view].draw) ? view : first;
     const views: View1[] = [...c.tabs, ...(now !== "questions" && !c.tabs.includes(now) ? [now] : [])].map((id) => VIEWS[id]).map((v) => ({ id: v.id, name: v.name, frag: `/frag/view/${v.id}`, lazy: true, html: v.id === now ? this.drawn(v.id, vs, rs, d)! : "" }));
+    const at = this.find(study, rs, d) || (lab && this.labSide(lab, vs) ? `lab:${lab}` : "");
     const part = this.parts(vs, rs, d), box = (id: string, cls: string) => `<section class="tile ${cls}" id="${id}" data-frag="/frag/${id}">${part[id]()}</section>`;
-    return this.framed("Vegapunk", "/", { head: `<div class="hero">${LOGO}<div><h1>Vegapunk</h1><p>Teams of AI agents do studies and build software. You decide when they are stuck.</p></div><div data-frag="/frag/nums">${part.nums()}</div></div>`, desk: true, side1: box("asks", "asks1"), under: `<div class="under1">${box("runs", "runs1")}${box("newest", "newest1")}${box("spend", "spend1")}</div>`, below: box("teams", "teams1"), label: "View of the factory", quiet: true, view: now, study: this.find(study, rs, d) || (lab && this.labSide(lab, vs) ? `lab:${lab}` : ""), first: d.live[0]?.id || "", start: d.live[0]?.id || "", labs: labRow(this.labsOf(this.state(vs, rs, d))), views: [...views, { id: "questions", name: "Questions", frag: "/frag/questions", html: questions(d) }], over: c.lost.length ? `<p class="left-out">${esc(c.lost.map((id) => VIEWS[id].name).join(", "))} ${c.lost.length === 1 ? "is" : "are"} left out. <a href="/views">See why</a></p>` : "", more: `<a class="more" href="/views">All views (${Object.keys(VIEWS).length})</a>` }, vs);
+    return this.framed("Vegapunk", "/", { head: `<div class="hero">${LOGO}<div><h1>Vegapunk</h1><p>Teams of AI agents do studies and build software. You decide when they are stuck.</p></div><div data-frag="/frag/nums">${part.nums()}</div></div>`, desk: true, side1: box("asks", "asks1"), under: `<div class="under1">${box("runs", "runs1")}${box("newest", "newest1")}${box("spend", "spend1")}</div>`, below: box("teams", "teams1"), label: "View of the factory", quiet: true, view: now, study: at, strip: this.facts(vs, rs, this.state(vs, rs, d), at), first: d.live[0]?.id || "", start: d.live[0]?.id || "", labs: labRow(this.labsOf(this.state(vs, rs, d))), views: [...views, { id: "questions", name: "Questions", frag: "/frag/questions", html: questions(d) }], over: c.lost.length ? `<p class="left-out">${esc(c.lost.map((id) => VIEWS[id].name).join(", "))} ${c.lost.length === 1 ? "is" : "are"} left out. <a href="/views">See why</a></p>` : "", more: `<a class="more" href="/views">All views (${Object.keys(VIEWS).length})</a>` }, vs);
   }
   labsOf(s: State) { const labs = s.labs, short = shortNames(s); return [...new Set(labs.map((l) => l.name))].map((name) => ({ slug: this.slugOf(name), name: short.get(name) || name, full: name })).filter((l) => l.slug); }
   // The catalog. The previews are drawn into the page, so no frame is ever empty.
@@ -365,7 +379,7 @@ export class Pages {
   // what the tabs of this browser do not tell together, and where it is
   tellGaps(order: (typeof VIEWS)[string][], tabs: string[]): string {
     const gone = KINDS.filter((k) => !order.some((v) => tabs.includes(v.id) && v.tells[k.key])); if (!gone.length) return `<section class="gaps"><h2>Your tabs show everything</h2></section>`;
-    return `<section class="gaps"><h2>Missing in your tabs</h2><ul>${gone.map((k) => { const xs = order.filter((v) => v.tells[k.key]); return `<li><b>${esc(k.name)}</b><span>${xs.length ? `in ${xs.map((v) => `<a href="/?view=${esc(v.id)}">${esc(v.name)}</a>`).join(", ")}` : "in no view"}</span></li>`; }).join("")}</ul></section>`;
+    return `<section class="gaps"><h2>Missing in your tabs</h2><p class="mut">The strip above each picture says it for the project that you point at.</p><ul>${gone.map((k) => { const xs = order.filter((v) => v.tells[k.key]); return `<li><b>${esc(k.name)}</b><span>${xs.length ? `in ${xs.map((v) => `<a href="/?view=${esc(v.id)}">${esc(v.name)}</a>`).join(", ")}` : "in no view"}</span></li>`; }).join("")}</ul></section>`;
   }
   // which picture tells what, as the test measured it, and what the tabs of this browser tell together
   tellTable(order: (typeof VIEWS)[string][], tabs: string[]): string {
@@ -374,7 +388,7 @@ export class Pages {
     return `<section class="tells"><h2>All views in one table</h2>
       <div class="wide1" tabindex="0" role="region" aria-label="Which view tells what"><table><thead><tr><th scope="col">View</th>${KINDS.map((k) => `<th scope="col" title="${esc(k.what)}">${esc(k.name)}</th>`).join("")}</tr></thead><tbody>${order.map((v) => `<tr${tabs.includes(v.id) ? ' class="mine"' : ""}><th scope="row"><a href="/?view=${esc(v.id)}">${esc(v.name)}</a></th>${KINDS.map((k) => cell(v.tells[k.key] || "no")).join("")}</tr>`).join("")}</tbody><tfoot><tr><th scope="row">Your tabs together</th>${KINDS.map((k) => cell(best(mine, k.key))).join("")}</tr></tfoot></table></div></section>`;
   }
-  catalog(chosen = "", favourites = ""): string { return this.page("Views", `<div class="top"><div><h1>Views</h1><p>Pictures of the factory, all with its state of now. The overview starts with one and has up to ${MOST} as tabs. This browser remembers your choice.</p><p><b>In every picture:</b> click a project to see all about it.</p></div></div><div data-frag="/frag/views">${this.shelfOfViews(chosen, favourites)}</div>`, "/"); }
+  catalog(chosen = "", favourites = ""): string { return this.page("Views", `<div class="top"><div><h1>Views</h1><p>Pictures of the factory, all with its state of now. The overview starts with one and has up to ${MOST} as tabs. This browser remembers your choice.</p><p><b>Above every picture:</b> the facts of the project that you point at. Click it to see all about it.</p></div></div><div data-frag="/frag/views">${this.shelfOfViews(chosen, favourites)}</div>`, "/"); }
   // one preview. The state is the expensive part, so all previews of a few seconds share it.
   shared: { at: number; s: State } | null = null;
   shot(id: string): string | null { if (!Object.hasOwn(VIEWS, id)) return null; const t = Date.now(); if (!this.shared || t - this.shared.at > 10_000) this.shared = { at: t, s: this.state() }; return preview(VIEWS[id], this.shared.s); }
@@ -448,7 +462,7 @@ export class Pages {
     if (p.state === "you") return `<b class="needs">${fault ? "Something failed and waits for you" : "Waits for you"}</b>${for_}.${ended}${beside}`;
     if (p.state === "run") return `<b>Working</b>${for_}. Nothing waits for you.${told}${beside}`;
     if (p.state === "done") return `<b>${p.belt === "s" ? "Released" : "Finished"}</b>${p.reported ? ` on ${longDay(p.reported)}` : ""}.`;
-    if (p.state === "stop") { const e = v.m.one("SELECT created FROM events WHERE project=? AND kind IN ('project_stopped','project_paused') ORDER BY id DESC LIMIT 1", p.id)?.created || p.last; return `<b>${p.at === 0 && !p.runs ? "Never started" : "Ended early"}</b>${e ? ` on ${longDay(e)}` : ""}${p.at === 0 && !p.runs ? "" : `, at ${esc(stageWord(p.belt, p.at))}`}.`; }
+    if (p.state === "stop") { const e = v.m.one("SELECT created FROM events WHERE project=? AND kind IN ('project_stopped','project_paused') ORDER BY id DESC LIMIT 1", p.id)?.created || p.last; return `<b>${p.at === 0 && !p.runs ? "Never started" : replacedBy(p) ? "Replaced" : "Ended early"}</b>${e ? ` on ${longDay(e)}` : ""}${p.at === 0 && !p.runs ? "" : `, at ${esc(stageWord(p.belt, p.at))}`}.`; }
     return this.stateLine(v, p) + beside;
   }
 
@@ -476,7 +490,7 @@ export class Pages {
     }
     if (p.state === "stop") {
       const e = p.fresh ? w.end : undefined, ev = m.one("SELECT body FROM events WHERE project=? AND kind IN ('project_stopped','project_paused') ORDER BY id DESC LIMIT 1", id), b = parse(ev?.body), file = e?.chart, shot = file ? `<h3>${esc(file.title)}</h3>${chart(id, file.file, file.text)}` : "";
-      return box(p.at === 0 && !p.runs ? "Never started" : "Ended early, no answer", e?.head || (p.fresh && w.state) || (p.status === "dropped" ? "This project was dropped." : "This project was stopped."), e?.why || "", (e?.not ? `<p class="mut">${esc(e.not)}</p>` : "") + (!e && b.reason ? `<h3>What the records say</h3><p>${esc(b.reason)}</p>` : "") + read,
+      return box(p.at === 0 && !p.runs ? "Never started" : replacedBy(p) ? "Replaced, no answer" : "Ended early, no answer", e?.head || (p.fresh && w.state) || (p.status === "dropped" ? "This project was dropped." : "This project was stopped."), e?.why || "", (e?.not ? `<p class="mut">${esc(e.not)}</p>` : "") + (!e && b.reason ? `<h3>What the records say</h3><p>${esc(b.reason)}</p>` : "") + read,
         [["Evidence", "None", "No result to rate"], ["Ended by", esc(e?.by || (/^owner/.test(b.writer || "") ? "You" : b.writer ? "The factory" : "not recorded")), esc(e?.how || "")], work], false, shot);
     }
     const over = p.state === "done", ok = p.fresh && !!w.answer; if (!over && !ok && !cells) return "";
@@ -579,8 +593,8 @@ export class Pages {
     return `<p>A lab of the ${names.map((n) => `<a href="/teams#${esc(n)}">${esc(teamName(n))}</a>`).join(" and the ")}. ${esc(why.join(" "))}</p>${charter ? `<details data-key="charter"><summary>Its charter, the task you gave it</summary><p class="pre">${esc(charter)}</p></details>` : ""}`;
   }
   labNow(x: OneLab): string {
-    const ps = x.parts.flatMap((p) => p.ps), busy = x.parts.some((p) => p.l.busy), own = this.labAsks(x), last = Math.max(0, ...ps.map((p) => p.last)), n = (k: string) => ps.filter((p) => p.state === k).length, w = n("you"), r = n("run");
-    const xs = [own ? `<a href="#ask"><b>The lab itself waits for you</b></a>` : "", w ? `<b>${w} ${w === 1 ? "waits" : "wait"} for you</b>` : "", busy ? "<b>looks for new work</b>" : "", r ? `<b>${r} working</b>` : "", !own && !w && !busy && !r ? `<b>Nothing runs and nothing waits for you</b>${last ? `, last run on ${longDay(last)}` : ""}` : "", n("pause") ? `${n("pause")} idle` : "", n("done") ? `${n("done")} finished` : "", n("stop") ? `${n("stop")} ended early` : "", ps.length ? "" : "This lab has no project yet"].filter(Boolean);
+    const ps = x.parts.flatMap((p) => p.ps), busy = x.parts.some((p) => p.l.busy), own = this.labAsks(x), last = Math.max(0, ...ps.map((p) => p.last)), n = (k: string) => ps.filter((p) => p.state === k).length, w = n("you"), r = n("run"), old = ps.filter((p) => p.state === "stop" && replacedBy(p)).length;
+    const xs = [own ? `<a href="#ask"><b>The lab itself waits for you</b></a>` : "", w ? `<b>${w} waiting</b>` : "", busy ? "<b>looks for new work</b>" : "", r ? `<b>${r} working</b>` : "", !own && !w && !busy && !r ? `<b>Nothing runs and nothing waits for you</b>${last ? `, last run on ${longDay(last)}` : ""}` : "", n("pause") ? `${n("pause")} idle` : "", n("done") ? `${n("done")} finished` : "", n("stop") - old ? `${n("stop") - old} ended early` : "", old ? `${old} replaced` : "", ps.length ? "" : "This lab has no project yet"].filter(Boolean);
     return `<ul>${xs.map((t) => `<li>${t}</li>`).join("")}</ul>`;
   }
   labProjects(x: OneLab, vs = this.views()): string {   // each project once: where it stands, and what it asks when it waits

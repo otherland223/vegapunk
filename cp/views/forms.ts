@@ -33,11 +33,14 @@ export function plateSays(t: Pick<Team, "studies" | "busy" | "own">): string[] {
 }
 // a full bar in the colour of the lab. The name stands at the left, what the lab does at the right or, in a high plate, below the name
 export function plate(x: number, y: number, w: number, h: number, t: Pick<Team, "name" | "note" | "tone" | "own" | "studies" | "busy">, u: number, below = false, c = "plate"): string {
-  const P = 8 * u, on = t.own ? "name" : "", title = wrap(t.name, w - 2 * P, 15 * u, 700), last = wide(title[title.length - 1] || "", 15 * u, 700);
+  const P = 8 * u, on = t.own ? "name" : "", said = plateSays(t), size = 15 * u; let title = wrap(t.name, w - 2 * P, size, 700);
+  // a name on one line leaves no place for what waits and works: then it takes two, when the plate is high enough
+  if (!below && h > 44 * u && title.length === 1 && said.length && title[0].includes(" ") && !(t.studies.some((x) => x.state === "wait") && t.studies.some((x) => x.state === "run") ? said.slice(0, 1) : said).some((q) => wide(q, 13 * u) <= w - 2 * P - wide(title[0], size, 700) - 16 * u)) title = wrap(t.name, wide(title[0], size, 700) - 1, size, 700);
+  const last = wide(title[title.length - 1] || "", 15 * u, 700);
   let o = rect(x, y, w, h, t.own ? c : `${c} out`);
   if (below) { const more = [...wrap(t.note, w - 2 * P, 13 * u), ...(plateSays(t).slice(0, 1).flatMap((q) => wrap(q, w - 2 * P, 13 * u)))], all = title.length * 17 + more.length * 16, top = y + Math.min(20 * u, Math.max(15 * u, (h - all * u) / 2 + 12 * u)), fit = more.filter((_, i) => top + (title.length * 17 + i * 16 - 1) * u <= y + h - 4 * u);
     return `<g class="lab ${t.tone}">${o}${title.map((q, i) => text(x + P, top + i * 17 * u, q, { size: 15 * u, weight: 700, cls: on })).join("")}${fit.map((q, i) => text(x + P, top + (title.length * 17 + i * 16 - 1) * u, q, { size: 13 * u, cls: on })).join("")}</g>`; }
-  const base = y + h / 2 + 5 * u - ((title.length - 1) * 17 * u) / 2, said = plateSays(t), say = [...(t.note ? said.map((q) => `${t.note}, ${q}`) : []), ...said, t.note].find((q) => q && wide(q, 13 * u) <= w - 2 * P - last - 16 * u) || "";
+  const base = y + h / 2 + 5 * u - ((title.length - 1) * 17 * u) / 2, say = [...(t.note ? said.map((q) => `${t.note}, ${q}`) : []), ...said, t.note].find((q) => q && wide(q, 13 * u) <= w - 2 * P - last - 16 * u) || "";
   o += title.map((q, i) => text(x + P, base + i * 17 * u, q, { size: 15 * u, weight: 700, cls: on })).join("") + (say ? text(x + w - P, base + (title.length - 1) * 17 * u, say, { size: 13 * u, anchor: "end", cls: on }) : ""); return `<g class="lab ${t.tone}">${o}</g>`;
 }
 export const plateHigh = (name: string, w: number, u: number) => (wrap(name, w - 16 * u, 15 * u, 700).length * 17 + 12) * u;
@@ -86,11 +89,16 @@ export const door = (x: number, y: number, u: number, w = 20 * u) => rect(x - w 
 export type LabName = { t: Team; no: string; short: string };
 export function labNames(s: State): LabName[] { const short = shortNames(s), out: LabName[] = []; for (const t of teams(s)) { const q = out.find((z) => z.t.name === t.name); if (q) q.t = { ...q.t, busy: q.t.busy || t.busy, studies: [...q.t.studies, ...t.studies] }; else out.push({ t: { ...t, note: "" }, no: String(out.length + 1), short: short.get(t.name) || t.name }); } return out; }
 
+// the least width of a plate with its name on so many lines and, in the last one, all that waits and works
+function plateLeast(name: string, t: Team, lines: number, u: number): number {
+  const both = t.studies.some((x) => x.state === "wait") && t.studies.some((x) => x.state === "run"), say = plateSays(t).slice(both ? 0 : -1)[0], size = 15 * u; let w = longest(name.split(" "), size, 700) + 1, q = wrap(name, w, size, 700);
+  while (q.length > lines) q = wrap(name, (w += 3), size, 700); return Math.max(w, wide(q[q.length - 1], size, 700) + (say ? wide(say, 13 * u) + 17 * u : 0)) + 17 * u;
+}
 // the board: a name plate for each lab. nos: with the number that stands on its projects. key: gives the lab of a plate, then one can point at it
 export function board(s: State, ls: LabName[], x0: number, y: number, W: number, u: number, nos: boolean, id: string, marks: Mark[], key?: (l: LabName) => string): { svg: string; h: number } {
   const outs = s.outside.map((x) => wide(x.code, 13 * u, 700) + 12 * u), ow = outs.length ? wide("Outside", 13 * u) + 20 * u + outs.reduce((a, b) => a + b + 4 * u, 0) : 0, name = (l: LabName) => (nos ? `${l.no} ${l.t.name}` : l.t.name), least = Math.max(0, ...ls.map((l) => longest(name(l).split(" "), 15 * u, 700))) + 18 * u, k = Math.max(1, Math.min(ls.length, Math.floor((W - ow) / Math.max(least, 118 * u)))), rows = Math.ceil(ls.length / k); let o = "", yy = y;
-  for (let r = 0; r < rows; r++) { const xs = ls.slice(r * Math.ceil(ls.length / rows), (r + 1) * Math.ceil(ls.length / rows)), w = (W - (r === 0 ? ow : 0)) / xs.length, two = (l: LabName) => wrap(name(l), w - 16 * u, 15 * u, 700).length, say = xs.some((l) => plateSays(l.t).length && wide(name(l), 15 * u, 700) + 32 * u + wide(plateSays(l.t).slice(-1)[0], 13 * u) > w), h = (Math.max(...xs.map(two)) * 17 + (say && !nos ? 16 : 0) + 12) * u;
-    xs.forEach((l, i) => { const q = plate(x0 + i * w, yy, w, h, { ...l.t, name: name(l) }, u, say && !nos); o += key ? `<g data-for="lab:${key(l)}">${q}</g>` : q; if (key) marks.push({ id: `lab:${key(l)}`, what: "lab", x: x0 + i * w, y: yy, w, h }); });
+  for (let r = 0; r < rows; r++) { const xs = ls.slice(r * Math.ceil(ls.length / rows), (r + 1) * Math.ceil(ls.length / rows)), all = W - (r === 0 ? ow : 0), w = all / xs.length, sum = (q: number[]) => q.reduce((a, b) => a + b, 0), both = nos ? [1, 2].map((n) => xs.map((l) => plateLeast(name(l), l.t, n, u))) : [], need = both.find((q) => sum(q) <= all), least2 = need && need === both[1] ? 2 : 1, ws = xs.map((_, i) => (need ? need[i] + (all - sum(need)) / xs.length : w)), two = (l: LabName, i: number) => wrap(name(l), ws[i] - 16 * u, 15 * u, 700).length, say = xs.some((l) => plateSays(l.t).length && wide(name(l), 15 * u, 700) + 32 * u + wide(plateSays(l.t).slice(-1)[0], 13 * u) > w), h = (Math.max(least2, ...xs.map(two)) * 17 + (say && !nos ? 16 : 0) + 12) * u;
+    xs.forEach((l, i) => { const x = x0 + sum(ws.slice(0, i)), w = ws[i], q = plate(x, yy, w, h, { ...l.t, name: name(l) }, u, say && !nos); o += key ? `<g data-for="lab:${key(l)}">${q}</g>` : q; if (key) marks.push({ id: `lab:${key(l)}`, what: "lab", x, y: yy, w, h }); });
     if (r === 0 && ow) { let x = x0 + W - ow; o += rect(x, yy, ow, h, "plate out") + text(x + 8 * u, yy + h / 2 + 4.5 * u, "Outside", { size: 13 * u }); x += wide("Outside", 13 * u) + 16 * u; s.outside.forEach((q, i) => { const box = { id: q.id, x, y: yy + h / 2 - 12 * u, w: outs[i], h: 24 * u }; o += room(q, x, box.y, box.w, box.h, { cost: false, topic: 0, state: false, back: false, small: true }, { u, id, edge: "thin" }); marks.push({ ...box, what: "study" }); x += outs[i] + 4 * u; }); }
     yy += h; }
   return { svg: o, h: yy - y };

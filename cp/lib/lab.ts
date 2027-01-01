@@ -5,7 +5,7 @@
 // know, still has its room with the name of the stage. Every value is escaped here.
 import { esc, plural } from "./html.ts";
 import { cap, mechanics, type Form, type Station, type Who } from "./mechanics.ts";
-import { STAGES, type Kind, type Model, type Proj } from "./model.ts";
+import { replacedBy, STAGES, type Kind, type Model, type Proj } from "./model.ts";
 import type { Way } from "./state.ts";
 
 export type Stop = Station & { known: boolean };                       // known: its form says what happens here
@@ -79,7 +79,7 @@ function sentence(usual: Line, xs: { name: string; line: Line }[]): string {
 const short = (s: string) => { const t = s.split(/[,;:]|\. /)[0]; return t.length > 60 ? `${t.slice(0, 60).replace(/\s+\S*$/, "")}…` : t; };
 
 const STATE: Record<Proj["state"], [string, string]> = { you: ["need", "waits for you"], run: ["run", "working"], pause: ["", "idle"], stop: ["gone", "ended early"], done: ["", "finished"] }, RANK = ["you", "run", "pause", "done", "stop"];
-export const stateWord = (p: Proj) => STATE[p.state][1];
+export const stateWord = (p: Proj) => (p.state === "stop" && replacedBy(p) ? "replaced" : STATE[p.state][1]);
 export const ranked = (ps: Proj[]) => [...ps].sort((a, b) => RANK.indexOf(a.state) - RANK.indexOf(b.state) || b.last - a.last);
 const brief = (p: Proj) => p.words.short || (p.title.length > 40 ? `${p.title.slice(0, 40).replace(/\s+\S*$/, "")}…` : p.title);
 // a project as a small room, as on the overview. bar: how many stages there are and which one it is at
@@ -123,7 +123,7 @@ export function plan(p: Plan, ps: Proj[], g: number, busy = false, own = "", wan
   const lab = p.lab, done = ps.filter((x) => x.state !== "stop" && p.place(x) === all.length), gone = ps.filter((x) => x.state === "stop"), where = (x: Proj) => all[p.place(x)]?.name;
   const strip = lab ? `<div class="room lab0${on === -1 ? " on" : ""}" data-col="${g}.lab">${head("lab", "The lab", on === -1)}<div class="what"><p class="mut">Before stage 1</p>${LANES[0].say(lab, p)}<p class="ln you">${LANES[4].say(lab, p)}</p>${tries(lab) ? `<p class="mut">${cap(tries(lab))}</p>` : ""}</div><div class="here">${own ? `<span class="pj need"><b>The lab</b> <small>${esc(own)}</small> <span>Waits for you</span></span>` : ""}${busy ? `<span class="pj run"><b>The lab</b> <small>looks for work</small> <span>Working</span></span>` : ""}</div></div>` : "";
   return `<div class="plan n${size(p)}${form ? "" : " bare"}">${strip}${Array.from({ length: Math.ceil(all.length / per) }, (_, k) => band(k * per)).join("")}
-    <div class="ends2"><div class="room end1"><h3>${esc(p.end)}</h3><div class="here">${chips(done, 6, undefined, () => "") || NONE("No project yet")}</div></div>${gone.length ? `<div class="room end1 gone1"><h3>Ended early</h3><div class="here">${chips(gone, 4, undefined, (x) => (where(x) ? `At ${where(x)}` : stateWord(x)))}</div></div>` : ""}</div>${
+    <div class="ends2"><div class="room end1"><h3>${esc(p.end)}</h3><div class="here">${chips(done, 6, undefined, () => "") || NONE("No project yet")}</div></div>${gone.length ? `<div class="room end1 gone1"><h3>${gone.every((x) => replacedBy(x)) ? "Replaced" : gone.some((x) => replacedBy(x)) ? "Ended early or replaced" : "Ended early"}</h3><div class="here">${chips(gone, 4, undefined, (x) => (where(x) ? `At ${where(x)}` : stateWord(x)))}</div></div>` : ""}</div>${
     said.length ? `<dl class="all1">${said.map((r) => `<div class="${r.l.key}"><dt>${r.l.name}</dt><dd>${r.usual}</dd></div>`).join("")}</dl>` : ""}</div>`;
 }
 export const KEY = (p: Plan) => (p.stops.some((s) => s.known) ? LEGEND : "");

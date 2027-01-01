@@ -19,7 +19,7 @@ export const SEVERAL = "mission";   // the ledger of the projects with a plan of
 export type Part = { project: string; code: string; title: string; team: string; step: number; round: number; now: boolean };   // the project and the turn that a lab was made for. now: this team works on it at present
 export type Proj = {
   id: string; code: string; title: string; ask: string; lab: string; kind: string; belt: Kind; status: string; stage: string; at: number; count: string; mode: string;
-  full: string; state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; passed?: number; view: any;   // passed: how many of its stages a finished project has behind it
+  full: string; state: State; words: ProjectWords; fresh: boolean; cost: Cost; runs: number; last: number; failed: number; reported: number; design: Design | null; passed?: number; after?: string; view: any;   // passed: how many of its stages a finished project has behind it. after: what took its place, when that exists (successors)
 };
 export type Design = { id: string; sha: string; pilot: boolean; trials: number; accepted: boolean; signed: boolean; done: number; open: number };
 export type Card = { key: string; project: string; point: any | null; design: Design | null; words: CardWords | null; repeats: number[]; created: number };
@@ -46,6 +46,11 @@ const RECENT = 14 * 86400;   // an open note older than this no longer calls for
 
 const parse = (s: unknown): any => { try { const v = JSON.parse(String(s ?? "null")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
 
+// the project that took the place of this one, as its words say it: an id or a code, "" when none did
+export const replacedBy = (p: Pick<Proj, "words" | "fresh" | "after">): string => p.after ?? said(p);
+// the words can name a project that does not exist. Only where all projects are known can that be seen, and then every page says the same
+export function successors(ps: Proj[], others: string[] = []): void { const known = new Set([...ps.flatMap((p) => [p.id, p.code]), ...others]); for (const p of ps) { const to = said(p); p.after = known.has(to) && to !== p.id && to !== p.code ? to : ""; } }
+const said = (p: Pick<Proj, "words" | "fresh">): string => p.words.replaced || (p.fresh && p.words.state?.match(/\bReplaced by ([A-Z]{1,2}\d{1,3})\b/)?.[1]) || "";
 export function short(s: string, max: number): string {   // never cuts inside a word
   const t = s.replace(/\s+/g, " ").trim();
   return t.length <= max ? t : t.slice(0, max).replace(/\s+\S*$/, "").replace(/\s*\([^()]*$/, "").replace(/[\s,;:\-]+$/, "") + "…";

@@ -13,13 +13,13 @@ export type Team = { name: string; tone: string; studies: Study[]; wait: number;
 export function teams(s: State): Team[] {
   return [...new Set(s.labs.map((l) => l.name))].map((name) => {
     const ls = s.labs.filter((l) => l.name === name), xs = ls.flatMap((l) => l.studies), n = (k: Study["state"]) => xs.filter((x) => x.state === k).length, wait = n("wait"), run = n("run"), busy = ls.some((l) => l.busy);
-    return { name, tone: tone(s.labs, name), studies: xs, wait, run, busy, done: n("done"), of: xs.filter((x) => !x.after).length, old: xs.filter((x) => x.after).length, cost: xs.reduce((a, x) => a + ((x.teams ? x.teams.filter((l) => l.state !== "later").pop()?.cost : x.cost) || 0), 0), last: Math.max(0, ...xs.map((x) => x.last)), on: wait + run > 0 || busy };
+    return { name, tone: tone(s.labs, name), studies: xs, wait, run, busy, done: n("done"), of: xs.filter((x) => !x.after || x.state === "done").length, old: xs.filter((x) => x.after && x.state !== "done").length, cost: xs.reduce((a, x) => a + ((x.teams ? x.teams.filter((l) => l.state !== "later").pop()?.cost : x.cost) || 0), 0), last: Math.max(0, ...xs.map((x) => x.last)), on: wait + run > 0 || busy };
   });
 }
 const waits = (n: number) => `${n} ${n === 1 ? "waits" : "wait"} for you`;
 export function numbers(s: State, asked = s.waiting.length): string {
   const ts = teams(s), on = ts.filter((t) => t.on).length, w = asked, week = s.record.days.reduce((a, d) => a + d, 0);
-  return `<p class="nums"><span><b>${on} of ${ts.length}</b> labs active</span><a href="#asks"${w ? ' class="needs"' : ""}><b>${w}</b> ${w === 1 ? "waits" : "wait"} for you</a><span${s.running.length ? ' class="runs"' : ""}><b>${s.running.length}</b> working</span><span><b>${esc(dollars(week))}</b> in 7 days</span></p>`;
+  return `<p class="nums"><span><b>${on} of ${ts.length}</b> labs active</span><a href="#asks"${w ? ' class="needs"' : ""}><b>${w}</b> waiting</a><span${s.running.length ? ' class="runs"' : ""}><b>${s.running.length}</b> working</span><span><b>${esc(dollars(week))}</b> in 7 days</span></p>`;
 }
 const link = (id: string, href: string, key: string, cls: string, body: string, open = false) => `<a class="${cls}" href="${esc(href)}" data-study="${esc(id)}" data-code="${esc(key)}"${open ? " data-open" : ""}>${body}</a>`;
 const topic = (x: Live) => x.short || x.title;
@@ -31,11 +31,12 @@ export function asks(d: Front, s: State): string {
   const one = (x: Live) => row(s, x, x.since ? span(s.now - x.since) : ""), top = xs.length > SHOWN ? xs.slice(0, SHOWN - 1) : xs, rest = xs.slice(top.length), cls = `asks${xs.length > MANY ? " many" : ""}`;
   return `${xs.length > 1 ? `<span class="how">Hardest to undo first</span>` : ""}<h2${xs.length ? ' class="waits"' : ""}>${xs.length ? waits(xs.length) : "Nothing waits for you"}</h2>${xs.length ? `<ol class="${cls}">${top.map(one).join("")}</ol>${rest.length ? `<details class="rest" data-key="asks-rest"><summary>${rest.length} more</summary><ol class="${cls}">${rest.map(one).join("")}</ol></details>` : ""}` : ""}`;
 }
+// It stands below the picture, where the display area is out of sight, so a click opens the page of the project.
 // what runs, with the facts that the picture does not have: who works, for how long, and the last sign of life. work: the runs of one project
 export function runs(d: Front, s: State, work: (id: string) => Work[] = () => []): string {
   const xs = d.live.filter((x) => !x.need);
   return `<h2>${xs.length ? `${xs.length} working now` : "Nothing runs now"}</h2>${xs.length ? `<ol class="wk">${xs.map((x) => { const ws = work(x.id);
-    return `<li>${link(x.id, x.href, x.key, "", `<b>${esc(topic(x))}</b>${ws.map((w, i) => `${i ? "<b></b>" : ""}<em>for <time data-since="${Number(w.started)}">${span(s.now - w.started)}</time></em><span>${esc(roleWord(w.role))}, ${esc(taskWord(w.type))}</span><small>${w.beat ? `sign of life <span class="age">${ago(w.beat, true)} ago</span>` : "no sign of life recorded"}</small>`).join("") || "<em></em><span>Between two runs</span>"}`)}</li>`; }).join("")}</ol>` : ""}`;
+    return `<li>${link(x.id, x.href, x.key, "", `<b>${esc(topic(x))}</b>${ws.map((w, i) => `${i ? "<b></b>" : ""}<em>for <time data-since="${Number(w.started)}">${span(s.now - w.started)}</time></em><span>${esc(roleWord(w.role))}, ${esc(taskWord(w.type))}</span><small>${w.beat ? `sign of life <span class="age">${ago(w.beat, true)} ago</span>` : "no sign of life recorded"}</small>`).join("") || "<em></em><span>Between two runs</span>"}`, true)}</li>`; }).join("")}</ol>` : ""}`;
 }
 // what a finished project says as a state: "Yes" is "Finished: yes"
 export const finished = (a: string) => { const t = a.replace(/[.]$/, ""); return /^released\b/i.test(t) ? "Released" : !t || t === OUTCOME.answered || t === OUTCOME.unknown ? "Finished" : t === OUTCOME.open ? "Finished, still open" : `Finished: ${/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t}`; };

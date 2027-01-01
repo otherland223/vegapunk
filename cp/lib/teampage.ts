@@ -10,7 +10,7 @@ export type Plug = { name: string; purpose: string; stages: string[]; problem: s
 export const DOCS = "https://github.com/otherland223/vegapunk/blob/main/docs/TEAMS.md";
 // what every team gets from the core, each with the words of docs/HOW-IT-WORKS.md
 const CORE: [string, string][] = [["Tasks and short runs", "Each piece of work is one short run of one agent."], ["Guard and sandbox", "An agent touches only what its role allows."], ["Checks and reviews", "A gate is the check at the end of a stage. Work goes on only when it passes."], ["Questions to you", "They wait here until you answer."], ["Risk levels", "Each question has a level from 1 to 4."], ["Ledger", "The record of the factory: every task, run, review and decision."], ["Costs and limits", "Each run has a cost, each task a limit."], ["This web page", "One page for all teams and labs."]];
-const state = (l: LabLink) => [l.wait ? `<b class="needs">${l.wait} ${l.wait === 1 ? "waits" : "wait"} for you</b>` : "", l.run ? `<b class="runs">${l.run} working</b>` : ""].filter(Boolean).join(", ") || "idle";
+const state = (l: LabLink) => [l.wait ? `<b class="needs">${l.wait} waiting</b>` : "", l.run ? `<b class="runs">${l.run} working</b>` : ""].filter(Boolean).join(", ") || "idle";
 
 // the four levels, with the examples of docs/HIPS.md
 const EXAMPLES = ["", "How to read one sentence of the brief", "A default port, the design of one part", "Who may read private data, what belongs to the product", "Delete data, spend money, send something out of the machine"];

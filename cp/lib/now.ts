@@ -2,7 +2,7 @@
 import { broke } from "./broke.ts";
 import { count, dollars, esc, num, plural, span, stamp, usd } from "./html.ts";
 import { words } from "./mechanics.ts";
-import { STAGES, stageWord, type Model, type Proj } from "./model.ts";
+import { replacedBy, STAGES, stageWord, type Model, type Proj } from "./model.ts";
 import { dayStart, PAUSED, sumCost, type Cost } from "./stats.ts";
 
 const LEASE = 300;   // LEASE_SECONDS in runner.py: a run at work renews its lease each minute to this long from then
@@ -79,9 +79,10 @@ export function sinceYesterday(vs: Seen[], now = Date.now() / 1000): Since {   /
     const k = p ? r.project : v.m.retired().has(r.project) ? "\u0000A test accident, not a study" : l?.kind === "lab" ? `\u0000${v.m.labName(l.lab)}, own work` : l?.kind === "meta" ? "\u0000Self-checks of the factory" : `\u0000${r.project}`;
     by.set(k, [...(by.get(k) || []), r]);
   }
-  const lines = [done.length ? `${names(done)} finished.` : "", ...(moved.length > 3 ? [`${names(moved)} moved to another stage.`] : moved.map((p) => `${p.code} moved to ${STAGES[p.belt][p.at].name}.`)), stuck.length ? `${names(stuck)} got stuck and ${stuck.length === 1 ? "needs" : "need"} you.` : "", ended.length ? `${names(ended)} ended early.` : "",
+  const old = ended.filter((p) => replacedBy(p)), early = ended.filter((p) => !old.includes(p));
+  const lines = [done.length ? `${names(done)} finished.` : "", ...(moved.length > 3 ? [`${names(moved)} moved to another stage.`] : moved.map((p) => `${p.code} moved to ${STAGES[p.belt][p.at].name}.`)), stuck.length ? `${names(stuck)} got stuck and ${stuck.length === 1 ? "needs" : "need"} you.` : "", early.length ? `${names(early)} ended early.` : "", old.length ? `${names(old)} ${old.length === 1 ? "was" : "were"} replaced.` : "",
     total.n ? `${plural(total.n, "run")}, ${spent(total)}.` : "No runs, nothing was spent."].filter(Boolean);
-  const at = (p: Proj) => (gone.has(p.id) ? "finished" : stuck.includes(p) ? `needs you at ${stageWord(p.belt, p.at)}` : p.state === "stop" ? "ended early" : `${p.state === "run" ? "running" : "waiting"} at ${stageWord(p.belt, p.at)}`);
+  const at = (p: Proj) => (gone.has(p.id) ? "finished" : stuck.includes(p) ? `needs you at ${stageWord(p.belt, p.at)}` : p.state === "stop" ? (replacedBy(p) ? "replaced" : "ended early") : `${p.state === "run" ? "running" : "waiting"} at ${stageWord(p.belt, p.at)}`);
   const rows = [...by].map(([k, rs]) => { const p = ids.get(k); return { project: p?.id || "", code: p?.code || "", title: p?.title || k.replace("\u0000", ""), now: p ? at(p) : "", cost: sumCost(rs) }; }).sort((a, b) => b.cost.known - a.cost.known);
   return { lines, rows, total };
 }

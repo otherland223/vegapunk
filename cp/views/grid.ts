@@ -1,5 +1,5 @@
 // A row for each lab behind its name plate, and columns that all labs of a sheet share: how wide each column is and how high each row.
-// House uses it with the stages as columns, Harbour with the time. Only numbers, nothing is drawn here.
+// House uses it with the stages as columns. Only numbers, nothing is drawn here.
 import { longest, open, plateSays, ranked, roomHigh, roomWide, wrap, type Says, type State, type Study, type Team } from "./kit.ts";
 
 export type Cell = { x: Study; dx: number; dy: number; w: number; h: number };   // a project in its place, measured from the corner of the row

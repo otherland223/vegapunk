@@ -3,6 +3,9 @@
 Each folder here is one picture of the whole factory. All of them get the same state and follow the same interface, so the owner can
 switch between them. Click, keyboard, selection, focus, details and answers belong to the page, never to a picture.
 
+A picture shows where each project is, and its own one claim. It does not have to carry every fact: the strip above it says all of them for the
+project under the pointer or the focus ([facts.ts](../lib/facts.ts)). Do not add texts for the pointer (`<title>`) that repeat the strip.
+
 ## Add one
 
 1. Make a folder `cp/views/<name>/` (small letters, digits and `-`). It is found by its folder; there is no list.
@@ -29,7 +32,7 @@ A picture has its place in the catalog when it answers a question that no other 
 | House | At which stage is each project, with all labs in shared columns? |
 | Stage rooms | The same as House, with the own stages of each lab. New, and one of the two may be taken out |
 | Metro map | At which stages did reviewers send the work back? |
-| Ground floor | At which stages does the work of all labs pile up? |
+| Ground floor | At which stages does the open work of all labs pile up? |
 | Theatre | What is finished, and what is nearest to its end? |
 | Harbour | Which projects stand still, and for how long? |
 
@@ -55,7 +58,7 @@ A picture that says the same as another, or that cannot be made very good, is ta
 - `forms.ts`: the room with its words in order of weight, the name plate, the door, the small stage bar, the board of all labs and the legend.
   `roomWide` and `roomHigh` say how much room the words need, before anything is drawn.
 - `lines.ts`: the name plate with its counts, the low rows and the ring sign of Tracks and Stage rooms.
-- `grid.ts`: a row for each lab and columns that all share. House and Harbour use it.
+- `grid.ts`: a row for each lab and columns that all share. House uses it.
 - `forms.css`: the paint of these forms. Copy it to the head of the `style.css` of your view and put your own lines below, because the
   test reads only the file of the view.
 

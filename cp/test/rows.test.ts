@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { figure, squares, strength } from "../lib/figure.ts";
 import { days } from "../lib/home.ts";
+import { stateWord } from "../lib/lab.ts";
+import { successors } from "../lib/model.ts";
+import { resultSide } from "../lib/results.ts";
 import { outsideRow, questionOf, row, rows, splitAnswer } from "../lib/rows.ts";
 
 const EVIL = `<img src=x onerror=alert(1)>"'`;
@@ -40,6 +43,15 @@ test("an open or ended study has no outcome, and its old words are not used", ()
 test("replaced studies name the one that took their place, and only one that exists", () => {
   const m = model(), of = (state: string, o: any = {}) => proj("k42", { state: "stop", words: { state, ...o } }), look = (p: any) => rows([{ m, projects: [p, proj("k44")] }]).find((r) => r.id === "k42")!.replacedBy;
   assert.equal(look(of("Small test done. Replaced by K44.")), "k44"); assert.equal(look(of("", { replaced: "K44" })), "k44"); assert.equal(look(of("Replaced by K99.")), ""); assert.equal(look(of("Replaced by K42.")), ""); assert.equal(look(of("Continues as K44")), "", "a study that goes on under a new code is still open");
+});
+
+test("every page says replaced only when that project exists", () => {
+  const of = (id: string, state: string) => proj(id, { state: "stop", words: { state } }), ps = [of("k42", "Replaced by K44."), of("k43", "Replaced by K99."), of("k45", "Replaced by K45."), of("k46", "Replaced by B07."), proj("k44")]; successors(ps, ["b07", "B07"]);
+  assert.deepEqual(ps.map(stateWord), ["replaced", "ended early", "ended early", "replaced", "finished"]);
+});
+
+test("the display area says the reason of an ended project once", () => {
+  const r = { ...row(model(), proj("b", { state: "stop", words: { end: { head: "Too noisy." } } })) }; assert.ok(!resultSide(r).includes("Too noisy.")); assert.ok(resultSide({ ...r, state: "done", answer: "Yes." }).includes("Yes."));
 });
 
 test("a study from outside the factory: what nobody recorded stays unknown", () => {

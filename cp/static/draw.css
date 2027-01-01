@@ -17,7 +17,7 @@
 .draw .mark:focus-visible rect{stroke:var(--act);stroke-width:6;stroke-dasharray:none}
 /* the colour of a lab, for the drawings and the page */
 .laba{--t:var(--lab-a)}.labb{--t:var(--lab-b)}.labc{--t:var(--lab-c)}.labd{--t:var(--lab-d)}.labe{--t:var(--lab-e)}.labf{--t:var(--lab-f)}
-.draw .mark.hov rect{stroke:var(--ink);stroke-width:3}
+.draw .mark.hov:not(:focus-visible) rect{stroke:var(--ink);stroke-width:3}
 /* the tiles of a project on which more than one team works (views/teams.ts): done, at work now, later */
 .teamsign{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .teampast rect{fill:var(--t,var(--mark));stroke:var(--paper);stroke-width:1}.teampast .teamsign{stroke:var(--lab-on)}

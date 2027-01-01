@@ -11,9 +11,10 @@
 .key{fill:none;stroke:var(--wall);stroke-width:var(--w1)}.key.ground{fill:var(--need-g)}.halt{fill:var(--ink)}
 .frame{fill:none;stroke:var(--wall);stroke-width:var(--w3)}.strip{fill:none;stroke:none}.guide{fill:none;stroke:var(--hair);stroke-width:1}
 .need .strip{fill:var(--need-g)}
-.track{fill:none;stroke:var(--grey);stroke-width:3}.done .track,.run .track,.track.whole{stroke:var(--mark)}.need .track{stroke:var(--need);stroke-width:4}.run .moves{stroke-width:4;stroke-dasharray:14 6}
-.stop{fill:var(--paper);stroke:var(--grey);stroke-width:2}.done .stop,.run .stop{stroke:var(--mark)}.need .stop{fill:var(--need-g);stroke:var(--need)}
-.later{fill:var(--ring)}.here0{fill:var(--paper);stroke:var(--grey);stroke-width:3}.here1{fill:var(--ink);stroke:none}.end{stroke:var(--grey);stroke-width:2}
-.ring{fill:none;stroke:var(--ring);stroke-width:1.4}.count{fill:var(--paper);stroke:var(--grey);stroke-width:2}
-.done .ring,.run .ring{stroke:var(--grey)}.need .ring{stroke:var(--need)}.need .count{fill:var(--need-g)}
-.row.sel .track{stroke-width:6}.room .wall{stroke-width:2}.room.sel .wall{stroke-width:var(--w5)}
+.track{fill:none;stroke:var(--ring);stroke-width:3}.need .track{stroke:var(--need)}.run .moves{stroke-dasharray:14 6}
+.stop{fill:var(--paper);stroke:var(--ring);stroke-width:2}.need .stop{fill:var(--need-g);stroke:var(--need)}
+.later{fill:var(--hair)}.here0{fill:var(--paper);stroke:var(--grey);stroke-width:3}.here1{fill:var(--ink);stroke:none}.end{stroke:var(--grey);stroke-width:2}
+/* the rings are the claim of this picture: nothing is drawn stronger */
+.ring{fill:var(--paper);stroke:var(--mark);stroke-width:2}.need .ring{fill:var(--need-g)}
+.card{fill:var(--paper);stroke:var(--wall);stroke-width:var(--w1)}.over .card{stroke:var(--grey)}.room.sel .card{stroke:var(--act)}
+.row.sel .track{stroke-width:6}.room .wall{stroke-width:var(--w1)}.room.sel .wall{stroke-width:var(--w5)}

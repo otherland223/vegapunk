@@ -64,7 +64,7 @@ test("the stage of a project with one team can be read on the overview in every 
       const real = [...fitting(v.draw!, s, { ...z, id: "t-" }, v.css).svg.matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1]).join(" "); assert.ok(stage.split(" ").every((w) => real.includes(w)), `${id}, ${z.name}: "${stage}" can be read`); }
     const home = pages.overview(); assert.ok(!/Projects with|data-frag="\/frag\/projects/.test(home)); const list = pages.studyList("state"); assert.equal(list.split('href="/project/notes"').length - 1, 1); assert.match(text(list), new RegExp(`NOTES ${TITLE} ${stage}`));
     if (!job) continue; const spent = S.spentBy(pages.several().find((p) => p.id === "notes")!), sum = `$${spent.toFixed(2)}`; assert.equal(x[0].x.cost, spent);
-    const side = text(pages.side("notes")!), page = pages.project("notes")!; for (const [where, t] of [["side", side], ["page", text(part(page, "costs"))]]) { assert.ok(t.includes(`${sum} of $150`), `${where}: ${t}`); } assert.match(side, /Tests, stage 3 of 6/); assert.match(text(page), /Stage 3 of 6/);
+    const side = text(pages.side("notes")!), page = pages.project("notes")!; for (const [where, t] of [["side", side], ["page", text(part(page, "costs"))]]) { assert.ok(t.includes(`${sum} of $150`), `${where}: ${t}`); } assert.match(side, /Tests, 3 of 6/); assert.match(text(page), /Stage 3 of 6/);
     assert.ok(page.includes('href="/project/notess2-s01"') && pages.project("notess2-s01")!.includes('href="/project/notes"'), "both pages lead to each other"); assert.equal(pages.side("notess2-s01"), pages.side("notes"), "a job opens its project"); }
 });
 // @relation(SF-PRJ-010, scope=range_end)
@@ -80,7 +80,7 @@ test("a job that the plan does not name yet belongs to its project already, so i
 });
 test("the lab of a project says how long it works, and the page Teams says when the project waits for you", async () => {
   const pages = await site(), x = pages.state().labs.flatMap((l) => l.studies).find((x) => x.id === "notes")!; assert.equal(x.state, "run"); assert.ok(x.since > 0, "since when it works");
-  const t = text(pages.teams()); assert.match(t, /A citation checker, Discovery 1 waits for you/); assert.match(t, /Lab notebook search, Software 1 working/); assert.ok(!/A job is the part/.test(t));
+  const t = text(pages.teams()); assert.match(t, /A citation checker, Discovery 1 waiting/); assert.match(t, /Lab notebook search, Software 1 working/); assert.ok(!/A job is the part/.test(t));
 });
 test("every check of the software team is said in plain words, and what a check of another team looks for stays right", () => {
   const src = readFileSync(join(ROOT, "factory", "packs", "software", "pack.py"), "utf8"), kinds = [...new Set([...src.matchAll(/pass:(\w+)/g)].map((m) => m[1]))]; assert.ok(kinds.length >= 5, String(kinds));

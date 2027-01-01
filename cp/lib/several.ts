@@ -123,7 +123,7 @@ const stageBar = (q: Place) => `<span class="sbar" aria-hidden="true"><span>${q.
 export function way(p: Project, look: Look, q: Place): string {
   const ss = stops(p, look), said = decisions(p), legs = legsOf(p), sign = (s: Stop, i: number) => (legs ? `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${tile(legs[i], 0.5, 0.5, 15)}</svg>` : TEAMS[s.team] ? signOf(TEAMS[s.team]) : "");
   return `<ol class="ways">${ss.map((s, i) => { const cost = s.turns.reduce((a, t) => a + (paid(p, t).spent || 0), 0), d = said.filter((x) => x.step === s.step).pop(), last = i === ss.length - 1, on = s.state === "now" || s.state === "bad", open = waitsAfter(p, s, look);
-    return `<li class="${s.state}${s.you ? " yours" : ""}">${sign(s, i)}<p><b>${esc(teamWord(s.team))}</b> ${esc(on ? `${s.word}. ${stageSay(q)}` : s.word)}</p><em>${s.turns.length ? cents(cost) : ""}</em>${on ? stageBar(q) : ""}</li>${last && !open ? "" : `<li class="${open ? "yours" : d ? "past" : "later"}"><i></i><p><b>You</b> ${open ? "decide now" : d ? esc((ANSWER[d.answer] || d.answer).toLowerCase()) : "decide"}</p></li>`}`; }).join("")}</ol>`;
+    return `<li class="${s.state}${s.you ? " yours" : ""}">${sign(s, i)}<p><b>${esc(teamWord(s.team))}</b> ${esc(s.word)}</p><em>${s.turns.length ? cents(cost) : ""}</em>${on ? stageBar(q) : ""}</li>${last && !open ? "" : `<li class="${open ? "yours" : d ? "past" : "later"}"><i></i><p><b>You</b> ${open ? "decide now" : d ? esc((ANSWER[d.answer] || d.answer).toLowerCase()) : "decide"}</p></li>`}`; }).join("")}</ol>`;
 }
 
 // the large way of the page of one project: a room for each team with its plate, and yours between two of them
@@ -185,12 +185,11 @@ export function costs(p: Project): string {
 }
 
 // ---------- the parts that other pages show ----------
-const TONE: Record<State, string> = { you: "need", run: "run", pause: "", stop: "", done: "" };
 export function card(p: Project, look: Look, needs: string, q: Place): string {   // the display area: the whole way of the project, and its question first when it has one
-  const st = stateOf(p, look), first = p.goal.split(/\n\s*\n/).map((x) => x.replace(/^#+\s.*\n?/, "").trim()).find(Boolean) || "";
-  const goal = first ? `<p>${esc(first.length > 260 ? `${first.slice(0, 260).replace(/\s+\S*$/, "")}…` : first)}</p>` : "", open1 = `<p><a class="door" href="/project/${esc(p.id)}">Open the project</a></p>`, cost = `${esc(spentOf(p))} spent`;
-  if (needs) return `${needs}${way(p, look, q)}<details class="gap" data-key="about-${esc(p.id)}"><summary>About this project</summary>${goal}<p>${cost}.</p></details>${open1}`;   // the head above (pane.ts) says its name, so the question comes first
-  return `<p class="k ${TONE[st]}"><b>${{ you: "Waits for you", run: "Working", pause: "Idle", stop: "Stopped", done: "Finished" }[st]}</b> <span>${cost}</span></p>${way(p, look, q)}${goal}${open1}`;
+  const first = p.goal.split(/\n\s*\n/).map((x) => x.replace(/^#+\s.*\n?/, "").trim()).find(Boolean) || "";
+  const goal = first ? `<p>${esc(first.length > 260 ? `${first.slice(0, 260).replace(/\s+\S*$/, "")}…` : first)}</p>` : "", open1 = `<p><a class="door" href="/project/${esc(p.id)}">Open the project</a></p>`;
+  if (needs) return `${needs}${way(p, look, q)}${goal ? `<details class="gap about1" data-key="about-${esc(p.id)}"><summary>About this project</summary>${goal}</details>` : ""}${open1}`;   // the head above (pane.ts) says its name, so the question comes first
+  return `${way(p, look, q)}${goal}${open1}`;
 }
 // a question that this page cannot send, because it does not read that ledger: the text and the exact command
 export const byHand = (q: Asked, p?: Project) => `<article class="point qc decision"><h2 class="ask">${esc(p ? named(p, q.short) : q.short)}</h2>${q.options.length ? `<p>The choices: ${q.options.map((o) => `“${esc(o)}”`).join(", ")}.</p>` : ""}<p>Answer it in a terminal:</p><code class="cmd" tabindex="0">${esc(q.command)}</code></article>`;

@@ -9,5 +9,6 @@
 .work{fill:none;stroke:var(--mark);stroke-width:var(--w4);stroke-dasharray:12 8}
 .hatch{fill:none;stroke:var(--hatch);stroke-width:1.4}.clear{fill:var(--paper)}
 .key{fill:none;stroke:var(--wall);stroke-width:var(--w1)}.key.ground{fill:var(--need-g)}.halt{fill:var(--ink)}
-.floor{fill:var(--hall)}.dark{fill:var(--ground)}.line{fill:none;stroke:var(--wall);stroke-width:var(--w3)}
+/* the fullest room is the strongest: darker in light, lighter in dark */
+.now{fill:var(--ink)}.floor{fill:var(--hall)}.crowd{fill:color-mix(in srgb,var(--hall) 86%,var(--ink))}.line.paper{fill:var(--paper)}.line.hall{fill:var(--hall)}.dark{fill:var(--ground)}.line{fill:none;stroke:var(--wall);stroke-width:var(--w3)}
 .thin{stroke:var(--wall);stroke-width:var(--w1)}.plate.thin{stroke-width:1.5}.room.sel .thin{stroke-width:4}

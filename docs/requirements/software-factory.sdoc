@@ -1739,6 +1739,49 @@ STATUS: PROPOSED
 [[/SECTION]]
 
 [[SECTION]]
+TITLE: Overview page
+
+[REQUIREMENT]
+UID: SF-PAG-001
+TITLE: Every fact is in reach of every picture
+STATEMENT: >>>
+The overview shall show above each picture, in a strip of fixed height and in the same order everywhere, the facts of the project or lab that the pointer rests on or the keyboard focus is on, else of the chosen one, else of the whole factory.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- Each kind of information that a picture can carry and that a project or the factory has is in the strip, in every view.
+- A project has its code and topic, state with its age, stage with its number, cost, returns with their stages, last activity, teams, and its question, its result, or why it ended and what replaced it.
+- Name, state, stage and cost have a fixed place. What matters most comes first on the second line, and how often the work came back always has room. A fact that has no room there is left out whole, and the display area says it after a click.
+- A value that is missing is named as missing. A text that is too long ends at a whole word.
+- The facts come with the page, so pointing at a project asks the server for nothing and moves nothing on the page.
+- With the keyboard the strip changes at once and describes the mark that has the focus. It is no live region, and it has no link and no button.
+- A finger gets no preview. On a phone only the facts of the whole factory stand above the picture.
+- Text from agents and from the ledger is shown as text.
+<<<
+SOURCE: owner request 2027-01-01, all the information should be available in reach
+STATUS: PROPOSED
+
+[REQUIREMENT]
+UID: SF-PAG-002
+TITLE: The display area starts with the same facts
+STATEMENT: >>>
+The display area and the sheet on a phone shall start with the facts of the strip, made by the same function and never folded, and shall not say them a second time below.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- State, stage, cost, returns and last activity stand once. For a finished project the day when it was finished stands in place of the last activity.
+- A project that ended says why there, and a replaced one names the project that took its place.
+<<<
+SOURCE: owner request 2027-01-01, all the information should be available in reach
+STATUS: PROPOSED
+
+[[/SECTION]]
+
+[[SECTION]]
 TITLE: Safeguards
 
 [REQUIREMENT]

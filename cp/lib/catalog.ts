@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { esc } from "./html.ts";
-import { SIZES, studies, teamsSay, type Draw, type Size, type State } from "../views/kit.ts";
+import { SIZES, studies, teamsSay, type Draw, type Size, type State, type Study } from "../views/kit.ts";
 import { inside, within } from "./inside.ts";
 import { checkCode, fitting, toml, unsafe, type Info } from "./viewcheck.ts";
 
@@ -40,7 +40,7 @@ const at = (z: (typeof SIZES)[number], id: string): Size => ({ ...z, id: `${id}-
 export function drawing(v: View, s: State, size: Size): { h: number; label: string; svg: string; marks: ReturnType<Draw>["marks"]; doors?: ReturnType<Draw>["doors"] } | null {
   try { const d = fitting(v.draw!, s, size, v.css), bad = unsafe(d.svg); if (bad.length || !(d.h > 0)) throw new Error(bad[0] || "no height"); return d; } catch (e) { console.error(`view ${v.id}: ${(e as Error).message}`); return null; }
 }
-const SAY = { wait: "waits for you", run: "running", rest: "idle", done: "finished", ended: "ended early" };
+const SAY = { wait: "waits for you", run: "running", rest: "idle", done: "finished", ended: "ended early" }, state = (x: Study) => (x.after && x.state !== "done" ? `replaced by ${x.after}` : SAY[x.state]);
 // slug: how the address names the lab of a drawing, "" when it has no page. A lab that stands twice in a drawing has one slug
 export function place(v: View, s: State, href: (id: string) => string, key: (id: string) => string, slug: (name: string) => string = () => ""): string {   // on the home page: the drawing for each width, with its marks
   const all = new Map(studies(s).map((x) => [x.id, x])), labs = new Map(s.labs.map((l) => [`lab:${l.key}`, { name: l.name, slug: slug(l.name) }])), home = new Map(s.labs.flatMap((l) => l.studies.map((x) => [x.id, slug(l.name)])));
@@ -49,8 +49,8 @@ export function place(v: View, s: State, href: (id: string) => string, key: (id:
     const marks = d.marks.filter((m) => all.has(m.id)), plates = d.marks.filter((m) => labs.get(m.id)?.slug), main = (m: (typeof marks)[number]) => (all.get(m.id)!.state === "wait" ? "question" : "study") === m.what;
     // the order of the marks is the way through them by keyboard
     const link = (m: (typeof marks)[number]) => { const x = all.get(m.id)!, first = main(m) && !seen.has(m.id); if (first) seen.add(m.id);
-      return `<a class="mark ${x.state === "wait" ? "need" : x.state}" href="${esc(href(x.id))}" data-in="${esc(home.get(x.id) || "")}" data-study="${esc(x.id)}" data-code="${esc(key(x.id))}"${first && door.has(x.id) ? ` data-door="${door.get(x.id)}"` : ""}${first ? ` aria-label="${esc(`${x.code}${x.short ? ` ${x.short}` : ""}, ${SAY[x.state]}${x.teams ? `, ${teamsSay(x)}` : ""}${x.question?.text ? `: ${x.question.text}` : ""}`)}"` : ' tabindex="-1" aria-hidden="true"'}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/><title>${esc([x.title || x.short, teamsSay(x)].filter(Boolean).join(". "))}</title></a>`; };
-    const named = new Set<string>(), lab = (m: (typeof marks)[number]) => { const l = labs.get(m.id)!, again = named.has(l.slug); named.add(l.slug); return `<a class="mark plate1" href="/?lab=${esc(encodeURIComponent(l.slug))}" data-study="lab:${esc(l.slug)}" data-code="" data-in="${esc(l.slug)}"${again ? ' tabindex="-1" aria-hidden="true"' : ` aria-label="${esc(`${l.name}, show this lab`)}"`}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/><title>${esc(l.name)}: what it does, what waits and what it found</title></a>`; };
+      return `<a class="mark ${x.state === "wait" ? "need" : x.state}" href="${esc(href(x.id))}" data-in="${esc(home.get(x.id) || "")}" data-study="${esc(x.id)}" data-code="${esc(key(x.id))}"${first && door.has(x.id) ? ` data-door="${door.get(x.id)}"` : ""}${first ? ` aria-label="${esc(`${x.code}${x.short ? ` ${x.short}` : ""}, ${state(x)}${x.teams ? `, ${teamsSay(x)}` : ""}${x.question?.text ? `: ${x.question.text}` : ""}`)}"` : ' tabindex="-1" aria-hidden="true"'}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/></a>`; };   // no <title>: the strip above the picture says it (facts.ts)
+    const named = new Set<string>(), lab = (m: (typeof marks)[number]) => { const l = labs.get(m.id)!, again = named.has(l.slug); named.add(l.slug); return `<a class="mark plate1" href="/?lab=${esc(encodeURIComponent(l.slug))}" data-study="lab:${esc(l.slug)}" data-code="" data-in="${esc(l.slug)}"${again ? ' tabindex="-1" aria-hidden="true"' : ` aria-label="${esc(`${l.name}, show this lab`)}"`}><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}"/></a>`; };
     return `<svg class="${name}" viewBox="0 0 ${z.w} ${Math.ceil(d.h)}" role="group" aria-label="${esc(d.label)}">${inside(v.id, d.svg.replace(/ data-for="(lab:[^"]*)"/g, (_, k) => ` data-for="lab:${esc(labs.get(k)?.slug || "")}"`))}${plates.map(lab).join("")}${marks.map(link).join("")}</svg>`; };
   const h = ["broad", "wide", "mid", "slim"].map(one).join(""); return h ? `<div class="draw${s.stopped ? " halt" : ""}">${h}</div>` : "";
 }

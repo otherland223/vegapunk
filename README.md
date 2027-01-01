@@ -33,7 +33,7 @@ You give a team a short text, the *charter*. A web page shows what waits for you
 <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/page-overview-phone-dark.png">
 <source media="(max-width: 600px)" srcset="assets/page-overview-phone-light.png">
 <source media="(prefers-color-scheme: dark)" srcset="assets/page-overview-dark.png">
-<img src="assets/page-overview-light.png" width="900" alt="The start page of the demo. On the left, seven questions wait for the owner, sorted by risk level. The first is open: a security lab wants to talk to an expert about key storage, and the owner can invite one, answer it alone or go on without. On the right, six labs in six colours. Each project is a line that ends in the stage where it stands, with its state and its cost.">
+<img src="assets/page-overview-light.png" width="900" alt="The start page of the demo. On the left, seven questions wait for the owner, sorted by risk level. The first is open: a security lab wants to talk to an expert about key storage, and the owner can invite one, answer it alone or go on without. On the right, eight labs, each with its name on a coloured bar. Each open project is a line that ends in the stage where it stands, with its state and its cost. A strip above them says the facts of the project that one points at.">
 </picture>
 </p>
 <p align="center"><sub>From the demo. All projects are invented.</sub></p>

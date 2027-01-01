@@ -30,6 +30,11 @@ export function gist(s: unknown, max = 260): string {
   return next && !HARD.test(next) && all[i].length + next.length < max ? `${all[i]} ${next}` : all[i];
 }
 
+// why a project was ended, as somebody wrote it down: in one or two sentences, and whole
+export function endOf(m: Model, id: string): { t: number; why: string; full: string } | null {
+  const e = m.one("SELECT body, created FROM events WHERE project=? AND kind='project_stopped' ORDER BY id DESC LIMIT 1", id), why = e && parse(e.body).reason; return e ? { t: Number(e.created), why: gist(why), full: str(why) } : null;
+}
+
 // ---------- what it is about ----------
 const plainText = (t: string) => t.replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
 // said: a text that stands on the same page, the report. What it says already is left out here. row: over the full width, below the report
@@ -144,8 +149,8 @@ export function visits(m: Model, p: Proj): Visit[] {
   let last = 0;
   runs.forEach((r, i) => { if (i && r.started - last > DAY) home("", last).entries.push({ t: r.started, mark: "gap", head: `Nothing ran for ${dur(r.started - last)}` }); last = Math.max(last, ends[i]); });
   if (last && now - last > DAY && !["done", "stop"].includes(p.state)) vs[vs.length - 1].entries.push({ t: now, mark: "gap", head: `Nothing has run for ${dur(now - last)}` });
-  const end = p.state === "stop" && m.one("SELECT body, created FROM events WHERE project=? AND kind='project_stopped' ORDER BY id DESC LIMIT 1", p.id);
-  if (end) vs[vs.length - 1].entries.push({ t: end.created, mark: "fault", head: "The project was ended", text: gist(parse(end.body).reason), full: str(parse(end.body).reason) });
+  const end = p.state === "stop" && endOf(m, p.id);
+  if (end) vs[vs.length - 1].entries.push({ t: end.t, mark: "fault", head: "The project was ended", text: end.why, full: end.full });
   for (const v of vs) v.entries.sort((a, b) => b.t - a.t);
   return vs;
 }

@@ -19,10 +19,9 @@ export const pen = (u: number, dx = 0) => ({ u,
   ring: (x: number, y: number, k: number, cls = "") => [6.3, 2.8].map((r) => `<circle cx="${n(dx + (x + 6.8) * u)}" cy="${n((y - 4.4) * u)}" r="${n(r * u)}" class="ring"/>`).join("") + text(dx + (x + 16) * u, y * u, String(k), { size: 13 * u, weight: 700, cls }),
   box: (x: number, y: number, w: number, h: number) => ({ x: dx + x * u, y: y * u, w: w * u, h: h * u }) });
 export const ringWide = (x: Study) => (back(x) ? 16 + wide(String(back(x)), 13, 700) : 0);
-// "1 waiting, 2 working", the longest version first
+// "1 waiting, 2 working". What ended early is drawn as a hatched plate and not counted here
 export function counts(c: Crew): string[] {
-  const k = (s: Study["state"]) => c.studies.filter((x) => x.state === s).length, w = k("wait"), r = k("run"), e = k("ended"), main = [w ? `${w} waiting` : "", r ? `${r} working` : ""].filter(Boolean).join(", ") || (c.busy ? "looks for new questions" : c.open.length || c.rest.length ? "idle" : "no project yet"), ended = e ? `${e} ended early` : "";
-  return [...(ended ? [`${main}, ${ended}`] : []), main];
+  const k = (s: Study["state"]) => c.studies.filter((x) => x.state === s).length, w = k("wait"), r = k("run"); return [[w ? `${w} waiting` : "", r ? `${r} working` : ""].filter(Boolean).join(", ") || (c.busy ? "looks for new questions" : c.open.length || c.rest.length ? "idle" : "no project yet")];
 }
 
 // a small plate for a project without a row or a room of its own. full: its name, how it stands, its ring and cost. says: without ring and
@@ -30,15 +29,16 @@ export function counts(c: Crew): string[] {
 export type Chip = "full" | "says" | "name" | "code" | "bare";
 const chipWord = (x: Study, end: string, stage = "") => { const w = x.state === "rest" ? stage || stateWord(x) : stateWord(x); return w === end ? "" : w; };
 const parts = (x: Study, how: Chip, end: string, stage?: string) => ({ name: how !== "code" && how !== "bare" ? x.short : "", word: how === "full" || how === "says" ? chipWord(x, end, stage) : "", ring: (how === "full" || how === "code") && back(x) > 0, cost: how === "full" ? costWord(x) : "" });
+const HATCHED = 15;   // the hatched end of the plate of a project that ended early
 export function chipWide(x: Study, how: Chip, end: string, stage?: string): number {
-  const q = parts(x, how, end, stage); return codeWide(x, 13) + (q.name ? wide(q.name, 13) + 6 : 0) + (q.word ? wide(q.word, 13, 600) + 7 : 0) + (q.ring ? ringWide(x) + 7 : 0) + (q.cost ? wide(q.cost, 12) + 9 : 0) + (x.state === "run" ? 10 : 0) + 13;
+  const q = parts(x, how, end, stage); return codeWide(x, 13) + (q.name ? wide(q.name, 13) + 6 : 0) + (q.word ? wide(q.word, 13, 600) + 7 : 0) + (q.ring ? ringWide(x) + 7 : 0) + (q.cost ? wide(q.cost, 12) + 9 : 0) + (x.state === "run" ? 10 : 0) + (x.state === "ended" ? HATCHED : 0) + 13;
 }
 export function chip(p: Pen, x: Study, X: number, Y: number, w: number, h: number, how: Chip, end: string, id: string, stage?: string): string {
-  const b = Y + h / 2 + 4.6, q = parts(x, how, end, stage); let xx = X + 6, o = p.r(X, Y, w, h, "card"); const hatched = x.state === "ended";
-  if (hatched) o += p.r(X + 1, Y + 1, w - 2, h - 2, "plain", ` fill="url(#${id}hatch)"`) + p.r(X + 3, Y + 2, w - 6, h - 4, "clear");
+  const b = Y + h / 2 + 4.6, q = parts(x, how, end, stage); let xx = X + 6, o = p.r(X, Y, w, h, "card"); const end0 = x.state === "ended" ? HATCHED : 0;
+  if (end0) o += p.r(X + w - end0, Y + 1, end0 - 1, h - 2, "plain", ` fill="url(#${id}hatch)"`);
   if (x.state === "run") { o += p.r(xx, b - 8, 7, 7, "now beats"); xx += 10; }
   o += p.code(xx, b, x, 13); xx += codeWide(x, 13) + 6; if (q.name) { o += p.t(xx, b, q.name, 13, 500, "topic"); xx += wide(q.name, 13) + 7; } if (q.word) { o += p.t(xx, b, q.word, 13, 600, "state"); xx += wide(q.word, 13, 600) + 6; }
-  if (q.ring) o += p.ring(xx + 1, b, back(x), "state"); if (q.cost) o += p.t(X + w - 6, b, q.cost, 12, 500, "quiet", "end");
+  if (q.ring) o += p.ring(xx + 1, b, back(x), "state"); if (q.cost) o += p.t(X + w - 6 - end0, b, q.cost, 12, 500, "quiet", "end");
   return `<g data-for="${x.id}" class="room ${kind(x)}">${o}${stage ? `<title>${esc(`${x.title || x.short}, ${stage}`)}</title>` : ""}</g>`;
 }
 
@@ -57,5 +57,10 @@ export function key(s: State, p: Pen, title: string[], x0: number, y: number, W:
   o += p.t(x, yy, first, 13, 600); x += wide(first, 13, 600) + 22;
   for (const [t, draw, on] of items) { if (!on) continue; const w = 30 + wide(t, 12); if (x + w > x0 + W) { x = x0; yy += 18; } o += draw(p, x, yy) + p.t(x + 29, yy, t, 12, 500, "quiet"); x += w + 18; }
   return { svg: o, h: yy - y + 6 };
+}
+// what is finished, ended early or replaced, each behind its own word and number, so that a number never says less than what one sees. short: where the room is narrow
+export function endings(xs: Study[], end: string, short = false): [title: string, xs: Study[]][] {
+  const is = (q: (x: Study) => boolean) => xs.filter(q), say = (t: string, q: Study[]): [string, Study[]][] => (q.length ? [[short ? t : `${t}, ${q.length}`, q]] : []);
+  return [...say(end, is((x) => x.state !== "ended")), ...say(short ? "Ended" : "Ended early", is((x) => x.state === "ended" && !x.after)), ...say("Replaced", is((x) => x.state === "ended" && !!x.after))];
 }
 export const isOpen = open;

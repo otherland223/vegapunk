@@ -77,13 +77,18 @@
 
   // the pointer on a project, or on a lab, lights the same project up in the drawing and in every list.
   // On the plate of a lab in the drawing its projects stay and all others fade, so one sees at once which are its own
-  document.addEventListener("pointerover", (e) => {
-    const a = e.target.closest?.("a[data-study]"), lab = e.target.closest?.("[data-lab]"), one = a?.closest(".draw") && a.dataset.study.startsWith("lab:") ? a.dataset.in : "",
+  // The focus by keyboard does the same as the pointer
+  function light(t) {
+    const a = t?.closest?.("a[data-study]"), lab = t?.closest?.("[data-lab]"), one = a?.closest(".draw") && a.dataset.study.startsWith("lab:") ? a.dataset.in : "",
       ids = one ? [a.dataset.study, ...[...document.querySelectorAll(".draw a[data-in]")].filter((x) => x.dataset.in === one).map((x) => x.dataset.study)] : a ? [a.dataset.study] : lab ? lab.dataset.lab.split(" ") : [];
     for (const x of document.querySelectorAll("a[data-study]")) x.classList.toggle("hov", ids.includes(x.dataset.study));
     for (const x of document.querySelectorAll(".draw [data-for]")) x.classList.toggle("hov", ids.includes(x.dataset.for));
     for (const x of document.querySelectorAll(".draw")) x.classList.toggle("one-lab", !!one);
-  });
+  }
+  const focused = () => { const t = document.activeElement; return t?.matches(":focus-visible") && t.closest("a[data-study]") ? t : null; };
+  document.addEventListener("pointerover", (e) => light(e.target.closest?.("a[data-study],[data-lab]") || focused()));
+  document.addEventListener("focusin", () => { if (focused()) light(focused()); });
+  document.addEventListener("focusout", (e) => { if (e.target.closest?.("a[data-study]")) light(null); });
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-shut]")) { down(); return reset(); }

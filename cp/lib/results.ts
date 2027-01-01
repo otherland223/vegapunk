@@ -2,7 +2,7 @@
 // Everything comes from rows.ts. A result that nobody has graded or put in plain words says so.
 import { door } from "./details.ts";
 import { figure, squares } from "./figure.ts";
-import { count, esc, longDay, plural } from "./html.ts";
+import { count, esc, plural } from "./html.ts";
 import { OUTCOME, type Row } from "./rows.ts";
 
 export const LEVELS = [
@@ -47,9 +47,10 @@ export function levelSide(all: Row[], key: string): string | null {
   const l = LEVELS.find((x) => x.key === key), g = on(results(all), key); if (!l) return null;
   return `<p class="k"><span>${g.length ? `${count(g.length)} ${g.length === 1 ? "result" : "results"}` : "No result"}</span></p><h2 class="ttl">${l.head}</h2><p>${l.key === "strong" && g.length ? l.full : l.text}</p>${g.length ? `<ul class="on5">${g.map((r) => `<li><a ${at(r)}><span>${esc(name(r))}</span>${esc(r.verdict.length > 6 ? r.verdict : says(r))}</a></li>`).join("")}</ul>` : ""}`;
 }
-export function resultSide(r: Row): string {
+export function resultSide(r: Row): string {   // the facts above it (facts.ts) say when, and what it cost
   const l = LEVELS.find((x) => x.key === level(r)), pic = figure(r.figure) + squares(r.squares), checks = r.check ? [`${r.check.text}.`, r.checkNote ? `All key numbers: ${r.checkNote}.` : ""] : r.checkNote ? [`Re-check: ${r.checkNote}.`] : r.outcome === "released" ? [r.tests ? `${r.tests} in the last full check.` : "No test result is recorded."] : r.kind === "e" || l?.key === "open" ? [] : ["No independent re-check is recorded."];
-  const when = r.finished ? longDay(r.finished) : r.dateText;
-  return `<p class="k"><b>${esc(r.code)}</b> <span>${l ? l.head.replace("Small tests", "Small test") : ""}</span></p><p>${esc(r.question)}</p><h2 class="ttl said">${esc(says(r) || "No result is written yet.")}</h2>${r.answer && r.why ? `<p>${esc(r.why)}</p>` : ""}${pic ? `<figure>${pic}${r.caption ? `<figcaption>${esc(r.caption)}</figcaption>` : ""}</figure>` : ""}${
-    checks.length ? `<p class="gap">${esc(checks.filter(Boolean).join(" "))}</p>` : ""}${r.outside ? `<p class="gap">Run by hand, outside the factory and without its checks.</p>` : ""}<p class="mut">${esc([r.lab, when, r.costText === "not known" ? "cost not known" : r.costText].filter(Boolean).join(", "))}</p>${door(r.href)}`;
+  if (l) checks.unshift(`${l.head.replace("Small tests", "Small test")}.`);   // how sure it is, and what was checked, in one line
+  const told = r.state === "stop" && !!r.why && says(r) === r.why;   // the facts above say why it ended
+  return `<p>${esc(r.question)}</p>${told ? "" : `<h2 class="ttl said">${esc(says(r) || "No result is written yet.")}</h2>`}${r.answer && r.why ? `<p>${esc(r.why)}</p>` : ""}${pic ? `<figure>${pic}${r.caption ? `<figcaption>${esc(r.caption)}</figcaption>` : ""}</figure>` : ""}${
+    checks.length ? `<p class="gap">${esc(checks.filter(Boolean).join(" "))}</p>` : ""}${r.outside ? `<p class="gap">Run by hand, outside the factory and without its checks.</p>` : ""}${door(r.href)}`;
 }

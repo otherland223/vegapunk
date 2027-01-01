@@ -3,7 +3,7 @@
 import { check, secondLook } from "./decide.ts";
 import { num, type Cost } from "./html.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { short, STAGES, type Kind, type Model, type Proj, type State } from "./model.ts";
+import { replacedBy, short, STAGES, type Kind, type Model, type Proj, type State } from "./model.ts";
 import { spent } from "./now.ts";
 import { brief1 } from "./story.ts";
 import { opened, plainWords } from "./study.ts";
@@ -55,11 +55,10 @@ export function said(m: Model, p: Proj): { text: string; plain: string; open: bo
 
 export function row(m: Model, p: Proj, born = Number(m.one("SELECT created FROM projects WHERE id=?", p.id)?.created || 0)): Row {
   const w = p.words, over = p.state === "done" && p.belt !== "e", s = over ? said(m, p) : null, fresh = p.fresh, answer = s ? s.text : p.belt === "e" && fresh ? w.answer || "" : "", ok = s ? s.ok : !!answer, [verdict, rest] = splitAnswer(answer), k = over ? check(m, p.id) : null;
-  const next = w.replaced || (fresh && w.state?.match(/\bReplaced by ([A-Z]{1,2}\d{1,3})\b/)?.[1]) || "";
   return { id: p.id, href: `/project/${p.id}`, code: p.code, title: p.title, question: questionOf(p), topic: w.short || "", lab: m.labName(p.lab), labKey: p.lab, kind: p.belt, outside: false,
     state: p.state, stage: STAGES[p.belt][p.at].name, at: p.at, of: STAGES[p.belt].length, count: p.count, answer, verdict: s?.outcome === "untested" ? "No answer." : verdict, rest, why: ok ? w.why || "" : p.state === "stop" && fresh ? w.end?.head || "" : "", outcome: s ? s.outcome : "", evidence: ok && over && !unanswered(s!.outcome) ? w.evidence || "" : "", checked: ok,
     check: k && { state: k.state, text: secondLook(k) }, checkNote: ok ? w.check || "" : "", tests: over && p.belt === "s" ? testLine(lastTests(m, p.id)) : "", figure: ok ? w.figure || null : null, caption: ok ? w.caption || "" : "",
-    squares: (w.groups || []).map((g) => ({ label: g.label, ...m.solved(p.id, g.design, g.cells) })).filter((g) => g.n), cost: p.cost, costText: spent(p.cost), runs: p.runs, started: born, last: p.last, finished: p.reported, dateText: "", replacedBy: next, paused: p.state !== "pause" ? "" : p.status === "paused" ? "you" : String(p.status).startsWith("paused") ? "factory" : "", note: fresh ? w.state || "" : "" };
+    squares: (w.groups || []).map((g) => ({ label: g.label, ...m.solved(p.id, g.design, g.cells) })).filter((g) => g.n), cost: p.cost, costText: spent(p.cost), runs: p.runs, started: born, last: p.last, finished: p.reported, dateText: "", replacedBy: replacedBy(p), paused: p.state !== "pause" ? "" : p.status === "paused" ? "you" : String(p.status).startsWith("paused") ? "factory" : "", note: fresh ? w.state || "" : "" };
 }
 export function outsideRow(id: string, w: Other): Row {
   const answer = w.answer || "", [verdict, rest] = splitAnswer(answer);

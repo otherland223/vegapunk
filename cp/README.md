@@ -31,7 +31,7 @@ Software, discovery and [projects with several teams](../docs/PROJECTS.md) keep 
 
 | Page | What it shows |
 |---|---|
-| **Overview** `/` | What waits for you, and each open project as a line that ends at its stage. A project, a lab or a question that you click opens in the display area at the left, with your choices. |
+| **Overview** `/` | What waits for you, and each open project as a line that ends at its stage. Point at a project or lab for its facts, click it to open it at the left. |
 | **Projects** `/studies` | All projects as a list, by state or by lab. Below it: the work in line and what changed since yesterday. |
 | **A project made with a plan** `/project/<name>` | Its goal, stages or teams, the locked results, the costs against the limit, and all its questions. |
 | **Results** `/results` | Every answer, sorted by how well it is supported. |
@@ -80,7 +80,7 @@ No dependencies and no build step: `server.ts` makes the pages, `lib/` holds the
 | To change | Look at |
 |---|---|
 | What is read from the ledger | `lib/model.ts`, `lib/rows.ts`, `lib/state.ts` |
-| The frame of the pages, the order of the questions | `lib/frame.ts`, `lib/front.ts` |
+| The frame of the pages, order of questions, facts strip | `lib/frame.ts`, `lib/front.ts`, `lib/facts.ts` |
 | The plan of a lab and the page Teams | `lib/mechanics.ts` reads the [`team.toml`](../docs/TEAMS.md) of each team, `lib/lab.ts` and `lib/teampage.ts` draw it |
 | The money | `lib/money.ts` gives each run its group and makes the sums, no other file does. `lib/moneypage.ts` draws them |
 | The level of a question | `lib/risk.ts` |

@@ -10,4 +10,7 @@
 .hatch{fill:none;stroke:var(--hatch);stroke-width:1.4}.clear{fill:var(--paper)}
 .key{fill:none;stroke:var(--wall);stroke-width:var(--w1)}.key.ground{fill:var(--need-g)}.halt{fill:var(--ink)}
 .guide{fill:none;stroke:var(--hair);stroke-width:1}.pier{fill:none;stroke:var(--mark);stroke-width:3}.frame{fill:none;stroke:var(--wall);stroke-width:var(--w3)}
-.thin{stroke:var(--wall);stroke-width:var(--w2)}.room.sel .thin{stroke-width:4}
+.hull{fill:var(--paper);stroke:var(--wall);stroke-width:var(--w2)}.need .hull{fill:var(--need-g);stroke:var(--need)}.need .time{fill:var(--ink)}
+/* what is finished or ended may stand still: it steps back */
+.done .hull,.over .hull,.key.shut{fill:var(--hall);stroke:var(--ring);stroke-width:var(--w1)}.done .topic,.done .time,.done .code,.done .state,.over .time{fill:var(--grey)}.over .clear{fill:var(--hall)}
+.now{fill:var(--ink)}.card{fill:var(--paper);stroke:var(--wall);stroke-width:var(--w1)}.room.sel .hull,.room.sel .card{stroke:var(--act)}
