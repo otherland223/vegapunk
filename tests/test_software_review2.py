@@ -182,6 +182,21 @@ class Walks(unittest.TestCase):
         with mock.patch.object(os, "scandir", lambda p=".": (_ for _ in ()).throw(PermissionError(p)) if str(p).endswith("/a") else real(p)):
             self.assertRaises(OSError, sandbox.disarm, d)
 
+    def test_a_file_that_goes_away_during_the_walk(self):
+        """Git removes its own lock in the background. What is gone is no error, and the rest is still opened.
+        @relation(SF-SAF-003, scope=function)"""
+        d, real = repo({"a": "a", "b": "b"}), sandbox.walk
+        (d / "b").chmod(0)
+
+        def walk(top):
+            for folder, es in real(top):
+                if folder == str(d):
+                    (d / "a").unlink()
+                yield folder, es
+        with mock.patch.object(sandbox, "walk", walk):
+            self.assertEqual(sandbox.disarm(d), [])
+        self.assertEqual((d / "b").stat().st_mode & 0o777, 0o600)
+
     def test_opening_never_follows_a_link(self):
         """@relation(SF-SAF-003, scope=function)"""
         out, d = tmp("target"), repo({"a": "a"})

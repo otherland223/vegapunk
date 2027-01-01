@@ -70,8 +70,12 @@ def disarm(wt, no_links=()):
             rel = os.path.relpath(e.path, wt)
             if (e.name == ".git" and d != wt) or (e.is_symlink() and rel.split(os.sep)[0] in no_links):
                 bad.append(rel)
-            elif e.is_file(follow_symlinks=False) and not e.stat(follow_symlinks=False).st_mode & 0o400:
-                os.chmod(e.path, 0o600)
+            elif e.is_file(follow_symlinks=False):
+                try:
+                    if not e.stat(follow_symlinks=False).st_mode & 0o400:
+                        os.chmod(e.path, 0o600)
+                except FileNotFoundError:   # git tidies its folder in the background: a lock that is gone needs no rights
+                    pass
     for rel in sorted(bad, reverse=True):   # what lies in a removed folder first
         p = os.path.join(wt, rel)
         rm_tree(p) if os.path.isdir(p) else os.unlink(p)
