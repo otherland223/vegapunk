@@ -20,6 +20,7 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 from ...core import db, experts, hips, interviews, teams
@@ -1458,8 +1459,65 @@ def package_check_task(ctx, wt):
     return {"all_pass": not problems, "problems": problems, "packages": result, "cases": len(seen), "failures": failure_list(failures), "steps": build.summary(steps)}
 
 
+def at_start(wt, start, globs, step):
+    """What `step` gives with the test files as they were at the commit `start`, and which of them are others now. Afterwards each file is as
+    before. Without a result (a file stands where a folder was, and the like) nothing is excused."""
+    def files():
+        found = {f: Path(wt) / f for f in build.static_refs(wt, globs)[0]}
+        return {f: (x.stat().st_mode & 0o777, x.read_bytes()) for f, x in found.items() if x.is_file() and not x.is_symlink()}
+
+    def write(new, old):
+        for f in old.keys() - new.keys():
+            x = Path(wt) / f
+            x.unlink(missing_ok=True)
+            while (x := x.parent) != Path(wt) and x.is_dir() and not any(x.iterdir()):   # a file may have stood here
+                x.rmdir()
+        for f, (mode, b) in new.items():
+            if old.get(f) != (mode, b):
+                (Path(wt) / f).parent.mkdir(parents=True, exist_ok=True)
+                (Path(wt) / f).write_bytes(b)
+                (Path(wt) / f).chmod(mode)
+    now = files()
+    then = {f: (0o755 if int(mode, 8) & 0o111 else 0o644, b) for f, (mode, b) in build.commit_files(start["repo"], start["commit"], globs).items()
+            if int(mode, 8) >> 12 == 0o10 and not (Path(wt) / f).is_symlink()}
+    changed = {f for f in now.keys() | then.keys() if now.get(f, (0, b""))[1] != then.get(f, (0, b""))[1]}
+    try:
+        write(then, now)
+        return step(), changed
+    except OSError:
+        return [], changed
+    finally:
+        write(now, {f: x for f, x in then.items() if (Path(wt) / f).is_file()})
+
+
+# mypy and tsc say nothing about the other files when they cannot read one. Other errors that they call syntax stop nothing
+STOPPED_EARLY = re.compile(r"errors prevented further checking|\berror TS1(?:00[235]|109|110|12[78]|13[14567]|16[01]):")
+
+
+def not_ours(bad, before, own, dir_=".", changed=None):
+    """The errors of a static check that this job neither made nor can repair: they stand in a file that is not of this job, and they were
+    there when the job began. The number of the line does not count, because a change above it moves it. `changed`: given when the check
+    stopped early at the start. What it did not say then is no error of this job when the job has not touched the file.
+
+    @relation(SF-BLD-018, scope=function)"""
+    def plain(x):
+        return re.sub(r":\d+|\(\d+,\d+\)|\bline \d+", "#", x)[:170]   # suite_errors cuts a line at 200, with the numbers
+    left, out = Counter(plain(x) for x in before), []
+    for x in bad:
+        named = [f.removeprefix("/work/") for f in build.ERROR_FILE.findall(x)]
+        files = {os.path.normpath(y) for f in named for y in (f, os.path.join(dir_, f))}
+        if files & set(own):
+            continue
+        if left[plain(x)] > 0:
+            left[plain(x)] -= 1
+            out.append(x)
+        elif changed is not None and not files & changed:
+            out.append(x)
+    return out
+
+
 def red_check_task(ctx, wt):
-    p = []
+    p, elsewhere = [], []
     d = ctx.get("design") or {}
     files, refs = build.static_refs(wt, d.get("test_globs", []))
     if not files:
@@ -1499,7 +1557,16 @@ def red_check_task(ctx, wt):
             ours = build.product_modules(m, wt, [g for w in d.get("work_packages", []) for g in w["scope"]])
             for s_ in chk:
                 if s_["rc"] != 0:   # red tests may not find the product yet; any other error in a test file is a defect
-                    bad = build.suite_errors(s_.get("text") or s_["tail"], wt, dirs.get(s_["name"], "."), tglobs, ours)
+                    def errors(s, dir_=dirs.get(s_["name"], ".")):
+                        return build.suite_errors(s.get("text") or s["tail"], wt, dir_, tglobs, ours)
+                    bad = errors(s_)
+                    if bad and ctx.get("job_start"):   # a job answers only for its own files and for what it broke
+                        ran, changed = at_start(wt, ctx["job_start"], tglobs, lambda name=s_["name"]: [
+                            (errors(s), s.get("text") or s["tail"]) for s in build.run_group(m, "checks", wt, out / "before", only=[name]) if s["rc"] != 0])
+                        before, early = [e for es, _ in ran for e in es], any(STOPPED_EARLY.search(text) for _, text in ran)
+                        other = not_ours(bad, before, ctx["own_tests"], dirs.get(s_["name"], "."), changed if early else None)
+                        elsewhere += other
+                        bad = [x for x in bad if x not in other]
                     if bad:
                         p.append(f"{s_['name']} fails in test files (a harness defect, not a red test): {bad[:6]}")
             steps += build.run_group(m, "tests", wt, out)
@@ -1527,7 +1594,7 @@ def red_check_task(ctx, wt):
     return {"all_pass": not p, "problems": p, "test_files": files, "cases": len(cases), "declared": declared,
             "passing_before_code": passed, "refs": {k: len(v) for k, v in refs.items()}, "steps": build.summary(steps),
             **({"id_changes": moved[:60] + ([f"and {len(moved) - 60} more"] if len(moved) > 60 else [])} if marks is not None and moved else {}),
-            **({"versions": vers} if vers else {})}
+            **({"elsewhere": elsewhere[:20]} if elsewhere else {}), **({"versions": vers} if vers else {})}
 
 
 def _green(ctx, wt, smoke, build_too, verify=False, release=False, focus=None):

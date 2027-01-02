@@ -497,6 +497,68 @@ Found 8 errors in 1 file (checked 1 source file)"""
         self.assertEqual(self.errors("tests/a.test.ts(1,21): error TS2307: Cannot find module '../src/add.ts' or its corresponding type declarations."), [])
         self.assertEqual(len(self.errors("tests/a.test.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.")), 1)
 
+    def test_a_job_answers_only_for_its_own_errors(self):
+        """What was wrong before in the file of another part is named and blocks nothing. What the job broke there counts.
+
+        @relation(SF-BLD-018, scope=function)"""
+        def line(f, n, what):
+            return f"{f}:{n}: error: {what}  [arg-type]"
+
+        def checker(m, group, wt, out_dir, only=None, **k):   # each line with BAD is an error, and an import needs its name
+            if group != "checks" or (only is not None and "checks: types" not in only):
+                return []
+            texts = {str(p.relative_to(wt)): p.read_text() for p in sorted(Path(wt).glob("tests/**/*.py"))}
+            rows = [line(f, i, x.split("BAD ")[1]) for f, t in texts.items() for i, x in enumerate(t.splitlines(), 1) if "BAD " in x]
+            rows += [line(f, 1, "no NAME") for f, t in texts.items() if "import NAME" in t and "NAME =" not in texts.get("tests/a.py", "")]
+            return [{"name": "checks: types", "group": "checks", "rc": int(bool(rows)), "tail": "\n".join(rows), "text": "\n".join(rows)}]
+
+        start = {"tests/a.py": "NAME = 1\n# BAD old\n", "tests/b.py": "import NAME\n", "tests/c.py": "# BAD mine\n", "tests/gone.py": "x = 1\n", "tests/run.sh": "#!/bin/sh\n"}
+
+        def red(own, now, job=True):
+            wt = repo(start)
+            git = lambda *a: subprocess.run(["git", "-C", str(wt), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
+            commit = git("rev-parse", "HEAD")
+            for f, t in now.items():
+                (Path(wt) / f).unlink(missing_ok=True)
+                if t is not None:
+                    (Path(wt) / f).parent.mkdir(exist_ok=True)
+                    (Path(wt) / f).write_text(t)
+            (Path(wt) / "tests/c.py").chmod(0o755)
+            git("add", "-A")
+            git("commit", "-qm", "job")
+            ctx = {"design": {"test_globs": ["tests/**"], "work_packages": []}, "out": str(out()), **({"job_start": {"repo": str(wt), "commit": commit}, "own_tests": own} if job else {})}
+            with mock.patch.object(build, "load_manifest", lambda wt: {"checks": [{"name": "types"}], "tests": []}), mock.patch.object(build, "install", lambda *a: []), \
+                    mock.patch.object(build, "run_group", checker), mock.patch.object(pack.trace, "compose", lambda *a, **k: []):
+                got = pack.red_check_task(ctx, wt)
+            self.assertEqual(git("status", "--porcelain"), "")   # each file is as the job left it, with its rights
+            return " ".join(x for x in got["problems"] if "harness defect" in x), " ".join(got.get("elsewhere", []))
+        repaired = {"tests/c.py": "x = 1\n", "tests/gone.py": None, "tests/new.py": "y = 1\n"}
+        self.assertEqual(red(["tests/c.py"], repaired), ("", line("tests/a.py", 2, "old")))
+        self.assertIn("old", red(["tests/c.py"], repaired, job=False)[0])   # the first tests of a project: everything counts
+        self.assertEqual(red(["tests/c.py"], {**repaired, "tests/a.py": "NAME = 1\n\n\n# BAD old\n"})[0], "")   # only its line moved
+        self.assertIn("mine", red(["tests/c.py"], {"tests/c.py": "\n# BAD mine\n"})[0])   # its own file: also what was wrong before
+        mine, other = red(["tests/c.py"], {**repaired, "tests/a.py": "# BAD old\n"})
+        self.assertIn("tests/b.py:1: error: no NAME", mine)   # this job took the name away
+        self.assertIn("old", other)
+        self.assertIn("tests/a.py", red(["tests/c.py"], {**repaired, "tests/a.py": "NAME = 1\n# BAD old\n# BAD old\n"})[0])   # one more of the same kind
+        self.assertEqual(red(["tests/c.py"], {**repaired, "tests/run.sh": None, "tests/run.sh/one.py": "x = 1\n"})[0], "")   # a folder where a file was
+
+    def test_whose_error_it_is(self):
+        """@relation(SF-BLD-018, scope=function)"""
+        e = "{}:{}: error: {}  [x]".format
+        self.assertEqual(pack.not_ours([e("tests/test_2.py", 1, "no f")], [e("tests/test_1.py", 1, "no f")], ["tests/test_1.py"]), [])   # the number in a name is no line
+        long = "x" * 300
+        self.assertEqual(len(pack.not_ours([e("tests/a.py", 1000, long)[:200]], [e("tests/a.py", 9, long)[:200]], [])), 1)   # both lines were cut
+        self.assertEqual(pack.not_ours([e("../tests/a.py", 1, "b")], [e("../tests/a.py", 1, "b")], ["tests/a.py"], "web"), [])   # a check in a folder of its own
+        new = [e("tests/a.py", 1, "b")]
+        self.assertEqual(pack.not_ours(new, [], ["tests/b.py"], ".", {"tests/b.py"}), new)   # the check stopped early at the start: nobody knew
+        self.assertEqual(pack.not_ours(new, [], ["tests/b.py"], ".", {"tests/a.py", "tests/b.py"}), [])
+        self.assertEqual(pack.not_ours(new, [], ["tests/b.py"]), [])
+        for text, stops in (("tests/b.py:1: error: Expected an identifier  [syntax]\nFound 1 error in 1 file (errors prevented further checking)", True),
+                            ("tests/b.py:1: error: Syntax error in type annotation  [syntax]\nFound 1 error in 1 file (checked 3 source files)", False),
+                            ("tests/b.ts(1,5): error TS1005: ';' expected.", True), ("tests/b.ts(1,10): error TS1484: 'A' is a type and must be imported using a type-only import", False)):
+            self.assertEqual(bool(pack.STOPPED_EARLY.search(text)), stops, text)
+
 
 class Licences(unittest.TestCase):
     def test_python_packages(self):

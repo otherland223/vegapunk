@@ -134,6 +134,11 @@ class Flow(unittest.TestCase):
         checks = self.rows("wrong_test", "package_check")
         self.assertIn("TST-0002", checks[1]["packages"]["WP-02"])   # its own test failed. Those of WP-03 do not count before it exists
         self.assertEqual([c["all_pass"] for c in checks], [True, False, True, True])
+        con, job = self.runs["wrong_test"]["con"], self.jobs("wrong_test", "author")[0]["job"]
+        task = next(t for t in con.execute("SELECT * FROM tasks WHERE type='red_check' ORDER BY id") if json.loads(t["input"])["job"] == job)
+        ctx = flow.runner_context(con, dict(con.execute("SELECT * FROM projects WHERE id=?", (P,)).fetchone()), dict(task), {"deferred_ok": []})
+        self.assertEqual(ctx["own_tests"], ["tests/double.test.ts", "tests/probe.mjs"])   # with its helper: so the check knows whose errors count
+        self.assertRegex(ctx["job_start"]["commit"], "^[0-9a-f]{40}$")
 
     def test_an_offer_changes_and_one_user_fails(self):
         """@relation(SF-LAB-011, scope=function)"""

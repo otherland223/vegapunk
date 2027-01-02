@@ -1112,7 +1112,7 @@ STATUS: PROPOSED
 UID: SF-BLD-018
 TITLE: Type errors before the code exists
 STATEMENT: >>>
-In the tests stage a static check may fail in a test file only because the product is not there yet: an unresolved module of the product and what follows from it, as TypeScript, mypy and pyright report it.
+When tests are written or repaired, a static check may fail in a test file only because the product is not there yet: an unresolved module of the product and what follows from it, as TypeScript, mypy and pyright report it. A job answers for the errors in its own test files and for those it caused in others.
 <<<
 PRIORITY: MUST
 KIND: FUNCTIONAL
@@ -1120,8 +1120,9 @@ VERIFICATION: TEST
 ACCEPTANCE: >>>
 - An unresolved product module passes.
 - A wrong type, a missing library and a missing test helper in a test file fail.
+- An error that was in the test file of another part when the job began does not fail it. It stands in the record of the check, and the check of the whole product still finds it.
 <<<
-SOURCE: owner decision 2026-12-30 (command-line products)
+SOURCE: owner decision 2026-12-30 (command-line products), owner order 2027-01-01 (the software team has to work after this project)
 STATUS: PROPOSED
 
 [REQUIREMENT]

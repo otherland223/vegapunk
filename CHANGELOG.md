@@ -19,6 +19,7 @@ Not released yet, for the next version:
 - A second try of a design keeps what the first one returned. Before, its entries could get lost without a word.
 - An expert who ends an interview at the same moment as the server closes it no longer sees an error.
 - A task whose job is already over cannot start again. Before, its late result stopped the project for good.
+- The repair of a test is no longer refused for an error that was in another test file before. Before, three repairs could block each other until you were asked.
 - **All facts about a project are in reach in every picture.** Point at it, or go to it with the keyboard, and two lines above the picture say its state, stage, cost, returns, last activity, teams, and its question, its result or why it ended. The display area and the sheet on the phone start with the same facts and say them once. The tabs of the views now stand above the picture.
 - **Labs are easier to tell apart in a picture.** With the pointer on the sign of a lab only its projects stay. On the ground floor each hall has the signs of its labs, and the projects of one lab stand together. The first sign says what kind of lab works there, such as research or software.
 - **The page of all views says which picture tells what,** as a list below each one and as a table. A test measures it, so no picture claims more than it draws. At the top stands what is missing in your tabs, and which view has it.

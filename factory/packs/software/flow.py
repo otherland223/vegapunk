@@ -601,6 +601,8 @@ def runner_context(con, proj, task, ctx):
     ctx["must"] = [r for r in ctx["must_all"] if r not in ctx["deferred_ok"] and next(x for x in reqs if x["id"] == r)["verification"] == "test"]
     if task["type"] == "red_check":
         ctx["reopened"] = any(s.version[p] for p in s.order if s.project[p]["kind"] == "package")   # code exists: a repaired test may pass at once
+        if job.get("start") and any(s.version[p] for p in s.order if p.startswith("test:") and p not in job["parts"]):   # other parts have their tests: their errors are not of this job
+            ctx["job_start"], ctx["own_tests"] = {"repo": proj["repo"], "commit": job["start"]}, sorted({f for p in job["parts"] if p in s.project for f in s.project[p]["files"]})
         ctx["design"] = dict(ctx["design"], work_packages=[w for w in ctx["design"]["work_packages"] if w["id"] not in s.aside])
     ctx["offers"] = True   # each package has a page for what it offers
     if task["type"] == "design_check" and not any(open_part(p) for p in job["parts"]):
