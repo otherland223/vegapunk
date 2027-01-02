@@ -428,6 +428,7 @@ ACCEPTANCE: >>>
 - After three failed rounds, and before the third repair of the same part, the owner chooses: again, set aside, design again, or stop.
 - Errors in the same parts that are decided before the repair has begun are one repair. A new design as a whole takes over what is still reported about the old one.
 - A job answers for its own parts and for what it breaks, never for what was missing elsewhere before. A requirement without a planned check makes the check plan work again.
+- In a repair of several parts each part has its own turn. An error that is left in a part whose turn is still to come does not fail the others, and its author and reviewers get it.
 - A dead worker is a failed round. A restart loses nothing.
 - Work that fails in the check of the program never reaches the main branch. Requirements, offers and tests are there before their review, and nothing is built on them before it has passed.
 - A named part that its author removes does not count as repaired before a review of the difference has passed.

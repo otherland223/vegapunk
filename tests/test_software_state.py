@@ -52,6 +52,44 @@ def after(project, *facts):
     return s
 
 
+class TurnsInOneRepair(unittest.TestCase):
+    """A repair of two packages: the first one is not sent back for what is left in the second."""
+    def setUp(self):
+        self.s = after({f"WP-{n}": {"kind": "package", "version": "1", "depends": ["WP-1"] * (n == 2), "files": [], "ids": []} for n in (1, 2)})
+        self.s.reports[5] = {"id": 5, "parts": ["WP-2", "WP-1", "WP-2"], "status": "decided", "rounds": [], "written": set(), "proved": set(), "more": None, "task": None, "begun": True}
+        self.job = {"id": 9, "kind": "review", "group": "package", "parts": ["WP-1"], "report": 5, "try": 1}
+
+    def decide(self, verdict, *found):
+        """(how the job ends, what is left for the other turn, new reports)"""
+        ends, reports = [], []
+        with mock.patch.object(flow, "end", lambda con, proj, job, outcome, why, bad=(), run_id=None, upheld=None, left=(): ends.append((outcome, sorted(bad), [f["part"] for f in left]))), \
+                mock.patch.object(flow, "report", lambda con, proj, s, named, *a, **k: reports.append(named)), mock.patch.object(pack, "carry_small"):
+            flow.decided(None, {"id": "j"}, self.job, self.s, verdict, [{"severity": "blocker", "part": p, "issue": "i", "where": "w", "evidence": "e", "fix": "f"} for p in found], 1)
+        return (*ends[0], reports)
+
+    def test_what_is_left_in_the_other_part_fails_nothing(self):
+        """@relation(SF-LAB-011, scope=function)"""
+        self.assertEqual(flow.other_turns(self.s, self.job), ["WP-2"])
+        self.assertEqual(self.decide("REVISE", "WP-2"), ("passed", [], ["WP-2"], []))
+        self.assertEqual(self.decide("REVISE", "WP-2", "WP-1"), ("failed", ["WP-1"], ["WP-2"], []))
+        self.assertEqual(self.decide("REVISE"), ("failed", ["WP-1"], [], []))   # a refusal without a reason is still one
+        self.assertEqual(self.decide("REVISE", "WP-2", None), ("failed", ["WP-1"], ["WP-2"], []))
+        self.s.reports[5]["status"] = "replaced"   # a new design: no turn comes
+        self.assertEqual(flow.other_turns(self.s, self.job), [])
+        self.s.reports[5].update(status="decided", proved={"WP-2"})   # its turn is over: a new error in it is a report
+        self.assertEqual(self.decide("REVISE", "WP-2"), ("failed", ["WP-1"], [], [["WP-2"]]))
+
+    def test_the_other_part_is_no_question_and_its_author_gets_the_findings(self):
+        """@relation(SF-LAB-011, scope=function)"""
+        form = {"properties": {"handoff": {}}, "required": []}
+        more = lambda: flow.schema(self.s, dict(self.job, kind="author"), "requirements", form)["properties"].get("more")
+        self.assertIsNone(more())
+        self.s.reports[5]["parts"] = ["WP-1"]
+        self.assertEqual(more()["properties"]["part"]["enum"], ["WP-2"])
+        ends = [{"report": 5, "left": [{"part": "WP-2", "issue": "i", "where": "w", "evidence": "e", "fix": "f"}]}, {"report": 6, "left": []}, {"report": 5}]
+        self.assertEqual([len(flow.found_before(ends, dict(self.job, parts=[p]))) for p in ("WP-1", "WP-2")], [0, 1])
+
+
 def product(**versions):
     p = {"REQ-1": ("requirement", []), "REQ-2": ("requirement", []), "offer:WP-1": ("offer", ["REQ-1"]), "check plan": ("plan", []), "test:1": ("test", ["REQ-1", "offer:WP-1"]),
          "test:2": ("test", ["REQ-2", "offer:WP-1"]), "WP-1": ("package", ["offer:WP-1", "test:1", "test:2"])}

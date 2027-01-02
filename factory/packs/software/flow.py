@@ -20,7 +20,7 @@ from pathlib import PurePath
 from ...core import db, hips, interviews, points, teams
 from ...core.db import seg_match
 from . import baseline, build, pack, parts, size, trace
-from .state import GONE, KINDS, ROUNDS, replay, rounds, task_key
+from .state import GONE, KINDS, OPEN, ROUNDS, replay, rounds, task_key
 
 NEW = True                      # projects start this way. The tests of the way before set it to False
 STAGE_OF = {"requirement": "0-requirements", "offer": "1-design", "plan": "1-design", "test": "2-tests", "package": "3-build",
@@ -450,6 +450,17 @@ def run_rules(con, proj, task, tt):
     return {"base": git(proj, "rev-parse", ref(job)).stdout.strip(), "onto": ref(job), "locks": locks(proj, s, job), "schema": schema(s, job, task["type"], tt["schema"])}
 
 
+def other_turns(s, job):
+    """The parts of the same repair that still have their own turn: in a repair each part has its own author and review."""
+    r = s.reports.get(job.get("report"))
+    return [p for p in dict.fromkeys(r["parts"]) if p not in job["parts"] and p not in r["proved"] and p in s.project and p not in s.aside] if r and r["status"] in OPEN else []
+
+
+def found_before(ends, job):
+    """What the reviewers of another part of this repair found in the parts of this job."""
+    return [finding(f) for j in ends if j["report"] == job["report"] for f in j.get("left", []) if f["part"] in job["parts"]]
+
+
 def schema(s, job, tt, old):
     """The result form of an agent with what the new way needs: errors in finished parts, one more part for a repair, and the part of each finding."""
     if pack.TASK_TYPES[tt].get("runner_task"):
@@ -465,8 +476,8 @@ def schema(s, job, tt, old):
     if tt == "implement":
         del props["design_conflicts"]
         new["required"] = [x for x in new["required"] if x != "design_conflicts"]
-    if job["kind"] == "author":
-        props["more"] = {"type": "object", "additionalProperties": False, "properties": {"part": ids, "why": pack.S}, "required": ["part", "why"]}
+    if job["kind"] == "author" and (free := sorted(set(s.project) - set(job["parts"]) - set(other_turns(s, job)))):
+        props["more"] = {"type": "object", "additionalProperties": False, "properties": {"part": {"type": "string", "enum": free}, "why": pack.S}, "required": ["part", "why"]}
     if job.get("cut") and tt == "requirements":
         props.update(size.FORM)
         new["required"] = new["required"] + sorted(size.FORM)
@@ -556,6 +567,8 @@ def context(con, proj, task, ctx):
     s, ends = now(con, pid), bodies(con, pid, "job_end")
     ctx["input"] = {"job": job["id"]}
     ctx["your_job"] = {"parts": job["parts"] or "the whole product", "try": job["try"], "in_a_repair": bool(job["report"])}
+    if others := other_turns(s, job):
+        ctx["your_job"]["other_parts_of_this_repair"] = {"parts": others, "rule": "Each of these parts has its own turn with its own author and review. Work on your own parts only and judge them only. What is still wrong in the others is known and is no error of yours. Do not report it again."}
     mine = [j for j in ends if (set(j["parts"]) & set(job["parts"]) if job["parts"] else j["kind"] == job["kind"])]
     for old in ("revision_round", "open_design_conflicts", "open_design_conflicts_rule", "last_check", "check_evidence"):
         ctx.pop(old, None)
@@ -565,7 +578,7 @@ def context(con, proj, task, ctx):
             ctx["why_it_failed"] = why
         asked = [w["evidence"] for w in bodies(con, pid, "wish") if f"wish {w['id']}" in job["parts"]]
         if job["report"]:
-            asked += [r["evidence"] for r in bodies(con, pid, "report") if job["report"] in (r["id"], r.get("joins"))]
+            asked += [r["evidence"] for r in bodies(con, pid, "report") if job["report"] in (r["id"], r.get("joins"))] + found_before(ends, job)
         if job.get("cut"):
             c = last_cut(con, pid)
             asked += [r["evidence"] for r in bodies(con, pid, "report") if {r["id"], r.get("joins")} & set(c["reports"])]
@@ -592,7 +605,7 @@ def context(con, proj, task, ctx):
             ctx["check"] = check_of(con, pid, job) or {"note": "These packages have no check yet. The program checks the whole product when all its parts are finished."}
         ctx.update(what_to_review(con, proj, s, job, [j for j in mine if j["reviewed"]]))
         if job["report"]:
-            ctx["the_error"] = [r["evidence"] for r in bodies(con, pid, "report") if job["report"] in (r["id"], r.get("joins"))]
+            ctx["the_error"] = [r["evidence"] for r in bodies(con, pid, "report") if job["report"] in (r["id"], r.get("joins"))] + found_before(ends, job)
     return ctx
 
 
@@ -781,14 +794,14 @@ def checked(con, proj, job, task, run_id, out, s):
     end(con, proj, job, "written", "", run_id=run_id)
 
 
-def end(con, proj, job, outcome, why, bad=(), more=None, run_id=None, upheld=None):
+def end(con, proj, job, outcome, why, bad=(), more=None, run_id=None, upheld=None, left=()):
     """A job is over: its tasks that wait are cancelled, and each of its parts gets its fact. `outcome`: written, passed, failed, more or lost.
-    `bad`: the parts that failed, when others have passed."""
+    `bad`: the parts that failed, when others have passed. `left`: findings about parts of the same repair whose turn is still to come."""
     pid = proj["id"]
     con.execute("UPDATE tasks SET status='cancelled', note='its job is over' WHERE project=? AND created_by=? AND status IN ('queued','ready')", (pid, f"job {job['id']}"))
     pack.rec(con, pid, "job_end", STAGE_OF[job["group"]], {"job": job["id"], **{k: job[k] for k in ("kind", "group", "parts", "report", "try")},
              "outcome": "passed" if outcome == "written" else outcome, "why": why, "commit": git(proj, "rev-parse", ref(job)).stdout.strip(),
-             "reviewed": upheld is not None, "upheld": upheld, **({"cut": job["cut"]} if job.get("cut") else {})}, run_id)
+             "reviewed": upheld is not None, "upheld": upheld, **({"cut": job["cut"]} if job.get("cut") else {}), **({"left": left} if left else {})}, run_id)
     before, gone, out = now(con, pid), [], []
     after = content(con, proj) if outcome == "written" else None
     for p in job["parts"] or [None]:
@@ -823,13 +836,15 @@ def decided(con, proj, job, s, verdict, findings, run_id):
     serious = [f for f in findings if f["severity"] in ("blocker", "major") or f.get("false_green")]
     pack.carry_small(con, pid, STAGE_OF[job["group"]], [f for f in findings if f not in serious], run_id)
     if job["kind"] in ("check", "review"):
+        known = [f for f in serious if f.get("part") in other_turns(s, job)]   # that part is repaired in its own turn
+        serious = [f for f in serious if f not in known]
         named = {f["part"] for f in serious if f.get("part") in job["parts"]}
-        bad = named if verdict == "ACCEPT" else named or set(job["parts"])   # only something blocking fails a review
+        bad = named if verdict == "ACCEPT" or known and not serious else named or set(job["parts"])   # only something blocking fails a review
         for f in serious:   # an error in another part than the one under review
             if f.get("part") in s.project and f["part"] not in job["parts"]:
                 report(con, proj, s, [f["part"]], finding(f), run_id, by="reviewer")
         why = json.dumps(serious)[:12000] if bad else ""
-        return end(con, proj, job, "passed" if not bad else "failed", why, bad=bad, run_id=run_id, upheld=serious)
+        return end(con, proj, job, "passed" if not bad else "failed", why, bad=bad, run_id=run_id, upheld=serious, left=known)
     if verdict != "ACCEPT":
         judged = bool(pack.JUDGES & set(plan_of_job(con, job)))   # else nobody has confirmed it but its finder
         for f in serious:
