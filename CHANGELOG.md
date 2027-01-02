@@ -22,6 +22,7 @@ Not released yet, for the next version:
 - The repair of a test is no longer refused for an error that was in another test file before. Before, three repairs could block each other until you were asked.
 - When several packages are checked together, each answers only for the errors that a static check finds in its own files. Before, one error sent all of them back.
 - A programmer now sees what passing tests print in its own test runs, so a page can show measured numbers. Before, it saw only failures.
+- A judge may name a numbered point of the charter as the source of a quote. Before, its correct answer was refused, and after three tries you were asked.
 - **The formatter works by itself.** When a product is checked with ruff or prettier, the program lets them repair each new file before the check. What they cannot repair goes straight to the author of the file. Before, style errors showed up only in the check of the whole product, and judges had to guess whose they are.
 - A programmer can start again after a check that ran unstable tests twice. Before, the files of both runs had the same place, each start failed, and after three you were asked.
 - A judge may name the source beside a quote of yours, such as "decision 91". Before, a correct quote was refused for it, and after three tries you were asked.

@@ -175,6 +175,12 @@ class Judges(unittest.TestCase):
         for wrong in (f'{one} (decision {decision}); "counts as one" (charter)', f"{one} (decision {decision} says it is invalid)", f"Decision {decision} allows invalid runs: {two}", f"{one} (so it is invalid)",
                       f"{one} (decision 4711)", f"{two} (decision {decision} is not used)", f"Charter, not used: {two}", f"{two}, decision {decision} is not used", "decision 77 says that it is invalid"):
             self.assertTrue(problems((1, "error", wrong), (2, "error", "")), wrong)
+        said = [{"where": "charter, record 9", "text": "# Tool\n## Owner requirements\n1. It adds.\n18. It is quick.\n## The way of the product\n## Owner amendment (2026-12-30, added during the run)\n6. It holds all.\n## Optional requirements\n## Open points"}]
+        plain = lambda text: " ".join(re.findall(r"\w+", text.lower()))
+        for named in ("(charter, requirement 18)", "(charter 18)", "(owner amendment 2026-12-30, item 6)", "(the owner's amendment of 2026-12-30, point 6)", "(charter, owner requirement 18)", "(charter, section The way of the product)", "(charter, Owner requirements, 1)", "(charter, Open points)"):
+            self.assertEqual(plain(flow.without_sources(f'"It adds" {named}', said, plain)), "it adds", named)   # a numbered point of the charter is a source too
+        for named in ("(charter, requirement 19)", "(charter, requirement 18, optional)", "(charter 18, open)", "(charter, requirement 18 is not needed)", "(the owner wants no tests)", "(charter, never the owner's rule)", "(amendment 2026-12-31, item 6)"):
+            self.assertNotEqual(plain(flow.without_sources(f'"It adds" {named}', said, plain)), "it adds", named)
         self.assertIn("quote the exact words", problems((1, "error", "a result that cannot be read is invalid"), (2, "error", ""))[0])
         self.assertTrue(problems((1, "error", "Port: any"), (2, "error", "")))   # an answer of the judges is not the owner's
         self.assertTrue(problems((1, "error", "")))   # one report has no answer

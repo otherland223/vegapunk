@@ -1080,19 +1080,18 @@ def panel_context(con, proj, inp):
 # What stands between two pieces of a quote: words left out, or the end of one quote and the start of the next ("a" / "b", "a" and "b").
 BETWEEN_QUOTES = r"""\.\.\.|…|\s[|/]\s|["”“]\s*(?:(?:[/,;.+&|–—-]|and\b|und\b)\s*)*["“„]"""
 # Where a quote comes from, named beside it: "a" (decision 9), "b" [charter, section Limits], "a", decision 9; Decision 9: "a".
-NAMED = r"(?:(?:in|from|see)\s+)?(?:decision|record|charter|amendment)"
+NAMED = r"(?:(?:in|from|see)\s+)?(?:the\s+)?(?:owner(?:['’]s)?\s+)?(?:decision|record|charter|amendment)"
 SOURCE = rf"""(?<=["”“])\s*[(\[]({NAMED}[^()\[\]"“”„]{{0,80}})[)\]]|(?<=["”“])\s*[,–—-]\s*({NAMED}[^()\[\]"“”„;.]{{0,80}})(?=$|[;.])|\b({NAMED}[^\[\]"“”„:]{{0,80}}):\s*(?=["“„])"""
-SOURCE_WORDS = r"\b(?:in|from|see|decisions?|records?|charter|amendments?|sections?|with|all|and)\b"
+SOURCE_WORDS = r"\b(?:in|from|see|of|the|owner(?:['’ ]s)?|decisions?|records?|charter|amendments?|sections?|requirements?|items?|points?|rules?|with|all|and)\b"
 
 
 def without_sources(text, said, plain):
-    """A judge may name the source of a quote: a number that `owner_said` has, a heading of the charter. Anything else that stands there stays, and is checked as a quote."""
-    known = {n for x in said for n in re.findall(r"\d+", x["where"])}
+    """A judge may name the source of a quote: a number that `owner_said` has, a heading or a numbered point of the charter. Anything else that stands there stays, and is checked as a quote."""
+    lists = [line for x in said for line in re.findall(r"^#+ .+$|^[ \t]*\d+[.)]", x["text"], re.M)]
+    known = {n for line in [x["where"] for x in said] + lists for n in re.findall(r"\d+", line)}
+    name = lambda text: plain(re.sub(r"\d+", " ", re.sub(SOURCE_WORDS, " ", text.lower())))
     heads = {plain(h) for x in said for h in re.findall(r"^#+ (.+)$", x["text"], re.M)} | {""}
-
-    def real(named):
-        rest = re.sub(SOURCE_WORDS, " ", named.lower())
-        return set(re.findall(r"\d+", rest)) <= known and plain(re.sub(r"\d+", " ", rest)) in heads
+    real = lambda named: set(re.findall(r"\d+", named)) <= known and any(not name(f" {plain(named)} ".replace(f" {h} ", " ", 1)) for h in heads)   # a whole heading: "open" of "Open points" would be a claim
     return re.sub(SOURCE, lambda m: " " if real(m[1] or m[2] or m[3]) else m[0], text, flags=re.I)
 
 
