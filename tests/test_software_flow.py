@@ -275,6 +275,23 @@ class Flow(unittest.TestCase):
         self.assertEqual(flow.now(con, P), before)
         self.assertEqual(con.execute("SELECT COUNT(*) FROM events WHERE kind='late_result'").fetchone()[0], 1)
 
+    def test_the_reviewer_of_a_package_gets_its_newest_check(self):
+        """@relation(SF-REV-007, scope=function)"""
+        seen = 0
+        for name in [n for n, r in self.runs.items() if r["con"]]:
+            checks = self.rows(name, "package_check")
+            groups = {j["id"]: j["group"] for j in self.rows(name, "job")}
+            for ctx in [c for c in self.prompts(name, "review_primed") if "your_job" in c]:
+                parts, check, group = ctx["your_job"]["parts"], ctx.get("check"), groups[ctx["input"]["job"]]
+                if group != "package":
+                    self.assertFalse({"about", "note"} & set(check or {}), (name, group))
+                    continue
+                end = next((j["id"] for j in self.rows(name, "job_end") if j["job"] == ctx["input"]["job"]), 10 ** 9)
+                newest = [c for c in checks if c["id"] < end and set(c["packages"]) & set(parts)][-1:]
+                self.assertEqual(check.get("id"), newest[0]["id"] if newest else None, (name, parts))
+                seen += 1
+        self.assertGreater(seen, 0)
+
     def test_the_blind_reviewer_gets_every_part_that_it_judges(self):
         """A part that a reviewer cannot open makes the review incomplete, and each new round ends the same way.
 

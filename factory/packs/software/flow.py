@@ -541,6 +541,12 @@ def what_to_review(con, proj, s, job, judged):
             **({"removed": {"parts": gone, "rule": "Their author removed these parts. Is less verified or required than before? If yes, and nobody asked for it, that is a major finding."}} if gone else {})}
 
 
+def check_of(con, pid, job):
+    """The newest check of the packages of a job. The checks of the other parts name no parts."""
+    found = [c for c in bodies(con, pid, "package_check") if set(c["packages"]) & set(job["parts"])]
+    return dict(found[-1], about="only the packages that it names: the program checks the whole product again when all its parts are finished") if found else None
+
+
 def context(con, proj, task, ctx):
     """Changes the context of a run (pack.build_prompt) to what its job is about.
 
@@ -582,6 +588,8 @@ def context(con, proj, task, ctx):
         if tt == "implement":
             ctx["frozen_files"] = sorted(locks(proj, s, job))
     if tt in pack.REVIEWING:
+        if job["group"] == "package" and "check" in pack.sees(tt):   # the last check of the whole product was before this change
+            ctx["check"] = check_of(con, pid, job) or {"note": "These packages have no check yet. The program checks the whole product when all its parts are finished."}
         ctx.update(what_to_review(con, proj, s, job, [j for j in mine if j["reviewed"]]))
         if job["report"]:
             ctx["the_error"] = [r["evidence"] for r in bodies(con, pid, "report") if job["report"] in (r["id"], r.get("joins"))]

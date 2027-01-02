@@ -659,6 +659,7 @@ ACCEPTANCE: >>>
 - A try that failed in the check of the program does not count as a review.
 - The reviewers of a changed part get the difference and the findings of the last review.
 - When only something changed that the part depends on, they get that difference. When no file shows the change, they review the part in full.
+- The reviewers of a package get its newest check, and never an older one of the whole product.
 <<<
 SOURCE: learning 31 of the first real project, 2026-12-30
 STATUS: ACCEPTED
