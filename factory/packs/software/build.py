@@ -960,11 +960,12 @@ def step_failed(step_out):
     return sum(c["status"] in ("failed", "error") for c in cases), len(cases)
 
 
-def run_group(m, group, wt, out_dir, only=None, stop_dead=False, until=None):
+def run_group(m, group, wt, out_dir, only=None, stop_dead=False, until=None, printed=False):
     """`only`: the step names to run (a focused fix-round check); None runs every step. `stop_dead`: stop after a test
     step in which no case passed (a broken harness or service fails every later step the same way). `until`: a time after
     which no step starts or goes on (a self-run). Each step gets its own output folder: a check or build step cannot plant a test report, and the runner
     reads a test report only from the folder of the step that wrote it, only if it was written during that step.
+    `printed`: pytest also reports what passing tests print (a self-run; in a check it could make the report too large).
     @relation(SF-BLD-003, scope=function)
     """
     steps = []
@@ -982,6 +983,8 @@ def run_group(m, group, wt, out_dir, only=None, stop_dead=False, until=None):
         envs = {k: str(v) for k, v in (s.get("env") or {}).items()}
         if b and group == "tests":   # UI tests (playwright-core) use the runner's headless browser; nothing is downloaded
             envs.setdefault("FACTORY_BROWSER", "/opt/browser/chrome-headless-shell")
+        if printed and group == "tests":
+            envs.setdefault("PYTEST_ADDOPTS", "-o junit_logging=system-out")
         argv = fill(s["run"], report="/out/report.xml")
         if group == "tests" and argv[0] == "node" and "--test" in argv:   # a streaming progress log: a hang names its test
             argv = argv[:1] + ["--test-reporter=tap", "--test-reporter-destination=/out/progress.tap"] + argv[1:]
@@ -1037,6 +1040,9 @@ def junit(out_dir):
     return cases
 
 
+PYTEST_HEAD = re.compile(r"^-+ Captured \w+ -+$", re.M)
+
+
 def junit_dir(d):
     """The cases of one step folder: its JUnit report, or the progress log of a step killed before writing it."""
     f, prog = d / "report.xml", d / "progress.tap"
@@ -1065,7 +1071,8 @@ def junit_dir(d):
                 break
             if child.tag == "skipped":
                 st = "skipped"
-        cases.append({"name": name, "title": tc.get("name") or "", "status": st, "message": msg, "seconds": round(secs, 2)})
+        said = PYTEST_HEAD.sub("", "\n".join(c.text or "" for c in tc if c.tag == "system-out")).strip() if st == "passed" else ""
+        cases.append({"name": name, "title": tc.get("name") or "", "status": st, "message": msg, "seconds": round(secs, 2), **({"printed": said[:2000]} if said else {})})
     return cases
 
 

@@ -42,6 +42,24 @@ class SelfRuns(unittest.TestCase):
         self.assertEqual([(e["n"], e["result"], e["steps"]) for e in es], [(1, "fail", ["tests: unit"]), (2, "pass", ["tests: unit", "tests: other"])])
         self.assertTrue(all(isinstance(e["seconds"], float) and e["t"] for e in es), es)   # a fast run takes 0.0 s
 
+    def test_what_passing_tests_print(self):
+        """A page needs the numbers of a simulation, and only the test prints them.
+        @relation(SF-BLD-011, scope=function)"""
+        run = ("import os, pathlib, sys\nassert os.environ['PYTEST_ADDOPTS'] == '-o junit_logging=system-out'\n"
+               "pathlib.Path(sys.argv[1]).write_text('<testsuite><testcase name=\"a\"><system-out>---- Captured Out ----\\nshare: 0.0210\\n\\n</system-out></testcase>"
+               "<testcase name=\"b\"/></testsuite>')\n")
+        sr = self.tool(files={"tests/run.py": run})
+        self.assertEqual(sr.call({"steps": ["tests: unit"]})["printed"], [{"name": "a", "printed": "share: 0.0210"}])
+        with mock.patch.object(build, "bwrap", side_effect=lambda argv, *a, env=None, **k: self.assertNotIn("PYTEST_ADDOPTS", env) or {"rc": 0, "seconds": 0, "stdout": "", "stderr": "", "text": ""}):
+            build.run_group(MANIFEST, "tests", self.wt, self.run_dir / "check")   # a check of the runner stays as it was
+        ok = [{"name": "tests: unit", "group": "tests", "rc": 0, "seconds": 1, "tail": "", "report_ok": True}]
+        many = selfrun.report(ok, [{"name": f"t{i}", "status": "passed", "message": "", "printed": "x " * 1000} for i in range(200)])
+        self.assertLessEqual(len(json.dumps(many["printed"])), 2 * selfrun.PRINTED_BUDGET)
+        self.assertEqual((many["result"], len(many["printed"]) + many["more_printed"]), ("pass", 200))
+        long = selfrun.report(ok, [{"name": "t", "status": "passed", "message": "", "printed": "y" * (selfrun.MAX_PRINTED - 11) + " share: 0.0210"}])["printed"][0]["printed"]
+        self.assertTrue(long.endswith("y share: [cut]"), long[-30:])   # never half a number
+        self.assertNotIn("printed", selfrun.report(ok, [{"name": "t", "status": "passed", "message": ""}]))
+
     def test_only_known_step_names(self):
         """Commands, chains, paths and options have no way in, and a refused call runs nothing.
         @relation(SF-BLD-011, scope=function)"""

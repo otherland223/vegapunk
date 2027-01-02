@@ -15,7 +15,8 @@ Implement one work package (or, in a fix round, all of them) so that the frozen 
   you call wrong. Your work package then waits for a decision. Never report a decided conflict again (`decisions`).
 - If the context has `self_runs`, run the frozen tests with that tool while you work: it runs the static checks, the
   build and the test steps you name on your current files, and returns the failing cases. Calls and time are limited,
-  so name only the steps you need. Work packages that are not built yet fail too. Report the last result in the
+  so name only the steps you need. Its `printed` holds what passing tests print: take a measured number that a page needs
+  from there, from a run after your last change to the code, and never write one that you did not see whole. Work packages that are not built yet fail too. Report the last result in the
   handoff. A `pass` is not a proof: the runner's own check decides.
 - The program lets ruff or prettier repair your files after you, when the product is checked with them. Do not lay out
   code by hand. What they cannot repair, such as a long text or a name, is yours.

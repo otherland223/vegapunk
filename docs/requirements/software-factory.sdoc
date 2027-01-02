@@ -890,6 +890,7 @@ ACCEPTANCE: >>>
 - A changed frozen file, an unknown step name or any other argument is refused.
 - Nothing a self-run writes reaches the worktree, and no agent-written file is present while the network is on.
 - Each self-run is recorded with the task, its time and its result.
+- A self-run returns what passing tests print, limited in length, and marks what is cut.
 <<<
 SOURCE: performance review of the factory, 2026-11-12
 STATUS: PROPOSED

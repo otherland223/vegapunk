@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +37,7 @@ TASK_S = 3000         # all self-runs of one task (the implement task's own time
 MIN_S = 30            # with less time left a run is refused
 LOG = "selfruns.jsonl"
 MAX_FAILURES, MESSAGE_BUDGET, TAIL = 20, 12000, 1500
+MAX_PRINTED, PRINTED_BUDGET = 400, 8000   # characters of what passing tests print: of one test, of all
 LOCK_OF = {"npm": "package-lock.json", "uv": "uv.lock"}
 
 
@@ -192,12 +194,12 @@ class SelfRun:
         done = [s for group in ("checks", "build") for s in build.run_group(m, group, stage, out, until=until)]
         self.verify_frozen(stage)   # a build step can write the copy
         if steps:
-            done += build.run_group(m, "tests", stage, out, only=steps, until=until)
+            done += build.run_group(m, "tests", stage, out, only=steps, until=until, printed=True)
         return dict(report(done, build.junit(out)), code=code)
 
 
 def report(steps, cases):
-    """What the implementer gets: the failing cases, and the output of a failing step only where no case explains it."""
+    """What the implementer gets: the failing cases, what passing tests print (a measured number for a page), and the output of a failing step only where no case explains it."""
     bad = [c for c in cases if c["status"] in ("failed", "error")]
     skipped = sum(c["status"] == "skipped" for c in cases)
     per = max(300, min(3000, MESSAGE_BUDGET // max(1, min(len(bad), MAX_FAILURES))))
@@ -210,9 +212,21 @@ def report(steps, cases):
         if s["group"] == "tests" and s["rc"] is not None and not s.get("report_ok"):
             row["problem"] = "no JUnit report"
         rows.append(row)
+    printed, room_left = [], PRINTED_BUDGET
+    said = [c for c in cases if c.get("printed")]
+    each = max(80, min(MAX_PRINTED, PRINTED_BUDGET // max(1, len(said))))
+    for c in said:
+        text = c["printed"]
+        if len(text) > each:   # at a space or line end: half a number would look like a whole one
+            text = re.sub(r"\S*\Z", "", text[:each + 1]).rstrip() + " [cut]"
+        room_left -= len(text) + len(c["name"][:300])
+        if room_left < 0:
+            break
+        printed.append({"name": c["name"][:300], "printed": text})
     red = bool(bad or skipped) or any(s["rc"] not in (0, None) for s in steps) or any("problem" in r for r in rows)
     return {"result": "fail" if red else "incomplete" if not_run else "pass", "steps": rows, "cases": len(cases), "failed": len(bad),
             "skipped": skipped, "failures": [{"name": c["name"][:300], "message": c["message"][:per]} for c in bad[:MAX_FAILURES]],
+            **({"printed": printed} if printed else {}), **({"more_printed": len(said) - len(printed)} if len(said) > len(printed) else {}),
             **({"more_failures": len(bad) - MAX_FAILURES} if len(bad) > MAX_FAILURES else {}), **({"not_run": not_run} if not_run else {})}
 
 
@@ -247,7 +261,7 @@ def serve(sr, stdin, stdout):
                 elif method == "tools/list":
                     send(rid, result={"tools": [{"name": TOOL, "inputSchema": sr.schema(), "description":
                          "Run the frozen tests on your current files in the factory's sandbox: static checks, build, then the named test "
-                         f"steps. No network. At most {RUN_S} s per call and {RUNS_PER_TASK} calls per task. Returns the failing cases."}]})
+                         f"steps. No network. At most {RUN_S} s per call and {RUNS_PER_TASK} calls per task. Returns the failing cases and what passing tests print."}]})
                 elif method == "tools/call" and par.get("name") == TOOL:
                     calls.put((rid, par.get("arguments") or {}))
                 else:
@@ -263,7 +277,7 @@ def serve(sr, stdin, stdout):
             res, err = sr.call(c[1]), False
         except Exception as e:   # refused or broken: an error result, never a pass
             res, err = {"result": "refused", "why": f"{e}"[:600]}, True
-        send(c[0], result={"content": [{"type": "text", "text": json.dumps(res, indent=1)}], "isError": err})
+        send(c[0], result={"content": [{"type": "text", "text": json.dumps(res, indent=1, ensure_ascii=False)}], "isError": err})
 
 
 def main():
