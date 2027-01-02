@@ -180,6 +180,26 @@ class Judges(unittest.TestCase):
         self.assertTrue(problems((1, "error", "")))   # one report has no answer
         self.assertTrue(problems((1, "error", ""), (2, "error", ""), choice=flow.ALL))
 
+    def test_a_static_check_that_names_its_files_needs_no_judge(self):
+        """All tests are one report, each package is one. What no file explains goes to the judges.
+
+        @relation(SF-BLD-020, scope=function)"""
+        files = {"test:t/1.py": ["t/1.py", "t/help.py"], "test:t/2.py": ["t/2.py", "t/help.py"], "WP-1": ["src/a.py"], "WP-2": ["src/b.py"]}
+        s = after({p: {"kind": "test" if p.startswith("test") else "package", "depends": [], "file": p, "version": "1", "files": f, "ids": []} for p, f in files.items()})
+        lint, form = "checks: lint exit 1: x", "checks: format exit 1: y"
+
+        def asked(check_errors, *problems, failures=()):
+            got = []
+            with mock.patch.object(flow, "report", lambda con, proj, s, named, evidence, run, by, shown=False, anywhere=False: got.append((named, shown, [e["locator"] for e in evidence["evidence"]]))):
+                flow.suspects(None, self.proj, s, {"problems": list(problems), "check_errors": check_errors, "failures": list(failures)}, None)
+            return got
+        both = {"checks: lint": {"t/1.py": ["e"], "t/help.py": ["e"], "src/b.py": ["e"]}, "checks: format": {"t/2.py": ["e"]}}
+        tests = (["test:t/1.py", "test:t/2.py"], True, ["t/1.py", "t/help.py", "t/2.py"])
+        self.assertEqual(asked(both, lint, form), [tests, (["WP-2"], True, ["src/b.py"])])
+        self.assertEqual(asked(both, lint, form, "smoke exit 1: z")[2:], [(["WP-2"], False, ["check"])])   # the judges say whose it is
+        self.assertEqual(asked({"checks: lint": {"t/1.py": ["e"], "setup.py": ["e"]}}, lint), [(["WP-2"], False, ["check"])])   # a file of no part
+        self.assertEqual(asked({}, lint), [(["WP-2"], False, ["check"])])
+
     def test_judges_who_do_not_agree_ask_the_owner(self):
         for sure, want in (("high", "error"), ("low", "owner")):
             task = self.ask(reports=[1, 2])

@@ -480,6 +480,8 @@ def schema(s, job, tt, old):
 
 
 def write_scope(con, proj, task, tt):
+    if task["type"] in ("red_check", "package_check") and (job := job_of(con, task)):
+        return tt["scope"] + tidy_files(con, proj, task, job, now(con, proj["id"]))
     return tt["scope"] + [f"{parts.OFFERS}/WP-*.md"] if task["type"] == "design" else None
 
 
@@ -608,12 +610,26 @@ def runner_context(con, proj, task, ctx):
     if task["type"] == "design_check" and not any(open_part(p) for p in job["parts"]):
         # a repair, or the plan alone: what was missing before and is another part's work does not fail it
         ctx["design_before"], ctx["asked_for"] = pack.design_of(con, pid), ["plan"] if parts.PLAN in job["parts"] else []
+    if files := tidy_files(con, proj, task, job, s):
+        ctx["tidy"] = files
     if s.aside:
         ctx["parts_aside"] = {"tests": sorted(p[5:] for p in s.aside if p.startswith("test:")), "packages": sorted(p for p in s.aside if s.project[p]["kind"] == "package")}
         ctx["red"] = None   # the number of tests has changed
     if task["type"] == "package_check":
         ctx["check_packages"] = {p: tests_for(s, p, new=job["kind"] != "check") for p in job["parts"]}
     return ctx
+
+
+def tidy_files(con, proj, task, job, s):
+    """The files that the formatter may change before this check: those of the maker's job, never one that is locked for it.
+
+    @relation(SF-BLD-020, scope=function)"""
+    if task["type"] not in ("red_check", "package_check") or job["kind"] not in ("work", "author"):
+        return []
+    own = {f for p in job["parts"] if p in s.project for f in s.project[p]["files"]}
+    if job.get("start"):
+        own |= set(build.git_z(proj["repo"], "diff", "--name-only", "--no-renames", job["start"], ref(job))) - {""}
+    return sorted(own - set(locks(proj, s, job)))
 
 
 def tests_for(s, package, new):
@@ -844,10 +860,34 @@ def suspects(con, proj, s, out, run_id):
         (found.setdefault(users[0], []) if len(users) == 1 else rest).append({"locator": f["name"], "note": f["message"][:1500]})
     for p, evidence in found.items():
         report(con, proj, s, [p], {"error": "the check of the product fails", "evidence": evidence[:20]}, run_id, by="program", shown=True)
-    if rest or not found:
+    left = by_file(con, proj, s, out, run_id)
+    if rest or left and not found:
         guess = [p for p in s.order if s.project[p]["kind"] == "package" and p not in s.aside][-1:] or [parts.PLAN]
-        report(con, proj, s, guess, {"error": "the check of the product fails, and no program can say in which part", "evidence": (rest or [{"locator": "check", "note": x[:1500]} for x in out["problems"]])[:20]},
+        report(con, proj, s, guess, {"error": "the check of the product fails, and no program can say in which part", "evidence": (rest or [{"locator": "check", "note": x[:1500]} for x in left])[:20]},
                run_id, by="program", anywhere=True)
+
+
+def by_file(con, proj, s, out, run_id):
+    """A failed formatter or linter names the files that are wrong, so the program knows the parts: one report for the tests, one for each package. Returns the
+    problems of the check that this does not explain.
+
+    @relation(SF-BLD-020, scope=function)"""
+    here = [p for p in s.order if s.version[p] and p not in s.aside]
+    tests, packages = ([p for p in here if s.project[p]["kind"] == k] for k in ("test", "package"))
+
+    def owner(f):   # a helper belongs to many tests: one of them is enough, because one author repairs them together
+        return f"test:{f}" if f"test:{f}" in tests else next((p for p in tests + packages if f in s.project[p]["files"]), None)
+    left, found = list(out["problems"]), {}
+    for step, files in (out.get("check_errors") or {}).items():
+        if not all(owner(f) for f in files):
+            continue
+        left = [x for x in left if not x.startswith(f"{step} exit ")]
+        for f, lines in files.items():
+            found.setdefault(owner(f), []).append({"locator": f, "note": f"{step}: {'; '.join(lines)}"[:1500]})
+    for named in [[p for p in tests if p in found], *([p] for p in packages if p in found)]:
+        if named:
+            report(con, proj, s, named, {"error": "the formatter or the linter finds errors in these files", "evidence": [e for p in named for e in found[p]][:120]}, run_id, by="program", shown=True)
+    return left
 
 
 # ---- reports and their decision ---------------------------------------------------------------------------------------------------

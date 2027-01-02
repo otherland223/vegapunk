@@ -1143,6 +1143,25 @@ SOURCE: owner request 2026-12-30 (then in which stage are we?)
 STATUS: ACCEPTED
 
 [REQUIREMENT]
+UID: SF-BLD-020
+TITLE: The formatter works before the check, and a static check names the part
+STATEMENT: >>>
+When the build manifest checks with a formatter or linter that can repair, the program shall let it repair the files of the maker's job before it checks them. When such a tool fails in the check of the whole product, the program shall report the errors to the parts whose files it names, without judges.
+<<<
+PRIORITY: MUST
+KIND: FUNCTIONAL
+VERIFICATION: TEST
+ACCEPTANCE: >>>
+- The check commands of ruff and prettier are turned into their repairing form. No agent has to name it.
+- Only files of the job change, never a file that is locked for it. Every other change is undone, also one that a later step makes in these files.
+- An import that looks unused stays. Its author decides about it.
+- What the tool cannot repair goes back to the maker of the files.
+- All tests with such errors are one report, each package is one. An error in a file of no part goes to the judges, and so does an error of a type checker: it names the place where two parts do not fit, not the part that is wrong.
+<<<
+SOURCE: owner order 2027-01-01 (the software team has to work after this project)
+STATUS: PROPOSED
+
+[REQUIREMENT]
 UID: SF-BLD-008
 TITLE: Screenshots of the running product
 STATEMENT: >>>

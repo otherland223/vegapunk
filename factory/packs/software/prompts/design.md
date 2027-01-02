@@ -71,6 +71,8 @@ product. For a Python package with a command:
 - Without a package, `run` is `node <file>`, `python3 <file>` or `python3 -m <module>` (also `uv run python ...`) with a file from
   the scope of a work package and no option before it. `smoke` may have a `dir`, and names a file that a build step makes in
   `built` (`["dist/cli.js"]`). The build runs once more without the code of the work packages: the file must then differ.
+- A formatter or linter is a check too, in its looking form (`uv run ruff check src tests`, `uv run ruff format --check src tests`, `prettier --check`). The
+  program turns it into the repairing form for each author.
 - A build step runs a file, a module or an npm script, never `-c`, `-e` or a shell.
 
 For a product with a web UI, declare `screens` in the manifest: the runner starts the service in the sandbox and

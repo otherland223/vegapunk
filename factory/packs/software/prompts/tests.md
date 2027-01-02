@@ -46,6 +46,8 @@ without changing it. Write only under `test_globs`.
 - Import the product code from the paths and module names the design gives. The tests will fail now: that is the
   point. Make the failure come from missing behaviour, not from a broken harness. A type checker may miss the modules of
   the product now, but every other type error in a test file is a defect.
+- The program lets ruff or prettier repair your files after you, when the product is checked with them. Do not lay out
+  code by hand. What they cannot repair, such as a long text or a name, is yours.
 - A smoke step with `commands` needs no probe from you. The tests of a Python package run on the source. Test a command
   through its function or `python -m`, not by its installed name: only the smoke step has that.
 - Follow the design's `verification_plan`: write the tests it assigns to `unit-test`, `ui-test` and `smoke`.

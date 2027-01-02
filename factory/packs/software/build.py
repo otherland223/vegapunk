@@ -28,7 +28,7 @@ import tomllib
 import xml.etree.ElementTree as ET
 import zipfile
 from email.parser import HeaderParser
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from ...core import db
 from ...core.sandbox import disarm, fresh, git, git_z, rm_tree, room, run_capped, walk
@@ -1660,7 +1660,7 @@ def tamper_scan(wt, scopes, test_globs):
         if TAMPER_FILES.search(f):
             hits.append(f"{f}: interpreter or test-runner hook file in product code")
             continue
-        if not f.endswith((".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".mts", ".cts")):
+        if not f.endswith((".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".mts", ".cts")) or not (Path(wt) / f).is_file():   # a pipe would hang the check
             continue
         try:
             for n, line in enumerate((Path(wt) / f).read_text(errors="replace").splitlines(), 1):
@@ -1874,27 +1874,146 @@ def product_modules(m, wt, scopes):
     return out - {"src"}
 
 
-def suite_errors(text, wt, dir_, test_globs, ours):
+BELOW = re.compile(r"^\s*-->\s+(\S+?\.\w+)((?::\d+)*)\s*$")   # ruff: the message stands above, the file below it
+CONCISE = re.compile(r"^(\S+\.\w+)(?::\d+){2}: [A-Z]+\d+ ")   # ruff with --output-format concise
+FRAME = re.compile(r"\s*\d+ +\|")   # a line of the code that a tool shows
+UNFORMATTED = re.compile(r"^(?:Would reformat: |\[warn\] )(\S+\.\w+)$")   # ruff before 0.16, prettier
+
+
+def error_lines(text):
+    """(line, files) for each error of a static check. A message that stands in another line than its file is put in front of it."""
+    title = ""
+    for line in text.splitlines():
+        if m := BELOW.match(line):
+            yield (f"{m[1]}: {title}" if title.startswith("unformatted") else f"{m[1]}{m[2]}: {title}"), [m[1]]
+        elif m := UNFORMATTED.match(line):
+            yield f"{m[1]}: unformatted", [m[1]]
+        elif m := CONCISE.match(line):
+            yield line, [m[1]]
+        elif not FRAME.match(line) and re.search(r"\berror\b", line, re.I) and (files := ERROR_FILE.findall(line)):
+            yield line, [f.removeprefix("/work/") for f in files]   # pyright names the path in the sandbox
+        if line.strip() and not re.match(r"\s*(?:[|+-]|\d+ |\.\.\.)", line):
+            title = line.strip()
+
+
+def errors_by_file(text, wt, dir_):
+    """{file of the repo: its error lines}, for a failed static check of the whole product."""
+    out = {}
+    for line, files in error_lines(text):
+        if f := next((x for x in (os.path.normpath(os.path.join(dir_, files[0])), files[0]) if (Path(wt) / x).is_file()), None):
+            rows = out.setdefault(f, [])
+            if (row := line.strip()[:200]) not in rows and len(rows) < 12:
+                rows.append(row)
+    return dict(list(out.items())[:200])
+
+
+def style_tool(run):
+    """Where a check names its formatter or linter, or None. Such a tool knows whose error it is: the file that it names is wrong. A type
+    checker does not: it names the place where two parts do not fit."""
+    return next((i for i, x in enumerate(run) if Path(x).name in ("ruff", "prettier", "prettier.cjs")), None)
+
+
+def repairing(run):
+    """The command of a formatter or linter that only looks, as the command that repairs. None for every other check."""
+    if (at := style_tool(run)) is None:
+        return None
+    tool, rest = Path(run[at]).name, run[at + 1:]
+    if tool != "ruff":
+        looks = {"--check", "-c"}
+        return [*run[:at + 1], "--write", *[x for x in rest if x not in looks]] if looks & set(rest) else None
+    if rest[:1] == ["format"] and {"--check", "--diff"} & set(rest):
+        return [*run[:at + 1], *[x for x in rest if x not in ("--check", "--diff")]]
+    # an import that looks unused can be a fixture of pytest or be there for its effect: its author decides
+    return [*run[:at + 2], "--fix", *([] if "--unfixable" in rest else ["--unfixable", "F401,F811"]), *rest[1:]] if rest[:1] == ["check"] and not {"--fix", "--no-fix", "--diff"} & set(rest) else None
+
+
+def first_party(argv, wt, dir_, ours):
+    """Ruff sorts the modules of the product as its own, also while their code is not there yet."""
+    at = style_tool(argv)
+    if not ours or Path(argv[at]).name != "ruff" or argv[at + 1] != "check" or any("known-first-party" in (Path(wt) / d / f).read_text(errors="replace")
+            for d in (dir_, ".") for f in ("pyproject.toml", "ruff.toml", ".ruff.toml") if plain(Path(wt) / d / f, 1)):
+        return argv
+    return [*argv[:at + 2], "--config", f"lint.isort.known-first-party={json.dumps(sorted(ours))}", *argv[at + 2:]]
+
+
+def links_above(wt, f):
+    """The folders above this file, inside the worktree, that are no folders but links or files."""
+    return [x for x in (Path(wt) / p for p in reversed(PurePosixPath(f).parents) if str(p) != ".") if os.path.lexists(x) and (x.is_symlink() or not x.is_dir())]
+
+
+def own_file(wt, f):
+    """A regular file that really lies in the worktree: a step can put a link to a folder of the host where a folder was."""
+    return not links_above(wt, f) and plain(Path(wt) / f)
+
+
+def restore(wt, f, data):
+    """Write this file of the worktree again, whatever a step has put there. Nothing outside is read, written or deleted."""
+    for x in links_above(wt, f):   # the first one is enough: what stood below it is not there
+        x.unlink()
+        break
+    x = Path(wt) / f
+    if os.path.lexists(x):
+        x.unlink() if x.is_symlink() or not x.is_dir() else rm_tree(x)
+    git(wt, "checkout", "--", f, write="tree", check=False)   # the rights of the file, when git knows it
+    if x.is_symlink():   # git itself can hold a link there
+        x.unlink()
+    x.parent.mkdir(parents=True, exist_ok=True)
+    x.write_bytes(data)
+
+
+def absent(wt, modules, test_globs):
+    """Those of these Python modules that have no code yet."""
+    there = {name for f in git_z(wt, "ls-files", "--", "*.py") if not any(db.seg_match(f, g) for g in test_globs) for name in (*PurePosixPath(f).parts[:-1], PurePosixPath(f).stem)}
+    return set(modules) - there
+
+
+def tidy(m, wt, out_dir, files, ours=()):
+    """Let the formatter and the linter of the product repair these files, before they are checked. What they change elsewhere is undone.
+    An author does not do by hand what a program does. `ours`: the modules of the product that have no code yet. Returns the changed
+    files with their new content.
+
+    @relation(SF-BLD-020, scope=function)"""
+    todo = [(s, argv) for s in m.get("checks", []) if (argv := repairing(s.get("run", [])))]
+    files = {f for f in files if own_file(wt, f)}
+    if not todo or not files:
+        return {}
+    read = lambda names: {f: (Path(wt) / f).read_bytes() if own_file(wt, f) else None for f in names}
+    dirty = read({line[3:] for line in git_z(wt, "status", "--porcelain", "--untracked-files=all", "--no-renames") if line[3:]} - files)
+    was = read(files)
+    for i, (s, argv) in enumerate(sorted(todo, key=lambda x: "format" in x[1] or "--write" in x[1])):   # the formatter last: a repair of the linter may need it
+        bwrap(first_party(argv, wt, s.get("dir", "."), ours), wt, s.get("dir", "."), Path(out_dir) / f"tidy-{i}", env={k: str(v) for k, v in (s.get("env") or {}).items()}, timeout=300)
+    stray_changes(wt, [*files, *dirty])
+    for f, old in [*dirty.items(), *((f, old) for f, old in was.items() if not own_file(wt, f))]:   # a file of the job that is none any more, too
+        if old is not None and read([f])[f] != old:
+            restore(wt, f, old)
+    return {f: now for f, now in sorted(read(files).items()) if now is not None and now != was[f]}
+
+
+def suite_errors(text, wt, dir_, test_globs, ours, missing=()):
     """The error lines of a failed static check that show a defect in a test file, not code that is not there yet. `ours`: the
-    top-level Python modules of the product.
+    top-level Python modules of the product. `missing`: those without code. A linter cannot say yet how
+    their imports are sorted.
 
     @relation(SF-BLD-018, scope=function)
     """
     rows, waiting = [], set()
-    for line in text.splitlines():
-        if not re.search(r"\berror\b", line, re.I):
-            continue
-        files = [f.removeprefix("/work/") for f in ERROR_FILE.findall(line)]   # pyright names the path in the sandbox
+    for line, files in error_lines(text):
         m = MISSING_MODULE.search(line)
         mod = next(filter(None, m.groups()), "") if m else ""
         if (m := UNKNOWN_SYMBOL.search(line)) and files:
             mod = next((x for f in (files[0], f"{dir_}/{files[0]}") if (x := _imported_from(Path(wt) / f, int(m.group(1)), m.group(2)))), "")
         if mod.split(".")[0] in ours:
             waiting |= set(files[:1])
-        elif not MISSING_CODE.search(line):
+        elif not MISSING_CODE.search(line) and not (missing and re.search(r": I001 ", line)):
             rows.append((line, files))
-    return [line.strip()[:200] for line, files in rows if not (FOLLOWS.search(line) and set(files[:1]) & waiting)
-            for f in files if any(db.seg_match(f, g) or db.seg_match(f, g.split("/", 1)[-1]) for g in test_globs)]
+    return list(dict.fromkeys(line.strip()[:200] for line, files in rows if not (FOLLOWS.search(line) and set(files[:1]) & waiting)
+                              for f in files if any(in_globs(f, wt, dir_, g) for g in test_globs)))
+
+
+def in_globs(f, wt, dir_, glob):
+    """A tool names a file from the repo or from the folder of its step. One that changes the folder by itself (npm --prefix web) is known by the rest of the path."""
+    full = os.path.normpath(os.path.join(dir_, f))
+    return db.seg_match(f, glob) or db.seg_match(full, glob) or not any((Path(wt) / x).exists() for x in (f, full)) and db.seg_match(f, glob.split("/", 1)[-1])
 
 
 def stray_changes(wt, keep_globs):

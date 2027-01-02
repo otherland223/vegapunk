@@ -86,7 +86,7 @@ elif task == "design":
     if works_on("check plan"):
         write("docs/design.md", "# Design\nThree packages: add, double, server.\n")
         write("package.json", json.dumps({"name": "doubler", "version": "0.1.0", "type": "module", "private": True}))
-        write("factory-build.json", json.dumps({"version": 1, "packages": [{"dir": ".", "tool": "npm"}], "checks": [],
+        write("factory-build.json", json.dumps({"version": 1, "packages": [{"dir": ".", "tool": "npm"}], "checks": [{"name": "format", "run": ["node", "tests/prettier.cjs", "--check", "src", "tests"]}] if "style" in mode else [],
               "tests": [{"name": "unit", "dir": ".", "run": ["node", "--test", "--test-reporter=junit", "--test-reporter-destination={report}", "tests/"]}],
               "smoke": {"start": {"dir": ".", "run": ["node", "src/app/server.ts"], "env": {"PORT": "{port}"}}, "probe": {"dir": ".", "run": ["node", "tests/probe.mjs", "{port}"]}, "ready_timeout_s": 20}}))
     pages = {"WP-01": "add(a, b) returns the sum.", "WP-02": "double(x) returns twice x.", "WP-03": "GET /double?x= answers with the double."}
@@ -119,6 +119,13 @@ elif task == "tests":
              + f'// @test TST-0002 REQ-002 WP-02\ntest("TST-0002 doubles", () => {{ assert.equal(double(2), {5 if wrong else 4}); }});\n',
              "tests/server.test.ts": head + 'import { handle } from "../src/app/server.ts";\n// @test TST-0003 REQ-003 WP-03\ntest("TST-0003 answers", () => { assert.deepEqual(handle("/double?x=2"), [200, "4"]); });\n',
              "tests/probe.mjs": 'const r = await fetch(`http://127.0.0.1:${process.argv[2]}/double?x=2`);\nif (await r.text() !== "4") process.exit(1);\n'}
+    if "style" in mode:   # a formatter: it takes blanks at the end of a line away, and a line with LONG is not for it
+        files = {f: t.replace("\n", "  \n", 1) if f.endswith(".ts") else t for f, t in files.items()}
+        files["tests/prettier.cjs"] = ("const fs = require('fs'), path = require('path'), write = process.argv.includes('--write'); let bad = 0;\n"
+            "const all = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? all(path.join(d, e.name)) : path.join(d, e.name));\n"
+            "for (const f of ['src', 'tests'].filter((d) => fs.existsSync(d)).flatMap(all).filter((f) => f.endsWith('.ts'))) {\n"
+            "  let t = fs.readFileSync(f, 'utf8'); if (write && / +\\n/.test(t)) fs.writeFileSync(f, t = t.replace(/ +\\n/g, '\\n'));\n"
+            "  if (/ +\\n|LONG/.test(t)) { console.log(`[warn] ${f}`); bad = 1; }\n}\nprocess.exit(bad);\n")
     if "stuck" in mode:
         n = read("tests/three.test.ts").count("// try") + 1
         files["tests/three.test.ts"] = head + "// try\n" * n + 'import { add } from "../src/lib/add.ts";\n// @test TST-0004 REQ-004\ntest("TST-0004 is three", () => { assert.equal(add(1, 1), 3); });\n'
@@ -133,7 +140,7 @@ elif task == "tests":
             Path("tests/more.test.ts").unlink()
             del files["tests/more.test.ts"]
     for f, text in files.items():
-        if works_on(f"test:{f}") or f == "tests/probe.mjs" and not Path(f).is_file():
+        if works_on(f"test:{f}") or f in ("tests/probe.mjs", "tests/prettier.cjs") and not Path(f).is_file():
             write(f, text)
     so.update(tests=[{"file": f, "reqs": [], "cases": 1} for f in files if f.endswith(".ts")], fixtures=[])
     if "rules" in mode and "MARKRULE" not in json.dumps(ctx["requirements"]):
@@ -152,6 +159,8 @@ elif task == "implement":
         code = (code[0], code[1] + "// clear\n")
         if "// clear" not in read("tests/double.test.ts"):
             so["more"] = {"part": "test:tests/double.test.ts", "why": "the test has to be clear too"}
+    if "style" in mode:
+        code = (code[0], code[1].replace("\n", "  \n", 1) + "// LONG\n" * (w == "WP-02" and job["try"] == 1))
     if "more" not in so:
         write(*code)
     if "move" in mode and w == "WP-01" and "src/lib/**" in ctx["work_package"]["scope"]:

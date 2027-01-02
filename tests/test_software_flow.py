@@ -39,6 +39,7 @@ RUNS = {
     "cancel": ("plain", [["1-design", "cancel: review_unprimed"]] * 3 + [["did not succeed", "try again"]] * 2),
     "money": ("money", [["money limit", "go on"]] * 3),
     "switch": ("old", []),
+    "style": ("style", []),
     "newreq": ("newreq", [["Build: 1 of 3", "amend: MARKNEW: The library also adds large numbers."]]),
 }
 
@@ -139,6 +140,20 @@ class Flow(unittest.TestCase):
         ctx = flow.runner_context(con, dict(con.execute("SELECT * FROM projects WHERE id=?", (P,)).fetchone()), dict(task), {"deferred_ok": []})
         self.assertEqual(ctx["own_tests"], ["tests/double.test.ts", "tests/probe.mjs"])   # with its helper: so the check knows whose errors count
         self.assertRegex(ctx["job_start"]["commit"], "^[0-9a-f]{40}$")
+
+    def test_the_formatter_works_before_the_check(self):
+        """What it repairs is in the product. What it cannot repair goes back to the programmer, and only the files of a job change.
+
+        @relation(SF-BLD-020, scope=function)"""
+        for f in ("src/lib/add.ts", "src/two/double.ts", "src/app/server.ts", "tests/add.test.ts", "tests/double.test.ts", "tests/server.test.ts"):
+            self.assertNotRegex(self.product("style", f), r" \n", f)
+        self.assertEqual(sorted(self.rows("style", "red_check")[0]["tidied"]), ["tests/add.test.ts", "tests/double.test.ts", "tests/server.test.ts"])
+        first, last = (next(v for v in rows if v["kind"] == kind)["tests"]["TST-0001"]["version"] for kind in ("red_check", "green_check") for rows in [self.rows("style", "versions")])
+        self.assertEqual(first, last)   # recorded as it was committed, not as the author left it
+        checks = self.rows("style", "package_check")
+        self.assertEqual([c.get("tidied") for c in checks], [["src/lib/add.ts"], ["src/two/double.ts"], ["src/two/double.ts"], ["src/app/server.ts"]])
+        self.assertEqual([c["all_pass"] for c in checks], [True, False, True, True])
+        self.assertIn("src/two/double.ts: unformatted", checks[1]["packages"]["WP-02"])
 
     def test_an_offer_changes_and_one_user_fails(self):
         """@relation(SF-LAB-011, scope=function)"""

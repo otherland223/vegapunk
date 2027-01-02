@@ -20,6 +20,7 @@ Not released yet, for the next version:
 - An expert who ends an interview at the same moment as the server closes it no longer sees an error.
 - A task whose job is already over cannot start again. Before, its late result stopped the project for good.
 - The repair of a test is no longer refused for an error that was in another test file before. Before, three repairs could block each other until you were asked.
+- **The formatter works by itself.** When a product is checked with ruff or prettier, the program lets them repair each new file before the check. What they cannot repair goes straight to the author of the file. Before, style errors showed up only in the check of the whole product, and judges had to guess whose they are.
 - A programmer can start again after a check that ran unstable tests twice. Before, the files of both runs had the same place, each start failed, and after three you were asked.
 - A judge may name the source beside a quote of yours, such as "decision 91". Before, a correct quote was refused for it, and after three tries you were asked.
 - **All facts about a project are in reach in every picture.** Point at it, or go to it with the keyboard, and two lines above the picture say its state, stage, cost, returns, last activity, teams, and its question, its result or why it ended. The display area and the sheet on the phone start with the same facts and say them once. The tabs of the views now stand above the picture.

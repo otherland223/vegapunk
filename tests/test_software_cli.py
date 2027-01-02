@@ -447,8 +447,8 @@ Found 8 errors in 1 file (checked 1 source file)"""
   /work/tests/test_a.py:22:2 - error: Untyped function decorator obscures type of function; ignoring decorator (reportUntypedFunctionDecorator)
 15 errors, 1 warning, 0 informations"""
 
-    def errors(self, text, wt="/x", dir_="."):
-        return build.suite_errors(text, wt, dir_, self.GLOBS, {"tool"})
+    def errors(self, text, wt="/x", dir_=".", **k):
+        return build.suite_errors(text, wt, dir_, self.GLOBS, {"tool"}, **k)
 
     def test_code_that_is_not_there_yet(self):
         """@relation(SF-BLD-018, scope=function)"""
@@ -491,6 +491,128 @@ Found 8 errors in 1 file (checked 1 source file)"""
         self.assertNotIn("Incompatible", s["tail"])
         self.assertEqual(self.errors(s["text"]), [real])
         self.assertNotIn("text", build.summary([s])[0])
+
+    RUFF = """F401 [*] `pathlib.Path` imported but unused
+ --> tests/test_a.py:7:21
+  |
+7 | from pathlib import Path
+  |                     ^^^^
+help: Remove unused import: `pathlib.Path`
+  |
+  - from pathlib import Path
+
+N818 Exception name `Stopped` should be named with an Error suffix
+  --> src/tool/core.py:47:7
+   |
+47 | class Stopped(Exception):
+   |       ^^^^^^^
+
+Found 2 errors."""
+    FORMAT = """unformatted: File would be reformatted
+  --> tests/test_a.py:19:16
+   |
+   -         "self", "few",
+19 +         "self",
+   |
+
+unformatted: File would be reformatted
+   --> tests/test_a.py:108:33
+    |
+"""
+
+    def test_what_a_linter_and_a_formatter_say(self):
+        """@relation(SF-BLD-018, SF-BLD-020, scope=function)"""
+        d = repo({"web/src/a.ts": "", "web/tests/a.test.ts": "", "tests/test_a.py": "", "src/tool/core.py": ""})
+        self.assertEqual(self.errors(self.RUFF, d), ["tests/test_a.py:7:21: F401 [*] `pathlib.Path` imported but unused"])   # the code of the product is no test
+        self.assertEqual(self.errors("tests/a.py:1:1: E501 Line too long\ntests/a.py:2:1: I001 [*] Import block is un-sorted", missing={"tool"}), ["tests/a.py:1:1: E501 Line too long"])   # unsorted may be right while the code is missing
+        self.assertEqual(len(self.errors("tests/a.py:2:1: I001 [*] Import block is un-sorted")), 1)   # with the code there the linter knows
+        self.assertEqual(build.absent(repo({"lib/tool/core.py": "", "one.py": "", "tests/two.py": ""}), {"tool", "one", "two"}, ["tests/**"]), {"two"})
+        self.assertEqual(self.errors('47 | assert out == "tests/b.py:3: error: bad"'), [])   # a shown line of code
+        self.assertEqual(self.errors(self.FORMAT), ["tests/test_a.py: unformatted: File would be reformatted"])
+        self.assertEqual(self.errors("Would reformat: tests/test_a.py\n[warn] tests/b.test.ts\n[warn] Code style issues found in the above file."), ["tests/test_a.py: unformatted", "tests/b.test.ts: unformatted"])
+        for folder in ("web", "."):   # the tool names it from its own folder: that of the step, or one that it takes itself (npm --prefix web)
+            self.assertEqual(len(build.suite_errors("tests/a.test.ts(3,7): error TS2322: no", d, folder, ["web/tests/**"], set())), 1)
+        self.assertEqual({f: len(x) for f, x in build.errors_by_file(self.RUFF + "\n" + self.FORMAT, d, ".").items()}, {"tests/test_a.py": 2, "src/tool/core.py": 1})
+        self.assertEqual(list(build.errors_by_file("src/a.ts(1,2): error TS1: no\ngone.ts(1,2): error TS1: no", d, "web")), ["web/src/a.ts"])
+
+    def test_the_repairing_form_of_a_check(self):
+        """@relation(SF-BLD-020, scope=function)"""
+        for looks, repairs in (("uv run ruff check src tests", "uv run ruff check --fix --unfixable F401,F811 src tests"), ("uv run ruff format --check src", "uv run ruff format src"), ("uv run ruff format --diff src", "uv run ruff format src"),
+                               ("node node_modules/.bin/prettier --check src", "node node_modules/.bin/prettier --write src"), ("uv run ruff check --no-fix src", None), ("uv run ruff check --fix src", None),
+                               ("uv run ruff format src", None), ("uv run mypy src", None), ("node node_modules/.bin/prettier src", None), ("uv run ruff --version", None)):
+            self.assertEqual(build.repairing(looks.split()), repairs and repairs.split(), looks)
+        fix, d, own = "uv run ruff check --fix tests".split(), repo({"a/x": "", "pyproject.toml": "[tool.ruff.lint.isort]\nknown-first-party = ['b']\n"}), 'lint.isort.known-first-party=["greet", "tool"]'
+        self.assertEqual(build.first_party(fix, "/x", ".", {"tool", "greet"}), [*fix[:4], "--config", own, *fix[4:]])   # its code is not there yet
+        for argv, where, ours in ((fix, "/x", ()), (fix, d, {"tool"}), ("uv run ruff format tests".split(), "/x", {"tool"}), (["node", "prettier", "--write"], "/x", {"tool"})):
+            self.assertEqual(build.first_party(argv, where, ".", ours), argv)
+
+    def test_a_later_step_cannot_change_a_file_through_the_formatter(self):
+        """@relation(SF-BLD-020, SF-SAF-002, scope=function)"""
+        def task(later):
+            def run(ctx, wt):
+                (Path(wt) / "src/a.js").write_text("tidy")
+                ctx["tidied"] = {"src/a.js": b"tidy"}
+                later(Path(wt) / "src/a.js")
+                return {"all_pass": True, "problems": []}
+            d = repo({"src/a.js": "old", "src/b.js": "b"})
+            return pack._stray_guard(run)({"tidy": ["src/a.js", "src/b.js"]}, d), d
+        for later, ok in ((lambda f: None, True), (lambda f: f.write_text("evil"), False), (lambda f: f.unlink(), False), (lambda f: (f.unlink(), f.symlink_to("/etc/hostname")), False), (lambda f: f.with_name("b.js").write_text("evil"), False)):
+            got, d = task(later)
+            self.assertEqual((got["all_pass"], (d / "src/a.js").read_text(), (d / "src/a.js").is_symlink(), (d / "src/b.js").read_text()), (ok, "tidy", False, "b"))
+
+    def test_only_the_files_of_the_job_change(self):
+        """@relation(SF-BLD-020, scope=function)"""
+        d, calls = repo({"src/a.py": "a", "src/b.py": "b", "src/lock": "l", "src/out.py": "o"}), []
+        (d / "src/b.py").write_text("mine")   # changed before, by a step of the program
+        (d / "src/out.py").unlink()   # left out for this check
+
+        def tool(argv, wt, *a, **k):
+            calls.append(argv)
+            for f in ("a.py", "b.py", "lock", "new.py"):
+                (d / "src" / f).write_text("tidy")
+        m = {"checks": [{"name": "f", "run": ["uv", "run", "ruff", "format", "--check", "src"]}, {"name": "l", "run": ["uv", "run", "ruff", "check", "src"]}, {"name": "t", "run": ["uv", "run", "mypy", "src"]}]}
+        with mock.patch.object(build, "bwrap", tool):
+            self.assertEqual(build.tidy(m, d, out(), ["src/a.py", "src/gone.py"]), {"src/a.py": b"tidy"})
+            self.assertEqual([c[3] for c in calls], ["check", "format"])
+            self.assertEqual(build.tidy(m, d, out(), []), {})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual({f: (d / "src" / f).read_text() if (d / "src" / f).exists() else None for f in ("a.py", "b.py", "lock", "new.py", "out.py")}, {"a.py": "tidy", "b.py": "mine", "lock": "l", "new.py": None, "out.py": None})
+
+    def test_a_link_that_a_step_leaves_reaches_nothing_outside(self):
+        """@relation(SF-BLD-020, SF-SAF-002, scope=function)"""
+        def link(d, name, to):
+            x = d / name
+            (build.rm_tree if x.is_dir() else os.unlink)(x)
+            x.symlink_to(to)
+        for name in ("src", "src/a.py", "lock"):
+            for guard in (True, False):
+                host = repo({"a.py": "host", "deep/b.py": "host"})
+                d = repo({"src/a.py": "old", "src/deep/b.py": "b", "lock": "l"})
+                to = host if name == "src" else host / "a.py"
+                with self.subTest(name=name, guard=guard):
+                    if guard:
+                        def run(ctx, wt):
+                            (d / "src/a.py").write_text("tidy")
+                            ctx["tidied"] = {"src/a.py": b"tidy"}
+                            link(d, name, to)
+                            return {"all_pass": True, "problems": []}
+                        self.assertFalse(pack._stray_guard(run)({}, d)["all_pass"])
+                    else:
+                        (d / "lock").write_text("installed")
+                        with mock.patch.object(build, "bwrap", lambda *a, **k: link(d, name, to)):
+                            self.assertEqual(build.tidy({"checks": [{"name": "f", "run": ["ruff", "format", "--check"]}]}, d, out(), ["src/a.py"]), {})
+                    self.assertEqual([(host / f).read_text() for f in ("a.py", "deep/b.py")], ["host"] * 2)
+                    self.assertEqual([(d / f).read_text() for f in ("src/a.py", "src/deep/b.py", "lock")], ["tidy" if guard else "old", "b", "l" if guard else "installed"])
+                    self.assertFalse([x for x in ("src", "src/a.py", "lock") if (d / x).is_symlink()])
+
+        host, d = repo({"a.py": "host"}), repo({"b.py": "b"})
+        (d / "held.py").symlink_to(host / "a.py")
+        subprocess.run(["git", "-C", str(d), "add", "-A"], check=True)
+        build.restore(d, "held.py", b"new")   # git itself holds a link there
+        self.assertEqual(((host / "a.py").read_text(), (d / "held.py").read_text(), (d / "held.py").is_symlink()), ("host", "new", False))
+        (d / "b.py").unlink()
+        os.mkfifo(d / "b.py")
+        self.assertEqual(build.tamper_scan(d, ["**"], []), [])   # it does not wait for a pipe
 
     def test_typescript_as_before(self):
         """@relation(SF-BLD-018, scope=function)"""

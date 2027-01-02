@@ -1412,6 +1412,12 @@ def put_back(wt, tests):
         git(wt, "checkout", "--", *tests, write="tree")
 
 
+def tidy(ctx, m, wt, ours=()):
+    """The formatter at work, before the check. `tidied` keeps what it made, for _stray_guard."""
+    ctx["tidied"] = build.tidy(m, wt, Path(ctx["out"]), ctx.get("tidy", []), ours)
+    return sorted(ctx["tidied"])
+
+
 def package_check_task(ctx, wt):
     """The tests of single packages, on a product that is not finished: every other test file is left out, and what fails elsewhere is not
     looked at. New code needs its own tests and those of the finished packages that use its offer.
@@ -1422,7 +1428,7 @@ def package_check_task(ctx, wt):
     marks, _ = build.test_marks(wt, d.get("test_globs", []))
     out_files = sorted({m["file"] for m in marks.values()} - keep)
     own = [g for w in d.get("work_packages", []) if w["id"] in want for g in w["scope"]]
-    p, steps, cases, wrong = [], [], [], []
+    p, steps, cases, wrong, tidied = [], [], [], [], []
     leave_out(wt, out_files)
     try:
         m = build.load_manifest(wt)
@@ -1431,6 +1437,7 @@ def package_check_task(ctx, wt):
             p += [f"{s['name']} failed: {s['tail'][-600:]}" for s in bad]
         else:
             dirs = {f"checks: {c.get('name', i)}": c.get("dir", ".") for i, c in enumerate(m.get("checks", []))}
+            tidied = tidy(ctx, m, wt)
             for s in build.run_group(m, "checks", wt, Path(ctx["out"])):
                 steps.append(s)
                 if s["rc"] != 0 and (errors := build.suite_errors(s.get("text") or s["tail"], wt, dirs.get(s["name"], "."), own, set())):
@@ -1456,7 +1463,7 @@ def package_check_task(ctx, wt):
     if hits := build.tamper_scan(wt, own, d.get("test_globs", [])):
         result = {w: f"product code reaches into the test harness or the report folder: {hits[:8]}; {why}" for w, why in result.items()}
     problems = [f"{w}: {why}" for w, why in result.items() if why]
-    return {"all_pass": not problems, "problems": problems, "packages": result, "cases": len(seen), "failures": failure_list(failures), "steps": build.summary(steps)}
+    return {"all_pass": not problems, "problems": problems, "packages": result, "cases": len(seen), "failures": failure_list(failures), "steps": build.summary(steps), **({"tidied": tidied} if tidied else {})}
 
 
 def at_start(wt, start, globs, step):
@@ -1517,7 +1524,7 @@ def not_ours(bad, before, own, dir_=".", changed=None):
 
 
 def red_check_task(ctx, wt):
-    p, elsewhere = [], []
+    p, elsewhere, tidied = [], [], []
     d = ctx.get("design") or {}
     files, refs = build.static_refs(wt, d.get("test_globs", []))
     if not files:
@@ -1550,15 +1557,19 @@ def red_check_task(ctx, wt):
         out = Path(ctx["out"])
         steps = build.install(m, wt, out)
         if all(s["rc"] == 0 for s in steps):
+            ours = build.product_modules(m, wt, [g for w in d.get("work_packages", []) for g in w["scope"]])
+            missing = build.absent(wt, ours, d.get("test_globs", []))
+            tidied = tidy(ctx, m, wt, missing)
+            if tidied and marks is not None:   # the version of a test is that of the file as it is now
+                marks, _ = build.test_marks(wt, d.get("test_globs", []))
             chk = build.run_group(m, "checks", wt, out)   # static checks: errors located in test files are harness defects
             steps += chk
             tglobs = d.get("test_globs", [])
             dirs = {f"checks: {c.get('name', i)}": c.get("dir", ".") for i, c in enumerate(m.get("checks", []))}
-            ours = build.product_modules(m, wt, [g for w in d.get("work_packages", []) for g in w["scope"]])
             for s_ in chk:
                 if s_["rc"] != 0:   # red tests may not find the product yet; any other error in a test file is a defect
                     def errors(s, dir_=dirs.get(s_["name"], ".")):
-                        return build.suite_errors(s.get("text") or s["tail"], wt, dir_, tglobs, ours)
+                        return build.suite_errors(s.get("text") or s["tail"], wt, dir_, tglobs, ours, missing)
                     bad = errors(s_)
                     if bad and ctx.get("job_start"):   # a job answers only for its own files and for what it broke
                         ran, changed = at_start(wt, ctx["job_start"], tglobs, lambda name=s_["name"]: [
@@ -1594,7 +1605,7 @@ def red_check_task(ctx, wt):
     return {"all_pass": not p, "problems": p, "test_files": files, "cases": len(cases), "declared": declared,
             "passing_before_code": passed, "refs": {k: len(v) for k, v in refs.items()}, "steps": build.summary(steps),
             **({"id_changes": moved[:60] + ([f"and {len(moved) - 60} more"] if len(moved) > 60 else [])} if marks is not None and moved else {}),
-            **({"elsewhere": elsewhere[:20]} if elsewhere else {}), **({"versions": vers} if vers else {})}
+            **({"elsewhere": elsewhere[:20]} if elsewhere else {}), **({"tidied": tidied} if tidied else {}), **({"versions": vers} if vers else {})}
 
 
 def _green(ctx, wt, smoke, build_too, verify=False, release=False, focus=None):
@@ -1645,7 +1656,10 @@ def _green(ctx, wt, smoke, build_too, verify=False, release=False, focus=None):
         p.append(f"{len(bad)} of {len(cases)} test cases fail")
     for c in bad + spared:
         c["step"] = step_of(m or {}, c.get("step"))
-    same = {"code": code, "unstable": mixed, **({"set_aside": [{"req": r["req"], "title": r["title"]} for r in aside["reqs"]],
+    dirs = {f"checks: {c.get('name', i)}": c.get("dir", ".") for i, c in enumerate((m or {}).get("checks", [])) if build.style_tool(c.get("run", [])) is not None}
+    wrong = {s["name"]: found for s in steps if s["group"] == "checks" and s["rc"] != 0 and not s.get("excused") and s["name"] in dirs
+             and (found := build.errors_by_file(s.get("text") or s["tail"], wt, dirs[s["name"]]))}
+    same = {"code": code, "unstable": mixed, **({"check_errors": wrong} if wrong else {}), **({"set_aside": [{"req": r["req"], "title": r["title"]} for r in aside["reqs"]],
                                                  "excused": failure_list(spared)} if aside.get("reqs") else {})}
     red = ctx.get("red") or {}
     floor = max(red.get("cases") or 0, red.get("declared") or 0)
@@ -1848,7 +1862,11 @@ def _stray_guard(fn):
     """@relation(SF-SAF-002, scope=function)"""
     def run(ctx, wt):
         res = fn(ctx, wt)
-        stray = build.stray_changes(wt, LOCKS + trace.FILES + [f"{SCREENS}/*"] + (["docs/context/*"] if fn is survey_task else []))
+        tidied = ctx.get("tidied") or {}
+        later = [f for f, made in tidied.items() if not build.own_file(wt, f) or (Path(wt) / f).read_bytes() != made]   # a later step wrote it
+        for f in later:
+            build.restore(wt, f, tidied[f])
+        stray = build.stray_changes(wt, LOCKS + trace.FILES + [f"{SCREENS}/*"] + (["docs/context/*"] if fn is survey_task else []) + list(tidied)) + later
         if stray:
             res.setdefault("problems", []).append(f"steps wrote outside the lock files (undone): {stray[:10]}")
             res["all_pass"] = False
