@@ -1427,8 +1427,8 @@ def package_check_task(ctx, wt):
     keep = {f for fs in want.values() for f in fs}
     marks, _ = build.test_marks(wt, d.get("test_globs", []))
     out_files = sorted({m["file"] for m in marks.values()} - keep)
-    own = [g for w in d.get("work_packages", []) if w["id"] in want for g in w["scope"]]
-    p, steps, cases, wrong, tidied = [], [], [], [], []
+    own = {i: [g for w in d.get("work_packages", []) if w["id"] == i for g in w["scope"]] for i in want}   # several packages in one check: each answers for its own files
+    p, steps, cases, wrong, tidied = [], [], [], {w: [] for w in want}, []
     leave_out(wt, out_files)
     try:
         m = build.load_manifest(wt)
@@ -1440,8 +1440,9 @@ def package_check_task(ctx, wt):
             tidied = tidy(ctx, m, wt)
             for s in build.run_group(m, "checks", wt, Path(ctx["out"])):
                 steps.append(s)
-                if s["rc"] != 0 and (errors := build.suite_errors(s.get("text") or s["tail"], wt, dirs.get(s["name"], "."), own, set())):
-                    wrong.append(f"{s['name']} finds errors in the code of the package: {errors[:8]}")
+                for w, scope in own.items() if s["rc"] != 0 else ():
+                    if errors := build.suite_errors(s.get("text") or s["tail"], wt, dirs.get(s["name"], "."), scope, set()):
+                        wrong[w].append(f"{s['name']} finds errors in the code of the package: {errors[:8]}")
             steps += build.run_group(m, "build", wt, Path(ctx["out"])) + build.run_group(m, "tests", wt, Path(ctx["out"]))
             cases = build.junit(Path(ctx["out"]))
     except build.BuildError as e:
@@ -1458,10 +1459,10 @@ def package_check_task(ctx, wt):
         why = [f"{red[t]['name']} {red[t]['status']}: {red[t]['message'][:700]}" for t in mine if t in red]
         why += [f"tests that did not report: {lost[:10]} ({tails[:2500]})"] if lost else []
         why += ["the package has no test"] if not mine else []
-        result[w] = "; ".join(p + wrong + why)[:6000]
+        result[w] = "; ".join(p + wrong[w] + why)[:6000]
         failures += [red[t] for t in mine if t in red]
-    if hits := build.tamper_scan(wt, own, d.get("test_globs", [])):
-        result = {w: f"product code reaches into the test harness or the report folder: {hits[:8]}; {why}" for w, why in result.items()}
+        if hits := build.tamper_scan(wt, own.get(w, []), d.get("test_globs", [])):
+            result[w] = f"product code reaches into the test harness or the report folder: {hits[:8]}; {result[w]}"[:6000]
     problems = [f"{w}: {why}" for w, why in result.items() if why]
     return {"all_pass": not problems, "problems": problems, "packages": result, "cases": len(seen), "failures": failure_list(failures), "steps": build.summary(steps), **({"tidied": tidied} if tidied else {})}
 

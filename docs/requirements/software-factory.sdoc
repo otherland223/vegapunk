@@ -1135,7 +1135,7 @@ PRIORITY: MUST
 KIND: FUNCTIONAL
 VERIFICATION: TEST
 ACCEPTANCE: >>>
-- Failures of other packages do not count.
+- Failures of other packages do not count, also not when several packages are checked together.
 - A test that does not report counts as failed.
 - Work packages that depend on each other in a circle are refused in the design.
 <<<

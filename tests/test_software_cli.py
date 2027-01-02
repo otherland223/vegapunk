@@ -520,6 +520,23 @@ unformatted: File would be reformatted
     |
 """
 
+    def test_each_package_answers_for_its_own_files(self):
+        """Several packages in one check: an error in one is none of the others.
+
+        @relation(SF-BLD-019, scope=function)"""
+        d = repo({"src/a/x.py": "", "src/b/y.py": "import conftest\n", "src/c/z.py": "", **{f"tests/test_{w}.py": f"# @test TST-000{n} REQ-001 WP-0{n}\ndef test_tst_000{n}(): pass\n" for n, w in enumerate("abc", 1)}})
+        design = {"test_globs": ["tests/**"], "work_packages": [{"id": f"WP-0{n}", "scope": [f"src/{w}/**"]} for n, w in enumerate("abc", 1)]}
+        says = "E501 Line too long\n --> src/a/x.py:1:101\n"
+        group = lambda m, name, *a, **k: [{"name": "checks: lint", "group": "checks", "rc": 1, "seconds": 0, "tail": says, "text": says}] if name == "checks" else []
+        cases = [{"name": f"test_tst_000{n}", "status": "passed", "message": "", "seconds": 0} for n in (1, 2, 3)]
+        with mock.patch.object(build, "load_manifest", lambda wt: {"checks": [{"name": "lint"}]}), mock.patch.object(build, "install", lambda *a: []), mock.patch.object(build, "run_group", group), \
+                mock.patch.object(build, "junit", lambda *a: copy.deepcopy(cases)), mock.patch.object(build, "tamper_scan", lambda wt, scopes, globs: ["src/b/y.py:1: hook"] if "src/b/**" in scopes else []):
+            got = pack.package_check_task({"design": design, "out": str(out()), "check_packages": {f"WP-0{n}": [f"tests/test_{w}.py"] for n, w in enumerate("abc", 1)}}, d)
+        self.assertIn("src/a/x.py:1:101: E501", got["packages"]["WP-01"])
+        self.assertIn("reaches into", got["packages"]["WP-02"])
+        self.assertNotIn("E501", got["packages"]["WP-02"])
+        self.assertEqual((got["packages"]["WP-03"], got["all_pass"]), ("", False))
+
     def test_what_a_linter_and_a_formatter_say(self):
         """@relation(SF-BLD-018, SF-BLD-020, scope=function)"""
         d = repo({"web/src/a.ts": "", "web/tests/a.test.ts": "", "tests/test_a.py": "", "src/tool/core.py": ""})
