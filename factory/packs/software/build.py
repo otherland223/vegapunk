@@ -530,7 +530,7 @@ def browser():
 
 
 KEEP_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".html", ".json", ".txt", ".log", ".xml", ".diff", ".md"}
-KEEP_SKIP = {"node_modules", ".venv", "__pycache__", ".cache", ".git", "dist"}
+KEEP_SKIP = {"node_modules", ".venv", "__pycache__", ".cache", ".pytest_cache", ".git", "dist"}
 KEEP_FILE_MB, KEEP_TOTAL_MB = 20, 300
 
 

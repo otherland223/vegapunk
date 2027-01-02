@@ -1772,9 +1772,10 @@ EVIDENCE = ".factory-evidence"   # untracked folder in an implement worktree: th
 
 
 def kept_name(folder):
-    """The step folder's name of a kept folder: <out>/kept/tests-3, or <out>/tests-3/kept in checks from before."""
+    """The step folder's name of a kept folder: <out>/kept/tests-3, or <out>/tests-3/kept in checks from before.
+    The rerun of a failed step has the same folder name (<out>/rerun/kept/tests-3), so its name here says rerun."""
     p = Path(folder)
-    return p.parent.name if p.name == "kept" else p.name
+    return p.parent.name if p.name == "kept" else f"rerun-{p.name}" if p.parent.parent.name == "rerun" else p.name
 
 
 def prepare_worktree(con, proj, task, wt):

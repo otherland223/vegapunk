@@ -745,6 +745,19 @@ class EvidenceInWorktree(unittest.TestCase):
         prompt, _ids = pack.build_prompt(con, proj, task, json.loads(task["input"]))
         self.assertIn(f'"folder": "{pack.EVIDENCE}/tests-3"', prompt)
 
+    def test_the_rerun_of_unstable_tests_has_its_own_folder(self):
+        """@relation(SF-BLD-010, scope=function)"""
+        con, out = ledger(), Path(tempfile.mkdtemp(prefix="sw-ev-", dir=BASE)) / "task9-1"
+        proj, steps = dict(con.execute("SELECT * FROM projects WHERE id='p1'").fetchone()), []
+        for name, kept in (("tests: s", out / "kept" / "tests-0"), ("rerun: s", out / "rerun" / "kept" / "tests-0")):   # the same folder name
+            kept.mkdir(parents=True)
+            (kept / "report.json").write_text(name)
+            steps.append({"name": name, "kept": str(kept)})
+        con.execute("INSERT INTO records(project, kind, stage, body, writer, created) VALUES('p1','green_check','3-build',?,'runner',0)", (json.dumps({"all_pass": False, "failed": 1, "steps": steps}),))
+        wt = repo({"x.txt": "x"})
+        pack.prepare_worktree(con, proj, {"type": "implement", "stage": "3-build"}, wt)
+        self.assertEqual([(Path(wt) / pack.EVIDENCE / d / "report.json").read_text() for d in ("tests-0", "rerun-tests-0")], ["tests: s", "rerun: s"])
+
 
 class Repanel(unittest.TestCase):
     def test_requeue_revives_a_failed_panel_of_an_unanswered_point(self):
