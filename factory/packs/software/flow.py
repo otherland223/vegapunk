@@ -1039,6 +1039,21 @@ def panel_context(con, proj, inp):
 
 # What stands between two pieces of a quote: words left out, or the end of one quote and the start of the next ("a" / "b", "a" and "b").
 BETWEEN_QUOTES = r"""\.\.\.|…|\s[|/]\s|["”“]\s*(?:(?:[/,;.+&|–—-]|and\b|und\b)\s*)*["“„]"""
+# Where a quote comes from, named beside it: "a" (decision 9), "b" [charter, section Limits], "a", decision 9; Decision 9: "a".
+NAMED = r"(?:(?:in|from|see)\s+)?(?:decision|record|charter|amendment)"
+SOURCE = rf"""(?<=["”“])\s*[(\[]({NAMED}[^()\[\]"“”„]{{0,80}})[)\]]|(?<=["”“])\s*[,–—-]\s*({NAMED}[^()\[\]"“”„;.]{{0,80}})(?=$|[;.])|\b({NAMED}[^\[\]"“”„:]{{0,80}}):\s*(?=["“„])"""
+SOURCE_WORDS = r"\b(?:in|from|see|decisions?|records?|charter|amendments?|sections?|with|all|and)\b"
+
+
+def without_sources(text, said, plain):
+    """A judge may name the source of a quote: a number that `owner_said` has, a heading of the charter. Anything else that stands there stays, and is checked as a quote."""
+    known = {n for x in said for n in re.findall(r"\d+", x["where"])}
+    heads = {plain(h) for x in said for h in re.findall(r"^#+ (.+)$", x["text"], re.M)} | {""}
+
+    def real(named):
+        rest = re.sub(SOURCE_WORDS, " ", named.lower())
+        return set(re.findall(r"\d+", rest)) <= known and plain(re.sub(r"\d+", " ", rest)) in heads
+    return re.sub(SOURCE, lambda m: " " if real(m[1] or m[2] or m[3]) else m[0], text, flags=re.I)
 
 
 def panel_problems(con, proj, task, out):
@@ -1047,10 +1062,12 @@ def panel_problems(con, proj, task, out):
     if not body or out is None:
         return []
     plain = lambda text: " ".join(re.findall(r"\w+", text.lower()))
-    said = plain(" ".join(x["text"] for x in owner_said(con, proj["id"])))
+    words = owner_said(con, proj["id"])
+    said = plain(" ".join(x["text"] for x in words))
+    exact = lambda q: all(plain(piece) in said for piece in re.split(BETWEEN_QUOTES, q))
     answers = out.get("answers", [])
     found = [f"owner_statement {q[:200]!r} is not in owner_said: quote the exact words, or leave it empty" for q in [a["owner_statement"] for a in answers] or [out.get("owner_statement", "")]
-             if any(plain(piece) not in said for piece in re.split(BETWEEN_QUOTES, q))]
+             if not exact(q) and not exact(without_sources(q, words, plain))]
     if body.get("reports") and (out["choice"] != EACH or sorted(a["report"] for a in answers) != sorted(body["reports"])):
         found.append(f"choose {EACH!r} and answer each of the reports {body['reports']} once")
     return found

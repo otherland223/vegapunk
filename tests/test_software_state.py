@@ -1,5 +1,5 @@
 """The state of a software project: the rules under random play, the parts read from papers and files, the sentence on the pages."""
-import json, os, sys, tempfile, time, unittest
+import json, os, re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -150,7 +150,7 @@ class Judges(unittest.TestCase):
         cls.con.execute("INSERT INTO projects(id, pack, lab, title, stage, mode, repo, kind, created) VALUES('j','software','j','t','0-requirements','exploratory','/nowhere','project',1)")
         cls.proj = cls.con.execute("SELECT * FROM projects WHERE id='j'").fetchone()
         pack.rec(cls.con, "j", "charter", None, {"text": "# Tool\nA result that cannot be read is a **failed** run and counts as zero."}, None)
-        for text, writer in (("Exit code: ten", "owner, relayed by claude"), ("Port: any", "judge:panel")):
+        for text, writer in (("Exit code: ten", "owner, relayed by claude"), ('The word "late" (decision 77) is not used', "owner:cli"), ("Port: any", "judge:panel")):
             cls.con.execute("INSERT INTO decisions(project, verbatim, scope, writer, source, created) VALUES('j',?,'interaction point',?,'t',1)", (text, writer))
 
     def ask(self, **body):
@@ -167,6 +167,14 @@ class Judges(unittest.TestCase):
         for between in ('" / "', '" and "', '", "', '"; "', '" "', '... ', ' | ', '", and "', '“ und „', '" - "'):   # two places in one answer: each piece is checked
             self.assertEqual(problems((1, "error", f'"cannot be read{between}counts as zero"'), (2, "error", "")), [], between)
             self.assertTrue(problems((1, "error", f'"cannot be read{between}counts as one"'), (2, "error", "")), between)
+        one, two = '"cannot be read is a failed run"', '"counts as zero"'
+        charter, decision = (next(re.search(r"\d+", w["where"])[0] for w in flow.owner_said(self.con, "j") if w["where"].startswith(k)) for k in ("charter", "decision"))
+        for named in (f"{one} (decision {decision}); {two} (charter, record {charter}, with all amendments)", f"Decision {decision}: {one} Charter (record {charter}): {two}", f"{one} (charter, section Tool); {two}",
+                      f"{one} [from decision {decision}]", f"{one}, decision {decision}; {two} - charter", 'The word "late" (decision 77) is not used'):   # the source beside the quote. The last one is the owner's own text
+            self.assertEqual(problems((1, "error", named), (2, "error", "")), [], named)
+        for wrong in (f'{one} (decision {decision}); "counts as one" (charter)', f"{one} (decision {decision} says it is invalid)", f"Decision {decision} allows invalid runs: {two}", f"{one} (so it is invalid)",
+                      f"{one} (decision 4711)", f"{two} (decision {decision} is not used)", f"Charter, not used: {two}", f"{two}, decision {decision} is not used", "decision 77 says that it is invalid"):
+            self.assertTrue(problems((1, "error", wrong), (2, "error", "")), wrong)
         self.assertIn("quote the exact words", problems((1, "error", "a result that cannot be read is invalid"), (2, "error", ""))[0])
         self.assertTrue(problems((1, "error", "Port: any"), (2, "error", "")))   # an answer of the judges is not the owner's
         self.assertTrue(problems((1, "error", "")))   # one report has no answer
